@@ -139,6 +139,16 @@ def main() -> int:
             shutil.copy2(plugin, destino_plugins / plugin.name)
             pendentes.append(plugin)
 
+    # Módulos do GIO (TLS para RTMPS/HTTPS). O GLib procura em
+    # <pasta da libgio>/lib/gio/modules, ou seja, <destino>/lib/gio/modules.
+    gio_origem = raiz / "lib" / "gio" / "modules"
+    if gio_origem.is_dir():
+        gio_destino = destino / "lib" / "gio" / "modules"
+        gio_destino.mkdir(parents=True, exist_ok=True)
+        for modulo in gio_origem.glob("*.dll"):
+            shutil.copy2(modulo, gio_destino / modulo.name)
+            pendentes.append(modulo)
+
     copiadas: set[str] = set()
     faltando: set[str] = set()
     while pendentes:

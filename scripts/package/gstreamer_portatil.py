@@ -73,7 +73,7 @@ SISTEMA = {
     "nvcuda.dll", "nvencodeapi64.dll", "nvcuvid.dll", "libmfx.dll", "amfrt64.dll",
     "d3d9.dll", "dxva2.dll", "mfplay.dll", "strmiids.dll", "winusb.dll", "ntoskrnl.exe",
     "shcore.dll", "dinput8.dll", "xinput1_4.dll", "glu32.dll", "dxcore.dll",
-    "wsock32.dll", "bcryptprimitives.dll", "combase.dll",
+    "wsock32.dll", "bcryptprimitives.dll", "combase.dll", "pdh.dll",
 }
 
 

@@ -10642,10 +10642,10 @@
    ]
   },
   "scripts/package/gstreamer_portatil.py": {
-   "bytes": 8278,
+   "bytes": 8289,
    "linguagem": "Python",
    "resumo": "Monta a pasta PORTÁTIL do Sintonia Stream para Windows.",
-   "sha256": "a23319d7b15e895d96a4d7dffc2ea78247ef4956ad715e31e981fdd667d79cc0",
+   "sha256": "7446cea2a6fa380bdedc0de5ebb37c6e7102602bad47b9f365ca73a3e3c7c0cf",
    "simbolos": [
     {
      "linha": 80,

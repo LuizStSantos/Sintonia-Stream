@@ -64,6 +64,13 @@ struct Shared {
     has_video: AtomicBool,
     duration_ns: AtomicU64,
     stop: AtomicBool,
+    /// Pré-carregamento (preroll) concluído: todos os ramos existem.
+    prerolled: AtomicBool,
+    /// Play pedido antes do preroll: toca assim que ele terminar.
+    play_pending: AtomicBool,
+    /// O operador mandou tocar (e não pausou depois). Enquanto for verdade, um
+    /// PAUSED momentâneo do pipeline (seek com flush, volta do loop) não é pausa.
+    want_playing: AtomicBool,
 }
 
 /// Uma entrada de arquivo com seu próprio pipeline GStreamer.
@@ -121,6 +128,9 @@ impl FileInput {
             has_video: AtomicBool::new(false),
             duration_ns: AtomicU64::new(UNKNOWN),
             stop: AtomicBool::new(false),
+            prerolled: AtomicBool::new(false),
+            play_pending: AtomicBool::new(false),
+            want_playing: AtomicBool::new(false),
         });
 
         let branch_ctx = BranchContext {
@@ -246,6 +256,14 @@ impl FileInput {
         if self.kind == InputKind::Image {
             return;
         }
+        // Ir para PLAYING durante o preroll faz o ramo de áudio (criado
+        // dinamicamente) entrar sem a base de tempo do pipeline: ele despeja o
+        // áudio de uma vez e depois fica mudo. Então só tocamos depois do preroll.
+        self.shared.want_playing.store(true, Ordering::Release);
+        if !self.shared.prerolled.load(Ordering::Acquire) {
+            self.shared.play_pending.store(true, Ordering::Release);
+            return;
+        }
         if matches!(self.state(), PlaybackState::Ended) {
             self.seek(Duration::ZERO);
         }
@@ -259,6 +277,8 @@ impl FileInput {
         if self.kind == InputKind::Image {
             return;
         }
+        self.shared.play_pending.store(false, Ordering::Release);
+        self.shared.want_playing.store(false, Ordering::Release);
         if let Err(e) = self.pipeline.set_state(gst::State::Paused) {
             tracing::warn!(id = %self.id, "falha ao pausar: {e}");
         }
@@ -558,6 +578,14 @@ fn bus_loop(
                 if let Some(d) = pipeline.query_duration::<gst::ClockTime>() {
                     shared.duration_ns.store(d.nseconds(), Ordering::Relaxed);
                 }
+                if matches!(msg.view(), MessageView::AsyncDone(_)) {
+                    shared.prerolled.store(true, Ordering::Release);
+                    if shared.play_pending.swap(false, Ordering::AcqRel)
+                        && let Err(e) = pipeline.set_state(gst::State::Playing)
+                    {
+                        tracing::warn!(input = name, "falha ao tocar após o preroll: {e}");
+                    }
+                }
             }
             MessageView::StateChanged(sc)
                 if msg.src() == Some(pipeline.upcast_ref::<gst::Object>()) =>
@@ -568,6 +596,9 @@ fn bus_loop(
                 }
                 match sc.current() {
                     gst::State::Playing => *st = PlaybackState::Playing,
+                    // Um seek com flush (ex.: a volta do loop) passa por PAUSED a caminho
+                    // de PLAYING; isso não é uma pausa de verdade e não deve piscar na tela.
+                    gst::State::Paused if shared.want_playing.load(Ordering::Acquire) => {}
                     gst::State::Paused => *st = PlaybackState::Paused,
                     _ => {}
                 }

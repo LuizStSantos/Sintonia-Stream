@@ -114,3 +114,40 @@ fn missing_file_is_reported() {
     let err = FileInput::open(std::path::Path::new("/nao/existe.mp4"), FORMAT).unwrap_err();
     assert!(matches!(err, MediaError::FileNotFound(_)));
 }
+
+/// Regressão: "Play" logo após abrir (antes do preroll) deixava o áudio sem
+/// base de tempo — ele chegava todo de uma vez e depois ficava mudo.
+#[test]
+fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
+    let dir = temp_dir("audioflow");
+    let clip = dir.join("fluxo.mkv");
+    testing::write_test_clip(&clip, Duration::from_secs(4), 320, 240)?;
+    let input = FileInput::open(&clip, FORMAT)?;
+    input.play(); // antes do preroll, de propósito
+    let handle = input.source_handle();
+    let mut buf = vec![0f32; 1600 * 2];
+    let start = Instant::now();
+    let mut windows = Vec::new();
+    let mut real = 0usize;
+    let mut next = Duration::from_millis(500);
+    while start.elapsed() < Duration::from_millis(3000) {
+        real += handle.audio.lock().pull(&mut buf);
+        thread::sleep(Duration::from_millis(33));
+        if start.elapsed() >= next {
+            windows.push(real);
+            real = 0;
+            next += Duration::from_millis(500);
+        }
+    }
+    // Depois do primeiro meio segundo, cada janela de 0,5 s precisa ter
+    // praticamente 24.000 amostras reais (48 kHz).
+    for (i, frames) in windows.iter().enumerate().skip(1) {
+        assert!(
+            *frames > 19_000,
+            "janela {i}: só {frames} amostras ({windows:?})"
+        );
+    }
+    drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

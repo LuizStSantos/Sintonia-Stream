@@ -2,7 +2,7 @@
 
 use egui::{
     Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
-    Ui, vec2,
+    Ui, pos2, vec2,
 };
 use sintonia_engine::core::state::PlaybackState;
 use sintonia_engine::core::{InputId, TransitionKind};
@@ -15,7 +15,7 @@ use crate::widgets::{
     switcher_button, tally_header, tbar, time_label,
 };
 
-const CENTER_WIDTH: f32 = 184.0;
+const CENTER_WIDTH: f32 = 168.0;
 /// Cabeçalho do monitor (rótulo + faixa de tally de 3 px com folga para o texto).
 const HEADER_H: f32 = 30.0;
 const MEDIA_BAR_H: f32 = 30.0;
@@ -285,67 +285,50 @@ impl SintoniaApp {
     }
 
     /// Coluna central: Quick Play, Cut, 4 transições, T-bar e FTB.
+    /// Coluna central no modelo do vMix: Quick Play e Cut grandes, os 4 botões de
+    /// transição com a seta ▾ (efeito e duração), FTB e a T-bar embaixo.
     fn transition_panel(&mut self, ui: &mut Ui, height: f32) {
         Frame::new()
             .fill(color::panel())
             .stroke(Stroke::new(1.0, color::border()))
-            .inner_margin(Margin::same(6))
+            .inner_margin(Margin::same(8))
             .show(ui, |ui| {
-                ui.set_width(CENTER_WIDTH - 14.0);
-                ui.set_min_height(height - 14.0);
+                ui.set_width(CENTER_WIDTH - 18.0);
+                ui.set_min_height(height - 18.0);
+                ui.set_max_height(height - 18.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
                 let w = ui.available_width();
                 let transition = self.snapshot.mixer.transition;
                 let auto_running = transition.is_some_and(|t| !t.manual);
+                // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na T-bar.
+                let compact = height < 400.0;
+                let (qp_h, cut_h, row_h, ftb_h, gap) = if compact {
+                    (32.0, 28.0, 26.0, 28.0, 4.0)
+                } else {
+                    (40.0, 36.0, 34.0, 36.0, 6.0)
+                };
 
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let half = (w - 4.0) / 2.0;
-                    let qp_active = auto_running.then_some(color::accent());
-                    if switcher_button(ui, "Quick Play", vec2(half, 34.0), qp_active)
-                        .on_hover_text("Transição do Preview para o Output (Espaço)")
-                        .clicked()
-                    {
-                        self.engine.quick_play();
-                    }
-                    if switcher_button(ui, "Cut", vec2(half, 34.0), None)
-                        .on_hover_text("Corte seco do Preview para o Output (Enter)")
-                        .clicked()
-                    {
-                        self.engine.cut();
-                    }
-                });
-                ui.add_space(6.0);
-
-                let row_h = 28.0;
-                let tbar_w = 34.0;
+                let qp_active = auto_running.then_some(color::accent());
+                if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
+                    .on_hover_text("Transição do Preview para o Output (Espaço)")
+                    .clicked()
+                {
+                    self.engine.quick_play();
+                }
+                ui.add_space(gap);
+                if switcher_button(ui, "Cut", vec2(w, cut_h), None)
+                    .on_hover_text("Corte seco do Preview para o Output (Enter)")
+                    .clicked()
+                {
+                    self.engine.cut();
+                }
+                ui.add_space(gap + 4.0);
                 let settings = self.engine.settings();
-                ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let col_w = w - tbar_w - 4.0;
-                    ui.vertical(|ui| {
-                        ui.set_width(col_w);
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        for (slot, cfg) in settings.transitions.iter().enumerate() {
-                            self.transition_row(ui, slot, *cfg, col_w, row_h, transition);
-                        }
-                    });
-                    let tbar_h = row_h * 4.0 + 12.0;
-                    let mut value = self.tbar;
-                    let response = tbar(ui, &mut value, vec2(tbar_w, tbar_h));
-                    if response.dragged() || response.clicked() {
-                        self.tbar = value;
-                        self.engine.set_tbar(value.min(0.995));
-                    }
-                    if response.drag_stopped() && self.tbar >= 0.95 {
-                        self.engine.set_tbar(1.0);
-                        self.tbar = 0.0;
-                    }
-                    if !response.dragged() && !transition.is_some_and(|t| t.manual) {
-                        self.tbar = 0.0;
-                    }
-                });
-
-                ui.add_space(8.0);
+                for (slot, cfg) in settings.transitions.iter().enumerate() {
+                    self.transition_row(ui, slot, *cfg, w, row_h, transition);
+                    ui.add_space(gap);
+                }
+                ui.add_space(4.0);
                 let ftb = &self.snapshot.mixer;
                 let ftb_fill = if ftb.ftb_active {
                     let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
@@ -357,14 +340,36 @@ impl SintoniaApp {
                 } else {
                     None
                 };
-                if switcher_button(ui, "FTB", vec2(w, 30.0), ftb_fill)
+                if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
                     .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
                     .clicked()
                 {
                     self.engine.toggle_fade_to_black();
                 }
 
-                ui.add_space(8.0);
+                // T-bar com toda a altura que sobrou, como no vMix.
+                ui.add_space(gap + 2.0);
+                let status_h = 16.0;
+                let tbar_h = (ui.available_height() - status_h - gap).max(36.0);
+                let mut value = self.tbar;
+                let response = ui
+                    .horizontal(|ui| {
+                        ui.add_space((w - 60.0) / 2.0);
+                        tbar(ui, &mut value, vec2(60.0, tbar_h))
+                    })
+                    .inner;
+                if response.dragged() || response.clicked() {
+                    self.tbar = value;
+                    self.engine.set_tbar(value.min(0.995));
+                }
+                if response.drag_stopped() && self.tbar >= 0.95 {
+                    self.engine.set_tbar(1.0);
+                    self.tbar = 0.0;
+                }
+                if !response.dragged() && !transition.is_some_and(|t| t.manual) {
+                    self.tbar = 0.0;
+                }
+                ui.add_space(gap);
                 let status = match transition {
                     Some(t) => format!(
                         "{} {}: {:.0}%",
@@ -374,10 +379,18 @@ impl SintoniaApp {
                     ),
                     None => "Pronto".to_owned(),
                 };
-                ui.label(RichText::new(status).small().color(color::text_dim()));
+                crate::widgets::fixed_text(
+                    ui,
+                    vec2(w, status_h),
+                    status,
+                    egui::FontId::proportional(11.0),
+                    color::text_dim(),
+                    egui::Align2::CENTER_CENTER,
+                );
             });
     }
 
+    /// Botão de transição dividido: o corpo executa; a seta abre efeito e duração.
     fn transition_row(
         &mut self,
         ui: &mut Ui,
@@ -387,33 +400,115 @@ impl SintoniaApp {
         height: f32,
         running: Option<sintonia_engine::core::state::TransitionStatus>,
     ) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let ms_w = 46.0;
-            let menu_w = 16.0;
-            let btn_w = width - ms_w - menu_w - 4.0;
-            let active = running
-                .filter(|t| !t.manual && t.kind == cfg.kind)
-                .map(|_| color::accent());
-            let label = format!("{}  {}", slot + 1, cfg.kind.label());
-            if switcher_button(ui, label, vec2(btn_w, height), active)
-                .on_hover_text("Clique para executar esta transição")
-                .clicked()
-            {
-                self.engine.transition_slot(slot);
-            }
-            let (menu_rect, menu_resp) =
-                ui.allocate_exact_size(vec2(menu_w, height), Sense::click());
-            let fill = if menu_resp.hovered() {
+        const CARET_W: f32 = 24.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let main_rect = Rect::from_min_max(rect.min, pos2(rect.max.x - CARET_W, rect.max.y));
+        let caret_rect = Rect::from_min_max(pos2(rect.max.x - CARET_W, rect.min.y), rect.max);
+        let main = ui.interact(
+            main_rect,
+            ui.scope_id().with(("trans", slot)),
+            Sense::click(),
+        );
+        let caret = ui.interact(
+            caret_rect,
+            ui.scope_id().with(("trans-menu", slot)),
+            Sense::click(),
+        );
+        let active = running
+            .filter(|t| !t.manual && t.kind == cfg.kind)
+            .is_some();
+        let painter = ui.painter_at(rect.expand(1.0));
+        let r_main = CornerRadius {
+            nw: 5,
+            sw: 5,
+            ne: 0,
+            se: 0,
+        };
+        let r_caret = CornerRadius {
+            nw: 0,
+            sw: 0,
+            ne: 5,
+            se: 5,
+        };
+        let fill = |hovered: bool| {
+            if active {
+                color::accent()
+            } else if hovered {
                 color::button_hover()
             } else {
                 color::button()
-            };
-            ui.painter()
-                .rect_filled(menu_rect, CornerRadius::same(2), fill);
-            Icon::ChevronDown.paint(ui.painter(), menu_rect.shrink(3.0), color::text());
-            let menu_resp = menu_resp.on_hover_text("Escolher efeito");
-            egui::Popup::menu(&menu_resp).show(|ui| {
+            }
+        };
+        painter.rect_filled(main_rect, r_main, fill(main.hovered()));
+        painter.rect_filled(caret_rect, r_caret, fill(caret.hovered()));
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(5),
+            Stroke::new(1.0, color::border()),
+            StrokeKind::Inside,
+        );
+        painter.line_segment(
+            [
+                pos2(caret_rect.min.x, rect.min.y + 1.0),
+                pos2(caret_rect.min.x, rect.max.y - 1.0),
+            ],
+            Stroke::new(1.0, color::border()),
+        );
+        let fg = if active {
+            color::on_color()
+        } else {
+            color::text()
+        };
+        let dim = if active {
+            color::on_color()
+        } else {
+            color::text_dim()
+        };
+        let cy = rect.center().y;
+        painter.text(
+            pos2(main_rect.min.x + 8.0, cy),
+            egui::Align2::LEFT_CENTER,
+            (slot + 1).to_string(),
+            egui::FontId::monospace(10.5),
+            dim,
+        );
+        let dur = format_duration_ms(cfg.duration_ms);
+        let dur_g = painter.layout_no_wrap(dur, egui::FontId::monospace(10.5), dim);
+        let dur_w = dur_g.size().x;
+        painter.galley(
+            pos2(main_rect.max.x - 6.0 - dur_w, cy - dur_g.size().y / 2.0),
+            dur_g,
+            dim,
+        );
+        crate::widgets::paint_fit_text(
+            &painter,
+            pos2(main_rect.min.x + 22.0, cy),
+            egui::Align2::LEFT_CENTER,
+            cfg.kind.label(),
+            crate::theme::forte(13.0),
+            fg,
+            main_rect.width() - 22.0 - dur_w - 12.0,
+        );
+        Icon::ChevronDown.paint(
+            &painter,
+            caret_rect.shrink2(vec2(5.0, (height - 14.0) / 2.0)),
+            fg,
+        );
+        if main
+            .on_hover_text(format!(
+                "Transição {}: {} em {} (clique para executar)",
+                slot + 1,
+                cfg.kind.label(),
+                format_duration_ms(cfg.duration_ms)
+            ))
+            .clicked()
+        {
+            self.engine.transition_slot(slot);
+        }
+        let caret = caret.on_hover_text("Escolher efeito e duração");
+        egui::Popup::menu(&caret)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
                 crate::menu::menu_spacing(ui);
                 crate::menu::menu_header(ui, &format!("Transição {}", slot + 1));
                 for kind in TransitionKind::ALL {
@@ -426,20 +521,59 @@ impl SintoniaApp {
                         self.update_transition(slot, kind, cfg.duration_ms);
                     }
                 }
+                ui.separator();
+                crate::menu::menu_header(ui, "Duração");
+                // Os botões daqui precisam de moldura (o estilo de menu tira).
+                ui.style_mut().visuals.widgets = ui.ctx().global_style().visuals.widgets.clone();
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    let step = 100;
+                    if ui
+                        .add(egui::Button::new("−").min_size(vec2(30.0, 26.0)))
+                        .clicked()
+                    {
+                        self.update_transition(
+                            slot,
+                            cfg.kind,
+                            cfg.duration_ms.saturating_sub(step),
+                        );
+                    }
+                    crate::widgets::fixed_text(
+                        ui,
+                        vec2(104.0, 26.0),
+                        format!("{} ms", cfg.duration_ms),
+                        egui::FontId::monospace(13.0),
+                        color::text(),
+                        egui::Align2::CENTER_CENTER,
+                    );
+                    if ui
+                        .add(egui::Button::new("+").min_size(vec2(30.0, 26.0)))
+                        .clicked()
+                    {
+                        self.update_transition(
+                            slot,
+                            cfg.kind,
+                            (cfg.duration_ms + step).min(10_000),
+                        );
+                    }
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(8.0);
+                    for ms in [250u32, 500, 1000, 2000] {
+                        if ui
+                            .add(
+                                egui::Button::new(format_duration_ms(ms))
+                                    .min_size(vec2(42.0, 24.0)),
+                            )
+                            .clicked()
+                        {
+                            self.update_transition(slot, cfg.kind, ms);
+                        }
+                    }
+                });
+                ui.add_space(4.0);
             });
-            let mut ms = cfg.duration_ms;
-            let response = ui.add_sized(
-                vec2(ms_w, height),
-                egui::DragValue::new(&mut ms)
-                    .range(0..=10_000)
-                    .speed(10)
-                    .suffix(""),
-            );
-            if response.changed() {
-                self.update_transition(slot, cfg.kind, ms);
-            }
-            response.on_hover_text("Duração (ms)");
-        });
     }
 
     fn update_transition(&mut self, slot: usize, kind: TransitionKind, duration_ms: u32) {
@@ -453,5 +587,32 @@ impl SintoniaApp {
             self.toasts
                 .error(format!("Falha ao salvar configurações: {e}"));
         }
+    }
+}
+
+/// "250 ms", "0,5 s", "1 s", "1,5 s" (vírgula decimal, como no Brasil).
+fn format_duration_ms(ms: u32) -> String {
+    if ms < 1000 && !ms.is_multiple_of(500) {
+        return format!("{ms} ms");
+    }
+    let secs = ms as f32 / 1000.0;
+    if ms.is_multiple_of(1000) {
+        format!("{} s", ms / 1000)
+    } else {
+        format!("{secs:.1} s").replace('.', ",")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_duration_ms;
+
+    #[test]
+    fn duration_labels() {
+        assert_eq!(format_duration_ms(250), "250 ms");
+        assert_eq!(format_duration_ms(500), "0,5 s");
+        assert_eq!(format_duration_ms(1000), "1 s");
+        assert_eq!(format_duration_ms(1500), "1,5 s");
+        assert_eq!(format_duration_ms(600), "600 ms");
     }
 }

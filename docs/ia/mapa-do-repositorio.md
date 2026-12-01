@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 377 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 391 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -121,7 +121,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `toggle` · `shortcut` |
 | `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
-| `src/panels/bottom_bar.rs` | Barra inferior: Adicionar Entrada, Gravar, Transmitir (com menu de destinos) | `bottom_bar` |
+| `src/panels/bottom_bar.rs` | Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com | `bottom_bar` · `status_bar` · `collect_photo` |
 | `src/panels/inputs.rs` | Lista de entradas (caixas com miniatura, tally e botões rápidos). | `inputs_area` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |

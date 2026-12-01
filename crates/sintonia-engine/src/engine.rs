@@ -69,6 +69,8 @@ pub struct EngineSnapshot {
     pub monitor: MonitorInfo,
     /// Espaço livre (bytes) quando está abaixo do limite durante a gravação.
     pub disk_low: Option<u64>,
+    /// Uso de CPU do computador inteiro (0–100 %), medido a cada segundo.
+    pub cpu_percent: Option<f32>,
 }
 
 /// Pedido de entrada ao vivo já validado, pronto para abrir.
@@ -109,6 +111,45 @@ struct MonitorSlot {
     sink: SinkId,
 }
 
+/// Medição de CPU (o `sysinfo` precisa de duas leituras espaçadas).
+struct CpuSampler {
+    /// `None` se o sistema não deixou medir: a barra de status só não mostra a CPU.
+    system: Option<sysinfo::System>,
+    measured: Option<Instant>,
+    value: Option<f32>,
+}
+
+impl CpuSampler {
+    fn new() -> Self {
+        let system = sysinfo::System::new()
+            .inspect_err(|e| tracing::warn!("uso de CPU indisponível: {e}"))
+            .ok();
+        Self {
+            system,
+            measured: None,
+            value: None,
+        }
+    }
+
+    fn sample(&mut self, now: Instant) {
+        let Some(system) = self.system.as_mut() else {
+            return;
+        };
+        if self
+            .measured
+            .is_some_and(|t| now.duration_since(t) < Duration::from_secs(1))
+        {
+            return;
+        }
+        system.refresh_cpu_usage();
+        // A primeira leitura só arma a medição.
+        if self.measured.is_some() {
+            self.value = Some(system.global_cpu_usage().clamp(0.0, 100.0));
+        }
+        self.measured = Some(now);
+    }
+}
+
 #[derive(Default)]
 struct DiskState {
     checked: Option<Instant>,
@@ -126,6 +167,7 @@ struct Inner {
     monitor: Mutex<Option<MonitorSlot>>,
     monitor_error: Mutex<Option<String>>,
     disk: Mutex<DiskState>,
+    cpu: Mutex<CpuSampler>,
     /// Saídas sendo finalizadas em segundo plano.
     finishing: Mutex<Vec<JoinHandle<()>>>,
     diagnostics: Diagnostics,
@@ -207,6 +249,7 @@ impl Engine {
             monitor: Mutex::new(None),
             monitor_error: Mutex::new(None),
             disk: Mutex::new(DiskState::default()),
+            cpu: Mutex::new(CpuSampler::new()),
             finishing: Mutex::new(Vec::new()),
             diagnostics,
             devices: Mutex::new(None),
@@ -317,6 +360,7 @@ impl Engine {
             recording: self.recording_info(),
             monitor: self.monitor_info(),
             disk_low: self.inner.disk.lock().low,
+            cpu_percent: self.inner.cpu.lock().value,
         }
     }
 
@@ -1280,6 +1324,7 @@ impl Inner {
     fn supervise(&self) {
         let settings = self.settings.read().clone();
         let now = Instant::now();
+        self.cpu.lock().sample(now);
         let mut to_finish = Vec::new();
         let mut to_start = Vec::new();
         {

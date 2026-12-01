@@ -9,6 +9,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+sysinfo.workspace = true
 sintonia-core.workspace = true
 sintonia-mixer.workspace = true
 sintonia-media.workspace = true

@@ -65,6 +65,9 @@ impl SintoniaApp {
                 .show(ui, |ui| self.audio_mixer(ui));
         }
         egui::CentralPanel::no_frame().show(ui, |ui| {
+            if self.locked {
+                ui.disable();
+            }
             let inputs = self.snapshot.inputs.clone();
             if inputs.is_empty() {
                 ui.centered_and_justified(|ui| {

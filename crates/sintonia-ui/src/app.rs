@@ -39,6 +39,10 @@ pub struct SintoniaApp {
     pub(crate) picker: crate::picker::Picker,
     /// Entrada sendo renomeada: (id, texto em edição).
     pub(crate) renaming: Option<(sintonia_engine::core::InputId, String)>,
+    /// Controles travados (cadeado da barra inferior).
+    pub(crate) locked: bool,
+    /// Foto do Output sendo salva em segundo plano.
+    pub(crate) photo_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -57,6 +61,8 @@ impl SintoniaApp {
             egui_ctx: cc.egui_ctx.clone(),
             picker: crate::picker::Picker::default(),
             renaming: None,
+            locked: false,
+            photo_rx: None,
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -263,6 +269,7 @@ impl eframe::App for SintoniaApp {
         self.handle_shortcuts(&ctx);
         self.collect_capture_results();
         self.collect_picked_files();
+        self.collect_photo();
 
         self.missing_plugins_banner(ui);
         egui::Panel::top("menu_bar")
@@ -273,6 +280,15 @@ impl eframe::App for SintoniaApp {
                     .inner_margin(Margin::symmetric(10, 6)),
             )
             .show(ui, |ui| self.menu_bar(ui));
+        egui::Panel::bottom("status_bar")
+            .exact_size(24.0)
+            .frame(
+                Frame::new()
+                    .fill(color::bg())
+                    .stroke(egui::Stroke::new(1.0, color::border()))
+                    .inner_margin(Margin::symmetric(12, 2)),
+            )
+            .show(ui, |ui| self.status_bar(ui));
         egui::Panel::bottom("bottom_bar")
             .exact_size(50.0)
             .frame(
@@ -288,10 +304,19 @@ impl eframe::App for SintoniaApp {
             .exact_size(production_h)
             .show_separator_line(false)
             .frame(Frame::new().fill(color::bg()).inner_margin(Margin::same(6)))
-            .show(ui, |ui| self.production_area(ui));
+            .show(ui, |ui| {
+                if self.locked {
+                    ui.disable();
+                }
+                self.production_area(ui);
+            });
         egui::CentralPanel::default()
             .frame(Frame::new().fill(color::bg()).inner_margin(Margin::same(6)))
-            .show(ui, |ui| self.inputs_area(ui));
+            .show(ui, |ui| {
+                // Travado: entradas e produção não respondem a clique (o mixer de
+                // áudio continua ajustável).
+                self.inputs_area(ui);
+            });
 
         self.show_dialogs(&ctx);
         self.handle_close_request(&ctx);

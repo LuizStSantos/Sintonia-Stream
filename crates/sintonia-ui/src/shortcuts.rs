@@ -26,6 +26,10 @@ const NUMBER_KEYS: [Key; 9] = [
 
 impl SintoniaApp {
     pub(crate) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        // Controles travados: nenhum atalho muda a produção.
+        if self.locked {
+            return;
+        }
         // Atalhos com Ctrl/Cmd e F11 valem mesmo com um campo de texto focado.
         let (open, settings, fullscreen) = ctx.input_mut(|i| {
             (

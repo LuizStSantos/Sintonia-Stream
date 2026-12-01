@@ -1,7 +1,7 @@
-//! Barra inferior: Adicionar Entrada, Gravar, Transmitir (com menu de destinos)
-//! e estatísticas.
+//! Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com
+//! menu de destinos), ícones à direita e a linha de status com FPS/CPU/loudness.
 
-use egui::{Align, CornerRadius, Layout, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align, CornerRadius, Layout, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use sintonia_engine::EngineError;
 use sintonia_engine::core::loudness::format_db;
 use sintonia_engine::core::settings::StreamProtocol;
@@ -12,7 +12,7 @@ use crate::app::SintoniaApp;
 use crate::dialogs::status_dot;
 use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::{labeled_button, paint_fit_text};
+use crate::widgets::{fixed_text, labeled_button, paint_fit_text};
 
 fn output_fill(info: &OutputInfo) -> Option<egui::Color32> {
     match info.state {
@@ -34,11 +34,28 @@ fn state_text(info: &OutputInfo) -> String {
 }
 
 impl SintoniaApp {
+    /// Barra inferior no modelo do vMix: Adicionar Entrada; engrenagem + botão
+    /// para Gravar, Externa, Transmitir, MultiCorder e PlayList; Overlay e os
+    /// ícones (mixer, multiview, foto do Output, cadeado) à direita.
     pub(crate) fn bottom_bar(&mut self, ui: &mut Ui) {
+        const H: f32 = 32.0;
+        const GEAR_W: f32 = 32.0;
+        const ICON_W: f32 = 34.0;
         let full = ui.max_rect();
-        let stats_w = self.paint_stats(ui, full);
-        // Os botões usam só o espaço à esquerda das estatísticas (nunca por cima delas).
-        let left = full.with_max_x(full.max.x - stats_w - 16.0);
+
+        // Direita: ícones (sempre clicáveis, mesmo com os controles travados).
+        let right_w = 92.0 + ICON_W * 4.0 + 4.0 * 4.0;
+        let right = Rect::from_min_max(pos2(full.max.x - right_w, full.min.y), full.max);
+        let mut rui = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(right)
+                .layout(Layout::right_to_left(Align::Center)),
+        );
+        rui.spacing_mut().item_spacing.x = 4.0;
+        self.bottom_icons(&mut rui, vec2(ICON_W, H));
+
+        // Esquerda: ações, recortadas antes dos ícones.
+        let left = full.with_max_x(right.min.x - 12.0);
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(left)
@@ -46,92 +63,247 @@ impl SintoniaApp {
         );
         child.set_clip_rect(left.expand2(vec2(0.0, 4.0)));
         let ui = &mut child;
+        if self.locked {
+            ui.disable();
+        }
         ui.spacing_mut().item_spacing.x = 4.0;
         if labeled_button(
             ui,
             Some(Icon::Plus),
             "Adicionar Entrada",
-            vec2(172.0, 32.0),
+            vec2(172.0, H),
             None,
             true,
         )
         .on_hover_text(
             "Câmera, Blackmagic, NDI, microfone, arquivo ou gerador \
-             (arquivos também podem ser arrastados para a janela)",
+                 (arquivos também podem ser arrastados para a janela)",
         )
         .clicked()
         {
             self.open_add_input();
         }
-        ui.add_space(10.0);
-        self.record_button(ui);
-        ui.add_space(6.0);
-        // Botões "em breve": aparecem só se houver espaço inteiro para eles.
+        ui.add_space(14.0);
+        self.record_button(ui, GEAR_W, H);
+        ui.add_space(14.0);
+        // Botões "em breve" só aparecem se couberem inteiros (o Transmitir sempre).
         let fits = |ui: &Ui, w: f32| ui.available_width() >= w + 8.0;
-        let stream_w = 166.0 + 58.0 + 34.0 + 10.0;
-        if fits(ui, 84.0 + stream_w) {
-            labeled_button(ui, None, "Externa", vec2(84.0, 32.0), None, false)
-                .on_hover_text("Em breve: saída para placa de captura / NDI / câmera virtual");
-            ui.add_space(6.0);
+        let stream_w = GEAR_W + 150.0 + 54.0 + 8.0;
+        let soon = |ui: &mut Ui, label: &str, w: f32, tip: &str| {
+            labeled_button(ui, Some(Icon::Gear), "", vec2(GEAR_W, H), None, false)
+                .on_hover_text(tip);
+            labeled_button(ui, None, label, vec2(w, H), None, false).on_hover_text(tip);
+            ui.add_space(14.0);
+        };
+        if fits(ui, GEAR_W + 96.0 + 18.0 + stream_w) {
+            soon(
+                ui,
+                "Externa",
+                96.0,
+                "Em breve: saída para placa de captura, NDI ou câmera virtual",
+            );
         }
-        self.stream_button(ui);
-        ui.add_space(6.0);
-        for (label, tip) in [
-            (
+        self.stream_button(ui, GEAR_W, H);
+        ui.add_space(14.0);
+        if fits(ui, GEAR_W + 112.0) {
+            soon(
+                ui,
                 "MultiCorder",
+                112.0,
                 "Em breve: gravação individual de cada entrada",
-            ),
-            ("PlayList", "Em breve: playlist automática de entradas"),
-            ("Overlay", "Em breve: sobreposições (lower thirds, logos)"),
-        ] {
-            if fits(ui, 96.0) {
-                labeled_button(ui, None, label, vec2(96.0, 32.0), None, false).on_hover_text(tip);
-            }
+            );
+        }
+        if fits(ui, GEAR_W + 96.0) {
+            soon(
+                ui,
+                "PlayList",
+                96.0,
+                "Em breve: playlist automática de entradas",
+            );
         }
     }
 
-    /// Estatísticas no canto direito; devolve a largura ocupada.
-    fn paint_stats(&self, ui: &Ui, full: egui::Rect) -> f32 {
+    /// Overlay, mixer de áudio, multiview, foto do Output e cadeado (direita → esquerda).
+    fn bottom_icons(&mut self, ui: &mut Ui, size: egui::Vec2) {
+        let lock_fill = self.locked.then_some(color::accent());
+        let lock_icon = if self.locked {
+            Icon::Lock
+        } else {
+            Icon::LockOpen
+        };
+        let tip = if self.locked {
+            "Controles travados (clique para destravar)"
+        } else {
+            "Travar os controles contra clique acidental"
+        };
+        if labeled_button(ui, Some(lock_icon), "", size, lock_fill, true)
+            .on_hover_text(tip)
+            .clicked()
+        {
+            self.locked = !self.locked;
+        }
+        let busy = self.photo_rx.is_some();
+        if labeled_button(ui, Some(Icon::Photo), "", size, None, !busy)
+            .on_hover_text("Foto do Output (PNG na pasta de gravações)")
+            .clicked()
+        {
+            self.take_photo();
+        }
+        labeled_button(ui, Some(Icon::Grid), "", size, None, false)
+            .on_hover_text("Em breve: multiview");
+        let mixer_fill = self
+            .show_audio_mixer
+            .then_some(color::preview().gamma_multiply(0.7));
+        if labeled_button(ui, Some(Icon::Meters), "", size, mixer_fill, true)
+            .on_hover_text("Mostrar/ocultar o mixer de áudio")
+            .clicked()
+        {
+            self.show_audio_mixer = !self.show_audio_mixer;
+        }
+        labeled_button(ui, None, "Overlay", vec2(92.0, size.y), None, false)
+            .on_hover_text("Em breve: overlays do Composer em 4 camadas");
+    }
+
+    /// Linha de status embaixo de tudo: formato, FPS, render, CPU, perdidos e loudness.
+    pub(crate) fn status_bar(&self, ui: &mut Ui) {
         let stats = self.snapshot.mixer.stats;
         let l = self.snapshot.mixer.loudness;
-        let fps_color = if stats.fps + 1.0 < self.engine.format().fps() as f32 {
-            color::warning()
-        } else {
-            color::text_dim()
-        };
-        let font = egui::FontId::proportional(11.0);
-        let painter = ui.painter();
-        let parts = [
-            (format!("FPS {:.0}", stats.fps), fps_color),
-            (
-                format!("  ·  Render {:.1} ms", stats.render_time_ms),
-                color::text_dim(),
-            ),
-            (
-                format!("  ·  Perdidos {}", stats.dropped_frames),
-                color::text_dim(),
-            ),
-            (
-                format!("  ·  Master {} LUFS", format_db(l.integrated)),
-                crate::dialogs::loudness_color(l.in_target()),
-            ),
-        ];
-        let galleys: Vec<_> = parts
-            .into_iter()
-            .map(|(t, c)| (painter.layout_no_wrap(t, font.clone(), c), c))
-            .collect();
-        let total: f32 = galleys.iter().map(|(g, _)| g.size().x).sum();
-        let mut x = full.max.x - total;
-        for (g, c) in galleys {
-            let y = full.center().y - g.size().y / 2.0;
-            let w = g.size().x;
-            painter.galley(pos2(x, y), g, c);
-            x += w;
-        }
-        total
+        let fps_ok = stats.fps + 1.0 >= self.engine.format().fps() as f32;
+        let mono = egui::FontId::monospace(11.5);
+        let dim = color::text_dim();
+        ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            // Larguras fixas: os números mudam sem empurrar os vizinhos.
+            fixed_text(
+                ui,
+                vec2(118.0, 18.0),
+                self.engine.format().label(),
+                egui::FontId::monospace(11.5),
+                color::preview(),
+                egui::Align2::LEFT_CENTER,
+            );
+            fixed_text(
+                ui,
+                vec2(70.0, 18.0),
+                format!("FPS {:.0}", stats.fps),
+                mono.clone(),
+                if fps_ok { dim } else { color::warning() },
+                egui::Align2::LEFT_CENTER,
+            );
+            fixed_text(
+                ui,
+                vec2(128.0, 18.0),
+                format!("Render {:.1} ms", stats.render_time_ms).replace('.', ","),
+                mono.clone(),
+                dim,
+                egui::Align2::LEFT_CENTER,
+            );
+            let cpu = self
+                .snapshot
+                .cpu_percent
+                .map_or("CPU —".to_owned(), |c| format!("CPU {c:.0}%"));
+            fixed_text(
+                ui,
+                vec2(84.0, 18.0),
+                cpu,
+                mono.clone(),
+                dim,
+                egui::Align2::LEFT_CENTER,
+            );
+            fixed_text(
+                ui,
+                vec2(120.0, 18.0),
+                format!("Perdidos {}", stats.dropped_frames),
+                mono.clone(),
+                dim,
+                egui::Align2::LEFT_CENTER,
+            );
+            if self.locked {
+                fixed_text(
+                    ui,
+                    vec2(140.0, 18.0),
+                    "CONTROLES TRAVADOS",
+                    mono.clone(),
+                    color::accent(),
+                    egui::Align2::LEFT_CENTER,
+                );
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                fixed_text(
+                    ui,
+                    vec2(170.0, 18.0),
+                    format!("Master {} LUFS", format_db(l.integrated)),
+                    mono,
+                    crate::dialogs::loudness_color(l.in_target()),
+                    egui::Align2::RIGHT_CENTER,
+                );
+            });
+        });
     }
 
-    fn record_button(&mut self, ui: &mut Ui) {
+    /// Salva o quadro atual do Output em PNG (fora da thread da interface).
+    fn take_photo(&mut self) {
+        let Some((_, frame)) = self.engine.program_frame() else {
+            self.toasts.error("Ainda não há imagem no Output.");
+            return;
+        };
+        let dir = self.engine.settings().recording.directory;
+        let name = chrono::Local::now()
+            .format("Sintonia Foto %Y-%m-%d %H-%M-%S.png")
+            .to_string();
+        let path = dir.join(name);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = self.egui_ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sintonia-foto".into())
+            .spawn(move || {
+                let result = std::fs::create_dir_all(&dir)
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| {
+                        image::save_buffer(
+                            &path,
+                            frame.data(),
+                            frame.width(),
+                            frame.height(),
+                            image::ColorType::Rgba8,
+                        )
+                        .map_err(|e| e.to_string())
+                    })
+                    .map(|()| path);
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+        match spawned {
+            Ok(_) => self.photo_rx = Some(rx),
+            Err(e) => self.toasts.error(format!("Foto: {e}")),
+        }
+    }
+
+    /// Resultado da foto do Output (aviso com o caminho do arquivo).
+    pub(crate) fn collect_photo(&mut self) {
+        let Some(rx) = &self.photo_rx else { return };
+        match rx.try_recv() {
+            Ok(Ok(path)) => {
+                self.photo_rx = None;
+                self.toasts.info(format!("Foto salva: {}", path.display()));
+            }
+            Ok(Err(e)) => {
+                self.photo_rx = None;
+                self.toasts.error(format!("Foto: {e}"));
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.photo_rx = None,
+        }
+    }
+
+    /// Engrenagem (configurações) + Gravar.
+    fn record_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
+        if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
+            .on_hover_text("Configurações de gravação")
+            .clicked()
+        {
+            self.open_recording_dialog();
+        }
         let rec = self.snapshot.recording.clone();
         let rec_label = match rec.state.elapsed() {
             Some(t) => format!("REC {}", format_hms(t)),
@@ -142,7 +314,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::Record),
             &rec_label,
-            vec2(134.0, 32.0),
+            vec2(124.0, h),
             output_fill(&rec),
             true,
         )
@@ -152,16 +324,16 @@ impl SintoniaApp {
         {
             self.toasts.error(format!("Gravação: {e}"));
         }
-        if labeled_button(ui, Some(Icon::Gear), "", vec2(30.0, 32.0), None, true)
-            .on_hover_text("Configurações de gravação")
-            .clicked()
-        {
-            self.open_recording_dialog();
-        }
     }
 
-    /// Botão dividido: o lado esquerdo liga/desliga tudo; a seta abre os destinos.
-    fn stream_button(&mut self, ui: &mut Ui) {
+    /// Engrenagem + Transmitir (liga/desliga tudo) + seta com a lista de destinos.
+    fn stream_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
+        if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
+            .on_hover_text("Configurações de transmissão")
+            .clicked()
+        {
+            self.open_stream_dialog();
+        }
         let streams = self.snapshot.streams.clone();
         let running = streams
             .iter()
@@ -188,7 +360,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::Broadcast),
             &label,
-            vec2(166.0, 32.0),
+            vec2(150.0, h),
             fill,
             true,
         )
@@ -197,7 +369,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::ChevronUp),
             &format!("{running}/{}", streams.len()),
-            vec2(58.0, 32.0),
+            vec2(54.0, h),
             fill.map(|c| c.gamma_multiply(0.85)),
             true,
         )
@@ -218,12 +390,6 @@ impl SintoniaApp {
             .align(egui::RectAlign::TOP_START)
             .width(420.0)
             .show(|ui| self.destinations_menu(ui));
-        if labeled_button(ui, Some(Icon::Gear), "", vec2(30.0, 32.0), None, true)
-            .on_hover_text("Configurações de transmissão")
-            .clicked()
-        {
-            self.open_stream_dialog();
-        }
     }
 
     fn destinations_menu(&mut self, ui: &mut Ui) {

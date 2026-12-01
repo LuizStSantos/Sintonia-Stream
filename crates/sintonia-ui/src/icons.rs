@@ -45,6 +45,11 @@ pub(crate) enum Icon {
     Ndi,
     ColorBars,
     Refresh,
+    Grid,
+    Photo,
+    Lock,
+    LockOpen,
+    Meters,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -421,6 +426,61 @@ impl Icon {
                     color,
                     Stroke::NONE,
                 ));
+            }
+            Self::Grid => {
+                for (x, y) in [(0.12, 0.12), (0.54, 0.12), (0.12, 0.54), (0.54, 0.54)] {
+                    painter.rect_filled(
+                        Rect::from_min_max(p(x, y), p(x + 0.34, y + 0.34)),
+                        CornerRadius::same(1),
+                        color,
+                    );
+                }
+            }
+            Self::Photo => {
+                painter.add(Shape::closed_line(
+                    vec![
+                        p(0.08, 0.32),
+                        p(0.3, 0.32),
+                        p(0.38, 0.18),
+                        p(0.62, 0.18),
+                        p(0.7, 0.32),
+                        p(0.92, 0.32),
+                        p(0.92, 0.82),
+                        p(0.08, 0.82),
+                    ],
+                    stroke,
+                ));
+                painter.circle_stroke(p(0.5, 0.56), s * 0.15, stroke);
+            }
+            Self::Lock | Self::LockOpen => {
+                painter.rect_filled(
+                    Rect::from_min_max(p(0.2, 0.46), p(0.8, 0.9)),
+                    CornerRadius::same(2),
+                    color,
+                );
+                let (from, to) = if self == Self::Lock {
+                    (PI, TAU)
+                } else {
+                    (PI * 1.05, PI * 1.75)
+                };
+                let mut pts = arc(p(0.5, 0.42), s * 0.2, from, to, 12);
+                if self == Self::Lock {
+                    pts.insert(0, p(0.3, 0.48));
+                    pts.push(p(0.7, 0.48));
+                } else {
+                    pts.insert(0, p(0.3, 0.48));
+                }
+                painter.add(Shape::line(pts, stroke));
+            }
+            Self::Meters => {
+                for (i, h) in [0.4f32, 0.62, 0.84].iter().enumerate() {
+                    let x = 0.1 + i as f32 * 0.29;
+                    painter.rect_filled(
+                        Rect::from_min_max(p(x, 0.92 - h), p(x + 0.22, 0.92)),
+                        CornerRadius::ZERO,
+                        color.gamma_multiply(0.55 + 0.15 * i as f32),
+                    );
+                }
             }
             Self::Activity => {
                 painter.add(Shape::line(

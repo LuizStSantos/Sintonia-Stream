@@ -13,12 +13,14 @@ relativos a `crates/sintonia-ui/src/`.
 | Barra superior: marca, menus Arquivo/Configurações/Exibir/Ajuda, AO VIVO/REC | `panels/menu_bar.rs` → `menu_bar`, `menus`, `on_air_indicators` | itens de menu: `menu.rs` (`MenuItem`, `menu_toggle`) |
 | Monitores Preview e Output (cabeçalho com tally, imagem, medidor) | `panels/production.rs` → `production_area`, `monitor` | `widgets.rs` → `tally_header`, `paint_frame` |
 | Barra de mídia (voltar, play, loop, progresso, tempo) | `panels/production.rs` → `media_bar` | `widgets.rs` → `seek_bar`, `time_label`; `Engine::seek/toggle_play` |
-| Coluna de transições: Quick Play, Cut, 1–4, FTB, T-bar | `panels/production.rs` → `transition_panel` | `Engine::quick_play`, `Engine::transition_slot`; mixer: `sintonia-mixer/src/mixer.rs` (`transition`, `cut`, `set_tbar`, `toggle_fade_to_black`); efeitos em `sintonia-mixer/src/compose.rs` |
+| Coluna de transições (modelo do vMix): Quick Play, Cut, 1–4 com seta ▾ (efeito e duração), FTB, T-bar | `panels/production.rs` → `transition_panel`, `transition_row` | `Engine::quick_play`, `Engine::transition_slot`; mixer: `sintonia-mixer/src/mixer.rs` (`transition`, `cut`, `set_tbar`, `toggle_fade_to_black`); efeitos em `sintonia-mixer/src/compose.rs` |
 | Caixas das entradas (número, nome, miniatura, botões) | `panels/inputs.rs` → `inputs_area`, `input_box`, `thumb_overlays` | `Engine::inputs`, `Engine::input_thumbnail` |
 | Menu do botão direito na entrada (Preview, Cut, loop, áudio, renomear, fechar) | `panels/inputs.rs` → `input_context_menu`, `audio_source_menu` | `Engine::set_audio_source`, `Engine::rename_input` |
 | Renomear entrada (duplo clique no nome) | `dialogs/mod.rs` → `rename_dialog` | `Engine::rename_input` |
 | Mixer de áudio (Master + canais, minimizado) | `panels/audio_mixer.rs` → `audio_mixer`, `master_strip`, `audio_mixer_collapsed` | mistura: `sintonia-mixer/src/mixer.rs` (`AudioMixState::mix`) |
-| Barra inferior: Adicionar Entrada, Gravar, Transmitir, estatísticas | `panels/bottom_bar.rs` → `bottom_bar`, `record_button`, `stream_button`, `paint_stats` | `Engine::toggle_recording`, `Engine::toggle_streaming` |
+| Barra inferior (modelo do vMix): Adicionar Entrada, ⚙ + Gravar, ⚙ + Transmitir, em breve | `panels/bottom_bar.rs` → `bottom_bar`, `record_button`, `stream_button` | `Engine::toggle_recording`, `Engine::toggle_streaming` |
+| Ícones da direita: Overlay, mixer, multiview, foto do Output, cadeado | `panels/bottom_bar.rs` → `bottom_icons`, `take_photo` | cadeado: `SintoniaApp::locked` (desliga produção, entradas e atalhos) |
+| Linha de status (formato, FPS, render, CPU, perdidos, loudness) | `panels/bottom_bar.rs` → `status_bar` | CPU: `CpuSampler` em `sintonia-engine/src/engine.rs` |
 | Menu de destinos do Transmitir (seta ▴) | `panels/bottom_bar.rs` → `destinations_menu` | `Engine::toggle_stream_destination` |
 | Avisos no canto (toasts) | `toasts.rs` | — |
 | Atalhos de teclado (1–9, Espaço, Enter, F, P, Ctrl+O, Ctrl+, F11) | `shortcuts.rs` → `handle_shortcuts` | — |

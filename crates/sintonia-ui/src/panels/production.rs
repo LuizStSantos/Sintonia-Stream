@@ -4,7 +4,7 @@ use egui::{
     Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
     Ui, vec2,
 };
-use sintonia_engine::core::state::{InputKind, PlaybackState};
+use sintonia_engine::core::state::PlaybackState;
 use sintonia_engine::core::{InputId, TransitionKind};
 
 use crate::app::SintoniaApp;
@@ -201,12 +201,25 @@ impl SintoniaApp {
                 );
                 return;
             };
-            if info.kind == InputKind::Image {
-                icon_label(ui, Icon::Image, 16.0, color::text_dim());
-                ui.label(
-                    RichText::new(format!("Imagem — {}", info.title))
-                        .color(color::text_dim())
-                        .small(),
+            if !info.kind.has_timeline() {
+                // Imagem e fontes ao vivo: sem play/pause nem linha do tempo.
+                icon_label(
+                    ui,
+                    crate::icons::kind_icon(info.kind),
+                    16.0,
+                    color::text_dim(),
+                );
+                let text = match (&info.device, &info.state) {
+                    (_, PlaybackState::Error(e)) if info.kind.is_live() => {
+                        format!("{} — {e} · reconectando…", info.title)
+                    }
+                    (Some(device), _) => format!("Ao vivo — {device}"),
+                    (None, _) if info.kind.is_live() => format!("Ao vivo — {}", info.title),
+                    (None, _) => format!("{} — {}", info.kind.label(), info.title),
+                };
+                ui.add(
+                    egui::Label::new(RichText::new(text).color(color::text_dim()).small())
+                        .truncate(),
                 );
                 return;
             }

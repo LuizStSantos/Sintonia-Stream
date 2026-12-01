@@ -55,10 +55,13 @@ impl SintoniaApp {
             None,
             true,
         )
-        .on_hover_text("Adicionar vídeo, imagem ou áudio (ou arraste arquivos para a janela)")
+        .on_hover_text(
+            "Câmera, Blackmagic, NDI, microfone, arquivo ou gerador \
+             (arquivos também podem ser arrastados para a janela)",
+        )
         .clicked()
         {
-            self.pick_files();
+            self.open_add_input();
         }
         ui.add_space(10.0);
         self.record_button(ui);

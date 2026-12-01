@@ -2,7 +2,9 @@
 //!
 //! Fachada única usada pela interface. Orquestra:
 //!
-//! - **entradas** (`sintonia-media`): abrir/fechar arquivos, play/pause/seek/loop, áudio;
+//! - **entradas** (`sintonia-media`): arquivos (play/pause/seek/loop) e fontes ao vivo
+//!   (câmeras USB/virtuais, Blackmagic, NDI, microfones, gerador), áudio de uma
+//!   entrada usado por outra (câmera + microfone);
 //! - **mixer** (`sintonia-mixer`): Preview/Program, transições, T-bar, FTB;
 //! - **saídas** (`sintonia-output`): até 3 destinos de Stream e a Gravação;
 //! - **automação**: auto play ao entrar no Program e auto pause ao sair (como no vMix).
@@ -12,6 +14,7 @@
 
 mod engine;
 mod error;
+mod source;
 
 pub use engine::{Diagnostics, Engine, EngineSnapshot, MonitorInfo, free_space};
 pub use error::{EngineError, EngineResult};

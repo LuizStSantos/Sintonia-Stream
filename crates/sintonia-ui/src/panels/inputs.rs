@@ -4,6 +4,7 @@ use egui::{
     Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, ScrollArea, Sense,
     Stroke, StrokeKind, Ui, pos2, vec2,
 };
+use sintonia_engine::core::InputId;
 use sintonia_engine::core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_engine::core::time::format_hms;
 
@@ -133,11 +134,7 @@ impl SintoniaApp {
                 color::text()
             },
         );
-        let kind_icon = match info.kind {
-            InputKind::Video => Icon::Film,
-            InputKind::Image => Icon::Image,
-            InputKind::Audio => Icon::Music,
-        };
+        let kind_icon = crate::icons::kind_icon(info.kind);
         let header_fg = if tally.is_some() {
             color::on_color()
         } else {
@@ -175,19 +172,27 @@ impl SintoniaApp {
             ui.scope_id().with(("thumb", info.id.raw())),
             Sense::click(),
         );
-        if info.has_video || info.kind != InputKind::Audio {
-            paint_frame(ui, thumb, self.textures.thumb(info.id));
-        } else {
+        // Só áudio (arquivo de música, microfone, tom): ícone no lugar da imagem.
+        let audio_only = matches!(info.kind, InputKind::Audio | InputKind::AudioDevice)
+            || (info.kind == InputKind::Generator && info.has_audio && !info.has_video);
+        if audio_only {
             painter.rect_filled(
                 thumb,
                 CornerRadius::ZERO,
                 Color32::from_rgb(0x10, 0x14, 0x1c),
             );
-            Icon::Music.paint(
+            let icon = if info.kind == InputKind::Generator {
+                Icon::Music
+            } else {
+                kind_icon
+            };
+            icon.paint(
                 &painter,
                 Rect::from_center_size(thumb.center(), egui::Vec2::splat(52.0)),
                 color::text_dim(),
             );
+        } else {
+            paint_frame(ui, thumb, self.textures.thumb(info.id));
         }
         self.thumb_overlays(ui, thumb, info);
         if response.hovered() {
@@ -204,11 +209,21 @@ impl SintoniaApp {
         if response.double_clicked() {
             let _ = self.engine.toggle_play(info.id);
         }
+        let origin = match &info.device {
+            Some(device) => format!("{} — {device}", info.kind.label()),
+            None => info.path.display().to_string(),
+        };
+        let audio_note = match info.audio_from.and_then(|id| self.input_title(id)) {
+            Some(t) => format!("\nÁudio de: {t}"),
+            None => String::new(),
+        };
+        let gestures = if info.kind.is_live() {
+            "Clique: Preview • Botão direito: opções"
+        } else {
+            "Clique: Preview • Duplo clique: Play/Pause • Botão direito: opções"
+        };
         response
-            .on_hover_text(format!(
-                "{}\nClique: Preview • Duplo clique: Play/Pause • Botão direito: opções",
-                info.path.display()
-            ))
+            .on_hover_text(format!("{origin}{audio_note}\n{gestures}"))
             .context_menu(|ui| self.input_context_menu(ui, info));
 
         // ---- botões rápidos
@@ -261,7 +276,7 @@ impl SintoniaApp {
                 }
                 ui.add(b).on_hover_text(tip).clicked()
             };
-            if info.kind != InputKind::Image
+            if info.kind.has_timeline()
                 && icon_button(
                     ui,
                     Icon::Loop,
@@ -272,7 +287,14 @@ impl SintoniaApp {
             {
                 let _ = self.engine.set_looping(info.id, !info.looping);
             }
-            if info.has_audio {
+            if let Some(user) = info.audio_used_by {
+                // O som desta entrada sai pelo canal de outra: M/A ficam lá.
+                let text = format!("áudio → {}", self.input_title(user).unwrap_or_default());
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.0).color(color::text_dim()))
+                        .truncate(),
+                );
+            } else if info.has_audio {
                 if toggle(ui, "M", info.muted, color::program(), "Silenciar (mute)") {
                     let _ = self.engine.set_muted(info.id, !info.muted);
                 }
@@ -309,17 +331,29 @@ impl SintoniaApp {
             PlaybackState::Loading => (Icon::More, light),
             PlaybackState::Error(_) => (Icon::Warning, color::warning()),
         };
-        if info.kind != InputKind::Image {
+        // Fonte ao vivo está sempre rodando: o selo só aparece se algo der errado
+        // (ou enquanto abre); arquivos mostram tocando/pausado/fim.
+        let show_state = if info.kind.is_live() {
+            !matches!(info.state, PlaybackState::Playing)
+        } else {
+            info.kind != InputKind::Image
+        };
+        if show_state {
             let r = Rect::from_min_size(thumb.min + vec2(4.0, 4.0), vec2(22.0, 18.0));
             painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(170));
             state.0.paint(&painter, r.shrink(4.0), state.1);
         }
         if let PlaybackState::Error(msg) = &info.state {
+            let msg = if info.kind.is_live() {
+                format!("{msg} · reconectando…")
+            } else {
+                msg.clone()
+            };
             crate::widgets::paint_fit_text(
                 &painter,
                 thumb.center(),
                 Align2::CENTER_CENTER,
-                msg.clone(),
+                msg,
                 FontId::proportional(11.0),
                 color::warning(),
                 thumb.width() - 16.0,
@@ -327,7 +361,7 @@ impl SintoniaApp {
         }
         // Tempo restante (canto inferior direito), como nos switchers.
         if let (Some(pos), Some(dur)) = (info.position, info.duration)
-            && info.kind != InputKind::Image
+            && info.kind.has_timeline()
         {
             let remaining = dur.saturating_sub(pos);
             let text = format!("-{}", format_hms(remaining));
@@ -344,6 +378,15 @@ impl SintoniaApp {
             let meter = Rect::from_min_max(pos2(thumb.min.x, thumb.max.y - 5.0), thumb.max);
             paint_horizontal_meter(ui, meter, info.levels);
         }
+    }
+
+    /// "N · Título" de uma entrada.
+    pub(crate) fn input_title(&self, id: InputId) -> Option<String> {
+        self.snapshot
+            .inputs
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| format!("{} · {}", i.number, i.title))
     }
 
     fn input_context_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
@@ -366,7 +409,7 @@ impl SintoniaApp {
             ui.close();
             self.engine.cut_input(info.id);
         }
-        if info.kind != InputKind::Image {
+        if info.kind.has_timeline() {
             ui.separator();
             let playing = matches!(info.state, PlaybackState::Playing);
             let (icon, text) = if playing {
@@ -391,17 +434,30 @@ impl SintoniaApp {
                 let _ = self.engine.set_looping(info.id, looping);
             }
         }
-        if info.has_audio {
+        if info.has_audio && info.audio_used_by.is_none() {
             let mut follow = info.audio_follow_video;
             if menu_toggle(ui, &mut follow, "Áudio automático (segue o vídeo)").changed() {
                 let _ = self.engine.set_audio_follow_video(info.id, follow);
             }
         }
+        if info.has_video
+            || matches!(
+                info.kind,
+                InputKind::Camera | InputKind::Blackmagic | InputKind::Ndi
+            )
+        {
+            self.audio_source_menu(ui, info);
+        }
+        if let Some(user) = info.audio_used_by.and_then(|id| self.input_title(id)) {
+            ui.separator();
+            menu_header(ui, &format!("Áudio usado por {user}"));
+        }
         ui.separator();
-        if MenuItem::new("Mostrar arquivo na pasta")
-            .icon(Icon::Folder)
-            .show(ui)
-            .clicked()
+        if !info.kind.is_live()
+            && MenuItem::new("Mostrar arquivo na pasta")
+                .icon(Icon::Folder)
+                .show(ui)
+                .clicked()
         {
             ui.close();
             if let Some(dir) = info.path.parent() {
@@ -416,6 +472,49 @@ impl SintoniaApp {
         {
             ui.close();
             self.engine.remove_input(info.id);
+        }
+    }
+
+    /// Escolha do áudio de uma entrada de vídeo: o próprio ou o de outra entrada
+    /// (ex.: câmera USB + microfone P2).
+    fn audio_source_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
+        let candidates: Vec<(InputId, String)> = self
+            .snapshot
+            .inputs
+            .iter()
+            // Só entradas de áudio (microfone, música, tom): é o som que a câmera "pega".
+            .filter(|o| {
+                o.id != info.id
+                    && o.has_audio
+                    && !o.has_video
+                    && o.audio_from.is_none()
+                    && o.audio_used_by.is_none_or(|u| u == info.id)
+            })
+            .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
+            .collect();
+        ui.separator();
+        menu_header(ui, "Áudio desta entrada");
+        if MenuItem::new("Próprio")
+            .selected(info.audio_from.is_none())
+            .show(ui)
+            .clicked()
+        {
+            ui.close();
+            if let Err(e) = self.engine.set_audio_source(info.id, None) {
+                self.toasts.error(format!("Áudio: {e}"));
+            }
+        }
+        for (id, title) in candidates {
+            if MenuItem::new(&format!("Usar o áudio de {title}"))
+                .selected(info.audio_from == Some(id))
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                if let Err(e) = self.engine.set_audio_source(info.id, Some(id)) {
+                    self.toasts.error(format!("Áudio: {e}"));
+                }
+            }
         }
     }
 }

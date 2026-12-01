@@ -40,8 +40,13 @@ PLUGINS = [
     "mediafoundation", "nvcodec", "qsv", "amfcodec", "d3d11", "d3d12",
     # transmissão
     "rtmp2", "rtmp", "srt",
-    # saída de áudio para fones/caixas (monitor)
-    "wasapi", "wasapi2", "directsound",
+    # saída de áudio para fones/caixas (monitor) e entrada de microfones/placas de som
+    "wasapi", "wasapi2", "directsound", "asio",
+    # câmeras: USB/virtuais (Media Foundation, KS, DirectShow), Blackmagic e NDI
+    # (DeckLink e NDI exigem o driver Desktop Video / o NDI Runtime instalados)
+    "winks", "directshow", "decklink", "ndi",
+    # geradores de teste (barras de cor e tom)
+    "videotestsrc", "audiotestsrc",
 ]
 
 # DLLs do próprio Windows / runtime do sistema (não são copiadas).

@@ -1,6 +1,7 @@
 //! # sintonia-media
 //!
-//! Entradas de mídia baseadas em GStreamer.
+//! Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
+//! ao vivo ([`CaptureInput`]: câmeras, Blackmagic, NDI, microfones, gerador).
 //!
 //! Cada entrada roda em um **pipeline GStreamer independente** que decodifica,
 //! converte para o formato do projeto (RGBA na resolução do projeto e áudio
@@ -10,10 +11,15 @@
 //!
 //! [`SourceHandle`]: sintonia_mixer::SourceHandle
 
+mod branch;
+mod capture;
+mod devices;
 mod error;
 mod file_input;
 mod util;
 
+pub use capture::{CaptureInput, LiveAudio, LiveSpec, LiveVideo};
+pub use devices::{DeviceHandle, DeviceWatcher};
 pub use error::{MediaError, MediaResult};
 pub use file_input::{FileInput, detect_kind};
 
@@ -59,6 +65,47 @@ fn register_bundled_plugins() {
 /// Versão do runtime GStreamer carregado.
 pub fn gstreamer_version() -> String {
     gst::version_string().to_string()
+}
+
+/// Tipos de captura e se o plugin do GStreamer existe neste computador
+/// (rótulo para o Diagnóstico, disponível?). Blackmagic e NDI ainda dependem
+/// do driver Desktop Video / do NDI Runtime para achar aparelhos.
+pub fn capture_support() -> Vec<(&'static str, bool)> {
+    let has = |names: &[&str]| names.iter().any(|n| gst::ElementFactory::find(n).is_some());
+    let mut out = Vec::new();
+    if cfg!(target_os = "windows") {
+        out.push((
+            "Câmeras USB e virtuais (Media Foundation)",
+            has(&["mfvideosrc"]),
+        ));
+        out.push(("Câmeras e placas (Kernel Streaming)", has(&["ksvideosrc"])));
+        out.push(("Câmeras virtuais (DirectShow)", has(&["dshowvideosrc"])));
+        out.push((
+            "Microfones e placas de som (WASAPI)",
+            has(&["wasapi2src", "wasapisrc"]),
+        ));
+        out.push(("Interfaces de áudio (ASIO)", has(&["asiosrc"])));
+    } else if cfg!(target_os = "macos") {
+        out.push((
+            "Câmeras USB e virtuais (AVFoundation)",
+            has(&["avfvideosrc"]),
+        ));
+        out.push((
+            "Microfones e placas de som (Core Audio)",
+            has(&["osxaudiosrc"]),
+        ));
+    } else {
+        out.push(("Câmeras USB e virtuais (V4L2)", has(&["v4l2src"])));
+        out.push(("Câmeras (PipeWire)", has(&["pipewiresrc"])));
+        out.push((
+            "Microfones e placas de som (PulseAudio/PipeWire)",
+            has(&["pulsesrc", "pipewiresrc"]),
+        ));
+    }
+    out.push(("Blackmagic DeckLink", has(&["decklinkvideosrc"])));
+    out.push(("NDI", has(&["ndisrc"])));
+    out.push(("Webcams MJPEG", has(&["jpegdec"])));
+    out
 }
 
 /// Lista os elementos (dentre `names`) que não estão instalados.

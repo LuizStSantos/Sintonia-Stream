@@ -61,6 +61,14 @@ impl SintoniaApp {
             menu_spacing(ui);
             if MenuItem::new("Adicionar entrada…")
                 .icon(Icon::Plus)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_add_input();
+            }
+            if MenuItem::new("Abrir arquivos…")
+                .icon(Icon::Film)
                 .shortcut(command_shortcut("O"))
                 .show(ui)
                 .clicked()

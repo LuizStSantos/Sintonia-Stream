@@ -10,8 +10,22 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 ## O que já faz (0.1)
 
 - **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela ou use
-  **Adicionar Entrada**. Cada entrada mostra miniatura ao vivo, número, tempo
+  **Abrir arquivos** (`Ctrl+O`). Cada entrada mostra miniatura ao vivo, número, tempo
   restante, estado e medidor de áudio; play/pause, voltar ao início, seek e loop.
+- **Câmeras e microfones ao vivo** — botão **Adicionar Entrada**, como no vMix:
+  - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
+    de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);
+  - **Blackmagic**: DeckLink, UltraStudio e Intensity, com o áudio SDI/HDMI embutido
+    (precisa do driver *Blackmagic Desktop Video*);
+  - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*);
+  - **Microfone / Áudio**: entrada P2, microfone USB, placa de som (WASAPI, Core Audio,
+    PulseAudio/PipeWire) e interfaces **ASIO**;
+  - **Gerador**: barras de cor e tom de 1 kHz para testes.
+
+  A lista acompanha o que é plugado/desplugado. A câmera pode usar o **áudio de outro
+  dispositivo** (ex.: webcam + microfone P2) ou de uma **entrada de áudio** já
+  adicionada (botão direito na câmera → *Áudio desta entrada*): o som passa a seguir
+  o vídeo da câmera. Se o sinal cair, a entrada mostra o aviso e reconecta sozinha.
 - **Preview / Output** — clique numa entrada para mandá-la ao **Preview** (verde);
   **Quick Play** faz a transição para o **Output** (vermelho) e os dois trocam de
   lugar, como num switcher profissional.
@@ -48,7 +62,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `Enter` | Cut |
 | `F` | Fade To Black |
 | `P` | Play/Pause da entrada no Preview |
-| `Ctrl+O` (`Cmd+O` no macOS) | Adicionar entrada |
+| `Ctrl+O` (`Cmd+O` no macOS) | Abrir arquivos como entradas |
 | `Ctrl+,` (`Cmd+,` no macOS) | Configurações |
 | `F11` | Tela cheia |
 | `Esc` | Fecha a janela aberta (como Cancelar) |

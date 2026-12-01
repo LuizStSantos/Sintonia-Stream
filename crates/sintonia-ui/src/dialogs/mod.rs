@@ -1,5 +1,6 @@
 //! Janelas: Transmissão, Gravação, Configurações e Loudness do master.
 
+mod add_input;
 mod loudness;
 mod recording;
 mod settings;
@@ -15,6 +16,7 @@ use sintonia_engine::core::settings::{EncoderPreset, EncoderSettings, QualityPre
 use crate::app::SintoniaApp;
 use crate::theme::{self, color};
 
+pub(crate) use add_input::{AddInputDialog, AddTab};
 pub(crate) use recording::RecordingDialog;
 pub(crate) use settings::{SettingsDialog, SettingsPage};
 pub(crate) use stream::{StreamDialog, status_line as stream_status_line};
@@ -22,6 +24,9 @@ pub(crate) use stream::{StreamDialog, status_line as stream_status_line};
 /// Janelas abertas (cada uma guarda um rascunho editável das configurações).
 #[derive(Default)]
 pub(crate) struct Dialogs {
+    pub add_input: Option<AddInputDialog>,
+    /// Última aba usada na janela Adicionar Entrada (na sessão).
+    pub last_add_tab: Option<AddTab>,
     pub stream: Option<StreamDialog>,
     pub recording: Option<RecordingDialog>,
     pub settings: Option<SettingsDialog>,
@@ -33,9 +38,17 @@ impl SintoniaApp {
     /// Só uma janela de edição por vez (Transmissão, Gravação ou Configurações):
     /// abrir uma fecha as outras, para nunca ficarem empilhadas umas sobre as outras.
     fn close_editing_dialogs(&mut self) {
+        self.dialogs.add_input = None;
         self.dialogs.stream = None;
         self.dialogs.recording = None;
         self.dialogs.settings = None;
+    }
+
+    /// Janela Adicionar Entrada (na última aba usada; na primeira vez, Câmera).
+    pub(crate) fn open_add_input(&mut self) {
+        let tab = self.dialogs.last_add_tab.unwrap_or(AddTab::Camera);
+        self.close_editing_dialogs();
+        self.dialogs.add_input = Some(AddInputDialog::new(tab));
     }
 
     pub(crate) fn open_stream_dialog(&mut self) {
@@ -62,13 +75,21 @@ impl SintoniaApp {
             && !egui::Popup::is_any_open(ctx)
             && !ctx.egui_wants_keyboard_input();
         if escape {
-            let editing = self.dialogs.stream.is_some()
+            let editing = self.dialogs.add_input.is_some()
+                || self.dialogs.stream.is_some()
                 || self.dialogs.recording.is_some()
                 || self.dialogs.settings.is_some();
             if editing {
                 self.close_editing_dialogs();
             } else {
                 self.dialogs.loudness = false;
+            }
+        }
+        if let Some(mut d) = self.dialogs.add_input.take() {
+            let keep = d.show(ctx, self);
+            self.dialogs.last_add_tab = Some(d.tab());
+            if keep && self.dialogs.add_input.is_none() {
+                self.dialogs.add_input = Some(d);
             }
         }
         if let Some(mut d) = self.dialogs.stream.take()

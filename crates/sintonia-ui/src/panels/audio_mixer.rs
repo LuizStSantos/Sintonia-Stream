@@ -188,7 +188,12 @@ impl SintoniaApp {
                     ui.add_space(2.0);
                     let mixer = self.snapshot.mixer.clone();
                     let inputs = self.snapshot.inputs.clone();
-                    for info in inputs.iter().filter(|i| i.has_audio) {
+                    // O áudio usado por outra entrada (microfone de uma câmera) aparece
+                    // no canal dela, não num canal próprio.
+                    for info in inputs
+                        .iter()
+                        .filter(|i| i.has_audio && i.audio_used_by.is_none())
+                    {
                         let highlight = if mixer.program == Some(info.id) {
                             Some(color::program())
                         } else if mixer.preview == Some(info.id) {

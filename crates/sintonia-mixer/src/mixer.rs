@@ -568,6 +568,11 @@ impl AudioMixState {
 
         let mut seen = Vec::with_capacity(plan.audio_weights.len());
         for (id, src, on_air) in &plan.audio_weights {
+            // Áudio usado por outra entrada (ex.: microfone de uma câmera): entra
+            // pela entrada que o usa, nunca sozinho (senão sairia em dobro).
+            if src.controls.is_routed() {
+                continue;
+            }
             seen.push(*id);
             src.audio.lock().pull(&mut self.scratch);
 
@@ -902,6 +907,41 @@ mod tests {
         assert_eq!(last.video.pixel(0, 0), Some(RED));
         // Somente a fonte `a` (0.5) deve estar no master.
         assert!(last.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn camera_uses_audio_routed_from_microphone() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam, mic) = (InputId::from_raw(1), InputId::from_raw(2));
+        // Microfone: áudio sempre no master por conta própria...
+        let mic_src = source(BLUE);
+        mic_src.controls.set_follow_video(false);
+        mic_src.audio.lock().push(&vec![0.25; 48_000]);
+        // ...mas foi ligado à câmera: o áudio passa a seguir o vídeo da câmera.
+        mic_src.controls.set_routed(true);
+        let cam_src = source(RED);
+        let linked = SourceHandle {
+            video: Arc::clone(&cam_src.video),
+            audio: mic_src.audio.clone(),
+            controls: Arc::clone(&cam_src.controls),
+        };
+        m.add_source(mic, mic_src);
+        m.add_source(cam, linked);
+        m.set_preview(Some(cam));
+        m.cut();
+
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        let ticks = sink.0.lock();
+        let last = ticks.last().expect("ticks");
+        // Uma vez só (0.25), não em dobro (0.5).
+        assert!(
+            last.audio.iter().all(|s| (*s - 0.25).abs() < 1e-6),
+            "{:?}",
+            &last.audio[..4]
+        );
     }
 
     #[test]

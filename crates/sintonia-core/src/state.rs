@@ -19,6 +19,16 @@ pub enum InputKind {
     Image,
     /// Arquivo somente de áudio.
     Audio,
+    /// Câmera USB, câmera virtual ou placa de captura genérica (ao vivo).
+    Camera,
+    /// Placa Blackmagic (DeckLink, UltraStudio, Intensity), com áudio embutido.
+    Blackmagic,
+    /// Fonte NDI da rede, com áudio embutido.
+    Ndi,
+    /// Microfone ou linha: entrada P2, USB, placa de som ou interface ASIO.
+    AudioDevice,
+    /// Gerador de teste: barras de cor e/ou tom de 1 kHz.
+    Generator,
 }
 
 impl InputKind {
@@ -27,7 +37,25 @@ impl InputKind {
             Self::Video => "Vídeo",
             Self::Image => "Imagem",
             Self::Audio => "Áudio",
+            Self::Camera => "Câmera",
+            Self::Blackmagic => "Blackmagic",
+            Self::Ndi => "NDI",
+            Self::AudioDevice => "Microfone",
+            Self::Generator => "Gerador",
         }
+    }
+
+    /// Fonte ao vivo: sempre rodando, sem play/pause, seek nem loop.
+    pub const fn is_live(self) -> bool {
+        matches!(
+            self,
+            Self::Camera | Self::Blackmagic | Self::Ndi | Self::AudioDevice | Self::Generator
+        )
+    }
+
+    /// Tem linha do tempo (barra de progresso, seek, loop).
+    pub const fn has_timeline(self) -> bool {
+        matches!(self, Self::Video | Self::Audio)
     }
 }
 
@@ -66,6 +94,12 @@ pub struct InputInfo {
     pub muted: bool,
     pub audio_follow_video: bool,
     pub levels: [f32; 2],
+    /// Dispositivo de captura (nome e API), para entradas ao vivo.
+    pub device: Option<String>,
+    /// Esta entrada usa o áudio de outra entrada (ex.: câmera + microfone).
+    pub audio_from: Option<InputId>,
+    /// O áudio desta entrada está sendo usado por outra entrada.
+    pub audio_used_by: Option<InputId>,
 }
 
 /// Estado de uma saída (stream ou gravação).

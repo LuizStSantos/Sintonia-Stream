@@ -19,10 +19,17 @@
 
 ## Fluxo de um quadro
 
-1. **Entrada** (`sintonia-media::FileInput`): `uridecodebin` → conversão para RGBA na
-   resolução do projeto → `appsink` (sincronizado ao relógio) publica no `FrameSlot`.
-   O áudio vira F32 48 kHz estéreo e entra num `AudioRing` (buffer com colchão
-   anti-jitter de 60 ms).
+1. **Entrada** (`sintonia-media`): arquivos (`FileInput`: `uridecodebin`) ou fontes
+   ao vivo (`CaptureInput`: câmera/placa → `decodebin`, `ndisrc` → `ndisrcdemux`,
+   microfone, gerador). Os ramos comuns (`branch.rs`) convertem para RGBA na
+   resolução do projeto → `appsink` publica no `FrameSlot` (arquivos sincronizados
+   ao relógio; ao vivo sem sincronizar, com filas que descartam o excesso). O áudio
+   vira F32 48 kHz estéreo e entra num `AudioRing` (colchão anti-jitter de 60 ms).
+   Os dispositivos são descobertos por um `DeviceMonitor` sempre ligado
+   (`DeviceWatcher`), que acompanha o que é plugado e as fontes NDI da rede.
+   Uma entrada pode usar o áudio de outra (câmera + microfone): a engine registra
+   no mixer o vídeo da câmera com o `AudioRing` do microfone, e o microfone é
+   marcado como `routed` para não ser somado duas vezes.
 2. **Mixer** (`sintonia-mixer::Mixer`): a cada 1/fps segundos (relógio ideal, sem
    deriva) pega o quadro mais recente de cada fonte, compõe Preview e Program
    (transição, FTB), mistura o áudio (áudio segue o vídeo, rampas anti-estalo) e

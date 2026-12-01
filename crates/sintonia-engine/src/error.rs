@@ -36,6 +36,12 @@ pub enum EngineError {
         source: std::io::Error,
     },
 
+    #[error("dispositivo não encontrado (foi desconectado?): {0}")]
+    DeviceNotFound(String),
+
+    #[error("{0}")]
+    InvalidCapture(String),
+
     #[error("{0}")]
     Multiple(String),
 }

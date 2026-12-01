@@ -1,0 +1,396 @@
+//! Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador.
+//!
+//! ```text
+//! vídeo:  <fonte do dispositivo> ─ decodebin ──────┐   (MJPEG/H.264 de webcams)
+//!         ndisrc ─ ndisrcdemux ─ vídeo / áudio ─────┤
+//!         videotestsrc (barras de cor) ─────────────┤─ ramos comuns (branch.rs)
+//! áudio:  decklinkaudiosrc (embutido na Blackmagic) ┤
+//!         <microfone/placa de som> | audiotestsrc ──┘
+//! ```
+//!
+//! Fontes ao vivo não têm play/pause, seek nem loop: estão sempre rodando. Se o
+//! dispositivo cai (cabo, driver, rede NDI), a entrada mostra o erro e tenta
+//! reabrir sozinha a cada poucos segundos.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use gst::prelude::*;
+use parking_lot::Mutex;
+use sintonia_core::state::{InputInfo, InputKind, PlaybackState};
+use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
+use sintonia_mixer::SourceHandle;
+
+use crate::branch::Branches;
+use crate::devices::DeviceHandle;
+use crate::error::{MediaError, MediaResult};
+use crate::util::make;
+
+/// Intervalo entre tentativas de reabrir um dispositivo que caiu.
+const RETRY_EVERY: Duration = Duration::from_secs(3);
+
+/// Origem do vídeo de uma entrada ao vivo.
+#[derive(Debug, Clone)]
+pub enum LiveVideo {
+    Device(DeviceHandle),
+    /// Barras de cor SMPTE (gerador de teste).
+    ColorBars,
+}
+
+/// Origem do áudio de uma entrada ao vivo.
+#[derive(Debug, Clone)]
+pub enum LiveAudio {
+    /// Áudio que vem com o vídeo (SDI/HDMI da Blackmagic, NDI).
+    Embedded,
+    /// Microfone, linha ou placa de som.
+    Device(DeviceHandle),
+    /// Tom de 1 kHz a −20 dBFS.
+    Tone,
+}
+
+/// O que abrir.
+#[derive(Debug, Clone)]
+pub struct LiveSpec {
+    pub kind: InputKind,
+    pub title: String,
+    /// Descrição do dispositivo para a interface ("Logitech C920 (Media Foundation)").
+    pub device: Option<String>,
+    pub video: Option<LiveVideo>,
+    pub audio: Option<LiveAudio>,
+}
+
+#[derive(Debug)]
+struct Shared {
+    state: Mutex<PlaybackState>,
+    has_video: Arc<AtomicBool>,
+    has_audio: Arc<AtomicBool>,
+    stop: AtomicBool,
+}
+
+/// Uma entrada ao vivo com seu próprio pipeline GStreamer.
+pub struct CaptureInput {
+    id: InputId,
+    title: String,
+    kind: InputKind,
+    device: Option<String>,
+    pipeline: gst::Pipeline,
+    handle: SourceHandle,
+    thumbnail: Arc<FrameSlot>,
+    shared: Arc<Shared>,
+    bus_thread: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for CaptureInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaptureInput")
+            .field("id", &self.id)
+            .field("title", &self.title)
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
+
+impl CaptureInput {
+    /// Abre a fonte e já começa a rodar.
+    pub fn open(spec: LiveSpec, format: VideoFormat) -> MediaResult<Self> {
+        if spec.video.is_none() && spec.audio.is_none() {
+            return Err(MediaError::Gst(
+                "entrada ao vivo sem vídeo nem áudio".into(),
+            ));
+        }
+        if spec.video.is_none() && matches!(spec.audio, Some(LiveAudio::Embedded)) {
+            return Err(MediaError::Gst(
+                "áudio embutido precisa de uma fonte de vídeo".into(),
+            ));
+        }
+        let id = InputId::next();
+        let pipeline = gst::Pipeline::with_name(&format!("live-{}", id.raw()));
+        let handle = SourceHandle::new();
+        let thumbnail = Arc::new(FrameSlot::new());
+        let shared = Arc::new(Shared {
+            state: Mutex::new(PlaybackState::Loading),
+            has_video: Arc::new(AtomicBool::new(false)),
+            has_audio: Arc::new(AtomicBool::new(false)),
+            stop: AtomicBool::new(false),
+        });
+        let branches = Arc::new(Branches {
+            pipeline: pipeline.downgrade(),
+            format,
+            is_image: false,
+            live: true,
+            want_video: spec.video.is_some(),
+            want_audio: matches!(spec.audio, Some(LiveAudio::Embedded)),
+            handle: handle.clone(),
+            thumbnail: Arc::clone(&thumbnail),
+            has_video: Arc::clone(&shared.has_video),
+            has_audio: Arc::clone(&shared.has_audio),
+            heads: Default::default(),
+        });
+
+        if let Err(e) = build(&pipeline, &spec, &branches, &shared) {
+            let _ = pipeline.set_state(gst::State::Null);
+            return Err(e);
+        }
+
+        let bus = pipeline
+            .bus()
+            .ok_or_else(|| MediaError::Gst("pipeline sem bus".into()))?;
+        if let Err(e) = pipeline.set_state(gst::State::Playing) {
+            let detail = first_error(&bus).unwrap_or_else(|| e.to_string());
+            let _ = pipeline.set_state(gst::State::Null);
+            return Err(MediaError::Gst(format!("não foi possível abrir: {detail}")));
+        }
+        let bus_thread = {
+            let pipeline = pipeline.downgrade();
+            let shared = Arc::clone(&shared);
+            let audio = handle.audio.clone();
+            let name = spec.title.clone();
+            thread::Builder::new()
+                .name(format!("live-bus-{}", id.raw()))
+                .spawn(move || bus_loop(&bus, &pipeline, &shared, &audio, &name))
+                .map_err(|e| MediaError::Gst(format!("thread do bus: {e}")))?
+        };
+
+        tracing::info!(%id, title = %spec.title, kind = ?spec.kind, device = ?spec.device, "entrada ao vivo aberta");
+        Ok(Self {
+            id,
+            title: spec.title,
+            kind: spec.kind,
+            device: spec.device,
+            pipeline,
+            handle,
+            thumbnail,
+            shared,
+            bus_thread: Some(bus_thread),
+        })
+    }
+
+    pub fn id(&self) -> InputId {
+        self.id
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn kind(&self) -> InputKind {
+        self.kind
+    }
+
+    pub fn device(&self) -> Option<&str> {
+        self.device.as_deref()
+    }
+
+    pub fn source_handle(&self) -> SourceHandle {
+        self.handle.clone()
+    }
+
+    pub fn thumbnail(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.thumbnail.latest_with_seq()
+    }
+
+    pub fn state(&self) -> PlaybackState {
+        self.shared.state.lock().clone()
+    }
+
+    pub fn has_audio(&self) -> bool {
+        self.shared.has_audio.load(Ordering::Relaxed)
+    }
+
+    pub fn has_video(&self) -> bool {
+        self.shared.has_video.load(Ordering::Relaxed)
+    }
+
+    /// Snapshot para a interface.
+    pub fn info(&self, number: usize) -> InputInfo {
+        let controls = &self.handle.controls;
+        InputInfo {
+            id: self.id,
+            number,
+            title: self.title.clone(),
+            path: Default::default(),
+            kind: self.kind,
+            state: self.state(),
+            position: None,
+            duration: None,
+            looping: false,
+            has_audio: self.has_audio(),
+            has_video: self.has_video(),
+            volume: controls.volume.get(),
+            muted: controls.is_muted(),
+            audio_follow_video: controls.follows_video(),
+            levels: controls.meter.levels(),
+            device: self.device.clone(),
+            audio_from: None,
+            audio_used_by: None,
+        }
+    }
+}
+
+impl Drop for CaptureInput {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::Release);
+        let _ = self.pipeline.set_state(gst::State::Null);
+        if let Some(t) = self.bus_thread.take() {
+            let _ = t.join();
+        }
+        tracing::info!(id = %self.id, "entrada ao vivo fechada");
+    }
+}
+
+/// Monta as fontes e liga aos ramos comuns.
+fn build(
+    pipeline: &gst::Pipeline,
+    spec: &LiveSpec,
+    branches: &Arc<Branches>,
+    shared: &Arc<Shared>,
+) -> MediaResult<()> {
+    let mut decklink_number: Option<i32> = None;
+
+    match &spec.video {
+        None => {}
+        Some(LiveVideo::ColorBars) => {
+            let src = make("videotestsrc")?;
+            src.set_property("is-live", true);
+            src.set_property_from_str("pattern", "smpte");
+            pipeline.add(&src)?;
+            branches.attach_video(pipeline, &src_pad(&src)?)?;
+        }
+        Some(LiveVideo::Device(dev)) => {
+            let src = dev
+                .0
+                .create_element(None)
+                .map_err(|e| MediaError::Gst(format!("dispositivo indisponível: {e}")))?;
+            let factory = src
+                .factory()
+                .map(|f| f.name().to_string())
+                .unwrap_or_default();
+            pipeline.add(&src)?;
+            let downstream = if factory == "ndisrc" {
+                // NDI chega multiplexado: o demuxer separa vídeo e áudio.
+                make("ndisrcdemux")?
+            } else {
+                if factory.starts_with("decklink") && src.has_property("device-number") {
+                    decklink_number = Some(src.property::<i32>("device-number"));
+                }
+                // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
+                // (e só repassa quando já é vídeo cru).
+                make("decodebin")?
+            };
+            pipeline.add(&downstream)?;
+            src.link(&downstream)?;
+            let b = Arc::clone(branches);
+            let s = Arc::clone(shared);
+            downstream.connect_pad_added(move |_, pad| {
+                if let Err(e) = b.on_pad_added(pad) {
+                    tracing::error!("falha ao montar ramo da entrada ao vivo: {e}");
+                    *s.state.lock() = PlaybackState::Error(e.to_string());
+                }
+            });
+        }
+    }
+
+    match &spec.audio {
+        None => {}
+        // NDI: vem pelo demuxer (ramo dinâmico acima).
+        Some(LiveAudio::Embedded) => {
+            if let Some(number) = decklink_number {
+                let asrc = make("decklinkaudiosrc")?;
+                asrc.set_property("device-number", number);
+                pipeline.add(&asrc)?;
+                branches.attach_audio(pipeline, &src_pad(&asrc)?)?;
+            }
+        }
+        Some(LiveAudio::Device(dev)) => {
+            let asrc = dev
+                .0
+                .create_element(None)
+                .map_err(|e| MediaError::Gst(format!("dispositivo de áudio indisponível: {e}")))?;
+            pipeline.add(&asrc)?;
+            branches.attach_audio(pipeline, &src_pad(&asrc)?)?;
+        }
+        Some(LiveAudio::Tone) => {
+            let asrc = make("audiotestsrc")?;
+            asrc.set_property("is-live", true);
+            asrc.set_property("freq", 1000.0f64);
+            asrc.set_property("volume", 0.1f64);
+            pipeline.add(&asrc)?;
+            branches.attach_audio(pipeline, &src_pad(&asrc)?)?;
+        }
+    }
+    Ok(())
+}
+
+fn src_pad(element: &gst::Element) -> MediaResult<gst::Pad> {
+    element
+        .static_pad("src")
+        .ok_or_else(|| MediaError::Gst("fonte sem pad 'src'".into()))
+}
+
+/// Primeira mensagem de erro pendente no bus (para explicar uma falha ao abrir).
+fn first_error(bus: &gst::Bus) -> Option<String> {
+    bus.timed_pop_filtered(
+        gst::ClockTime::from_mseconds(200),
+        &[gst::MessageType::Error],
+    )
+    .and_then(|msg| match msg.view() {
+        gst::MessageView::Error(err) => Some(err.error().to_string()),
+        _ => None,
+    })
+}
+
+fn bus_loop(
+    bus: &gst::Bus,
+    pipeline: &gst::glib::WeakRef<gst::Pipeline>,
+    shared: &Shared,
+    audio: &sintonia_core::audio::SharedAudioRing,
+    name: &str,
+) {
+    use gst::MessageView;
+
+    let mut retry_at: Option<Instant> = None;
+    while !shared.stop.load(Ordering::Acquire) {
+        if let Some(at) = retry_at
+            && Instant::now() >= at
+        {
+            retry_at = None;
+            if let Some(p) = pipeline.upgrade() {
+                tracing::info!(input = name, "tentando reabrir o dispositivo");
+                audio.lock().clear();
+                let _ = p.set_state(gst::State::Null);
+                if let Err(e) = p.set_state(gst::State::Playing) {
+                    tracing::warn!(input = name, "reabertura falhou: {e}");
+                    retry_at = Some(Instant::now() + RETRY_EVERY);
+                }
+            }
+        }
+        let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) else {
+            continue;
+        };
+        let Some(pipeline) = pipeline.upgrade() else {
+            break;
+        };
+        match msg.view() {
+            MessageView::Error(err) => {
+                let text = err.error().to_string();
+                tracing::error!(input = name, debug = ?err.debug(), "erro na entrada ao vivo: {text}");
+                *shared.state.lock() = PlaybackState::Error(text);
+                retry_at.get_or_insert(Instant::now() + RETRY_EVERY);
+            }
+            MessageView::Eos(_) => {
+                // Fonte ao vivo não termina: EOS = dispositivo/fonte saiu.
+                *shared.state.lock() = PlaybackState::Error("sinal perdido".into());
+                retry_at.get_or_insert(Instant::now() + RETRY_EVERY);
+            }
+            MessageView::StateChanged(sc)
+                if msg.src() == Some(pipeline.upcast_ref::<gst::Object>())
+                    && sc.current() == gst::State::Playing =>
+            {
+                *shared.state.lock() = PlaybackState::Playing;
+            }
+            _ => {}
+        }
+    }
+}

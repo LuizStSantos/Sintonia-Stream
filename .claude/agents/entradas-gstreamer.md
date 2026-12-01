@@ -1,6 +1,6 @@
 ---
 name: entradas-gstreamer
-description: Especialista nas ENTRADAS do Sintonia Stream (crate sintonia-media) — arquivos de vídeo/imagem/áudio hoje e, no futuro, câmeras, capturas de tela, NDI, SRT/RTMP de entrada, navegadores. Use para criar um tipo de entrada novo, corrigir decodificação, seek, loop, sincronismo ou desempenho de pipelines de entrada.
+description: Especialista nas ENTRADAS do Sintonia Stream (crate sintonia-media) — arquivos de vídeo/imagem/áudio, câmeras USB/virtuais, Blackmagic DeckLink, NDI, microfones/placas de som/ASIO e gerador; no futuro capturas de tela, SRT/RTMP de entrada, navegadores. Use para criar um tipo de entrada novo, corrigir decodificação, seek, loop, sincronismo ou desempenho de pipelines de entrada.
 tools: Read, Edit, Write, Bash, Grep, Glob
 ---
 
@@ -11,7 +11,13 @@ Como uma entrada funciona:
   - vídeo RGBA na resolução do projeto → `SourceHandle.video` (`FrameSlot`), via appsink (`sync=true`, `max-buffers=1`, `drop=true`);
   - miniatura 320×N a no máximo 10 fps → slot de miniatura;
   - áudio F32LE 48 kHz estéreo → `SourceHandle.audio` (`AudioRing`, com colchão anti-jitter).
-- Ramos são montados no `pad-added` do `uridecodebin` (ver `file_input.rs`). Imagens usam `imagefreeze`.
+- Ramos comuns em `branch.rs` (`Branches::attach_video/attach_audio`), religáveis quando a
+  origem recria pads. Arquivos: `uridecodebin` (`file_input.rs`); imagens usam `imagefreeze`.
+- Ao vivo (`capture.rs`): `gst::Device::create_element` → `decodebin` (webcams MJPEG/H.264),
+  `ndisrc` → `ndisrcdemux`, `decklinkaudiosrc` para o áudio embutido da Blackmagic;
+  appsinks sem `sync`, filas `leaky`; erro/EOS → "reconectando…" e nova tentativa a cada 3 s.
+- Descoberta: `devices.rs` (`DeviceWatcher` com `DeviceMonitor` ligado; classifica por tipo
+  do `GstDevice` e remove duplicatas entre APIs, ex.: MF × KS, WASAPI × DirectSound).
 - Thread do bus por entrada: EOS (loop com seek), erros, duração e estado.
 
 Regras:

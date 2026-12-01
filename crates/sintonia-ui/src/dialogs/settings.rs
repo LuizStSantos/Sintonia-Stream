@@ -653,6 +653,21 @@ fn page_diagnostics(ui: &mut Ui, app: &SintoniaApp) {
             field_label(ui, "Encoders de áudio");
             ui.label(d.audio_encoders.join("\n"));
             ui.end_row();
+            field_label(ui, "Captura");
+            ui.vertical(|ui| {
+                for (label, ok) in &d.capture_support {
+                    let (mark, c) = if *ok {
+                        ("sim", color::preview())
+                    } else {
+                        ("não", color::text_faint())
+                    };
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(mark).monospace().color(c));
+                        ui.label(label);
+                    });
+                }
+            });
+            ui.end_row();
         });
 }
 

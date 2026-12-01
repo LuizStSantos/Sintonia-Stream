@@ -39,6 +39,27 @@ pub(crate) enum Icon {
     Keyboard,
     Info,
     Activity,
+    Camera,
+    Microphone,
+    CaptureCard,
+    Ndi,
+    ColorBars,
+    Refresh,
+}
+
+/// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
+pub(crate) fn kind_icon(kind: sintonia_engine::core::state::InputKind) -> Icon {
+    use sintonia_engine::core::state::InputKind as K;
+    match kind {
+        K::Video => Icon::Film,
+        K::Image => Icon::Image,
+        K::Audio => Icon::Music,
+        K::Camera => Icon::Camera,
+        K::Blackmagic => Icon::CaptureCard,
+        K::Ndi => Icon::Ndi,
+        K::AudioDevice => Icon::Microphone,
+        K::Generator => Icon::ColorBars,
+    }
 }
 
 /// Pontos de um arco (ângulos em radianos, 0 = direita, sentido horário na tela).
@@ -323,6 +344,83 @@ impl Icon {
                 painter.circle_stroke(c, s * 0.42, stroke);
                 painter.circle_filled(p(0.5, 0.31), w * 0.7, color);
                 painter.line_segment([p(0.5, 0.44), p(0.5, 0.72)], Stroke::new(w * 1.1, color));
+            }
+            Self::Camera => {
+                // Corpo da câmera + lente/visor triangular à direita.
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.06, 0.28), p(0.66, 0.76)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.add(Shape::convex_polygon(
+                    vec![p(0.7, 0.44), p(0.94, 0.3), p(0.94, 0.74), p(0.7, 0.6)],
+                    color,
+                    Stroke::NONE,
+                ));
+            }
+            Self::Microphone => {
+                painter.rect_filled(
+                    Rect::from_min_max(p(0.36, 0.06), p(0.64, 0.58)),
+                    CornerRadius::same((s * 0.14) as u8),
+                    color,
+                );
+                let cup = arc(p(0.5, 0.42), s * 0.27, 0.0, PI, 12);
+                painter.add(Shape::line(cup, stroke));
+                painter.line_segment([p(0.5, 0.69), p(0.5, 0.88)], stroke);
+                painter.line_segment([p(0.32, 0.9), p(0.68, 0.9)], stroke);
+            }
+            Self::CaptureCard => {
+                // Placa com dois conectores BNC.
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.06, 0.3), p(0.94, 0.72)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                for x in [0.32, 0.68] {
+                    painter.circle_stroke(p(x, 0.51), s * 0.1, stroke);
+                    painter.circle_filled(p(x, 0.51), s * 0.035, color);
+                }
+                painter.line_segment([p(0.2, 0.72), p(0.2, 0.84)], stroke);
+                painter.line_segment([p(0.8, 0.72), p(0.8, 0.84)], stroke);
+            }
+            Self::Ndi => {
+                // Três nós ligados (rede).
+                let (a, b, d) = (p(0.5, 0.2), p(0.2, 0.78), p(0.8, 0.78));
+                painter.line_segment([a, b], stroke);
+                painter.line_segment([a, d], stroke);
+                painter.line_segment([b, d], stroke);
+                for n in [a, b, d] {
+                    painter.circle_filled(n, s * 0.12, color);
+                }
+            }
+            Self::ColorBars => {
+                let w = 0.88 / 4.0;
+                for i in 0..4 {
+                    let x = 0.06 + w * i as f32;
+                    let a = [1.0, 0.75, 0.5, 0.3][i];
+                    painter.rect_filled(
+                        Rect::from_min_max(p(x, 0.2), p(x + w - 0.02, 0.8)),
+                        CornerRadius::ZERO,
+                        color.gamma_multiply(a),
+                    );
+                }
+            }
+            Self::Refresh => {
+                let pts = arc(c, s * 0.32, -PI * 0.15, PI * 1.45, 18);
+                painter.add(Shape::line(pts, stroke));
+                // Ponta de seta no início do arco.
+                let tip = c + vec2((-PI * 0.15).cos(), (-PI * 0.15).sin()) * s * 0.32;
+                painter.add(Shape::convex_polygon(
+                    vec![
+                        tip + vec2(-s * 0.16, -s * 0.06),
+                        tip + vec2(s * 0.08, -s * 0.12),
+                        tip + vec2(0.0, s * 0.12),
+                    ],
+                    color,
+                    Stroke::NONE,
+                ));
             }
             Self::Activity => {
                 painter.add(Shape::line(

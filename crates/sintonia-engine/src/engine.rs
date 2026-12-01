@@ -1,5 +1,6 @@
 //! Implementação da engine.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,14 +8,20 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
+use sintonia_core::capture::{
+    AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
+};
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
 use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
 use sintonia_core::{InputId, TransitionConfig, VideoFormat, VideoFrame};
-use sintonia_media::FileInput;
-use sintonia_mixer::{Mixer, MixerEvent, SinkId};
+use sintonia_media::{
+    CaptureInput, DeviceHandle, DeviceWatcher, FileInput, LiveAudio, LiveSpec, LiveVideo,
+};
+use sintonia_mixer::{Mixer, MixerEvent, SinkId, SourceHandle};
 use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
+use crate::source::Source;
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
 const OUTPUT_STOP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -38,6 +45,8 @@ pub struct Diagnostics {
     pub audio_encoders: Vec<String>,
     /// Encoders de vídeo instalados: (nome amigável, fábrica GStreamer, hardware?).
     pub video_encoder_choices: Vec<(String, String, bool)>,
+    /// Tipos de captura suportados neste computador: (rótulo, disponível?).
+    pub capture_support: Vec<(String, bool)>,
 }
 
 /// Estado do monitor de áudio (fones/caixas do PC).
@@ -62,10 +71,19 @@ pub struct EngineSnapshot {
     pub disk_low: Option<u64>,
 }
 
+/// Pedido de entrada ao vivo já validado, pronto para abrir.
+struct PreparedCapture {
+    spec: LiveSpec,
+    has_video: bool,
+    audio_from: Option<InputId>,
+}
+
 struct InputEntry {
-    input: FileInput,
+    input: Source,
     auto_play: bool,
     auto_pause: bool,
+    /// Usa o áudio desta outra entrada (ex.: câmera + microfone).
+    audio_from: Option<InputId>,
 }
 
 struct ActiveOutput {
@@ -111,6 +129,13 @@ struct Inner {
     /// Saídas sendo finalizadas em segundo plano.
     finishing: Mutex<Vec<JoinHandle<()>>>,
     diagnostics: Diagnostics,
+    /// Monitor de dispositivos de captura (ligado em segundo plano no início).
+    devices: Mutex<Option<DeviceWatcher>>,
+    /// Última lista de dispositivos, pela chave, para abrir as entradas.
+    device_handles: Mutex<HashMap<String, (CaptureDevice, DeviceHandle)>>,
+    /// Entradas ao vivo abrindo em segundo plano e as que já abriram.
+    capture_pending: std::sync::atomic::AtomicUsize,
+    capture_opened: Mutex<Vec<(PreparedCapture, sintonia_media::MediaResult<CaptureInput>)>>,
     stop: AtomicBool,
 }
 
@@ -156,6 +181,10 @@ impl Engine {
                 .iter()
                 .map(|e| (e.label.to_owned(), e.factory.to_owned(), e.hardware))
                 .collect(),
+            capture_support: sintonia_media::capture_support()
+                .into_iter()
+                .map(|(label, ok)| (label.to_owned(), ok))
+                .collect(),
         };
         if !diagnostics.missing_elements.is_empty() {
             tracing::warn!(missing = ?diagnostics.missing_elements, "elementos GStreamer ausentes");
@@ -179,9 +208,32 @@ impl Engine {
             disk: Mutex::new(DiskState::default()),
             finishing: Mutex::new(Vec::new()),
             diagnostics,
+            devices: Mutex::new(None),
+            device_handles: Mutex::new(HashMap::new()),
+            capture_pending: std::sync::atomic::AtomicUsize::new(0),
+            capture_opened: Mutex::new(Vec::new()),
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
+
+        // Procurar dispositivos pode levar alguns segundos (drivers, NDI na rede):
+        // nunca na thread da interface nem atrasando a abertura da janela.
+        {
+            let weak = Arc::downgrade(&inner);
+            let spawned = thread::Builder::new()
+                .name("sintonia-dispositivos".into())
+                .spawn(move || {
+                    let watcher = DeviceWatcher::start();
+                    if let Some(inner) = weak.upgrade()
+                        && !inner.stop.load(Ordering::Acquire)
+                    {
+                        *inner.devices.lock() = Some(watcher);
+                    }
+                });
+            if let Err(e) = spawned {
+                tracing::warn!("não foi possível procurar dispositivos: {e}");
+            }
+        }
 
         let weak = Arc::downgrade(&inner);
         let event_thread = thread::Builder::new()
@@ -279,15 +331,309 @@ impl Engine {
         handle.controls.set_follow_video(kind != InputKind::Audio);
         self.inner.mixer.add_source(id, handle);
         self.inner.inputs.write().push(InputEntry {
-            input,
+            input: Source::File(input),
             auto_play: kind != InputKind::Image,
             auto_pause: kind != InputKind::Image,
+            audio_from: None,
         });
         Ok(id)
     }
 
+    // ------------------------------------------------------------ captura
+
+    /// O monitor de dispositivos já terminou de iniciar.
+    pub fn devices_ready(&self) -> bool {
+        self.inner.devices.lock().is_some()
+    }
+
+    /// Câmeras, placas Blackmagic, fontes NDI e dispositivos de áudio presentes
+    /// agora (a lista acompanha o que é plugado/desplugado e o que aparece na rede).
+    pub fn capture_devices(&self) -> Vec<CaptureDevice> {
+        let list = match self.inner.devices.lock().as_ref() {
+            Some(w) => w.devices(),
+            None => return Vec::new(),
+        };
+        let mut handles = self.inner.device_handles.lock();
+        handles.clear();
+        let mut out = Vec::with_capacity(list.len());
+        for (device, handle) in list {
+            out.push(device.clone());
+            handles.insert(device.key.clone(), (device, handle));
+        }
+        out
+    }
+
+    fn device(&self, key: &str) -> EngineResult<(CaptureDevice, DeviceHandle)> {
+        if let Some(found) = self.inner.device_handles.lock().get(key) {
+            return Ok(found.clone());
+        }
+        // A lista pode ter mudado desde a última consulta: atualiza e tenta de novo.
+        self.capture_devices();
+        self.inner
+            .device_handles
+            .lock()
+            .get(key)
+            .cloned()
+            .ok_or_else(|| EngineError::DeviceNotFound(key.to_owned()))
+    }
+
+    /// Adiciona uma entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI,
+    /// microfone/placa de som ou gerador, com o áudio escolhido.
+    ///
+    /// Abre o dispositivo na thread atual (pode levar centenas de ms): a
+    /// interface usa [`Engine::request_capture_input`].
+    pub fn add_capture_input(&self, request: &CaptureRequest) -> EngineResult<InputId> {
+        let prepared = self.prepare_capture(request)?;
+        let input = CaptureInput::open(prepared.spec.clone(), self.inner.format)?;
+        self.register_capture(input, &prepared)
+    }
+
+    /// Como [`Engine::add_capture_input`], mas abre o dispositivo em segundo
+    /// plano. O resultado chega por [`Engine::take_capture_results`].
+    pub fn request_capture_input(&self, request: &CaptureRequest) -> EngineResult<()> {
+        let prepared = self.prepare_capture(request)?;
+        let format = self.inner.format;
+        let weak = Arc::downgrade(&self.inner);
+        self.inner.capture_pending.fetch_add(1, Ordering::AcqRel);
+        let spawned = thread::Builder::new()
+            .name("sintonia-abrir-captura".into())
+            .spawn(move || {
+                let opened = CaptureInput::open(prepared.spec.clone(), format);
+                if let Some(inner) = weak.upgrade() {
+                    inner.capture_opened.lock().push((prepared, opened));
+                    inner.capture_pending.fetch_sub(1, Ordering::AcqRel);
+                }
+            });
+        if let Err(e) = spawned {
+            self.inner.capture_pending.fetch_sub(1, Ordering::AcqRel);
+            return Err(EngineError::InvalidCapture(format!(
+                "não foi possível abrir: {e}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Entradas ao vivo sendo abertas em segundo plano.
+    pub fn capture_pending(&self) -> usize {
+        self.inner.capture_pending.load(Ordering::Acquire)
+    }
+
+    /// Registra as entradas abertas em segundo plano e devolve o resultado de
+    /// cada pedido (título, id ou mensagem de erro). Chamada rápida.
+    pub fn take_capture_results(&self) -> Vec<(String, Result<InputId, String>)> {
+        let opened = std::mem::take(&mut *self.inner.capture_opened.lock());
+        opened
+            .into_iter()
+            .map(|(prepared, result)| {
+                let title = prepared.spec.title.clone();
+                let result = result
+                    .map_err(EngineError::from)
+                    .and_then(|input| self.register_capture(input, &prepared))
+                    .map_err(|e| e.to_string());
+                (title, result)
+            })
+            .collect()
+    }
+
+    /// Valida o pedido e resolve os dispositivos (rápido, sem abrir nada).
+    fn prepare_capture(&self, request: &CaptureRequest) -> EngineResult<PreparedCapture> {
+        if !request.is_valid() {
+            return Err(EngineError::InvalidCapture(
+                "escolha um vídeo ou um dispositivo de áudio".into(),
+            ));
+        }
+        let mut names: Vec<String> = Vec::new();
+        let (kind, video) = match &request.video {
+            None => (InputKind::AudioDevice, None),
+            Some(VideoChoice::ColorBars) => {
+                names.push("Barras de cor".into());
+                (InputKind::Generator, Some(LiveVideo::ColorBars))
+            }
+            Some(VideoChoice::Device(key)) => {
+                let (dev, handle) = self.device(key)?;
+                if dev.category == DeviceCategory::Audio {
+                    return Err(EngineError::InvalidCapture(format!(
+                        "{} é um dispositivo de áudio, não de vídeo",
+                        dev.name
+                    )));
+                }
+                names.push(dev.describe());
+                (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
+            }
+        };
+        let audio = match &request.audio {
+            AudioChoice::None => None,
+            AudioChoice::Input(from) => {
+                if !self
+                    .inner
+                    .inputs
+                    .read()
+                    .iter()
+                    .any(|e| e.input.id() == *from)
+                {
+                    return Err(EngineError::InputNotFound(*from));
+                }
+                None
+            }
+            AudioChoice::Embedded => Some(LiveAudio::Embedded),
+            AudioChoice::Tone => {
+                names.push("Tom 1 kHz".into());
+                Some(LiveAudio::Tone)
+            }
+            AudioChoice::Device(key) => {
+                let (dev, handle) = self.device(key)?;
+                if dev.category != DeviceCategory::Audio {
+                    return Err(EngineError::InvalidCapture(format!(
+                        "{} não é um dispositivo de áudio",
+                        dev.name
+                    )));
+                }
+                names.push(dev.describe());
+                Some(LiveAudio::Device(handle))
+            }
+        };
+        let kind = if video.is_none() && matches!(audio, Some(LiveAudio::Tone)) {
+            InputKind::Generator
+        } else {
+            kind
+        };
+        let title = request
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                names
+                    .first()
+                    .map(|n| n.split(" (").next().unwrap_or(n).to_owned())
+                    .unwrap_or_else(|| kind.label().to_owned())
+            });
+        let audio_from = match request.audio {
+            AudioChoice::Input(from) => Some(from),
+            _ => None,
+        };
+        Ok(PreparedCapture {
+            has_video: video.is_some(),
+            spec: LiveSpec {
+                kind,
+                title,
+                device: (!names.is_empty()).then(|| names.join(" + ")),
+                video,
+                audio,
+            },
+            audio_from,
+        })
+    }
+
+    /// Coloca a entrada aberta no mixer e na lista (rápido).
+    fn register_capture(
+        &self,
+        input: CaptureInput,
+        prepared: &PreparedCapture,
+    ) -> EngineResult<InputId> {
+        let id = input.id();
+        let handle = input.source_handle();
+        // Com vídeo, o áudio segue o vídeo (só soa no ar); áudio puro (microfone,
+        // tom) fica sempre no master.
+        handle.controls.set_follow_video(prepared.has_video);
+        self.inner.mixer.add_source(id, handle);
+        self.inner.inputs.write().push(InputEntry {
+            input: Source::Live(input),
+            auto_play: false,
+            auto_pause: false,
+            audio_from: None,
+        });
+        if let Some(from) = prepared.audio_from
+            && let Err(e) = self.set_audio_source(id, Some(from))
+        {
+            self.remove_input(id);
+            return Err(e);
+        }
+        Ok(id)
+    }
+
+    /// Faz a entrada `id` usar o áudio da entrada `from` (ou o próprio, com `None`).
+    ///
+    /// O áudio de `from` passa a seguir o vídeo de `id` (volume, mudo e medidor
+    /// ficam no canal de `id`) e deixa de sair sozinho no master.
+    pub fn set_audio_source(&self, id: InputId, from: Option<InputId>) -> EngineResult<()> {
+        if from == Some(id) {
+            return Err(EngineError::InvalidCapture(
+                "uma entrada não pode usar o próprio áudio".into(),
+            ));
+        }
+        let mut inputs = self.inner.inputs.write();
+        let index_of =
+            |inputs: &[InputEntry], id: InputId| inputs.iter().position(|e| e.input.id() == id);
+        let target = index_of(&inputs, id).ok_or(EngineError::InputNotFound(id))?;
+        if let Some(from) = from {
+            let src = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
+            if let Some(user) = inputs
+                .iter()
+                .find(|e| e.audio_from == Some(from) && e.input.id() != id)
+            {
+                return Err(EngineError::InvalidCapture(format!(
+                    "esse áudio já está ligado a outra entrada ({})",
+                    user.input.info(0).title
+                )));
+            }
+            if inputs[src].audio_from.is_some() {
+                return Err(EngineError::InvalidCapture(
+                    "essa entrada já usa o áudio de outra".into(),
+                ));
+            }
+        }
+        // Desfaz o vínculo anterior.
+        if let Some(old) = inputs[target].audio_from.take()
+            && let Some(i) = index_of(&inputs, old)
+        {
+            inputs[i].input.source_handle().controls.set_routed(false);
+        }
+        let own = inputs[target].input.source_handle();
+        let handle = match from {
+            None => own,
+            Some(from) => {
+                let i = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
+                let src = inputs[i].input.source_handle();
+                src.controls.set_routed(true);
+                src.audio.lock().clear();
+                inputs[target].audio_from = Some(from);
+                SourceHandle {
+                    video: own.video,
+                    audio: src.audio,
+                    controls: own.controls,
+                }
+            }
+        };
+        handle.audio.lock().clear();
+        self.inner.mixer.add_source(id, handle);
+        Ok(())
+    }
+
     /// Fecha e remove uma entrada.
     pub fn remove_input(&self, id: InputId) {
+        // Quem usava o áudio desta entrada volta ao próprio; e se ela usava o
+        // áudio de outra, a outra volta a soar sozinha.
+        let (users, source): (Vec<InputId>, Option<InputId>) = {
+            let inputs = self.inner.inputs.read();
+            let users = inputs
+                .iter()
+                .filter(|e| e.audio_from == Some(id))
+                .map(|e| e.input.id())
+                .collect();
+            let source = inputs
+                .iter()
+                .find(|e| e.input.id() == id)
+                .and_then(|e| e.audio_from);
+            (users, source)
+        };
+        for user in users {
+            let _ = self.set_audio_source(user, None);
+        }
+        if source.is_some() {
+            let _ = self.set_audio_source(id, None);
+        }
         self.inner.mixer.remove_source(id);
         let removed = {
             let mut inputs = self.inner.inputs.write();
@@ -302,12 +648,22 @@ impl Engine {
 
     /// Lista de entradas na ordem de exibição.
     pub fn inputs(&self) -> Vec<InputInfo> {
-        self.inner
-            .inputs
-            .read()
+        let inputs = self.inner.inputs.read();
+        inputs
             .iter()
             .enumerate()
-            .map(|(i, e)| e.input.info(i + 1))
+            .map(|(i, e)| {
+                let mut info = e.input.info(i + 1);
+                if let Some(from) = e.audio_from {
+                    info.audio_from = Some(from);
+                    info.has_audio = true;
+                }
+                info.audio_used_by = inputs
+                    .iter()
+                    .find(|u| u.audio_from == Some(info.id))
+                    .map(|u| u.input.id());
+                info
+            })
             .collect()
     }
 
@@ -322,10 +678,10 @@ impl Engine {
 
     /// Miniatura de uma entrada (com número de sequência).
     pub fn input_thumbnail(&self, id: InputId) -> Option<(u64, Arc<VideoFrame>)> {
-        self.with_input(id, FileInput::thumbnail).ok().flatten()
+        self.with_input(id, Source::thumbnail).ok().flatten()
     }
 
-    fn with_input<R>(&self, id: InputId, f: impl FnOnce(&FileInput) -> R) -> EngineResult<R> {
+    fn with_input<R>(&self, id: InputId, f: impl FnOnce(&Source) -> R) -> EngineResult<R> {
         let inputs = self.inner.inputs.read();
         inputs
             .iter()
@@ -335,19 +691,19 @@ impl Engine {
     }
 
     pub fn play(&self, id: InputId) -> EngineResult<()> {
-        self.with_input(id, FileInput::play)
+        self.with_input(id, Source::play)
     }
 
     pub fn pause(&self, id: InputId) -> EngineResult<()> {
-        self.with_input(id, FileInput::pause)
+        self.with_input(id, Source::pause)
     }
 
     pub fn toggle_play(&self, id: InputId) -> EngineResult<()> {
-        self.with_input(id, FileInput::toggle_play)
+        self.with_input(id, Source::toggle_play)
     }
 
     pub fn restart(&self, id: InputId) -> EngineResult<()> {
-        self.with_input(id, FileInput::restart)
+        self.with_input(id, Source::restart)
     }
 
     pub fn seek(&self, id: InputId, position: Duration) -> EngineResult<()> {
@@ -719,6 +1075,7 @@ impl Engine {
         }
         self.inner.inputs.write().clear();
         self.inner.stop.store(true, Ordering::Release);
+        self.inner.devices.lock().take();
     }
 }
 

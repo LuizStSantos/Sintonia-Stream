@@ -123,6 +123,16 @@ impl SintoniaApp {
         }
     }
 
+    /// Entradas ao vivo abertas em segundo plano: entram na lista e avisam.
+    fn collect_capture_results(&mut self) {
+        for (title, result) in self.engine.take_capture_results() {
+            match result {
+                Ok(_) => self.toasts.info(format!("{title} adicionada")),
+                Err(e) => self.toasts.error(format!("{title}: {e}")),
+            }
+        }
+    }
+
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -239,6 +249,7 @@ impl eframe::App for SintoniaApp {
         self.refresh_textures(&ctx);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
+        self.collect_capture_results();
 
         self.missing_plugins_banner(ui);
         egui::Panel::top("menu_bar")

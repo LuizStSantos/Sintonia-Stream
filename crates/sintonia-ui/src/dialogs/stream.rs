@@ -1,34 +1,77 @@
-//! Configurações de Transmissão (3 destinos, como no vMix).
+//! Janela Transmissão (3 destinos, no fluxo do vMix).
 
-use egui::{ComboBox, Grid, RichText, vec2};
+use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use sintonia_engine::core::settings::{
-    EncoderPreset, StreamProtocol, StreamService, StreamSettings,
+    STREAM_QUALITY_PRESETS, StreamProtocol, StreamService, StreamSettings, thousands,
 };
-use sintonia_engine::core::state::OutputState;
+use sintonia_engine::core::state::{OutputInfo, OutputState};
+use sintonia_engine::core::time::format_hms;
 
+use super::{
+    advanced_quality, encoder_combo, field_label, primary_button, quality_combo, secondary_button,
+    status_dot, status_frame,
+};
 use crate::app::SintoniaApp;
-use crate::theme::color;
+use crate::icons::Icon;
+use crate::theme::{self, color};
+use crate::widgets::{icon_button, labeled_button, paint_fit_text};
 
 pub(crate) struct StreamDialog {
     draft: StreamSettings,
+    start_with_stream: bool,
     selected: usize,
     show_key: bool,
+    advanced: bool,
 }
 
-const AUDIO_BITRATES: [u32; 6] = [96, 128, 160, 192, 256, 320];
+/// Rótulo do serviço de um destino.
+fn service_name(service: StreamService, protocol: StreamProtocol) -> &'static str {
+    match (service, protocol) {
+        (StreamService::Custom, StreamProtocol::Srt) => "Personalizado (SRT)",
+        (StreamService::Custom, StreamProtocol::Rtmp) => "Personalizado (RTMP)",
+        (s, _) => s.label(),
+    }
+}
+
+/// Texto curto de status de um destino.
+pub(crate) fn status_line(info: &OutputInfo) -> (egui::Color32, String) {
+    match &info.state {
+        OutputState::Running { since } => {
+            let mut parts = vec![format!("no ar {}", format_hms(since.elapsed()))];
+            if let Some(k) = info.bitrate_kbps {
+                parts.push(format!("{} kbps", thousands(k)));
+            }
+            parts.push(format!("{} perdidos", info.dropped_frames));
+            (color::program(), parts.join(" · "))
+        }
+        OutputState::Starting => (color::warning(), "conectando…".to_owned()),
+        OutputState::Stopping => (color::text_dim(), "finalizando…".to_owned()),
+        OutputState::Error(e) => (
+            color::warning(),
+            info.note.clone().unwrap_or_else(|| format!("erro: {e}")),
+        ),
+        OutputState::Idle => (color::text_faint(), "parado".to_owned()),
+    }
+}
 
 impl StreamDialog {
-    pub(crate) fn new(draft: StreamSettings) -> Self {
+    pub(crate) fn new(draft: StreamSettings, start_with_stream: bool) -> Self {
         Self {
             draft,
+            start_with_stream,
             selected: 0,
             show_key: false,
+            advanced: false,
         }
     }
 
     fn save(&self, app: &mut SintoniaApp) -> bool {
         let draft = self.draft.clone();
-        match app.engine.update_settings(|s| s.stream = draft) {
+        let with_rec = self.start_with_stream;
+        match app.engine.update_settings(|s| {
+            s.stream = draft;
+            s.recording.start_with_stream = with_rec;
+        }) {
             Ok(()) => true,
             Err(e) => {
                 app.toasts.error(format!("Falha ao salvar: {e}"));
@@ -41,254 +84,376 @@ impl StreamDialog {
     pub(crate) fn show(&mut self, ctx: &egui::Context, app: &mut SintoniaApp) -> bool {
         let mut open = true;
         let mut keep = true;
-        egui::Window::new("Configurações de Transmissão")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(540.0)
-            .show(ctx, |ui| {
+        egui::Window::new(
+            RichText::new("Transmissão")
+                .font(theme::titulo(16.0))
+                .color(color::text()),
+        )
+        .id(egui::Id::unique("janela-transmissao"))
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .fixed_size([920.0, 560.0])
+        .show(ctx, |ui| {
+            egui::Panel::bottom("stream_footer")
+                .show_separator_line(true)
+                .frame(egui::Frame::new().inner_margin(super::FOOTER_MARGIN))
+                .show(ui, |ui| self.footer(ui, app, &mut keep));
+            egui::Panel::left("stream_destinations")
+                .exact_size(260.0)
+                .resizable(false)
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 0,
+                    right: 16,
+                    top: 4,
+                    bottom: 10,
+                }))
+                .show(ui, |ui| self.destinations(ui, app));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(super::CONTENT_MARGIN))
+                .show(ui, |ui| self.form(ui, app));
+        });
+        open && keep
+    }
+
+    fn destinations(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        super::section(ui, "DESTINOS");
+        ui.add_space(4.0);
+        for i in 0..self.draft.destinations.len() {
+            let dest = &self.draft.destinations[i];
+            let info = app.snapshot.streams.get(i).cloned().unwrap_or_default();
+            let (dot, status) = status_line(&info);
+            let selected = self.selected == i;
+            let (rect, response) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 64.0), Sense::click());
+            let painter = ui.painter_at(rect.expand(1.0));
+            let fill = if selected {
+                color::panel_2()
+            } else if response.hovered() {
+                color::border()
+            } else {
+                color::panel()
+            };
+            painter.rect_filled(rect, CornerRadius::same(9), fill);
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(9),
+                Stroke::new(
+                    if selected { 1.5 } else { 1.0 },
+                    if selected {
+                        color::program()
+                    } else {
+                        color::border()
+                    },
+                ),
+                StrokeKind::Inside,
+            );
+            let badge = egui::Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(22.0, 22.0));
+            painter.rect_filled(badge, CornerRadius::same(6), color::bg());
+            painter.text(
+                badge.center(),
+                egui::Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                theme::forte(12.0),
+                color::text(),
+            );
+            let name = if dest.is_configured() {
+                service_name(dest.service, dest.protocol)
+            } else {
+                "Não configurado"
+            };
+            let mut name_right = rect.max.x - 26.0;
+            if !dest.enabled {
+                let off = painter.text(
+                    pos2(rect.max.x - 26.0, badge.center().y),
+                    egui::Align2::RIGHT_CENTER,
+                    "desligado",
+                    egui::FontId::proportional(11.0),
+                    color::text_faint(),
+                );
+                name_right = off.min.x - 8.0;
+            }
+            paint_fit_text(
+                &painter,
+                pos2(badge.max.x + 8.0, badge.center().y),
+                egui::Align2::LEFT_CENTER,
+                name,
+                theme::forte(13.5),
+                color::text(),
+                name_right - (badge.max.x + 8.0),
+            );
+            status_dot(ui, pos2(rect.max.x - 14.0, badge.center().y), dot);
+            paint_fit_text(
+                &painter,
+                pos2(rect.min.x + 12.0, rect.max.y - 14.0),
+                egui::Align2::LEFT_CENTER,
+                status,
+                egui::FontId::monospace(11.0),
+                color::text_dim(),
+                rect.width() - 24.0,
+            );
+            if response.clicked() {
+                self.selected = i;
+            }
+            ui.add_space(6.0);
+        }
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+            ui.label(
+                RichText::new("Cada destino tem sua própria qualidade. Se um cair, os outros continuam no ar.")
+                    .small()
+                    .color(color::text_dim()),
+            );
+        });
+    }
+
+    fn form(&mut self, ui: &mut Ui, app: &mut SintoniaApp) {
+        let idx = self.selected;
+        let format = app.engine.format();
+        let choices = app.engine.diagnostics().video_encoder_choices.clone();
+        let info = app.snapshot.streams.get(idx).cloned().unwrap_or_default();
+        let Some(dest) = self.draft.destinations.get_mut(idx) else {
+            return;
+        };
+        let field_w = ui.available_width() - 150.0;
+
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!("Destino {}", idx + 1))
+                    .font(theme::titulo(16.0))
+                    .color(color::text()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::checkbox(ui, &mut dest.enabled, "Incluir ao clicar em Transmitir");
+            });
+        });
+        ui.add_space(8.0);
+
+        Grid::new("stream_form")
+            .num_columns(2)
+            .spacing([14.0, 10.0])
+            .min_col_width(130.0)
+            .show(ui, |ui| {
+                field_label(ui, "Serviço");
                 ui.horizontal(|ui| {
-                    for i in 0..self.draft.destinations.len() {
-                        let info = app.snapshot.streams.get(i);
-                        let dot = match info.map(|i| &i.state) {
-                            Some(OutputState::Running { .. }) => " • no ar",
-                            Some(OutputState::Error(_)) => " • erro",
-                            _ => "",
-                        };
-                        let enabled = self.draft.destinations[i].enabled;
-                        let label = format!(
-                            "Destino {}{}{}",
-                            i + 1,
-                            if enabled { "" } else { " (off)" },
-                            dot
-                        );
-                        if ui.selectable_label(self.selected == i, label).clicked() {
-                            self.selected = i;
-                        }
+                    let before = dest.service;
+                    ComboBox::from_id_salt("service")
+                        .width(field_w - 130.0)
+                        .selected_text(dest.service.label())
+                        .show_ui(ui, |ui| {
+                            for s in StreamService::ALL {
+                                ui.selectable_value(&mut dest.service, s, s.label());
+                            }
+                        });
+                    if dest.service != before
+                        && let Some(url) = dest.service.default_url()
+                    {
+                        dest.url = url.to_owned();
+                        dest.protocol = StreamProtocol::Rtmp;
+                    }
+                    ComboBox::from_id_salt("protocol")
+                        .width(110.0)
+                        .selected_text(dest.protocol.label())
+                        .show_ui(ui, |ui| {
+                            for p in StreamProtocol::ALL {
+                                ui.selectable_value(&mut dest.protocol, p, p.label());
+                            }
+                        });
+                });
+                ui.end_row();
+
+                field_label(ui, "Servidor (URL)");
+                let hint = match dest.protocol {
+                    StreamProtocol::Rtmp => "rtmp://servidor/app",
+                    StreamProtocol::Srt => "srt://servidor:9000?latency=200",
+                };
+                ui.add(
+                    egui::TextEdit::singleline(&mut dest.url)
+                        .hint_text(hint)
+                        .font(egui::FontId::monospace(12.5))
+                        .desired_width(field_w),
+                );
+                ui.end_row();
+
+                field_label(
+                    ui,
+                    match dest.protocol {
+                        StreamProtocol::Rtmp => "Chave da transmissão",
+                        StreamProtocol::Srt => "Stream ID",
+                    },
+                );
+                ui.horizontal(|ui| {
+                    let key_id = ui.make_persistent_id("stream_key");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut dest.stream_key)
+                            .id(key_id)
+                            .password(!self.show_key)
+                            .hint_text("cole aqui a chave do serviço")
+                            .font(egui::FontId::monospace(12.5))
+                            .desired_width(field_w - 70.0),
+                    );
+                    let eye_fill = self.show_key.then(color::border);
+                    if icon_button(ui, Icon::Eye, "Mostrar/ocultar a chave", eye_fill).clicked() {
+                        self.show_key = !self.show_key;
+                    }
+                    if icon_button(ui, Icon::Paste, "Colar da área de transferência", None)
+                        .clicked()
+                    {
+                        ui.memory_mut(|m| m.request_focus(key_id));
+                        ui.ctx()
+                            .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                     }
                 });
-                ui.separator();
+                ui.end_row();
 
-                let idx = self.selected;
-                let Some(dest) = self.draft.destinations.get_mut(idx) else {
-                    return;
-                };
-                Grid::new("stream_dest")
-                    .num_columns(2)
-                    .spacing([14.0, 8.0])
-                    .show(ui, |ui| {
-                        ui.label("Habilitado");
-                        ui.checkbox(
-                            &mut dest.enabled,
-                            "Transmitir para este destino ao clicar em Transmitir",
-                        );
-                        ui.end_row();
+                field_label(ui, "Qualidade");
+                if quality_combo(
+                    ui,
+                    "stream_quality",
+                    &mut dest.encoder,
+                    &STREAM_QUALITY_PRESETS,
+                    &format,
+                    field_w,
+                ) {
+                    self.advanced = !self.advanced;
+                }
+                ui.end_row();
+                if self.advanced {
+                    ui.label("");
+                    advanced_quality(ui, "stream_advanced", &mut dest.encoder);
+                    ui.end_row();
+                }
 
-                        ui.label("Serviço");
-                        let before = dest.service;
-                        ComboBox::from_id_salt("service")
-                            .width(260.0)
-                            .selected_text(dest.service.label())
-                            .show_ui(ui, |ui| {
-                                for s in StreamService::ALL {
-                                    ui.selectable_value(&mut dest.service, s, s.label());
-                                }
-                            });
-                        if dest.service != before
-                            && let Some(url) = dest.service.default_url()
-                        {
-                            dest.url = url.to_owned();
-                            dest.protocol = StreamProtocol::Rtmp;
-                        }
-                        ui.end_row();
+                field_label(ui, "Encoder");
+                encoder_combo(ui, "stream_encoder", &mut dest.encoder, &choices, field_w);
+                ui.end_row();
 
-                        ui.label("Protocolo");
-                        ComboBox::from_id_salt("protocol")
-                            .width(120.0)
-                            .selected_text(dest.protocol.label())
-                            .show_ui(ui, |ui| {
-                                for p in StreamProtocol::ALL {
-                                    ui.selectable_value(&mut dest.protocol, p, p.label());
-                                }
-                            });
-                        ui.end_row();
+                field_label(ui, "Opções");
+                ui.vertical(|ui| {
+                    crate::widgets::checkbox(
+                        ui,
+                        &mut dest.auto_reconnect,
+                        "Reconectar automaticamente se a conexão cair",
+                    );
+                    crate::widgets::checkbox(
+                        ui,
+                        &mut self.start_with_stream,
+                        "Começar a gravar junto com a transmissão",
+                    );
+                });
+                ui.end_row();
+            });
 
-                        ui.label("URL");
-                        let hint = match dest.protocol {
-                            StreamProtocol::Rtmp => "rtmp://servidor/app",
-                            StreamProtocol::Srt => "srt://servidor:9000?latency=200",
+        ui.add_space(16.0);
+        {
+            status_frame(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (dot, line) = status_line(&info);
+                    let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+                    status_dot(ui, r.center(), dot);
+                    ui.vertical(|ui| {
+                        let title = match info.state {
+                            OutputState::Running { .. } => "No ar",
+                            OutputState::Starting => "Conectando",
+                            OutputState::Error(_) => "Com problema",
+                            OutputState::Stopping => "Finalizando",
+                            OutputState::Idle => "Parado",
                         };
+                        ui.label(RichText::new(title).font(theme::forte(13.5)));
+                        let mut extra = line;
+                        if let (OutputState::Running { .. }, Some(q)) =
+                            (&info.state, info.queue_seconds)
+                        {
+                            extra.push_str(&format!(" · fila {q:.1} s"));
+                        }
+                        if let Some(enc) = &info.encoder {
+                            extra.push_str(&format!(" · {enc}"));
+                        }
                         ui.add(
-                            egui::TextEdit::singleline(&mut dest.url)
-                                .hint_text(hint)
-                                .desired_width(360.0),
+                            egui::Label::new(
+                                RichText::new(extra)
+                                    .monospace()
+                                    .size(11.0)
+                                    .color(color::text_dim()),
+                            )
+                            .truncate(),
                         );
-                        ui.end_row();
-
-                        ui.label(match dest.protocol {
-                            StreamProtocol::Rtmp => "Chave",
-                            StreamProtocol::Srt => "Stream ID",
-                        });
-                        ui.horizontal(|ui| {
-                            ui.add(
-                                egui::TextEdit::singleline(&mut dest.stream_key)
-                                    .password(!self.show_key)
-                                    .hint_text("chave de transmissão")
-                                    .desired_width(320.0),
-                            );
-                            let active = self.show_key.then(color::panel_2);
-                            if crate::widgets::icon_button(
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let busy =
+                            info.state.is_active() || matches!(info.state, OutputState::Error(_));
+                        if busy {
+                            if labeled_button(
                                 ui,
-                                crate::icons::Icon::Eye,
-                                "Mostrar/ocultar a chave",
-                                active,
+                                Some(Icon::Stop),
+                                &format!("Parar destino {}", idx + 1),
+                                vec2(170.0, 30.0),
+                                Some(color::program()),
+                                true,
                             )
                             .clicked()
                             {
-                                self.show_key = !self.show_key;
+                                app.engine.stop_stream_destination(idx);
                             }
-                        });
-                        ui.end_row();
-                    });
-
-                ui.add_space(6.0);
-                egui::CollapsingHeader::new("Qualidade")
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        let enc = &mut dest.encoder;
-                        Grid::new("stream_quality")
-                            .num_columns(2)
-                            .spacing([14.0, 8.0])
-                            .show(ui, |ui| {
-                                ui.label("Bitrate de vídeo");
-                                ui.add(
-                                    egui::DragValue::new(&mut enc.video_bitrate_kbps)
-                                        .range(300..=50_000)
-                                        .speed(50)
-                                        .suffix(" kbps"),
-                                );
-                                ui.end_row();
-
-                                ui.label("Bitrate de áudio");
-                                ComboBox::from_id_salt("abitrate")
-                                    .selected_text(format!("{} kbps", enc.audio_bitrate_kbps))
-                                    .show_ui(ui, |ui| {
-                                        for b in AUDIO_BITRATES {
-                                            ui.selectable_value(
-                                                &mut enc.audio_bitrate_kbps,
-                                                b,
-                                                format!("{b} kbps"),
-                                            );
-                                        }
-                                    });
-                                ui.end_row();
-
-                                ui.label("Intervalo de keyframe");
-                                ui.add(
-                                    egui::DragValue::new(&mut enc.keyframe_interval_s)
-                                        .range(1..=10)
-                                        .suffix(" s"),
-                                );
-                                ui.end_row();
-
-                                ui.label("Preset (x264)");
-                                ComboBox::from_id_salt("preset")
-                                    .selected_text(enc.preset.x264_name())
-                                    .show_ui(ui, |ui| {
-                                        for p in EncoderPreset::ALL {
-                                            ui.selectable_value(&mut enc.preset, p, p.x264_name());
-                                        }
-                                    });
-                                ui.end_row();
-
-                                ui.label("Encoder");
-                                ui.checkbox(
-                                    &mut enc.hardware,
-                                    "Usar encoder de hardware quando disponível",
-                                );
-                                ui.end_row();
-                            });
-                        let encoders = app.engine.diagnostics().video_encoders.join(", ");
-                        ui.label(
-                            RichText::new(format!("Encoders encontrados: {encoders}"))
-                                .small()
-                                .color(color::text_dim()),
-                        );
-                    });
-
-                ui.add_space(6.0);
-                if let Some(info) = app.snapshot.streams.get(idx) {
-                    let (text, c) = match &info.state {
-                        OutputState::Idle => ("Parado".to_owned(), color::text_dim()),
-                        OutputState::Starting => ("Conectando…".to_owned(), color::accent()),
-                        OutputState::Running { since } => (
-                            format!(
-                                "No ar há {} ({})",
-                                sintonia_engine::core::time::format_hms(since.elapsed()),
-                                info.encoder.clone().unwrap_or_default()
-                            ),
-                            color::program(),
-                        ),
-                        OutputState::Stopping => ("Finalizando…".to_owned(), color::text_dim()),
-                        OutputState::Error(e) => (format!("Erro: {e}"), color::warning()),
-                    };
-                    ui.label(RichText::new(format!("Status: {text}")).color(c));
-                }
-
-                ui.separator();
-                ui.horizontal(|ui| {
-                    let active = app.snapshot.streams.get(idx).is_some_and(|s| {
-                        s.state.is_active() || matches!(s.state, OutputState::Error(_))
-                    });
-                    if active {
-                        if crate::widgets::labeled_button(
+                        } else if labeled_button(
                             ui,
-                            Some(crate::icons::Icon::Stop),
-                            "Parar este destino",
-                            vec2(170.0, 28.0),
-                            Some(color::program()),
+                            Some(Icon::Play),
+                            &format!("Iniciar destino {}", idx + 1),
+                            vec2(170.0, 30.0),
+                            None,
                             true,
                         )
                         .clicked()
-                        {
-                            app.engine.stop_stream_destination(idx);
-                        }
-                    } else if crate::widgets::labeled_button(
-                        ui,
-                        Some(crate::icons::Icon::Play),
-                        "Iniciar este destino",
-                        vec2(170.0, 28.0),
-                        None,
-                        true,
-                    )
-                    .clicked()
-                        && self.save(app)
-                        && let Err(e) = app.engine.start_stream_destination(idx)
-                    {
-                        app.toasts.error(format!("Destino {}: {e}", idx + 1));
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(egui::Button::new("Fechar").min_size(vec2(80.0, 26.0)))
-                            .clicked()
-                        {
-                            keep = false;
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Salvar").strong())
-                                    .fill(color::preview().gamma_multiply(0.8))
-                                    .min_size(vec2(80.0, 26.0)),
-                            )
-                            .clicked()
                             && self.save(app)
+                            && let Err(e) = app.engine.start_stream_destination(idx)
                         {
-                            app.toasts.info("Configurações de transmissão salvas.");
-                            keep = false;
+                            app.toasts.error(format!("Destino {}: {e}", idx + 1));
                         }
                     });
                 });
             });
-        open && keep
+        }
+    }
+
+    fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
+        ui.horizontal(|ui| {
+            if labeled_button(
+                ui,
+                Some(Icon::Play),
+                "Iniciar todos",
+                vec2(140.0, 30.0),
+                None,
+                true,
+            )
+            .clicked()
+                && self.save(app)
+                && let Err(e) = app.engine.start_streaming()
+            {
+                app.toasts.error(format!("Transmissão: {e}"));
+            }
+            if labeled_button(
+                ui,
+                Some(Icon::Stop),
+                "Parar todos",
+                vec2(130.0, 30.0),
+                None,
+                true,
+            )
+            .clicked()
+            {
+                app.engine.stop_streaming();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if primary_button(ui, "Salvar").clicked() && self.save(app) {
+                    app.toasts.info("Configurações de transmissão salvas.");
+                    *keep = false;
+                }
+                if secondary_button(ui, "Cancelar").clicked() {
+                    *keep = false;
+                }
+            });
+        });
     }
 }

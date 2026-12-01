@@ -1,39 +1,76 @@
-//! Janelas de configuração.
+//! Janelas: Transmissão, Gravação, Configurações e Loudness do master.
 
-mod general;
+mod loudness;
 mod recording;
+mod settings;
 mod stream;
 
-use crate::app::SintoniaApp;
+use egui::{
+    Color32, ComboBox, CornerRadius, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
+};
+use sintonia_engine::core::VideoFormat;
+use sintonia_engine::core::settings::{EncoderPreset, EncoderSettings, QualityPreset};
 
-pub(crate) use general::GeneralDialog;
+use crate::app::SintoniaApp;
+use crate::theme::{self, color};
+
 pub(crate) use recording::RecordingDialog;
-pub(crate) use stream::StreamDialog;
+pub(crate) use settings::{SettingsDialog, SettingsPage};
+pub(crate) use stream::{StreamDialog, status_line as stream_status_line};
 
 /// Janelas abertas (cada uma guarda um rascunho editável das configurações).
 #[derive(Default)]
 pub(crate) struct Dialogs {
     pub stream: Option<StreamDialog>,
     pub recording: Option<RecordingDialog>,
-    pub general: Option<GeneralDialog>,
-    pub about: bool,
-    pub shortcuts: bool,
+    pub settings: Option<SettingsDialog>,
+    /// Janela de loudness do master.
+    pub loudness: bool,
 }
 
 impl SintoniaApp {
+    /// Só uma janela de edição por vez (Transmissão, Gravação ou Configurações):
+    /// abrir uma fecha as outras, para nunca ficarem empilhadas umas sobre as outras.
+    fn close_editing_dialogs(&mut self) {
+        self.dialogs.stream = None;
+        self.dialogs.recording = None;
+        self.dialogs.settings = None;
+    }
+
     pub(crate) fn open_stream_dialog(&mut self) {
-        self.dialogs.stream = Some(StreamDialog::new(self.engine.settings().stream));
+        self.close_editing_dialogs();
+        let s = self.engine.settings();
+        self.dialogs.stream = Some(StreamDialog::new(s.stream, s.recording.start_with_stream));
     }
 
     pub(crate) fn open_recording_dialog(&mut self) {
+        self.close_editing_dialogs();
         self.dialogs.recording = Some(RecordingDialog::new(self.engine.settings().recording));
     }
 
-    pub(crate) fn open_general_dialog(&mut self) {
-        self.dialogs.general = Some(GeneralDialog::new(&self.engine.settings()));
+    pub(crate) fn open_settings(&mut self, page: SettingsPage) {
+        self.close_editing_dialogs();
+        let devices = self.engine.audio_output_devices();
+        self.dialogs.settings = Some(SettingsDialog::new(&self.engine.settings(), page, devices));
     }
 
     pub(crate) fn show_dialogs(&mut self, ctx: &egui::Context) {
+        // Esc fecha a janela aberta (como Cancelar), a não ser que um menu/lista
+        // esteja aberto ou um campo de texto esteja em edição — aí o Esc é deles.
+        let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))
+            && !egui::Popup::is_any_open(ctx)
+            && !ctx.egui_wants_keyboard_input();
+        if escape {
+            let editing = self.dialogs.stream.is_some()
+                || self.dialogs.recording.is_some()
+                || self.dialogs.settings.is_some();
+            if editing {
+                self.close_editing_dialogs();
+            } else {
+                self.dialogs.loudness = false;
+            }
+        }
         if let Some(mut d) = self.dialogs.stream.take()
             && d.show(ctx, self)
         {
@@ -44,12 +81,351 @@ impl SintoniaApp {
         {
             self.dialogs.recording = Some(d);
         }
-        if let Some(mut d) = self.dialogs.general.take()
+        if let Some(mut d) = self.dialogs.settings.take()
             && d.show(ctx, self)
         {
-            self.dialogs.general = Some(d);
+            self.dialogs.settings = Some(d);
         }
-        general::about_window(ctx, &mut self.dialogs.about, self.engine.diagnostics());
-        general::shortcuts_window(ctx, &mut self.dialogs.shortcuts);
+        if self.dialogs.loudness {
+            let mut open = true;
+            loudness::show(ctx, self, &mut open);
+            self.dialogs.loudness = open;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Componentes compartilhados pelas janelas
+// ---------------------------------------------------------------------------
+
+/// Rótulo de seção em caixa alta ("QUALIDADE").
+/// Linha divisória entre seções, com folga igual acima e abaixo.
+pub(crate) fn divider(ui: &mut Ui) {
+    ui.add_space(10.0);
+    ui.add(egui::Separator::default().spacing(0.0));
+    ui.add_space(10.0);
+}
+
+/// Margem do painel de conteúdo ao lado da navegação/lista (afasta da linha vertical).
+pub(crate) const CONTENT_MARGIN: egui::Margin = egui::Margin {
+    left: 22,
+    right: 2,
+    top: 2,
+    bottom: 0,
+};
+
+/// Margem do rodapé (afasta os botões da linha horizontal acima deles).
+pub(crate) const FOOTER_MARGIN: egui::Margin = egui::Margin {
+    left: 0,
+    right: 0,
+    top: 14,
+    bottom: 0,
+};
+
+pub(crate) fn section(ui: &mut Ui, text: &str) {
+    ui.label(
+        RichText::new(text)
+            .size(11.0)
+            .strong()
+            .color(color::text_dim()),
+    );
+}
+
+/// Rótulo da coluna esquerda dos formulários.
+pub(crate) fn field_label(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).color(color::text_dim()));
+}
+
+/// Botão principal (vermelho do Sintonia).
+pub(crate) fn primary_button(ui: &mut Ui, text: &str) -> Response {
+    ui.add(
+        egui::Button::new(RichText::new(text).strong().color(color::on_color()))
+            .fill(color::program())
+            .min_size(vec2(96.0, 30.0)),
+    )
+}
+
+/// Botão comum de rodapé.
+pub(crate) fn secondary_button(ui: &mut Ui, text: &str) -> Response {
+    ui.add(egui::Button::new(text).min_size(vec2(96.0, 30.0)))
+}
+
+/// Cartão selecionável com título, valor e descrição (padrões de loudness,
+/// formatos de gravação...). Retorna a resposta do clique.
+pub(crate) fn choice_card(
+    ui: &mut Ui,
+    size: egui::Vec2,
+    title: &str,
+    value: Option<&str>,
+    hint: &str,
+    selected: bool,
+    accent: Color32,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let painter = ui.painter_at(rect.expand(1.0));
+    let fill = if selected {
+        accent.gamma_multiply(0.18)
+    } else if response.hovered() {
+        color::border()
+    } else {
+        color::panel_2()
+    };
+    painter.rect_filled(rect, CornerRadius::same(9), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(9),
+        Stroke::new(
+            if selected { 1.5 } else { 1.0 },
+            if selected { accent } else { color::border() },
+        ),
+        StrokeKind::Inside,
+    );
+    let mut y = rect.min.y + 9.0;
+    let x = rect.min.x + 12.0;
+    let g = painter.layout_no_wrap(title.to_owned(), theme::forte(13.5), color::text());
+    let h = g.size().y;
+    painter.galley(pos2(x, y), g, color::text());
+    y += h + 2.0;
+    if let Some(v) = value {
+        let c = if selected { accent } else { color::text_dim() };
+        let g = painter.layout_no_wrap(v.to_owned(), egui::FontId::monospace(12.5), c);
+        let h = g.size().y;
+        painter.galley(pos2(x, y), g, c);
+        y += h + 2.0;
+    }
+    let g = painter.layout(
+        hint.to_owned(),
+        egui::FontId::proportional(11.0),
+        color::text_dim(),
+        rect.width() - 24.0,
+    );
+    painter.galley(pos2(x, y), g, color::text_dim());
+    response
+}
+
+/// Bolinha de status (vermelho = no ar, âmbar = reconectando/erro, cinza = parado).
+pub(crate) fn status_dot(ui: &Ui, center: egui::Pos2, c: Color32) {
+    ui.painter().circle_filled(center, 5.0, c);
+}
+
+/// Escolha da predefinição de qualidade + botão de engrenagem (avançado).
+/// Retorna verdadeiro se o usuário clicou na engrenagem.
+pub(crate) fn quality_combo(
+    ui: &mut Ui,
+    id: &str,
+    enc: &mut EncoderSettings,
+    presets: &[QualityPreset],
+    format: &VideoFormat,
+    width: f32,
+) -> bool {
+    let mut gear = false;
+    ui.horizontal(|ui| {
+        let current = presets.iter().find(|p| enc.matches(p)).map_or_else(
+            || format!("Personalizada · {}", enc.describe(format)),
+            |_| enc.describe(format),
+        );
+        ComboBox::from_id_salt(id)
+            .width(width - 40.0)
+            .selected_text(current)
+            .show_ui(ui, |ui| {
+                for p in presets {
+                    if ui.selectable_label(enc.matches(p), p.label).clicked() {
+                        enc.apply_preset(p);
+                    }
+                }
+            });
+        gear =
+            crate::widgets::icon_button(ui, crate::icons::Icon::Gear, "Qualidade avançada", None)
+                .clicked();
+    });
+    gear
+}
+
+/// Campos avançados de qualidade.
+pub(crate) fn advanced_quality(ui: &mut Ui, id: &str, enc: &mut EncoderSettings) {
+    egui::Frame::new()
+        .fill(color::bg())
+        .stroke(Stroke::new(1.0, color::border()))
+        .corner_radius(8)
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            egui::Grid::new(id)
+                .num_columns(4)
+                .spacing([12.0, 6.0])
+                .show(ui, |ui| {
+                    field_label(ui, "Vídeo");
+                    ui.add(
+                        egui::DragValue::new(&mut enc.video_bitrate_kbps)
+                            .range(300..=100_000)
+                            .speed(50)
+                            .suffix(" kbps"),
+                    );
+                    field_label(ui, "Áudio");
+                    ComboBox::from_id_salt((id, "abitrate"))
+                        .width(100.0)
+                        .selected_text(format!("{} kbps", enc.audio_bitrate_kbps))
+                        .show_ui(ui, |ui| {
+                            for b in [96, 128, 160, 192, 256, 320] {
+                                ui.selectable_value(
+                                    &mut enc.audio_bitrate_kbps,
+                                    b,
+                                    format!("{b} kbps"),
+                                );
+                            }
+                        });
+                    ui.end_row();
+                    field_label(ui, "Resolução");
+                    let label = enc
+                        .output_height
+                        .map_or("Igual ao projeto".to_owned(), |h| format!("{h}p"));
+                    ComboBox::from_id_salt((id, "height"))
+                        .width(130.0)
+                        .selected_text(label)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut enc.output_height, None, "Igual ao projeto");
+                            for h in [1080u32, 720, 540, 480, 360] {
+                                ui.selectable_value(
+                                    &mut enc.output_height,
+                                    Some(h),
+                                    format!("{h}p"),
+                                );
+                            }
+                        });
+                    field_label(ui, "Keyframe");
+                    ui.add(
+                        egui::DragValue::new(&mut enc.keyframe_interval_s)
+                            .range(1..=10)
+                            .suffix(" s"),
+                    );
+                    ui.end_row();
+                    field_label(ui, "Preset x264");
+                    ComboBox::from_id_salt((id, "preset"))
+                        .width(130.0)
+                        .selected_text(enc.preset.x264_name())
+                        .show_ui(ui, |ui| {
+                            for p in EncoderPreset::ALL {
+                                ui.selectable_value(&mut enc.preset, p, p.x264_name());
+                            }
+                        });
+                    ui.end_row();
+                });
+        });
+}
+
+/// Escolha do encoder de vídeo: automático (software/hardware) ou um específico.
+pub(crate) fn encoder_combo(
+    ui: &mut Ui,
+    id: &str,
+    enc: &mut EncoderSettings,
+    choices: &[(String, String, bool)],
+    width: f32,
+) {
+    let current = match &enc.preferred_encoder {
+        Some(f) => choices
+            .iter()
+            .find(|(_, factory, _)| factory == f)
+            .map_or_else(
+                || format!("{f} (não encontrado)"),
+                |(label, _, hw)| format!("{label}{}", if *hw { " · hardware" } else { "" }),
+            ),
+        None if enc.hardware => "Automático — hardware se houver".to_owned(),
+        None => "Automático — software (x264)".to_owned(),
+    };
+    ComboBox::from_id_salt(id)
+        .width(width)
+        .selected_text(current)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(
+                    enc.preferred_encoder.is_none() && !enc.hardware,
+                    "Automático — software (x264)",
+                )
+                .clicked()
+            {
+                enc.preferred_encoder = None;
+                enc.hardware = false;
+            }
+            if ui
+                .selectable_label(
+                    enc.preferred_encoder.is_none() && enc.hardware,
+                    "Automático — hardware se houver",
+                )
+                .clicked()
+            {
+                enc.preferred_encoder = None;
+                enc.hardware = true;
+            }
+            ui.separator();
+            for (label, factory, hw) in choices {
+                let text = format!("{label}{}", if *hw { " · hardware" } else { "" });
+                if ui
+                    .selectable_label(enc.preferred_encoder.as_deref() == Some(factory), text)
+                    .clicked()
+                {
+                    enc.preferred_encoder = Some(factory.clone());
+                    enc.hardware = *hw;
+                }
+            }
+        });
+}
+
+/// Moldura de painel de status (fundo escuro com borda).
+pub(crate) fn status_frame<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(color::bg())
+        .stroke(Stroke::new(1.0, color::border()))
+        .corner_radius(9)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, add)
+        .inner
+}
+
+/// Pinta uma barra vertical de loudness (−40..0 LUFS) com a faixa do alvo.
+pub(crate) fn paint_loudness_bar(
+    ui: &Ui,
+    rect: Rect,
+    value: Option<f32>,
+    target: Option<(f32, f32)>,
+) {
+    let painter = ui.painter_at(rect.expand(3.0));
+    painter.rect_filled(rect, CornerRadius::ZERO, color::well());
+    let y_of = |lufs: f32| rect.max.y - rect.height() * ((lufs + 40.0) / 40.0).clamp(0.0, 1.0);
+    if let Some((t, tol)) = target {
+        let band = Rect::from_min_max(
+            pos2(rect.min.x, y_of(t + tol)),
+            pos2(rect.max.x, y_of(t - tol)),
+        );
+        painter.rect_filled(
+            band,
+            CornerRadius::ZERO,
+            color::preview().gamma_multiply(0.25),
+        );
+    }
+    if let Some(v) = value {
+        let top = y_of(v);
+        painter.rect_filled(
+            Rect::from_min_max(
+                pos2(rect.min.x + 2.0, top),
+                pos2(rect.max.x - 2.0, rect.max.y),
+            ),
+            CornerRadius::ZERO,
+            color::info(),
+        );
+    }
+    if let Some((t, _)) = target {
+        let y = y_of(t);
+        painter.line_segment(
+            [pos2(rect.min.x - 3.0, y), pos2(rect.max.x + 3.0, y)],
+            Stroke::new(2.0, color::text()),
+        );
+    }
+}
+
+/// Cor do valor integrado: verde no alvo, âmbar fora, cinza sem medição.
+pub(crate) fn loudness_color(in_target: Option<bool>) -> Color32 {
+    match in_target {
+        Some(true) => color::preview(),
+        Some(false) => color::warning(),
+        None => color::text_dim(),
     }
 }

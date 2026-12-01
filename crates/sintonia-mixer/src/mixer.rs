@@ -10,12 +10,14 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use sintonia_core::audio::{LevelMeter, peak_levels};
+use sintonia_core::loudness::{LoudnessConfig, LoudnessMode, LoudnessStatus};
 use sintonia_core::state::{MixerStats, MixerStatus, TransitionStatus};
 use sintonia_core::{
     AUDIO_FORMAT, FrameSlot, InputId, TransitionConfig, TransitionKind, VideoFormat, VideoFrame,
 };
 
 use crate::compose;
+use crate::loudness::{self, LoudnessProcessor};
 use crate::sink::{ProgramSink, ProgramTick, SinkId};
 use crate::source::SourceHandle;
 
@@ -86,6 +88,9 @@ struct State {
     ftb_level: f32,
     ftb_duration: Duration,
     master_volume: f32,
+    master_muted: bool,
+    loudness: LoudnessConfig,
+    loudness_reset: bool,
     sinks: Vec<(SinkId, Arc<dyn ProgramSink>)>,
     next_sink_id: SinkId,
 }
@@ -97,6 +102,7 @@ struct Shared {
     program_out: FrameSlot,
     stats: Mutex<MixerStats>,
     master_meter: LevelMeter,
+    loudness_status: Mutex<LoudnessStatus>,
     running: AtomicBool,
     events: Sender<MixerEvent>,
 }
@@ -157,6 +163,13 @@ impl Mixer {
                 ftb_level: 0.0,
                 ftb_duration: Duration::from_secs(1),
                 master_volume: 1.0,
+                master_muted: false,
+                // Até a engine aplicar as configurações, só mede.
+                loudness: LoudnessConfig {
+                    mode: LoudnessMode::Measure,
+                    ..LoudnessConfig::default()
+                },
+                loudness_reset: false,
                 sinks: Vec::new(),
                 next_sink_id: 1,
             }),
@@ -164,6 +177,7 @@ impl Mixer {
             program_out: FrameSlot::new(),
             stats: Mutex::new(MixerStats::default()),
             master_meter: LevelMeter::default(),
+            loudness_status: Mutex::new(LoudnessStatus::default()),
             running: AtomicBool::new(true),
             events: tx,
         });
@@ -354,6 +368,21 @@ impl Mixer {
     }
 
     /// Volume do master (linear).
+    /// Silencia/libera o master (stream, gravação e monitor).
+    pub fn set_master_muted(&self, muted: bool) {
+        self.shared.state.lock().master_muted = muted;
+    }
+
+    /// Padrão/modo de loudness do master.
+    pub fn set_loudness(&self, config: LoudnessConfig) {
+        self.shared.state.lock().loudness = config;
+    }
+
+    /// Zera a medição integrada (LUFS I, LRA e pico real).
+    pub fn reset_loudness(&self) {
+        self.shared.state.lock().loudness_reset = true;
+    }
+
     pub fn set_master_volume(&self, volume: f32) {
         self.shared.state.lock().master_volume = volume.clamp(0.0, 2.0);
     }
@@ -401,6 +430,8 @@ impl Mixer {
             ftb_level: st.ftb_level,
             master_levels: self.shared.master_meter.levels(),
             master_volume: st.master_volume,
+            master_muted: st.master_muted,
+            loudness: *self.shared.loudness_status.lock(),
             stats: *self.shared.stats.lock(),
         }
     }
@@ -439,6 +470,9 @@ struct FramePlan {
     audio_weights: Vec<(InputId, SourceHandle, f32)>,
     ftb_level: f32,
     master_volume: f32,
+    master_muted: bool,
+    loudness: LoudnessConfig,
+    loudness_reset: bool,
     sinks: Vec<Arc<dyn ProgramSink>>,
 }
 
@@ -505,6 +539,9 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         audio_weights,
         ftb_level: st.ftb_level,
         master_volume: st.master_volume,
+        master_muted: st.master_muted,
+        loudness: st.loudness,
+        loudness_reset: std::mem::take(&mut st.loudness_reset),
         sinks: st.sinks.iter().map(|(_, s)| Arc::clone(s)).collect(),
     }
 }
@@ -519,6 +556,8 @@ fn latest_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<V
 struct AudioMixState {
     last_gain: HashMap<InputId, f32>,
     scratch: Vec<f32>,
+    loudness: LoudnessProcessor,
+    master_gain: f32,
 }
 
 impl AudioMixState {
@@ -566,9 +605,34 @@ impl AudioMixState {
         }
         self.last_gain.retain(|id, _| seen.contains(id));
 
-        let gain = plan.master_volume * (1.0 - plan.ftb_level);
+        // Loudness: normalização sobre o programa, antes do fader do master.
+        self.loudness.set_config(plan.loudness);
+        if plan.loudness_reset {
+            self.loudness.reset();
+        }
+        self.loudness
+            .normalize(&mut master, loudness::block_seconds(frames));
+
+        // Fader, mute e FTB do master (com rampa anti-estalo).
+        let target = if plan.master_muted {
+            0.0
+        } else {
+            plan.master_volume * (1.0 - plan.ftb_level)
+        };
+        let start = self.master_gain;
+        let step = (target - start) / frames.max(1) as f32;
+        for (i, frame) in master.chunks_exact_mut(channels).enumerate() {
+            let g = start + step * i as f32;
+            for s in frame {
+                *s *= g;
+            }
+        }
+        self.master_gain = target;
+
+        // Limitador de pico real (se ligado) e medição do que sai.
+        self.loudness.limit_and_measure(&mut master);
         for s in &mut master {
-            *s = (*s * gain).clamp(-1.0, 1.0);
+            *s = s.clamp(-1.0, 1.0);
         }
         master
     }
@@ -581,6 +645,8 @@ fn render_loop(shared: &Shared) {
     let mut audio = AudioMixState {
         last_gain: HashMap::new(),
         scratch: Vec::new(),
+        loudness: LoudnessProcessor::default(),
+        master_gain: 1.0,
     };
     let mut last_preview: Option<Arc<VideoFrame>> = None;
     let mut last_program: Option<Arc<VideoFrame>> = None;
@@ -631,6 +697,7 @@ fn render_loop(shared: &Shared) {
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
         let master = audio.mix(&plan, frames);
         shared.master_meter.update(peak_levels(&master));
+        *shared.loudness_status.lock() = audio.loudness.status();
 
         // ---- publicação (UI só recebe quando o quadro muda de fato)
         if !last_preview

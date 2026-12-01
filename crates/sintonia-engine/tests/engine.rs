@@ -34,11 +34,14 @@ fn settings(dir: &std::path::Path) -> Settings {
         ..RecordingSettings::default()
     };
     recording.encoder.video_bitrate_kbps = 800;
-    Settings {
+    let mut s = Settings {
         video: VideoFormat::new(320, 180, 30, 1),
         recording,
         ..Settings::default()
-    }
+    };
+    // Testes não tocam o áudio do computador.
+    s.audio.monitor.enabled = false;
+    s
 }
 
 #[test]
@@ -124,6 +127,66 @@ fn removing_input_on_air_goes_black() -> anyhow::Result<()> {
     engine.remove_input(id);
     assert_eq!(engine.mixer_status().program, None);
     assert!(engine.inputs().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn recording_uses_file_name_template() -> anyhow::Result<()> {
+    let dir = temp_dir("template");
+    let mut s = settings(&dir);
+    s.recording.file_name_template = "Culto {contador}".into();
+    let engine = Engine::new(s, None)?;
+    let first = engine.start_recording()?;
+    assert_eq!(
+        first.file_name().and_then(|n| n.to_str()),
+        Some("Culto 001.mkv")
+    );
+    thread::sleep(Duration::from_millis(500));
+    engine.stop_recording();
+    engine.shutdown();
+    assert!(engine.recording_free_space().is_some());
+    drop(engine);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn stream_reconnects_automatically_after_failure() -> anyhow::Result<()> {
+    let dir = temp_dir("reconnect");
+    let mut s = settings(&dir);
+    let d = &mut s.stream.destinations[0];
+    d.enabled = true;
+    d.url = "rtmp://127.0.0.1:1/live".into();
+    d.stream_key = "chave".into();
+    d.auto_reconnect = true;
+    let engine = Engine::new(s, None)?;
+    engine.start_streaming()?;
+    // O servidor não existe: a saída cai e a engine agenda a reconexão.
+    assert!(wait_until(Duration::from_secs(15), || engine
+        .stream_infos()[0]
+        .note
+        .as_deref()
+        .is_some_and(|n| n.contains("reconectando"))));
+    assert!(engine.is_streaming());
+    engine.stop_streaming();
+    let info = &engine.stream_infos()[0];
+    assert!(info.note.is_none(), "{info:?}");
+    assert!(!engine.is_streaming());
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn audio_monitor_without_device_does_not_break_engine() -> anyhow::Result<()> {
+    let dir = temp_dir("monitor");
+    let mut s = settings(&dir);
+    s.audio.monitor.enabled = true;
+    let engine = Engine::new(s, None)?;
+    let info = engine.monitor_info();
+    assert!(info.enabled);
+    engine.set_monitor_enabled(false)?;
+    assert!(!engine.monitor_info().enabled);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

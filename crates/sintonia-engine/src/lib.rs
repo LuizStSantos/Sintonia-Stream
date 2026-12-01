@@ -13,7 +13,7 @@
 mod engine;
 mod error;
 
-pub use engine::{Diagnostics, Engine, EngineSnapshot};
+pub use engine::{Diagnostics, Engine, EngineSnapshot, MonitorInfo, free_space};
 pub use error::{EngineError, EngineResult};
 
 // Reexporta os tipos de domínio para que a UI dependa só da engine + core.

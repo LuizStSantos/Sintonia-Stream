@@ -29,6 +29,16 @@ pub(crate) enum Icon {
     Warning,
     ChevronDown,
     More,
+    Headphones,
+    PanelCollapse,
+    PanelExpand,
+    Disk,
+    Paste,
+    ChevronUp,
+    Check,
+    Keyboard,
+    Info,
+    Activity,
 }
 
 /// Pontos de um arco (ângulos em radianos, 0 = direita, sentido horário na tela).
@@ -224,10 +234,108 @@ impl Icon {
                     Stroke::new(w * 1.1, color),
                 ));
             }
+            Self::Headphones => {
+                let c2 = p(0.5, 0.58);
+                painter.add(Shape::line(arc(c2, s * 0.34, PI, TAU, 18), stroke));
+                for (x0, x1) in [(0.1, 0.3), (0.7, 0.9)] {
+                    painter.rect_filled(
+                        Rect::from_min_max(p(x0, 0.54), p(x1, 0.86)),
+                        CornerRadius::same(2),
+                        color,
+                    );
+                }
+            }
+            Self::PanelCollapse | Self::PanelExpand => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.1, 0.18), p(0.9, 0.82)),
+                    CornerRadius::same(2),
+                    Stroke::new(w * 0.9, color),
+                    StrokeKind::Inside,
+                );
+                let (line_x, pts) = if self == Self::PanelCollapse {
+                    (0.64, vec![p(0.3, 0.38), p(0.44, 0.5), p(0.3, 0.62)])
+                } else {
+                    (0.36, vec![p(0.72, 0.38), p(0.58, 0.5), p(0.72, 0.62)])
+                };
+                painter.line_segment(
+                    [p(line_x, 0.18), p(line_x, 0.82)],
+                    Stroke::new(w * 0.9, color),
+                );
+                painter.add(Shape::line(pts, stroke));
+            }
+            Self::Disk => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.2, 0.14), p(0.8, 0.86)),
+                    CornerRadius::same(3),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.line_segment([p(0.2, 0.42), p(0.8, 0.42)], stroke);
+                painter.circle_filled(p(0.66, 0.28), s * 0.05, color);
+                painter.circle_filled(p(0.66, 0.6), s * 0.05, color);
+            }
+            Self::Paste => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.2, 0.2), p(0.8, 0.88)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.rect_filled(
+                    Rect::from_min_max(p(0.36, 0.1), p(0.64, 0.28)),
+                    CornerRadius::same(1),
+                    color,
+                );
+            }
+            Self::ChevronUp => {
+                painter.add(Shape::line(
+                    vec![p(0.24, 0.62), p(0.5, 0.36), p(0.76, 0.62)],
+                    Stroke::new(w * 1.1, color),
+                ));
+            }
             Self::More => {
                 for x in [0.24, 0.5, 0.76] {
                     painter.circle_filled(p(x, 0.5), s * 0.08, color);
                 }
+            }
+            Self::Check => {
+                painter.add(Shape::line(
+                    vec![p(0.18, 0.52), p(0.42, 0.74), p(0.84, 0.28)],
+                    Stroke::new(w * 1.25, color),
+                ));
+            }
+            Self::Keyboard => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.06, 0.24), p(0.94, 0.78)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                for row in [0.4, 0.54] {
+                    for i in 0..4 {
+                        let x = 0.23 + i as f32 * 0.18;
+                        painter.circle_filled(p(x, row), s * 0.045, color);
+                    }
+                }
+                painter.line_segment([p(0.3, 0.66), p(0.7, 0.66)], stroke);
+            }
+            Self::Info => {
+                painter.circle_stroke(c, s * 0.42, stroke);
+                painter.circle_filled(p(0.5, 0.31), w * 0.7, color);
+                painter.line_segment([p(0.5, 0.44), p(0.5, 0.72)], Stroke::new(w * 1.1, color));
+            }
+            Self::Activity => {
+                painter.add(Shape::line(
+                    vec![
+                        p(0.06, 0.52),
+                        p(0.28, 0.52),
+                        p(0.4, 0.22),
+                        p(0.58, 0.8),
+                        p(0.7, 0.52),
+                        p(0.94, 0.52),
+                    ],
+                    stroke,
+                ));
             }
         }
     }

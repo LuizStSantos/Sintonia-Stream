@@ -5,7 +5,7 @@ Software de **produção de vídeo ao vivo** para Windows, macOS e Linux, feito 
 Output, entradas embaixo) e a identidade visual do **Sintonia** — o mesmo tema,
 fontes e ícone do Sintonia e do Sintonia Teleprompter.
 
-![Sintonia Stream gravando, com uma transição Fade em andamento](docs/tela-principal.png)
+![Sintonia Stream: Preview, transições, Output, entradas e mixer de áudio com loudness](docs/tela-principal.png)
 
 ## O que já faz (0.1)
 
@@ -18,16 +18,26 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Transições** — Cut, Fade, Wipe, Slide e Zoom em 4 botões configuráveis
   (efeito + duração), **T-bar** para transição manual e **FTB** (Fade To Black).
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
-  **A**udio automático: a entrada só toca quando está no ar). Entradas de vídeo
-  começam a tocar ao entrar no ar e pausam ao sair (auto play / auto pause).
+  **A**udio automático: a entrada só toca quando está no ar), minimizável numa
+  coluna fina. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
+  ao sair (auto play / auto pause).
+- **Loudness do master** (ITU-R BS.1770) — padrões **EBU R128** (−23 LUFS),
+  **ATSC A/85** (−24 LKFS), **Streaming** (−16 LUFS) ou personalizado; mede M/S/I,
+  LRA e pico real, normaliza devagar e, se quiser, limita o pico real.
+- **Ouvir no computador** — o master toca nos fones/caixas do PC (botão de fone no
+  mixer; dispositivo em Configurações → Áudio).
 - **Transmitir** — até **3 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
-  atalhos para YouTube, Twitch e Facebook. Encoder x264 (software) ou de
-  hardware (NVENC, Quick Sync, VideoToolbox, Media Foundation, VA-API).
-- **Gravar** — MP4, MKV ou MOV (H.264 + AAC) na pasta escolhida.
+  atalhos para YouTube, Twitch e Facebook, qualidade própria por destino e
+  **reconexão automática**. Botão dividido como no vMix: liga/desliga tudo, e a
+  seta abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
+  Quick Sync, VideoToolbox, Media Foundation, VA-API).
+- **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
+  (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar
+  junto com a transmissão e aviso de pouco espaço em disco.
 - **Tema escuro e claro** (menu Exibir), atalhos de teclado e diagnóstico do
-  GStreamer (Configurações → Geral).
+  GStreamer (Ajuda → Diagnóstico).
 
-![No ar: Transmitir ativo, Câmera 2 no Output e Câmera 1 de volta ao Preview](docs/tela-ao-vivo.png)
+![No ar: Transmitir ativo (1 de 3 destinos), Câmera 2 no Output e Câmera 1 de volta ao Preview](docs/tela-ao-vivo.png)
 
 ### Atalhos
 
@@ -38,7 +48,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `Enter` | Cut |
 | `F` | Fade To Black |
 | `P` | Play/Pause da entrada no Preview |
+| `Ctrl+O` (`Cmd+O` no macOS) | Adicionar entrada |
+| `Ctrl+,` (`Cmd+,` no macOS) | Configurações |
+| `F11` | Tela cheia |
+| `Esc` | Fecha a janela aberta (como Cancelar) |
 | Duplo clique no Preview | Quick Play |
+| Botão direito numa entrada | Menu da entrada (Preview, Cut, loop, áudio, fechar) |
 
 ## Instalação
 

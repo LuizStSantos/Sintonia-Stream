@@ -113,10 +113,19 @@ pub fn available_audio_encoders() -> Vec<AudioEncoderSpec> {
         .collect()
 }
 
-/// Escolhe o encoder de vídeo. Com `prefer_hardware`, o primeiro de hardware
-/// instalado; senão o primeiro de software (caindo para hardware se não houver).
-pub fn select_video_encoder(prefer_hardware: bool) -> OutputResult<VideoEncoderSpec> {
+/// Escolhe o encoder de vídeo. `preferred` (fábrica GStreamer) vence se estiver
+/// instalado; senão, com `prefer_hardware`, o primeiro de hardware; senão o
+/// primeiro de software (caindo para hardware se não houver).
+pub fn select_video_encoder(
+    prefer_hardware: bool,
+    preferred: Option<&str>,
+) -> OutputResult<VideoEncoderSpec> {
     let available = available_video_encoders();
+    if let Some(name) = preferred
+        && let Some(spec) = available.iter().find(|e| e.factory == name)
+    {
+        return Ok(*spec);
+    }
     let pick = |hardware: bool| available.iter().find(|e| e.hardware == hardware).copied();
     let choice = if prefer_hardware {
         pick(true).or_else(|| pick(false))

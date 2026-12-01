@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::ids::InputId;
+use crate::loudness::LoudnessStatus;
 use crate::transition::TransitionKind;
 
 /// Tipo de entrada.
@@ -100,8 +101,16 @@ pub struct OutputInfo {
     pub state: OutputState,
     /// Descrição segura (URL sem chave, caminho do arquivo...).
     pub detail: String,
-    /// Encoder de vídeo em uso (ex.: `x264enc`).
+    /// Encoder de vídeo em uso (ex.: `x264 (software)`).
     pub encoder: Option<String>,
+    /// Taxa de envio medida (kbps).
+    pub bitrate_kbps: Option<u32>,
+    /// Quadros descartados por fila cheia (rede/encoder lentos).
+    pub dropped_frames: u64,
+    /// Atraso acumulado na fila de envio (segundos).
+    pub queue_seconds: Option<f32>,
+    /// Aviso extra (ex.: "reconectando em 5 s · tentativa 2").
+    pub note: Option<String>,
 }
 
 /// Transição em andamento.
@@ -140,5 +149,8 @@ pub struct MixerStatus {
     /// Nível do master `[E, D]` (linear).
     pub master_levels: [f32; 2],
     pub master_volume: f32,
+    pub master_muted: bool,
+    /// Loudness medido no master (BS.1770).
+    pub loudness: LoudnessStatus,
     pub stats: MixerStats,
 }

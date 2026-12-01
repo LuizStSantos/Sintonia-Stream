@@ -9,26 +9,58 @@ use sintonia_engine::core::time::format_hms;
 
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
+use crate::menu::{MenuItem, menu_header, menu_spacing, menu_toggle};
 use crate::theme::color;
 use crate::widgets::{icon_button, paint_frame, paint_horizontal_meter};
 
+/// Largura padrão da caixa de entrada; encolhe até `MIN_BOX_W` para caber sem rolar.
 const BOX_W: f32 = 214.0;
+const MIN_BOX_W: f32 = 172.0;
+const BOX_GAP: f32 = 6.0;
 const HEADER_H: f32 = 20.0;
 const BUTTONS_H: f32 = 24.0;
 
+fn box_height(w: f32) -> f32 {
+    HEADER_H + w * 9.0 / 16.0 + BUTTONS_H + 4.0
+}
+
+/// Maior largura de caixa (entre `MIN_BOX_W` e `BOX_W`) em que todas as entradas
+/// cabem na área visível; se nem a mínima couber, a área rola.
+fn fit_box_width(avail: egui::Vec2, n: usize) -> f32 {
+    let mut w = BOX_W;
+    while w > MIN_BOX_W {
+        let cols = ((avail.x + BOX_GAP) / (w + BOX_GAP)).floor().max(1.0) as usize;
+        let rows = n.div_ceil(cols);
+        let h = rows as f32 * (box_height(w) + BOX_GAP) - BOX_GAP;
+        if h <= avail.y {
+            return w;
+        }
+        w -= 2.0;
+    }
+    MIN_BOX_W
+}
+
 impl SintoniaApp {
     pub(crate) fn inputs_area(&mut self, ui: &mut Ui) {
-        if self.show_audio_mixer {
+        let mixer_frame = egui::Frame::new()
+            .fill(color::panel())
+            .stroke(Stroke::new(1.0, color::border()))
+            .corner_radius(8)
+            .inner_margin(egui::Margin::same(6));
+        if self.show_audio_mixer && self.mixer_collapsed {
+            egui::Panel::right("audio_mixer_min")
+                .exact_size(54.0)
+                .resizable(false)
+                .show_separator_line(false)
+                .frame(mixer_frame)
+                .show(ui, |ui| self.audio_mixer_collapsed(ui));
+        } else if self.show_audio_mixer {
             egui::Panel::right("audio_mixer")
                 .resizable(true)
-                .default_size(320.0)
-                .size_range(150.0..=900.0)
-                .frame(
-                    egui::Frame::new()
-                        .fill(color::panel())
-                        .stroke(Stroke::new(1.0, color::border()))
-                        .inner_margin(egui::Margin::same(6)),
-                )
+                .default_size(430.0)
+                .size_range(200.0..=900.0)
+                .show_separator_line(false)
+                .frame(mixer_frame)
                 .show(ui, |ui| self.audio_mixer(ui));
         }
         egui::CentralPanel::no_frame().show(ui, |ui| {
@@ -45,22 +77,27 @@ impl SintoniaApp {
                 });
                 return;
             }
+            let box_w = fit_box_width(ui.available_size(), inputs.len());
+            // Barra de rolagem sólida: quando há mais entradas do que cabem, a barra
+            // fica visível (a flutuante só aparecia com o mouse em cima e a fileira
+            // de baixo parecia cortada).
+            ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
             ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                        ui.spacing_mut().item_spacing = vec2(BOX_GAP, BOX_GAP);
                         for info in &inputs {
-                            self.input_box(ui, info);
+                            self.input_box(ui, info, box_w);
                         }
                     });
                 });
         });
     }
 
-    fn input_box(&mut self, ui: &mut Ui, info: &InputInfo) {
-        let thumb_h = BOX_W * 9.0 / 16.0;
-        let size = vec2(BOX_W, HEADER_H + thumb_h + BUTTONS_H + 4.0);
+    fn input_box(&mut self, ui: &mut Ui, info: &InputInfo, box_w: f32) {
+        let thumb_h = box_w * 9.0 / 16.0;
+        let size = vec2(box_w, box_height(box_w));
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let mixer = &self.snapshot.mixer;
         let on_program = mixer.program == Some(info.id);
@@ -77,7 +114,7 @@ impl SintoniaApp {
         painter.rect_filled(rect, CornerRadius::same(2), color::panel());
 
         // ---- cabeçalho: número + título
-        let header = Rect::from_min_size(rect.min, vec2(BOX_W, HEADER_H));
+        let header = Rect::from_min_size(rect.min, vec2(box_w, HEADER_H));
         painter.rect_filled(
             header,
             CornerRadius::ZERO,
@@ -114,21 +151,14 @@ impl SintoniaApp {
             ),
             header_fg,
         );
-        let title_galley = painter.layout(
+        // Título cortado com "…" antes do ícone do tipo (nunca por cima dele).
+        let title_galley = crate::widgets::fit_text(
+            &painter,
             info.title.clone(),
             FontId::proportional(12.5),
             header_fg,
-            BOX_W - 56.0,
+            box_w - 26.0 - 6.0 - 28.0,
         );
-        let title_galley = if title_galley.rows.len() > 1 {
-            painter.layout_no_wrap(
-                truncate(&info.title, 24),
-                FontId::proportional(12.5),
-                header_fg,
-            )
-        } else {
-            title_galley
-        };
         painter.galley(
             pos2(
                 num_rect.max.x + 6.0,
@@ -139,7 +169,7 @@ impl SintoniaApp {
         );
 
         // ---- miniatura
-        let thumb = Rect::from_min_size(pos2(rect.min.x, header.max.y), vec2(BOX_W, thumb_h));
+        let thumb = Rect::from_min_size(pos2(rect.min.x, header.max.y), vec2(box_w, thumb_h));
         let response = ui.interact(
             thumb,
             ui.scope_id().with(("thumb", info.id.raw())),
@@ -191,6 +221,10 @@ impl SintoniaApp {
                 .max_rect(buttons)
                 .layout(Layout::left_to_right(Align::Center)),
         );
+        // Nada dos botões pode vazar para a caixa vizinha.
+        child.set_clip_rect(buttons.intersect(ui.clip_rect()));
+        // Os botões cabem certinho na largura padrão; menor que ela, "Quick Play" vira "QP".
+        let compact = box_w < BOX_W;
         {
             let ui = &mut child;
             ui.spacing_mut().item_spacing.x = 2.0;
@@ -199,22 +233,29 @@ impl SintoniaApp {
             if icon_button(ui, Icon::Close, "Fechar entrada", None).clicked() {
                 self.engine.remove_input(info.id);
             }
+            let (qp, qp_w) = if compact {
+                ("QP", 28.0)
+            } else {
+                ("Quick Play", 66.0)
+            };
+            let cut_w = if compact { 30.0 } else { 34.0 };
+            let toggle_w = if compact { 22.0 } else { 24.0 };
             if ui
-                .add(egui::Button::new(small("Quick Play")).min_size(vec2(66.0, 20.0)))
-                .on_hover_text("Transição desta entrada para o Output")
+                .add(egui::Button::new(small(qp)).min_size(vec2(qp_w, 20.0)))
+                .on_hover_text("Quick Play: transição desta entrada para o Output")
                 .clicked()
             {
                 self.engine.quick_play_input(info.id);
             }
             if ui
-                .add(egui::Button::new(small("Cut")).min_size(vec2(34.0, 20.0)))
+                .add(egui::Button::new(small("Cut")).min_size(vec2(cut_w, 20.0)))
                 .on_hover_text("Corta esta entrada direto para o Output")
                 .clicked()
             {
                 self.engine.cut_input(info.id);
             }
             let toggle = |ui: &mut Ui, text: &str, on: bool, fill: Color32, tip: &str| {
-                let mut b = egui::Button::new(small(text)).min_size(vec2(24.0, 20.0));
+                let mut b = egui::Button::new(small(text)).min_size(vec2(toggle_w, 20.0));
                 if on {
                     b = b.fill(fill);
                 }
@@ -274,12 +315,14 @@ impl SintoniaApp {
             state.0.paint(&painter, r.shrink(4.0), state.1);
         }
         if let PlaybackState::Error(msg) = &info.state {
-            painter.text(
+            crate::widgets::paint_fit_text(
+                &painter,
                 thumb.center(),
                 Align2::CENTER_CENTER,
-                truncate(msg, 40),
+                msg.clone(),
                 FontId::proportional(11.0),
                 color::warning(),
+                thumb.width() - 16.0,
             );
         }
         // Tempo restante (canto inferior direito), como nos switchers.
@@ -304,66 +347,75 @@ impl SintoniaApp {
     }
 
     fn input_context_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
-        ui.label(RichText::new(format!("{} - {}", info.number, info.title)).strong());
+        menu_spacing(ui);
+        menu_header(ui, &format!("{} · {}", info.number, info.title));
         ui.separator();
-        if ui.button("Enviar para o Preview").clicked() {
+        let mut preview = MenuItem::new("Enviar para o Preview").icon(Icon::Eye);
+        if info.number <= 9 {
+            preview = preview.shortcut(info.number.to_string());
+        }
+        if preview.show(ui).clicked() {
             ui.close();
             self.engine.set_preview(Some(info.id));
         }
-        if ui.button("Quick Play").clicked() {
+        if MenuItem::new("Quick Play").show(ui).clicked() {
             ui.close();
             self.engine.quick_play_input(info.id);
         }
-        if ui.button("Cut para o Output").clicked() {
+        if MenuItem::new("Cut para o Output").show(ui).clicked() {
             ui.close();
             self.engine.cut_input(info.id);
         }
         if info.kind != InputKind::Image {
             ui.separator();
-            if ui.button("Play / Pause").clicked() {
+            let playing = matches!(info.state, PlaybackState::Playing);
+            let (icon, text) = if playing {
+                (Icon::Pause, "Pausar")
+            } else {
+                (Icon::Play, "Reproduzir")
+            };
+            if MenuItem::new(text).icon(icon).show(ui).clicked() {
                 ui.close();
                 let _ = self.engine.toggle_play(info.id);
             }
-            if ui.button("Reiniciar").clicked() {
+            if MenuItem::new("Voltar ao início")
+                .icon(Icon::SkipBack)
+                .show(ui)
+                .clicked()
+            {
                 ui.close();
                 let _ = self.engine.restart(info.id);
             }
             let mut looping = info.looping;
-            if ui.checkbox(&mut looping, "Repetir (loop)").changed() {
+            if menu_toggle(ui, &mut looping, "Repetir (loop)").changed() {
                 let _ = self.engine.set_looping(info.id, looping);
             }
         }
         if info.has_audio {
             let mut follow = info.audio_follow_video;
-            if ui
-                .checkbox(&mut follow, "Áudio automático (segue o vídeo)")
-                .changed()
-            {
+            if menu_toggle(ui, &mut follow, "Áudio automático (segue o vídeo)").changed() {
                 let _ = self.engine.set_audio_follow_video(info.id, follow);
             }
         }
         ui.separator();
-        if ui.button("Mostrar arquivo na pasta").clicked() {
+        if MenuItem::new("Mostrar arquivo na pasta")
+            .icon(Icon::Folder)
+            .show(ui)
+            .clicked()
+        {
             ui.close();
             if let Some(dir) = info.path.parent() {
                 crate::platform::open_folder(dir);
             }
         }
-        if ui
-            .button(RichText::new("Fechar entrada").color(color::program()))
+        if MenuItem::new("Fechar entrada")
+            .icon(Icon::Close)
+            .danger()
+            .show(ui)
             .clicked()
         {
             ui.close();
             self.engine.remove_input(info.id);
         }
-    }
-}
-
-fn truncate(text: &str, max: usize) -> String {
-    if text.chars().count() <= max {
-        text.to_owned()
-    } else {
-        let cut: String = text.chars().take(max.saturating_sub(1)).collect();
-        format!("{cut}…")
     }
 }

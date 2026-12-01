@@ -1,0 +1,227 @@
+//! Janela "Loudness do Master": medidores e leituras BS.1770.
+
+use egui::{ComboBox, RichText, Sense, Ui, vec2};
+use sintonia_engine::core::audio::linear_to_db;
+use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
+use sintonia_engine::core::time::format_hms;
+
+use super::{loudness_color, paint_loudness_bar};
+use crate::app::SintoniaApp;
+use crate::theme::{self, color};
+use crate::widgets::paint_vertical_meter;
+
+fn reading(ui: &mut Ui, label: &str, value: String, c: egui::Color32) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(label).color(color::text_dim()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(RichText::new(value).monospace().size(13.0).color(c));
+        });
+    });
+    ui.separator();
+}
+
+pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) {
+    let mixer = app.snapshot.mixer.clone();
+    let l = mixer.loudness;
+    let config = l.config.unwrap_or_default();
+    egui::Window::new(
+        RichText::new("Loudness do Master")
+            .font(theme::titulo(16.0))
+            .color(color::text()),
+    )
+    .id(egui::Id::unique("janela-loudness"))
+    .pivot(egui::Align2::CENTER_CENTER)
+    .default_pos(ctx.content_rect().center())
+    .open(open)
+    .collapsible(false)
+    .resizable(false)
+    .fixed_size([400.0, 0.0])
+    .show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("MASTER")
+                    .font(theme::titulo(15.0))
+                    .color(color::accent()),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let current = format!(
+                    "{} · {} {}",
+                    config.standard.label(),
+                    format_db(Some(config.target.integrated_lufs)),
+                    config.standard.unit()
+                );
+                let mut chosen = config.standard;
+                ComboBox::from_id_salt("loudness_std")
+                    .width(210.0)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for s in LoudnessStandard::ALL {
+                            ui.selectable_value(&mut chosen, s, s.label());
+                        }
+                    });
+                if chosen != config.standard
+                    && let Err(e) = app
+                        .engine
+                        .update_settings(|s| s.audio.loudness_standard = chosen)
+                {
+                    app.toasts.error(format!("Falha ao salvar: {e}"));
+                }
+            });
+        });
+        ui.add_space(6.0);
+
+        ui.horizontal_top(|ui| {
+            let h = 230.0;
+            // Pico (dBFS)
+            ui.vertical(|ui| {
+                ui.label(RichText::new("dBFS").small().color(color::text_dim()));
+                let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
+                paint_vertical_meter(ui, r, mixer.master_levels);
+                let peak = mixer.master_levels[0].max(mixer.master_levels[1]);
+                ui.label(
+                    RichText::new(format_db(Some(linear_to_db(peak))))
+                        .monospace()
+                        .size(11.0),
+                );
+            });
+            // Loudness de curto prazo com faixa do alvo
+            ui.vertical(|ui| {
+                ui.label(RichText::new("LUFS").small().color(color::text_dim()));
+                let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
+                paint_loudness_bar(
+                    ui,
+                    r,
+                    l.short_term,
+                    Some((config.target.integrated_lufs, config.target.tolerance_lu)),
+                );
+                ui.label(
+                    RichText::new(format_db(l.short_term))
+                        .monospace()
+                        .size(11.0)
+                        .color(color::info()),
+                );
+            });
+            ui.add_space(6.0);
+            ui.vertical(|ui| {
+                super::status_frame(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new("Integrado (I)").color(color::text_dim()));
+                    let c = loudness_color(l.in_target());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(format_db(l.integrated))
+                                .monospace()
+                                .size(32.0)
+                                .color(c),
+                        );
+                        ui.label(RichText::new(config.standard.unit()).color(color::text_dim()));
+                    });
+                    let status = match l.in_target() {
+                        Some(true) => format!(
+                            "Dentro do alvo ({} ±{:.0} LU)",
+                            format_db(Some(config.target.integrated_lufs)),
+                            config.target.tolerance_lu
+                        ),
+                        Some(false) => "Fora do alvo".to_owned(),
+                        None => "Medindo… (precisa de alguns segundos de áudio)".to_owned(),
+                    };
+                    ui.label(RichText::new(status).small().color(c));
+                });
+                ui.add_space(4.0);
+                reading(
+                    ui,
+                    "Momentâneo (M)",
+                    format!("{} LUFS", format_db(l.momentary)),
+                    color::text(),
+                );
+                reading(
+                    ui,
+                    "Curto prazo (S)",
+                    format!("{} LUFS", format_db(l.short_term)),
+                    color::text(),
+                );
+                reading(
+                    ui,
+                    "Faixa (LRA)",
+                    l.range_lu.map_or("—".to_owned(), |r| format!("{r:.1} LU")),
+                    color::text(),
+                );
+                let tp_color = if l.true_peak_over() {
+                    color::program()
+                } else {
+                    color::preview()
+                };
+                reading(
+                    ui,
+                    "Pico real (TP)",
+                    format!("{} dBTP", format_db(l.true_peak_dbtp)),
+                    tp_color,
+                );
+                let gain = if config.mode.normalizes() {
+                    format!("{:+.1} dB", l.gain_db)
+                } else {
+                    "desligado".to_owned()
+                };
+                reading(ui, "Ganho automático", gain, color::accent());
+                reading(ui, "Medindo há", format_hms(l.measuring_for), color::text());
+            });
+        });
+
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Volume").color(color::text_dim()));
+            let mut v = mixer.master_volume;
+            ui.spacing_mut().slider_width = 250.0;
+            if ui
+                .add(egui::Slider::new(&mut v, 0.0..=2.0).show_value(false))
+                .changed()
+            {
+                app.engine.set_master_volume(v);
+            }
+            ui.label(RichText::new(format_db(Some(linear_to_db(v)))).monospace());
+        });
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 12.0) / 3.0;
+            let muted = mixer.master_muted;
+            let mute_btn = egui::Button::new(if muted { "Mudo (ligado)" } else { "Mudo" })
+                .min_size(vec2(w, 30.0));
+            let mute_btn = if muted {
+                mute_btn.fill(color::program())
+            } else {
+                mute_btn
+            };
+            if ui.add(mute_btn).clicked() {
+                app.engine.set_master_muted(!muted);
+            }
+            if ui
+                .add(egui::Button::new("Zerar medição").min_size(vec2(w, 30.0)))
+                .clicked()
+            {
+                app.engine.reset_loudness();
+            }
+            let on = config.mode.normalizes();
+            let label = if on {
+                "Normalizar: ligado"
+            } else {
+                "Normalizar: desligado"
+            };
+            let btn = egui::Button::new(label).min_size(vec2(w, 30.0));
+            let btn = if on {
+                btn.fill(color::preview().gamma_multiply(0.35))
+            } else {
+                btn
+            };
+            if ui.add(btn).clicked() {
+                let mode = if on {
+                    LoudnessMode::Measure
+                } else {
+                    LoudnessMode::NormalizeAndLimit
+                };
+                if let Err(e) = app.engine.update_settings(|s| s.audio.loudness_mode = mode) {
+                    app.toasts.error(format!("Falha ao salvar: {e}"));
+                }
+            }
+        });
+    });
+}

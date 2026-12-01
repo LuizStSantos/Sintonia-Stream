@@ -8,7 +8,7 @@
 //! | F          | Fade To Black                      |
 //! | P          | Play/Pause da entrada no Preview   |
 
-use egui::Key;
+use egui::{Key, Modifiers};
 
 use crate::app::SintoniaApp;
 
@@ -26,6 +26,24 @@ const NUMBER_KEYS: [Key; 9] = [
 
 impl SintoniaApp {
     pub(crate) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        // Atalhos com Ctrl/Cmd e F11 valem mesmo com um campo de texto focado.
+        let (open, settings, fullscreen) = ctx.input_mut(|i| {
+            (
+                i.consume_key(Modifiers::COMMAND, Key::O),
+                i.consume_key(Modifiers::COMMAND, Key::Comma),
+                i.consume_key(Modifiers::NONE, Key::F11),
+            )
+        });
+        if open {
+            self.pick_files();
+        }
+        if settings {
+            self.open_settings(crate::dialogs::SettingsPage::Geral);
+        }
+        if fullscreen {
+            let on = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
+        }
         if ctx.egui_wants_keyboard_input() {
             return;
         }

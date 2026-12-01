@@ -126,6 +126,10 @@ pub mod color {
         paleta().vermelho
     }
     /// Transição em andamento.
+    /// Marca de seleção (caixas, opções, item escolhido): o vermelho do Sintonia.
+    pub fn selected() -> Color32 {
+        paleta().vermelho
+    }
     pub fn accent() -> Color32 {
         paleta().ambar
     }
@@ -291,6 +295,9 @@ pub fn aplicar(ctx: &egui::Context, claro: bool) {
         s.spacing.item_spacing = egui::vec2(6.0, 5.0);
         s.spacing.button_padding = egui::vec2(9.0, 4.0);
         s.spacing.interact_size.y = 24.0;
+        // Respiro entre a borda das janelas e o conteúdo (o padrão, 6 px, deixava
+        // textos e linhas encostados na borda).
+        s.spacing.window_margin = egui::Margin::same(14);
     });
 }
 

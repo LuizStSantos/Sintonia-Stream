@@ -4,20 +4,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
-use sintonia_core::settings::{STREAM_DESTINATIONS, Settings, StreamProtocol};
-use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo};
+use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
+use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
 use sintonia_core::{InputId, TransitionConfig, VideoFormat, VideoFrame};
 use sintonia_media::FileInput;
 use sintonia_mixer::{Mixer, MixerEvent, SinkId};
-use sintonia_output::{OutputConfig, OutputPipeline, OutputTarget};
+use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
 const OUTPUT_STOP_TIMEOUT: Duration = Duration::from_secs(10);
+/// Intervalo das verificações de rotina (reconexão, espaço em disco).
+const SUPERVISE_EVERY: Duration = Duration::from_millis(500);
+/// Intervalo da checagem de espaço em disco durante a gravação.
+const DISK_CHECK_EVERY: Duration = Duration::from_secs(10);
+
+/// Espera antes da tentativa `attempt` de reconexão: 2, 4, 8, 16, 30, 30... s.
+fn reconnect_delay(attempt: u32) -> Duration {
+    Duration::from_secs((1u64 << attempt.min(5)).min(30))
+}
 
 /// Informações de diagnóstico exibidas na interface.
 #[derive(Debug, Clone, Default)]
@@ -27,6 +36,18 @@ pub struct Diagnostics {
     pub missing_elements: Vec<String>,
     pub video_encoders: Vec<String>,
     pub audio_encoders: Vec<String>,
+    /// Encoders de vídeo instalados: (nome amigável, fábrica GStreamer, hardware?).
+    pub video_encoder_choices: Vec<(String, String, bool)>,
+}
+
+/// Estado do monitor de áudio (fones/caixas do PC).
+#[derive(Debug, Clone, Default)]
+pub struct MonitorInfo {
+    pub enabled: bool,
+    pub device: String,
+    pub volume: f32,
+    /// Problema ao abrir/usar o dispositivo.
+    pub error: Option<String>,
 }
 
 /// Tudo que a interface precisa para desenhar um quadro.
@@ -36,6 +57,9 @@ pub struct EngineSnapshot {
     pub mixer: MixerStatus,
     pub streams: Vec<OutputInfo>,
     pub recording: OutputInfo,
+    pub monitor: MonitorInfo,
+    /// Espaço livre (bytes) quando está abaixo do limite durante a gravação.
+    pub disk_low: Option<u64>,
 }
 
 struct InputEntry {
@@ -49,14 +73,41 @@ struct ActiveOutput {
     sink: SinkId,
 }
 
+/// Reconexão agendada de um destino que caiu.
+struct Retry {
+    at: Instant,
+    attempt: u32,
+    last_error: String,
+}
+
+#[derive(Default)]
+struct StreamSlot {
+    active: Option<ActiveOutput>,
+    retry: Option<Retry>,
+}
+
+struct MonitorSlot {
+    monitor: AudioMonitor,
+    sink: SinkId,
+}
+
+#[derive(Default)]
+struct DiskState {
+    checked: Option<Instant>,
+    low: Option<u64>,
+}
+
 struct Inner {
     format: VideoFormat,
     settings: RwLock<Settings>,
     settings_path: Option<PathBuf>,
     mixer: Mixer,
     inputs: RwLock<Vec<InputEntry>>,
-    streams: Mutex<Vec<Option<ActiveOutput>>>,
+    streams: Mutex<Vec<StreamSlot>>,
     recording: Mutex<Option<ActiveOutput>>,
+    monitor: Mutex<Option<MonitorSlot>>,
+    monitor_error: Mutex<Option<String>>,
+    disk: Mutex<DiskState>,
     /// Saídas sendo finalizadas em segundo plano.
     finishing: Mutex<Vec<JoinHandle<()>>>,
     diagnostics: Diagnostics,
@@ -78,26 +129,32 @@ impl std::fmt::Debug for Engine {
 }
 
 impl Engine {
-    /// Inicializa o GStreamer, o mixer e a automação.
+    /// Inicializa o GStreamer, o mixer, o monitor de áudio e a automação.
     ///
     /// `settings_path`: onde salvar alterações de configuração (`None` = não persiste).
     pub fn new(settings: Settings, settings_path: Option<PathBuf>) -> EngineResult<Self> {
         sintonia_media::init()?;
         let format = settings.video;
         let mixer = Mixer::start(format)?;
+        mixer.set_loudness(settings.audio.loudness_config());
 
         let mut required: Vec<&str> = sintonia_media::REQUIRED_ELEMENTS.to_vec();
         required.extend(["appsrc", "h264parse", "aacparse", "flvmux", "mp4mux"]);
+        let video_encoders = sintonia_output::available_video_encoders();
         let diagnostics = Diagnostics {
             gstreamer_version: sintonia_media::gstreamer_version(),
             missing_elements: sintonia_media::missing_elements(&required),
-            video_encoders: sintonia_output::available_video_encoders()
+            video_encoders: video_encoders
                 .iter()
                 .map(|e| format!("{} ({})", e.label, e.factory))
                 .collect(),
             audio_encoders: sintonia_output::available_audio_encoders()
                 .iter()
                 .map(|e| format!("{} ({})", e.label, e.factory))
+                .collect(),
+            video_encoder_choices: video_encoders
+                .iter()
+                .map(|e| (e.label.to_owned(), e.factory.to_owned(), e.hardware))
                 .collect(),
         };
         if !diagnostics.missing_elements.is_empty() {
@@ -111,21 +168,34 @@ impl Engine {
             settings_path,
             mixer,
             inputs: RwLock::new(Vec::new()),
-            streams: Mutex::new((0..STREAM_DESTINATIONS).map(|_| None).collect()),
+            streams: Mutex::new(
+                (0..STREAM_DESTINATIONS)
+                    .map(|_| StreamSlot::default())
+                    .collect(),
+            ),
             recording: Mutex::new(None),
+            monitor: Mutex::new(None),
+            monitor_error: Mutex::new(None),
+            disk: Mutex::new(DiskState::default()),
             finishing: Mutex::new(Vec::new()),
             diagnostics,
             stop: AtomicBool::new(false),
         });
+        inner.restart_monitor();
 
         let weak = Arc::downgrade(&inner);
         let event_thread = thread::Builder::new()
             .name("sintonia-automation".into())
             .spawn(move || {
+                let mut last_supervise = Instant::now();
                 loop {
                     let Some(inner) = weak.upgrade() else { break };
                     if inner.stop.load(Ordering::Acquire) {
                         break;
+                    }
+                    if last_supervise.elapsed() >= SUPERVISE_EVERY {
+                        inner.supervise();
+                        last_supervise = Instant::now();
                     }
                     drop(inner);
                     match events.recv_timeout(Duration::from_millis(100)) {
@@ -161,15 +231,26 @@ impl Engine {
         self.inner.settings.read().clone()
     }
 
-    /// Altera as configurações e as salva em disco (se houver caminho).
+    /// Altera as configurações, aplica o que vale na hora (loudness, monitor)
+    /// e salva em disco (se houver caminho).
     pub fn update_settings(&self, update: impl FnOnce(&mut Settings)) -> EngineResult<()> {
-        let snapshot = {
+        let (before, after) = {
             let mut s = self.inner.settings.write();
+            let before = s.clone();
             update(&mut s);
-            s.clone()
+            (before, s.clone())
         };
+        self.inner.mixer.set_loudness(after.audio.loudness_config());
+        let (old_m, new_m) = (&before.audio.monitor, &after.audio.monitor);
+        if old_m.enabled != new_m.enabled || old_m.device != new_m.device {
+            self.inner.restart_monitor();
+        } else if (old_m.volume - new_m.volume).abs() > f32::EPSILON
+            && let Some(slot) = self.inner.monitor.lock().as_ref()
+        {
+            slot.monitor.set_volume(new_m.volume);
+        }
         if let Some(path) = &self.inner.settings_path {
-            snapshot.save(path)?;
+            after.save(path)?;
         }
         Ok(())
     }
@@ -181,6 +262,8 @@ impl Engine {
             mixer: self.inner.mixer.status(),
             streams: self.stream_infos(),
             recording: self.recording_info(),
+            monitor: self.monitor_info(),
+            disk_low: self.inner.disk.lock().low,
         }
     }
 
@@ -197,8 +280,8 @@ impl Engine {
         self.inner.mixer.add_source(id, handle);
         self.inner.inputs.write().push(InputEntry {
             input,
-            auto_play: kind == InputKind::Video,
-            auto_pause: kind == InputKind::Video,
+            auto_play: kind != InputKind::Image,
+            auto_pause: kind != InputKind::Image,
         });
         Ok(id)
     }
@@ -362,10 +445,65 @@ impl Engine {
         self.inner.mixer.program_frame()
     }
 
+    /// Silencia/libera o master.
+    pub fn set_master_muted(&self, muted: bool) {
+        self.inner.mixer.set_master_muted(muted);
+    }
+
+    /// Zera a medição integrada de loudness (LUFS I, LRA e pico real).
+    pub fn reset_loudness(&self) {
+        self.inner.mixer.reset_loudness();
+    }
+
+    // ------------------------------------------------------------ monitor de áudio
+
+    /// Dispositivos de saída de áudio do computador.
+    pub fn audio_output_devices(&self) -> Vec<String> {
+        sintonia_output::audio_output_devices()
+    }
+
+    /// Liga/desliga a saída de áudio no PC (salva nas configurações).
+    pub fn set_monitor_enabled(&self, enabled: bool) -> EngineResult<()> {
+        self.update_settings(|s| s.audio.monitor.enabled = enabled)
+    }
+
+    /// Volume do monitor (não afeta transmissão/gravação).
+    pub fn set_monitor_volume(&self, volume: f32) -> EngineResult<()> {
+        self.update_settings(|s| s.audio.monitor.volume = volume.clamp(0.0, 2.0))
+    }
+
+    /// Escolhe o dispositivo de saída (`None` = padrão do sistema).
+    pub fn set_monitor_device(&self, device: Option<String>) -> EngineResult<()> {
+        self.update_settings(|s| s.audio.monitor.device = device)
+    }
+
+    pub fn monitor_info(&self) -> MonitorInfo {
+        let settings = self.inner.settings.read().audio.monitor.clone();
+        let slot = self.inner.monitor.lock();
+        MonitorInfo {
+            enabled: settings.enabled,
+            device: slot.as_ref().map_or_else(
+                || {
+                    settings
+                        .device
+                        .clone()
+                        .unwrap_or_else(|| "Padrão do sistema".into())
+                },
+                |s| s.monitor.device_label().to_owned(),
+            ),
+            volume: settings.volume,
+            error: slot
+                .as_ref()
+                .and_then(|s| s.monitor.error())
+                .or_else(|| self.inner.monitor_error.lock().clone()),
+        }
+    }
+
     // ------------------------------------------------------------ stream
 
-    /// Inicia todos os destinos habilitados e configurados.
-    /// Destinos que falharem são reportados, mas não impedem os demais.
+    /// Inicia todos os destinos habilitados e configurados (e a gravação, se
+    /// "gravar junto com a transmissão" estiver ligado). Destinos que falharem
+    /// são reportados, mas não impedem os demais.
     pub fn start_streaming(&self) -> EngineResult<()> {
         let settings = self.inner.settings.read().clone();
         let candidates: Vec<usize> = settings
@@ -379,7 +517,7 @@ impl Engine {
         if candidates.is_empty() {
             return Err(EngineError::NoStreamDestination);
         }
-        let errors: Vec<String> = candidates
+        let mut errors: Vec<String> = candidates
             .into_iter()
             .filter_map(|i| {
                 self.start_stream_destination(i)
@@ -387,6 +525,12 @@ impl Engine {
                     .map(|e| format!("Destino {}: {e}", i + 1))
             })
             .collect();
+        if settings.recording.start_with_stream
+            && !self.is_recording()
+            && let Err(e) = self.start_recording()
+        {
+            errors.push(format!("Gravação: {e}"));
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -396,60 +540,30 @@ impl Engine {
 
     /// Inicia um destino específico (0..3).
     pub fn start_stream_destination(&self, index: usize) -> EngineResult<()> {
-        let dest = self
-            .inner
-            .settings
-            .read()
-            .stream
-            .destinations
-            .get(index)
-            .cloned()
-            .ok_or(EngineError::NoStreamDestination)?;
-        if !dest.is_configured() {
-            return Err(EngineError::NoStreamDestination);
+        if let Some(slot) = self.inner.streams.lock().get_mut(index) {
+            slot.retry = None;
         }
-        let mut streams = self.inner.streams.lock();
-        if streams
-            .get(index)
-            .is_some_and(|s| s.as_ref().is_some_and(|a| a.pipeline.state().is_active()))
-        {
-            return Ok(());
-        }
-        let target = match dest.protocol {
-            StreamProtocol::Rtmp => OutputTarget::Rtmp {
-                url: dest.full_url(),
-            },
-            StreamProtocol::Srt => OutputTarget::Srt {
-                uri: dest.full_url(),
-            },
-        };
-        let pipeline = OutputPipeline::start(&OutputConfig {
-            target,
-            encoder: dest.encoder,
-            format: self.inner.format,
-            detail: dest.display_url(),
-        })?;
-        let sink = self.inner.mixer.add_sink(pipeline.feeder());
-        let previous = streams
-            .get_mut(index)
-            .and_then(|slot| slot.replace(ActiveOutput { pipeline, sink }));
-        drop(streams);
-        if let Some(old) = previous {
-            self.finish_in_background(old);
-        }
-        Ok(())
+        self.inner.start_stream(index)
     }
 
-    /// Para um destino específico.
+    /// Para um destino específico (cancela reconexões pendentes).
     pub fn stop_stream_destination(&self, index: usize) {
-        let active = self
+        self.inner.stop_stream(index);
+    }
+
+    /// Liga/desliga um destino.
+    pub fn toggle_stream_destination(&self, index: usize) -> EngineResult<()> {
+        let busy = self
             .inner
             .streams
             .lock()
-            .get_mut(index)
-            .and_then(Option::take);
-        if let Some(active) = active {
-            self.finish_in_background(active);
+            .get(index)
+            .is_some_and(|s| s.active.is_some() || s.retry.is_some());
+        if busy {
+            self.stop_stream_destination(index);
+            Ok(())
+        } else {
+            self.start_stream_destination(index)
         }
     }
 
@@ -460,19 +574,24 @@ impl Engine {
         }
     }
 
-    /// Verdadeiro se algum destino está ativo.
+    /// Verdadeiro se algum destino está ativo (ou reconectando).
     pub fn is_streaming(&self) -> bool {
-        self.inner
+        self.inner.streams.lock().iter().any(|s| {
+            s.retry.is_some()
+                || s.active
+                    .as_ref()
+                    .is_some_and(|a| a.pipeline.state().is_active())
+        })
+    }
+
+    /// Botão "Transmitir": liga se nada estiver no ar; senão desliga tudo.
+    pub fn toggle_streaming(&self) -> EngineResult<()> {
+        let any = self
+            .inner
             .streams
             .lock()
             .iter()
-            .flatten()
-            .any(|a| a.pipeline.state().is_active())
-    }
-
-    /// Botão "Stream": liga se nada estiver no ar; senão desliga tudo.
-    pub fn toggle_streaming(&self) -> EngineResult<()> {
-        let any = self.inner.streams.lock().iter().any(Option::is_some);
+            .any(|s| s.active.is_some() || s.retry.is_some());
         if any {
             self.stop_streaming();
             Ok(())
@@ -489,17 +608,38 @@ impl Engine {
             .lock()
             .iter()
             .enumerate()
-            .map(|(i, slot)| match slot {
-                Some(a) => a.pipeline.info(),
-                None => OutputInfo {
-                    detail: settings
-                        .stream
-                        .destinations
-                        .get(i)
-                        .map(|d| d.display_url())
-                        .unwrap_or_default(),
-                    ..OutputInfo::default()
-                },
+            .map(|(i, slot)| {
+                let detail = settings
+                    .stream
+                    .destinations
+                    .get(i)
+                    .map(|d| d.display_url())
+                    .unwrap_or_default();
+                match (&slot.active, &slot.retry) {
+                    (Some(a), retry) => {
+                        let mut info = a.pipeline.info();
+                        if let Some(r) = retry
+                            && !matches!(info.state, OutputState::Running { .. })
+                        {
+                            info.note = Some(format!("reconectando · tentativa {}", r.attempt));
+                        }
+                        info
+                    }
+                    (None, Some(r)) => OutputInfo {
+                        state: OutputState::Error(r.last_error.clone()),
+                        detail,
+                        note: Some(format!(
+                            "reconectando em {} s · tentativa {}",
+                            r.at.saturating_duration_since(Instant::now()).as_secs() + 1,
+                            r.attempt
+                        )),
+                        ..OutputInfo::default()
+                    },
+                    (None, None) => OutputInfo {
+                        detail,
+                        ..OutputInfo::default()
+                    },
+                }
             })
             .collect()
     }
@@ -508,46 +648,16 @@ impl Engine {
 
     /// Inicia a gravação e devolve o caminho do arquivo.
     pub fn start_recording(&self) -> EngineResult<PathBuf> {
-        let mut recording = self.inner.recording.lock();
-        if let Some(active) = recording.as_ref()
-            && active.pipeline.state().is_active()
-        {
-            return Ok(PathBuf::from(active.pipeline.info().detail));
-        }
-        let rec = self.inner.settings.read().recording.clone();
-        std::fs::create_dir_all(&rec.directory).map_err(|source| EngineError::RecordingDir {
-            path: rec.directory.clone(),
-            source,
-        })?;
-        let stamp = chrono::Local::now().format("%Y-%m-%d %H-%M-%S");
-        let path = rec
-            .directory
-            .join(format!("Sintonia {stamp}.{}", rec.container.extension()));
-        let pipeline = OutputPipeline::start(&OutputConfig {
-            target: OutputTarget::File {
-                path: path.clone(),
-                container: rec.container,
-            },
-            encoder: rec.encoder,
-            format: self.inner.format,
-            detail: path.display().to_string(),
-        })?;
-        let sink = self.inner.mixer.add_sink(pipeline.feeder());
-        let previous = recording.replace(ActiveOutput { pipeline, sink });
-        drop(recording);
-        if let Some(old) = previous {
-            self.finish_in_background(old);
-        }
-        tracing::info!(path = %path.display(), "gravação iniciada");
-        Ok(path)
+        self.inner.start_recording()
     }
 
     /// Para a gravação (o arquivo é finalizado em segundo plano).
     pub fn stop_recording(&self) {
         let active = self.inner.recording.lock().take();
         if let Some(active) = active {
-            self.finish_in_background(active);
+            self.inner.finish_in_background(active);
         }
+        self.inner.disk.lock().low = None;
     }
 
     pub fn is_recording(&self) -> bool {
@@ -558,7 +668,7 @@ impl Engine {
             .is_some_and(|a| a.pipeline.state().is_active())
     }
 
-    /// Botão "Record".
+    /// Botão "Gravar".
     pub fn toggle_recording(&self) -> EngineResult<()> {
         let any = self.inner.recording.lock().is_some();
         if any {
@@ -588,28 +698,21 @@ impl Engine {
             })
     }
 
-    // ------------------------------------------------------------ ciclo de vida
-
-    fn finish_in_background(&self, active: ActiveOutput) {
-        self.inner.mixer.remove_sink(active.sink);
-        let mut pipeline = active.pipeline;
-        let handle = thread::Builder::new()
-            .name("output-finish".into())
-            .spawn(move || pipeline.stop(OUTPUT_STOP_TIMEOUT));
-        match handle {
-            Ok(h) => {
-                let mut finishing = self.inner.finishing.lock();
-                finishing.retain(|h| !h.is_finished());
-                finishing.push(h);
-            }
-            Err(e) => tracing::error!("não foi possível finalizar a saída em segundo plano: {e}"),
-        }
+    /// Espaço livre no disco da pasta de gravação.
+    pub fn recording_free_space(&self) -> Option<u64> {
+        let dir = self.inner.settings.read().recording.directory.clone();
+        free_space(&dir)
     }
+
+    // ------------------------------------------------------------ ciclo de vida
 
     /// Para todas as saídas (aguardando a finalização dos arquivos) e fecha as entradas.
     pub fn shutdown(&self) {
         self.stop_streaming();
         self.stop_recording();
+        if let Some(slot) = self.inner.monitor.lock().take() {
+            self.inner.mixer.remove_sink(slot.sink);
+        }
         let pending: Vec<_> = self.inner.finishing.lock().drain(..).collect();
         for h in pending {
             let _ = h.join();
@@ -628,7 +731,242 @@ impl Drop for Engine {
     }
 }
 
+/// Espaço livre no disco de `dir` (ou da pasta existente mais próxima).
+pub fn free_space(dir: &Path) -> Option<u64> {
+    let mut p = Some(dir);
+    while let Some(d) = p {
+        if d.exists() {
+            return fs4::available_space(d).ok();
+        }
+        p = d.parent();
+    }
+    None
+}
+
+/// Nome único para a gravação a partir do modelo das configurações.
+fn recording_path(rec: &sintonia_core::settings::RecordingSettings) -> PathBuf {
+    let now = chrono::Local::now();
+    let date = now.format("%Y-%m-%d").to_string();
+    let time = now.format("%H-%M-%S").to_string();
+    let ext = rec.container.extension();
+    let uses_counter = rec.file_name_template.contains("{contador}");
+    for counter in 1..10_000u32 {
+        let name = rec.render_file_name(&date, &time, counter);
+        let path = rec.directory.join(format!("{name}.{ext}"));
+        if !path.exists() {
+            return path;
+        }
+        if !uses_counter {
+            // Mesmo segundo: acrescenta (2), (3)...
+            let path = rec
+                .directory
+                .join(format!("{name} ({}).{ext}", counter + 1));
+            if !path.exists() {
+                return path;
+            }
+        }
+    }
+    rec.directory.join(format!("Sintonia {date} {time}.{ext}"))
+}
+
 impl Inner {
+    fn finish_in_background(&self, active: ActiveOutput) {
+        self.mixer.remove_sink(active.sink);
+        let mut pipeline = active.pipeline;
+        let handle = thread::Builder::new()
+            .name("output-finish".into())
+            .spawn(move || pipeline.stop(OUTPUT_STOP_TIMEOUT));
+        match handle {
+            Ok(h) => {
+                let mut finishing = self.finishing.lock();
+                finishing.retain(|h| !h.is_finished());
+                finishing.push(h);
+            }
+            Err(e) => tracing::error!("não foi possível finalizar a saída em segundo plano: {e}"),
+        }
+    }
+
+    fn start_stream(&self, index: usize) -> EngineResult<()> {
+        let dest = self
+            .settings
+            .read()
+            .stream
+            .destinations
+            .get(index)
+            .cloned()
+            .ok_or(EngineError::NoStreamDestination)?;
+        if !dest.is_configured() {
+            return Err(EngineError::NoStreamDestination);
+        }
+        if self.streams.lock().get(index).is_some_and(|s| {
+            s.active
+                .as_ref()
+                .is_some_and(|a| a.pipeline.state().is_active())
+        }) {
+            return Ok(());
+        }
+        let target = match dest.protocol {
+            StreamProtocol::Rtmp => OutputTarget::Rtmp {
+                url: dest.full_url(),
+            },
+            StreamProtocol::Srt => OutputTarget::Srt {
+                uri: dest.full_url(),
+            },
+        };
+        let detail = dest.display_url();
+        let pipeline = OutputPipeline::start(&OutputConfig {
+            target,
+            encoder: dest.encoder,
+            format: self.format,
+            detail,
+        })?;
+        let sink = self.mixer.add_sink(pipeline.feeder());
+        let previous = self
+            .streams
+            .lock()
+            .get_mut(index)
+            .and_then(|slot| slot.active.replace(ActiveOutput { pipeline, sink }));
+        if let Some(old) = previous {
+            self.finish_in_background(old);
+        }
+        Ok(())
+    }
+
+    fn stop_stream(&self, index: usize) {
+        let active = self.streams.lock().get_mut(index).and_then(|slot| {
+            slot.retry = None;
+            slot.active.take()
+        });
+        if let Some(active) = active {
+            self.finish_in_background(active);
+        }
+    }
+
+    fn start_recording(&self) -> EngineResult<PathBuf> {
+        let mut recording = self.recording.lock();
+        if let Some(active) = recording.as_ref()
+            && active.pipeline.state().is_active()
+        {
+            return Ok(PathBuf::from(active.pipeline.info().detail));
+        }
+        let rec = self.settings.read().recording.clone();
+        std::fs::create_dir_all(&rec.directory).map_err(|source| EngineError::RecordingDir {
+            path: rec.directory.clone(),
+            source,
+        })?;
+        let path = recording_path(&rec);
+        let split = rec
+            .split_enabled
+            .then(|| Duration::from_secs(u64::from(rec.split_minutes.max(1)) * 60));
+        let pipeline = OutputPipeline::start(&OutputConfig {
+            target: OutputTarget::File {
+                path: path.clone(),
+                container: rec.container,
+                split,
+            },
+            encoder: rec.encoder,
+            format: self.format,
+            detail: path.display().to_string(),
+        })?;
+        let sink = self.mixer.add_sink(pipeline.feeder());
+        let previous = recording.replace(ActiveOutput { pipeline, sink });
+        drop(recording);
+        if let Some(old) = previous {
+            self.finish_in_background(old);
+        }
+        *self.disk.lock() = DiskState::default();
+        tracing::info!(path = %path.display(), "gravação iniciada");
+        Ok(path)
+    }
+
+    /// (Re)abre a saída de áudio do PC conforme as configurações.
+    fn restart_monitor(&self) {
+        if let Some(old) = self.monitor.lock().take() {
+            self.mixer.remove_sink(old.sink);
+        }
+        *self.monitor_error.lock() = None;
+        let cfg = self.settings.read().audio.monitor.clone();
+        if !cfg.enabled {
+            return;
+        }
+        match AudioMonitor::start(cfg.device.as_deref(), cfg.volume) {
+            Ok(monitor) => {
+                let sink = self.mixer.add_sink(monitor.feeder());
+                *self.monitor.lock() = Some(MonitorSlot { monitor, sink });
+            }
+            Err(e) => {
+                tracing::warn!("sem saída de áudio no PC: {e}");
+                *self.monitor_error.lock() = Some(e.to_string());
+            }
+        }
+    }
+
+    /// Rotina periódica: reconexão automática e espaço em disco.
+    fn supervise(&self) {
+        let settings = self.settings.read().clone();
+        let now = Instant::now();
+        let mut to_finish = Vec::new();
+        let mut to_start = Vec::new();
+        {
+            let mut streams = self.streams.lock();
+            for (i, slot) in streams.iter_mut().enumerate() {
+                let auto = settings
+                    .stream
+                    .destinations
+                    .get(i)
+                    .is_some_and(|d| d.auto_reconnect);
+                if let Some(active) = &slot.active {
+                    match active.pipeline.state() {
+                        OutputState::Running { .. } => slot.retry = None,
+                        OutputState::Error(e) if auto => {
+                            let attempt = slot.retry.as_ref().map_or(1, |r| r.attempt + 1);
+                            tracing::warn!(destino = i + 1, attempt, "transmissão caiu: {e}");
+                            slot.retry = Some(Retry {
+                                at: now + reconnect_delay(attempt),
+                                attempt,
+                                last_error: e,
+                            });
+                            if let Some(old) = slot.active.take() {
+                                to_finish.push(old);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if slot.active.is_none() && slot.retry.as_ref().is_some_and(|r| r.at <= now) {
+                    to_start.push(i);
+                }
+            }
+        }
+        for old in to_finish {
+            self.finish_in_background(old);
+        }
+        for i in to_start {
+            tracing::info!(destino = i + 1, "tentando reconectar");
+            if let Err(e) = self.start_stream(i)
+                && let Some(slot) = self.streams.lock().get_mut(i)
+                && let Some(r) = &mut slot.retry
+            {
+                r.attempt += 1;
+                r.at = Instant::now() + reconnect_delay(r.attempt);
+                r.last_error = e.to_string();
+            }
+        }
+
+        // Espaço em disco durante a gravação.
+        let recording = self.recording.lock().is_some();
+        let mut disk = self.disk.lock();
+        if recording
+            && settings.recording.warn_low_disk
+            && disk.checked.is_none_or(|t| t.elapsed() >= DISK_CHECK_EVERY)
+        {
+            disk.checked = Some(now);
+            disk.low = free_space(&settings.recording.directory).filter(|f| *f < LOW_DISK_BYTES);
+        } else if !recording {
+            disk.low = None;
+        }
+    }
+
     /// Automação estilo vMix: Auto Play ao entrar no ar, Auto Pause ao sair.
     fn handle_event(&self, event: &MixerEvent) {
         let inputs = self.inputs.read();

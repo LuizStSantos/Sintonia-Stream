@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, CoreResult};
 use crate::format::VideoFormat;
+use crate::loudness::{LoudnessConfig, LoudnessMode, LoudnessStandard, LoudnessTarget};
 use crate::transition::{TransitionConfig, TransitionKind};
 
 /// Quantidade de destinos de transmissão simultâneos (como no vMix).
@@ -27,6 +28,7 @@ pub struct Settings {
     pub ftb_duration_ms: u32,
     pub stream: StreamSettings,
     pub recording: RecordingSettings,
+    pub audio: AudioSettings,
     pub interface: InterfaceSettings,
 }
 
@@ -38,6 +40,10 @@ pub struct InterfaceSettings {
     pub light_theme: bool,
     /// Mostrar o mixer de áudio ao lado das entradas.
     pub show_audio_mixer: bool,
+    /// Mixer de áudio minimizado (só o master).
+    pub audio_mixer_collapsed: bool,
+    /// Pedir confirmação ao fechar com transmissão/gravação ativa.
+    pub confirm_close_when_live: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -45,6 +51,66 @@ impl Default for InterfaceSettings {
         Self {
             light_theme: false,
             show_audio_mixer: true,
+            audio_mixer_collapsed: false,
+            confirm_close_when_live: true,
+        }
+    }
+}
+
+/// Configurações de áudio: loudness do master e monitor (fones/caixas do PC).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSettings {
+    pub loudness_standard: LoudnessStandard,
+    /// Alvo usado quando o padrão é "Personalizado".
+    pub custom_target: LoudnessTarget,
+    pub loudness_mode: LoudnessMode,
+    /// Medidor do master em LUFS (verdadeiro) ou só pico em dBFS.
+    pub master_meter_lufs: bool,
+    pub monitor: MonitorSettings,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            loudness_standard: LoudnessStandard::default(),
+            custom_target: LoudnessTarget::default(),
+            loudness_mode: LoudnessMode::default(),
+            master_meter_lufs: true,
+            monitor: MonitorSettings::default(),
+        }
+    }
+}
+
+impl AudioSettings {
+    /// Configuração efetiva de loudness para o mixer.
+    pub fn loudness_config(&self) -> LoudnessConfig {
+        LoudnessConfig {
+            standard: self.loudness_standard,
+            target: self.loudness_standard.target(self.custom_target),
+            mode: self.loudness_mode,
+        }
+    }
+}
+
+/// Monitor de áudio no computador (fones de ouvido / caixas de som).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MonitorSettings {
+    /// Ouvir o master no PC.
+    pub enabled: bool,
+    /// Nome do dispositivo de saída (`None` = padrão do sistema).
+    pub device: Option<String>,
+    /// Volume do monitor (linear, não afeta stream/gravação).
+    pub volume: f32,
+}
+
+impl Default for MonitorSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            device: None,
+            volume: 1.0,
         }
     }
 }
@@ -63,6 +129,7 @@ impl Default for Settings {
             ftb_duration_ms: 1000,
             stream: StreamSettings::default(),
             recording: RecordingSettings::default(),
+            audio: AudioSettings::default(),
             interface: InterfaceSettings::default(),
         }
     }
@@ -218,6 +285,8 @@ pub struct StreamDestination {
     /// Chave de transmissão (nunca é exibida em logs).
     pub stream_key: String,
     pub encoder: EncoderSettings,
+    /// Reconectar sozinho se a conexão cair.
+    pub auto_reconnect: bool,
 }
 
 impl Default for StreamDestination {
@@ -228,7 +297,11 @@ impl Default for StreamDestination {
             protocol: StreamProtocol::Rtmp,
             url: String::new(),
             stream_key: String::new(),
-            encoder: EncoderSettings::default(),
+            encoder: EncoderSettings {
+                output_height: Some(1080),
+                ..EncoderSettings::default()
+            },
+            auto_reconnect: true,
         }
     }
 }
@@ -242,6 +315,7 @@ impl fmt::Debug for StreamDestination {
             .field("url", &self.url)
             .field("stream_key", &"<oculta>")
             .field("encoder", &self.encoder)
+            .field("auto_reconnect", &self.auto_reconnect)
             .finish()
     }
 }
@@ -322,7 +396,7 @@ impl EncoderPreset {
 }
 
 /// Qualidade de codificação (H.264 + AAC).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EncoderSettings {
     pub video_bitrate_kbps: u32,
@@ -331,6 +405,10 @@ pub struct EncoderSettings {
     pub preset: EncoderPreset,
     /// Tenta usar encoder de hardware (NVENC, QuickSync, VideoToolbox, Media Foundation, VA).
     pub hardware: bool,
+    /// Encoder específico escolhido pelo usuário (nome da fábrica GStreamer, ex.: `nvh264enc`).
+    pub preferred_encoder: Option<String>,
+    /// Altura da saída (ex.: 720). `None` = mesma resolução do projeto. Nunca aumenta.
+    pub output_height: Option<u32>,
 }
 
 impl Default for EncoderSettings {
@@ -341,9 +419,147 @@ impl Default for EncoderSettings {
             keyframe_interval_s: 2,
             preset: EncoderPreset::Veryfast,
             hardware: false,
+            preferred_encoder: None,
+            output_height: None,
         }
     }
 }
+
+impl EncoderSettings {
+    /// Resolução efetiva para um formato de projeto (mantém a proporção, nunca aumenta).
+    pub fn output_size(&self, format: &VideoFormat) -> (u32, u32) {
+        match self.output_height {
+            Some(h) if h > 0 && h < format.height => {
+                let w = (f64::from(h) * f64::from(format.width) / f64::from(format.height) / 2.0)
+                    .round() as u32
+                    * 2;
+                (w.max(2), h - h % 2)
+            }
+            _ => (format.width, format.height),
+        }
+    }
+
+    /// Descrição curta, ex.: `1080p30 · H.264 6.000 kbps · AAC 160 kbps`.
+    pub fn describe(&self, format: &VideoFormat) -> String {
+        let (_, h) = self.output_size(format);
+        let fps = format.fps();
+        let fps = if (fps - fps.round()).abs() < 0.01 {
+            format!("{}", fps.round() as u32)
+        } else {
+            format!("{fps:.2}")
+        };
+        format!(
+            "{h}p{fps} · H.264 {} kbps · AAC {} kbps",
+            thousands(self.video_bitrate_kbps),
+            self.audio_bitrate_kbps
+        )
+    }
+
+    /// Aplica uma predefinição de qualidade (mantém encoder e keyframe).
+    pub fn apply_preset(&mut self, preset: &QualityPreset) {
+        self.output_height = preset.height;
+        self.video_bitrate_kbps = preset.video_kbps;
+        self.audio_bitrate_kbps = preset.audio_kbps;
+    }
+
+    /// Esta configuração corresponde exatamente à predefinição?
+    pub fn matches(&self, preset: &QualityPreset) -> bool {
+        self.output_height == preset.height
+            && self.video_bitrate_kbps == preset.video_kbps
+            && self.audio_bitrate_kbps == preset.audio_kbps
+    }
+}
+
+/// Separador de milhar no estilo brasileiro (6000 → "6.000").
+pub fn thousands(value: u32) -> String {
+    let s = value.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Predefinição de qualidade (como as do vMix).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QualityPreset {
+    pub label: &'static str,
+    /// Altura da saída; `None` = igual ao projeto.
+    pub height: Option<u32>,
+    pub video_kbps: u32,
+    pub audio_kbps: u32,
+}
+
+/// Predefinições para transmissão.
+pub const STREAM_QUALITY_PRESETS: [QualityPreset; 6] = [
+    QualityPreset {
+        label: "1080p · 6.000 kbps (YouTube/Facebook)",
+        height: Some(1080),
+        video_kbps: 6000,
+        audio_kbps: 160,
+    },
+    QualityPreset {
+        label: "1080p · 4.500 kbps",
+        height: Some(1080),
+        video_kbps: 4500,
+        audio_kbps: 160,
+    },
+    QualityPreset {
+        label: "720p · 4.500 kbps (Twitch)",
+        height: Some(720),
+        video_kbps: 4500,
+        audio_kbps: 160,
+    },
+    QualityPreset {
+        label: "720p · 3.000 kbps",
+        height: Some(720),
+        video_kbps: 3000,
+        audio_kbps: 128,
+    },
+    QualityPreset {
+        label: "480p · 1.500 kbps (internet fraca)",
+        height: Some(480),
+        video_kbps: 1500,
+        audio_kbps: 128,
+    },
+    QualityPreset {
+        label: "Igual ao projeto · 8.000 kbps",
+        height: None,
+        video_kbps: 8000,
+        audio_kbps: 192,
+    },
+];
+
+/// Predefinições para gravação.
+pub const RECORD_QUALITY_PRESETS: [QualityPreset; 4] = [
+    QualityPreset {
+        label: "Máxima · igual ao projeto · 20.000 kbps",
+        height: None,
+        video_kbps: 20000,
+        audio_kbps: 256,
+    },
+    QualityPreset {
+        label: "Alta · igual ao projeto · 12.000 kbps",
+        height: None,
+        video_kbps: 12000,
+        audio_kbps: 192,
+    },
+    QualityPreset {
+        label: "Média · igual ao projeto · 8.000 kbps",
+        height: None,
+        video_kbps: 8000,
+        audio_kbps: 192,
+    },
+    QualityPreset {
+        label: "Leve · 720p · 4.000 kbps",
+        height: Some(720),
+        video_kbps: 4000,
+        audio_kbps: 160,
+    },
+];
 
 /// Contêiner de gravação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -372,6 +588,15 @@ impl RecordingContainer {
             Self::Mov => "MOV (H.264/AAC)",
         }
     }
+
+    /// Para que serve cada formato (exibido na janela Gravação).
+    pub const fn hint(self) -> &'static str {
+        match self {
+            Self::Mp4 => "abre em qualquer lugar",
+            Self::Mkv => "à prova de queda de energia",
+            Self::Mov => "para edição no Mac",
+        }
+    }
 }
 
 /// Configurações de gravação.
@@ -381,6 +606,63 @@ pub struct RecordingSettings {
     pub directory: PathBuf,
     pub container: RecordingContainer,
     pub encoder: EncoderSettings,
+    /// Modelo do nome do arquivo: `{data}`, `{hora}` e `{contador}`.
+    pub file_name_template: String,
+    /// Dividir em vários arquivos.
+    pub split_enabled: bool,
+    /// Duração de cada parte, em minutos.
+    pub split_minutes: u32,
+    /// Começar a gravar quando a transmissão começar.
+    pub start_with_stream: bool,
+    /// Avisar quando o disco tiver pouco espaço.
+    pub warn_low_disk: bool,
+}
+
+/// Abaixo deste espaço livre o operador é avisado.
+pub const LOW_DISK_BYTES: u64 = 20 * 1024 * 1024 * 1024;
+
+impl RecordingSettings {
+    /// Nome do arquivo (sem extensão) a partir do modelo.
+    /// `date` = `AAAA-MM-DD`, `time` = `HH-MM-SS`.
+    pub fn render_file_name(&self, date: &str, time: &str, counter: u32) -> String {
+        let template = if self.file_name_template.trim().is_empty() {
+            "Sintonia {data} {hora}"
+        } else {
+            self.file_name_template.trim()
+        };
+        let name = template
+            .replace("{data}", date)
+            .replace("{hora}", time)
+            .replace("{contador}", &format!("{counter:03}"));
+        // Caracteres proibidos em nomes de arquivo no Windows/macOS/Linux.
+        let clean: String = name
+            .chars()
+            .map(|c| {
+                if "\\/:*?\"<>|".contains(c) || c.is_control() {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+        let clean = clean.trim().trim_end_matches('.').to_owned();
+        if clean.is_empty() {
+            "Sintonia".to_owned()
+        } else {
+            clean
+        }
+    }
+
+    /// Estimativa de horas de gravação que cabem em `free_bytes`.
+    pub fn hours_for(&self, free_bytes: u64) -> f64 {
+        let kbps = u64::from(self.encoder.video_bitrate_kbps + self.encoder.audio_bitrate_kbps);
+        let bytes_per_hour = kbps * 1000 / 8 * 3600;
+        if bytes_per_hour == 0 {
+            0.0
+        } else {
+            free_bytes as f64 / bytes_per_hour as f64
+        }
+    }
 }
 
 impl Default for RecordingSettings {
@@ -396,10 +678,13 @@ impl Default for RecordingSettings {
             encoder: EncoderSettings {
                 video_bitrate_kbps: 12_000,
                 audio_bitrate_kbps: 192,
-                keyframe_interval_s: 2,
-                preset: EncoderPreset::Veryfast,
-                hardware: false,
+                ..EncoderSettings::default()
             },
+            file_name_template: "Sintonia {data} {hora}".to_owned(),
+            split_enabled: false,
+            split_minutes: 60,
+            start_with_stream: false,
+            warn_low_disk: true,
         }
     }
 }
@@ -447,6 +732,55 @@ mod tests {
         assert_eq!(d.full_url(), "srt://host:9000?latency=200&streamid=abcd");
         d.stream_key.clear();
         assert_eq!(d.full_url(), "srt://host:9000?latency=200");
+    }
+
+    #[test]
+    fn file_name_template_and_sanitization() {
+        let mut r = RecordingSettings::default();
+        assert_eq!(
+            r.render_file_name("2026-12-01", "14-30-00", 1),
+            "Sintonia 2026-12-01 14-30-00"
+        );
+        r.file_name_template = "Culto {data} #{contador}: parte/1?".into();
+        assert_eq!(
+            r.render_file_name("2026-12-01", "14-30-00", 7),
+            "Culto 2026-12-01 #007- parte-1-"
+        );
+        r.file_name_template = "   ".into();
+        assert!(r.render_file_name("d", "h", 1).starts_with("Sintonia"));
+    }
+
+    #[test]
+    fn output_size_keeps_aspect_and_never_upscales() {
+        let mut e = EncoderSettings {
+            output_height: Some(720),
+            ..Default::default()
+        };
+        assert_eq!(e.output_size(&VideoFormat::FHD_1080P30), (1280, 720));
+        e.output_height = Some(1080);
+        assert_eq!(e.output_size(&VideoFormat::HD_720P30), (1280, 720));
+        e.output_height = None;
+        assert_eq!(e.output_size(&VideoFormat::FHD_1080P30), (1920, 1080));
+    }
+
+    #[test]
+    fn presets_and_description() {
+        let mut e = EncoderSettings::default();
+        e.apply_preset(&STREAM_QUALITY_PRESETS[0]);
+        assert!(e.matches(&STREAM_QUALITY_PRESETS[0]));
+        assert_eq!(
+            e.describe(&VideoFormat::FHD_1080P30),
+            "1080p30 · H.264 6.000 kbps · AAC 160 kbps"
+        );
+        assert_eq!(thousands(20000), "20.000");
+        assert_eq!(thousands(950), "950");
+    }
+
+    #[test]
+    fn recording_hours_estimate() {
+        let r = RecordingSettings::default(); // 12.192 kbps ≈ 5,49 GB/h
+        let hours = r.hours_for(412 * 1_000_000_000);
+        assert!((hours - 75.0).abs() < 1.0, "{hours}");
     }
 
     #[test]

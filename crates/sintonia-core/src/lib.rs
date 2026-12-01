@@ -12,6 +12,7 @@ pub mod error;
 pub mod format;
 pub mod frame;
 pub mod ids;
+pub mod loudness;
 pub mod settings;
 pub mod state;
 pub mod time;

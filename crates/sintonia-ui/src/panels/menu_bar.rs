@@ -3,6 +3,9 @@
 use egui::{RichText, Ui, ViewportCommand};
 
 use crate::app::SintoniaApp;
+use crate::dialogs::SettingsPage;
+use crate::icons::Icon;
+use crate::menu::{MenuItem, command_shortcut, menu_spacing, menu_toggle};
 use crate::theme::color;
 use crate::widgets::indicator;
 
@@ -37,84 +40,155 @@ impl SintoniaApp {
     pub(crate) fn menu_bar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             self.brand_mark(ui, 34.0);
-            ui.add_space(14.0);
-
-            ui.menu_button("Arquivo", |ui| {
-                if ui.button("Adicionar entrada…").clicked() {
-                    ui.close();
-                    self.pick_files();
-                }
-                if ui.button("Abrir pasta de gravações").clicked() {
-                    ui.close();
-                    let dir = self.engine.settings().recording.directory;
-                    let _ = std::fs::create_dir_all(&dir);
-                    crate::platform::open_folder(&dir);
-                }
-                ui.separator();
-                if ui.button("Sair").clicked() {
-                    ui.close();
-                    ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-                }
-            });
-            ui.menu_button("Configurações", |ui| {
-                if ui.button("Geral…").clicked() {
-                    ui.close();
-                    self.open_general_dialog();
-                }
-                if ui.button("Transmissão…").clicked() {
-                    ui.close();
-                    self.open_stream_dialog();
-                }
-                if ui.button("Gravação…").clicked() {
-                    ui.close();
-                    self.open_recording_dialog();
-                }
-            });
-            ui.menu_button("Exibir", |ui| {
-                ui.checkbox(&mut self.show_audio_mixer, "Mixer de áudio");
-                ui.checkbox(&mut self.light_theme, "Tema claro");
-            });
-            ui.menu_button("Ajuda", |ui| {
-                if ui.button("Atalhos de teclado").clicked() {
-                    ui.close();
-                    self.dialogs.shortcuts = true;
-                }
-                if ui.button("Sobre").clicked() {
-                    ui.close();
-                    self.dialogs.about = true;
-                }
-            });
-
+            ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let recording = self.snapshot.recording.state.is_active();
-                let streaming = self.snapshot.streams.iter().any(|s| s.state.is_active());
-                let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
-                let on_air = |active: bool| {
-                    if active && blink {
-                        color::program()
-                    } else if active {
-                        color::program().gamma_multiply(0.6)
-                    } else {
-                        color::text_faint()
-                    }
-                };
-                let text_color = |active: bool| {
-                    if active {
-                        color::text()
-                    } else {
-                        color::text_dim()
-                    }
-                };
-                indicator(ui, "REC", on_air(recording), text_color(recording));
-                ui.add_space(10.0);
-                indicator(ui, "AO VIVO", on_air(streaming), text_color(streaming));
+                self.on_air_indicators(ui);
                 ui.add_space(12.0);
-                ui.label(
-                    RichText::new(self.engine.format().label())
-                        .color(color::text_dim())
-                        .small(),
-                );
+                // MenuBar de verdade: com um menu aberto, passar o mouse troca de menu.
+                egui::MenuBar::new()
+                    .style(|style: &mut egui::Style| {
+                        egui::containers::menu::menu_style(style);
+                        style.spacing.button_padding = egui::vec2(10.0, 5.0);
+                        style.spacing.item_spacing.x = 2.0;
+                    })
+                    .ui(ui, |ui| self.menus(ui));
             });
         });
+    }
+
+    fn menus(&mut self, ui: &mut Ui) {
+        ui.menu_button("Arquivo", |ui| {
+            menu_spacing(ui);
+            if MenuItem::new("Adicionar entrada…")
+                .icon(Icon::Plus)
+                .shortcut(command_shortcut("O"))
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.pick_files();
+            }
+            if MenuItem::new("Abrir pasta de gravações")
+                .icon(Icon::Folder)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                let dir = self.engine.settings().recording.directory;
+                let _ = std::fs::create_dir_all(&dir);
+                crate::platform::open_folder(&dir);
+            }
+            ui.separator();
+            if MenuItem::new("Sair").icon(Icon::Close).show(ui).clicked() {
+                ui.close();
+                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+            }
+        });
+        ui.menu_button("Configurações", |ui| {
+            menu_spacing(ui);
+            let items = [
+                (
+                    Icon::Gear,
+                    "Configurações gerais…",
+                    Some(command_shortcut(",")),
+                ),
+                (Icon::Headphones, "Áudio e loudness…", None),
+                (Icon::Broadcast, "Transmissão…", None),
+                (Icon::Record, "Gravação…", None),
+            ];
+            for (i, (icon, text, shortcut)) in items.into_iter().enumerate() {
+                let mut item = MenuItem::new(text).icon(icon);
+                if let Some(s) = shortcut {
+                    item = item.shortcut(s);
+                }
+                if item.show(ui).clicked() {
+                    ui.close();
+                    match i {
+                        0 => self.open_settings(SettingsPage::Geral),
+                        1 => self.open_settings(SettingsPage::Audio),
+                        2 => self.open_stream_dialog(),
+                        _ => self.open_recording_dialog(),
+                    }
+                }
+            }
+        });
+        ui.menu_button("Exibir", |ui| {
+            menu_spacing(ui);
+            menu_toggle(ui, &mut self.show_audio_mixer, "Mixer de áudio");
+            menu_toggle(ui, &mut self.mixer_collapsed, "Mixer de áudio minimizado");
+            menu_toggle(ui, &mut self.dialogs.loudness, "Loudness do master");
+            ui.separator();
+            menu_toggle(ui, &mut self.light_theme, "Tema claro");
+            let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
+            if MenuItem::new("Tela cheia")
+                .toggle(fullscreen)
+                .shortcut("F11")
+                .show(ui)
+                .clicked()
+            {
+                ui.ctx()
+                    .send_viewport_cmd(ViewportCommand::Fullscreen(!fullscreen));
+            }
+        });
+        ui.menu_button("Ajuda", |ui| {
+            menu_spacing(ui);
+            if MenuItem::new("Atalhos de teclado")
+                .icon(Icon::Keyboard)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_settings(SettingsPage::Atalhos);
+            }
+            if MenuItem::new("Diagnóstico")
+                .icon(Icon::Activity)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_settings(SettingsPage::Diagnostico);
+            }
+            ui.separator();
+            if MenuItem::new("Sobre o Sintonia Stream")
+                .icon(Icon::Info)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_settings(SettingsPage::Sobre);
+            }
+        });
+    }
+
+    /// Formato de vídeo e luzes de AO VIVO / REC (layout da direita para a esquerda).
+    fn on_air_indicators(&self, ui: &mut Ui) {
+        let recording = self.snapshot.recording.state.is_active();
+        let streaming = self.snapshot.streams.iter().any(|s| s.state.is_active());
+        let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
+        let on_air = |active: bool| {
+            if active && blink {
+                color::program()
+            } else if active {
+                color::program().gamma_multiply(0.6)
+            } else {
+                color::text_faint()
+            }
+        };
+        let text_color = |active: bool| {
+            if active {
+                color::text()
+            } else {
+                color::text_dim()
+            }
+        };
+        indicator(ui, "REC", on_air(recording), text_color(recording));
+        ui.add_space(10.0);
+        indicator(ui, "AO VIVO", on_air(streaming), text_color(streaming));
+        ui.add_space(12.0);
+        ui.label(
+            RichText::new(self.engine.format().label())
+                .color(color::text_dim())
+                .small(),
+        );
     }
 }

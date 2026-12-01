@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -26,10 +26,11 @@ pub enum OutputTarget {
     Rtmp { url: String },
     /// SRT (URI completa, ex.: `srt://host:9000?streamid=...`).
     Srt { uri: String },
-    /// Arquivo local.
+    /// Arquivo local (opcionalmente dividido em partes de `split`).
     File {
         path: PathBuf,
         container: RecordingContainer,
+        split: Option<Duration>,
     },
 }
 
@@ -39,10 +40,15 @@ impl std::fmt::Debug for OutputTarget {
         match self {
             Self::Rtmp { .. } => f.write_str("Rtmp(<oculto>)"),
             Self::Srt { .. } => f.write_str("Srt(<oculto>)"),
-            Self::File { path, container } => f
+            Self::File {
+                path,
+                container,
+                split,
+            } => f
                 .debug_struct("File")
                 .field("path", path)
                 .field("container", container)
+                .field("split", split)
                 .finish(),
         }
     }
@@ -75,6 +81,10 @@ pub struct OutputFeeder {
     audio: gst_app::AppSrc,
     base_pts: Mutex<Option<Duration>>,
     accepting: AtomicBool,
+    /// Quadros que não couberam na fila (rede/encoder lentos).
+    dropped: AtomicU64,
+    frame_bytes: u64,
+    max_bytes: u64,
 }
 
 impl std::fmt::Debug for OutputFeeder {
@@ -97,6 +107,10 @@ impl ProgramSink for OutputFeeder {
         let base = *self.base_pts.lock().get_or_insert(tick.pts);
         let pts = clock(tick.pts.saturating_sub(base));
 
+        // Fila cheia: o appsrc (leaky) vai descartar este quadro.
+        if self.video.current_level_bytes() + self.frame_bytes > self.max_bytes {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
         let mut video = gst::Buffer::from_slice(FrameBytes(Arc::clone(&tick.video)));
         if let Some(b) = video.get_mut() {
             b.set_pts(pts);
@@ -135,6 +149,11 @@ pub struct OutputPipeline {
     detail: String,
     encoder: VideoEncoderSpec,
     stopped: bool,
+    /// Bytes codificados (vídeo + áudio) que saíram dos encoders.
+    bytes: Arc<AtomicU64>,
+    /// (instante, bytes, kbps) da última medição de taxa.
+    rate: Mutex<(Instant, u64, Option<u32>)>,
+    frame_duration: Duration,
 }
 
 impl std::fmt::Debug for OutputPipeline {
@@ -159,6 +178,62 @@ fn first_available(factories: &[&str]) -> OutputResult<gst::Element> {
         }
     }
     Err(OutputError::MissingElement(factories.join(" ou ")))
+}
+
+/// Final do pipeline: muxer + destino, ou `splitmuxsink` (gravação dividida).
+enum Tail {
+    Mux(gst::Element, gst::Element),
+    Split(gst::Element),
+}
+
+/// Caminho com o número da parte (formato do `splitmuxsink`), ex.:
+/// `Sintonia 2026-12-01 parte %02d.mp4`.
+fn split_location(path: &std::path::Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().replace('%', "%%"))
+        .unwrap_or_else(|| "Sintonia".into());
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dir = path
+        .parent()
+        .map(|d| d.to_string_lossy().replace('%', "%%"))
+        .unwrap_or_default();
+    let name = format!("{stem} parte %02d.{ext}");
+    if dir.is_empty() {
+        name
+    } else {
+        format!("{dir}{}{name}", std::path::MAIN_SEPARATOR)
+    }
+}
+
+fn build_tail(target: &OutputTarget) -> OutputResult<Tail> {
+    if let OutputTarget::File {
+        path,
+        container,
+        split: Some(every),
+    } = target
+    {
+        let split = make("splitmuxsink")?;
+        let muxer = match container {
+            RecordingContainer::Mp4 => "mp4mux",
+            RecordingContainer::Mkv => "matroskamux",
+            RecordingContainer::Mov => "qtmux",
+        };
+        crate::encoder::set_prop(&split, "muxer-factory", muxer);
+        split.set_property("location", split_location(path));
+        split.set_property(
+            "max-size-time",
+            u64::try_from(every.as_nanos()).unwrap_or(u64::MAX),
+        );
+        crate::encoder::set_prop(&split, "send-keyframe-requests", "true");
+        crate::encoder::set_prop(&split, "start-index", "1");
+        return Ok(Tail::Split(split));
+    }
+    let (mux, sink) = build_mux_and_sink(target)?;
+    Ok(Tail::Mux(mux, sink))
 }
 
 /// Monta muxer + destino conforme o alvo.
@@ -187,7 +262,9 @@ fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst:
             crate::encoder::set_prop(&sink, "wait-for-connection", "false");
             Ok((mux, sink))
         }
-        OutputTarget::File { path, container } => {
+        OutputTarget::File {
+            path, container, ..
+        } => {
             let mux = match container {
                 RecordingContainer::Mp4 => make("mp4mux")?,
                 RecordingContainer::Mkv => make("matroskamux")?,
@@ -204,7 +281,10 @@ impl OutputPipeline {
     /// Monta e inicia o pipeline. O chamador deve registrar
     /// [`OutputPipeline::feeder`] no mixer para começar a enviar quadros.
     pub fn start(config: &OutputConfig) -> OutputResult<Self> {
-        let spec = select_video_encoder(config.encoder.hardware)?;
+        let spec = select_video_encoder(
+            config.encoder.hardware,
+            config.encoder.preferred_encoder.as_deref(),
+        )?;
         match Self::start_with(config, spec) {
             Ok(p) => Ok(p),
             Err(e) if spec.hardware => {
@@ -214,7 +294,7 @@ impl OutputPipeline {
                     encoder = spec.factory,
                     "falha no encoder de hardware ({e}); usando software"
                 );
-                let sw = select_video_encoder(false)?;
+                let sw = select_video_encoder(false, None)?;
                 Self::start_with(config, sw)
             }
             Err(e) => Err(e),
@@ -251,11 +331,20 @@ impl OutputPipeline {
             .build();
         let vqueue = make("queue")?;
         let vconvert = make("videoconvert")?;
+        // Resolução da predefinição (ex.: 720p num projeto 1080p).
+        let (out_w, out_h) = config.encoder.output_size(&format);
+        let vscale = if (out_w, out_h) != (format.width, format.height) {
+            Some(make("videoscale")?)
+        } else {
+            None
+        };
         let vcaps = make("capsfilter")?;
         vcaps.set_property(
             "caps",
             gst::Caps::builder("video/x-raw")
                 .field("format", spec.input_format)
+                .field("width", i32::try_from(out_w).unwrap_or(1280))
+                .field("height", i32::try_from(out_h).unwrap_or(720))
                 .build(),
         );
         let venc = build_video_encoder(spec, &config.encoder, &format)?;
@@ -294,19 +383,15 @@ impl OutputPipeline {
         let aparse = make("aacparse")?;
         let aqueue2 = make("queue")?;
 
-        let (mux, sink) = build_mux_and_sink(&config.target)?;
+        let tail = build_tail(&config.target)?;
 
         let video_src_el = video_src.clone().upcast::<gst::Element>();
         let audio_src_el = audio_src.clone().upcast::<gst::Element>();
-        let video_chain = [
-            &video_src_el,
-            &vqueue,
-            &vconvert,
-            &vcaps,
-            &venc,
-            &vparse,
-            &vqueue2,
-        ];
+        let mut video_chain: Vec<&gst::Element> = vec![&video_src_el, &vqueue, &vconvert];
+        if let Some(s) = &vscale {
+            video_chain.push(s);
+        }
+        video_chain.extend([&vcaps, &venc, &vparse, &vqueue2]);
         let audio_chain = [
             &audio_src_el,
             &aqueue,
@@ -316,14 +401,37 @@ impl OutputPipeline {
             &aparse,
             &aqueue2,
         ];
-        pipeline.add_many(video_chain)?;
+        pipeline.add_many(video_chain.iter().copied())?;
         pipeline.add_many(audio_chain)?;
-        pipeline.add_many([&mux, &sink])?;
-        gst::Element::link_many(video_chain)?;
+        gst::Element::link_many(video_chain.iter().copied())?;
         gst::Element::link_many(audio_chain)?;
-        vqueue2.link(&mux)?;
-        aqueue2.link(&mux)?;
-        mux.link(&sink)?;
+        match &tail {
+            Tail::Mux(mux, sink) => {
+                pipeline.add_many([mux, sink])?;
+                vqueue2.link(mux)?;
+                aqueue2.link(mux)?;
+                mux.link(sink)?;
+            }
+            Tail::Split(split) => {
+                pipeline.add(split)?;
+                link_request(&vqueue2, split, "video")?;
+                link_request(&aqueue2, split, "audio_%u")?;
+            }
+        }
+
+        // Conta os bytes codificados para medir a taxa real de envio.
+        let bytes = Arc::new(AtomicU64::new(0));
+        for parser in [&vparse, &aparse] {
+            if let Some(pad) = parser.static_pad("src") {
+                let bytes = Arc::clone(&bytes);
+                pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                    if let Some(buffer) = info.buffer() {
+                        bytes.fetch_add(buffer.size() as u64, Ordering::Relaxed);
+                    }
+                    gst::PadProbeReturn::Ok
+                });
+            }
+        }
 
         let shared = Arc::new(Shared {
             state: Mutex::new(OutputState::Starting),
@@ -343,11 +451,15 @@ impl OutputPipeline {
                 .map_err(|e| OutputError::Gst(format!("thread do bus: {e}")))?
         };
 
+        let frame_bytes = format.frame_bytes() as u64;
         let feeder = Arc::new(OutputFeeder {
             video: video_src,
             audio: audio_src,
             base_pts: Mutex::new(None),
             accepting: AtomicBool::new(true),
+            dropped: AtomicU64::new(0),
+            frame_bytes,
+            max_bytes: frame_bytes * 8,
         });
 
         let mut this = Self {
@@ -358,6 +470,9 @@ impl OutputPipeline {
             detail: config.detail.clone(),
             encoder: spec,
             stopped: false,
+            bytes,
+            rate: Mutex::new((Instant::now(), 0, None)),
+            frame_duration: format.frame_duration(),
         };
         if let Err(e) = this.pipeline.set_state(gst::State::Playing) {
             this.shutdown(Duration::ZERO);
@@ -386,11 +501,31 @@ impl OutputPipeline {
         self.encoder
     }
 
+    /// Taxa de envio medida (kbps), atualizada a cada segundo.
+    fn bitrate_kbps(&self) -> Option<u32> {
+        let mut rate = self.rate.lock();
+        let elapsed = rate.0.elapsed();
+        if elapsed >= Duration::from_secs(1) {
+            let total = self.bytes.load(Ordering::Relaxed);
+            let kbps = (total.saturating_sub(rate.1) as f64 * 8.0 / 1000.0 / elapsed.as_secs_f64())
+                .round() as u32;
+            *rate = (Instant::now(), total, Some(kbps));
+        }
+        rate.2
+    }
+
     pub fn info(&self) -> OutputInfo {
+        let level = self.feeder.video.current_level_bytes();
+        let queued = level as f32 / self.feeder.frame_bytes.max(1) as f32;
+        let running = matches!(self.state(), OutputState::Running { .. });
         OutputInfo {
             state: self.state(),
             detail: self.detail.clone(),
             encoder: Some(self.encoder.label.to_owned()),
+            bitrate_kbps: if running { self.bitrate_kbps() } else { None },
+            dropped_frames: self.feeder.dropped.load(Ordering::Relaxed),
+            queue_seconds: running.then_some(queued * self.frame_duration.as_secs_f32()),
+            note: None,
         }
     }
 
@@ -446,6 +581,20 @@ impl Drop for OutputPipeline {
     }
 }
 
+/// Liga `src` a um pad de requisição do elemento `dst` (ex.: `splitmuxsink`).
+fn link_request(src: &gst::Element, dst: &gst::Element, template: &str) -> OutputResult<()> {
+    let sink_pad = dst
+        .request_pad_simple(template)
+        .ok_or_else(|| OutputError::Gst(format!("pad '{template}' indisponível")))?;
+    let src_pad = src
+        .static_pad("src")
+        .ok_or_else(|| OutputError::Gst("elemento sem pad 'src'".into()))?;
+    src_pad
+        .link(&sink_pad)
+        .map(|_| ())
+        .map_err(|e| OutputError::Gst(format!("falha ao ligar pads: {e:?}")))
+}
+
 fn bus_loop(bus: &gst::Bus, pipeline: &gst::glib::WeakRef<gst::Pipeline>, shared: &Shared) {
     use gst::MessageView;
 
@@ -461,7 +610,13 @@ fn bus_loop(bus: &gst::Bus, pipeline: &gst::glib::WeakRef<gst::Pipeline>, shared
             MessageView::Error(err) => {
                 let text = err.error().to_string();
                 tracing::error!(debug = ?err.debug(), "erro na saída: {text}");
-                *shared.state.lock() = OutputState::Error(text);
+                // Guarda o PRIMEIRO erro (o mais útil, ex.: "Connection refused");
+                // os seguintes costumam ser consequência dele.
+                let mut st = shared.state.lock();
+                if !matches!(*st, OutputState::Error(_)) {
+                    *st = OutputState::Error(text);
+                }
+                drop(st);
                 *shared.eos.lock() = true;
                 shared.eos_cv.notify_all();
             }

@@ -16,7 +16,7 @@ const FORMAT: VideoFormat = VideoFormat::new(320, 180, 30, 1);
 
 fn encoders_available() -> bool {
     sintonia_media::init().is_ok()
-        && select_video_encoder(false).is_ok()
+        && select_video_encoder(false, None).is_ok()
         && sintonia_output::select_audio_encoder().is_ok()
 }
 
@@ -85,6 +85,7 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
         target: OutputTarget::File {
             path: path.clone(),
             container,
+            split: None,
         },
         encoder: EncoderSettings {
             video_bitrate_kbps: 1000,
@@ -100,6 +101,10 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
         OutputState::Running { .. }
     )));
     thread::sleep(Duration::from_millis(1500));
+    // Estatísticas: taxa real medida e nenhuma perda.
+    let info = output.info();
+    assert!(info.bitrate_kbps.is_some_and(|k| k > 0), "{info:?}");
+    assert_eq!(info.dropped_frames, 0);
     mixer.remove_sink(sink_id);
     output.stop(Duration::from_secs(5));
     feeding.store(false, std::sync::atomic::Ordering::Relaxed);
@@ -136,6 +141,52 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
         "cor inesperada: {px:?}"
     );
 
+    drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn split_recording_creates_parts_and_scales() -> anyhow::Result<()> {
+    if !encoders_available() || gst::ElementFactory::find("splitmuxsink").is_none() {
+        return Ok(());
+    }
+    let dir = temp_dir("split");
+    let path = dir.join("dividida.mkv");
+    let (mixer, _src) = mixer_on_air();
+    let mut output = OutputPipeline::start(&OutputConfig {
+        target: OutputTarget::File {
+            path: path.clone(),
+            container: RecordingContainer::Mkv,
+            split: Some(Duration::from_secs(1)),
+        },
+        encoder: EncoderSettings {
+            video_bitrate_kbps: 800,
+            keyframe_interval_s: 1,
+            preset: sintonia_core::settings::EncoderPreset::Ultrafast,
+            // Projeto 320x180 → saída 160x90.
+            output_height: Some(90),
+            ..EncoderSettings::default()
+        },
+        format: FORMAT,
+        detail: String::new(),
+    })?;
+    let sink_id = mixer.add_sink(output.feeder());
+    thread::sleep(Duration::from_millis(3500));
+    mixer.remove_sink(sink_id);
+    output.stop(Duration::from_secs(5));
+
+    let mut parts: Vec<_> = std::fs::read_dir(&dir)?
+        .filter_map(Result::ok)
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with("dividida parte "))
+        .collect();
+    parts.sort();
+    assert!(parts.len() >= 2, "partes: {parts:?}");
+    assert_eq!(parts[0], "dividida parte 01.mkv");
+
+    let input = FileInput::open(&dir.join(&parts[0]), FORMAT)?;
+    assert!(wait_until(Duration::from_secs(5), || input.has_video()));
     drop(input);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

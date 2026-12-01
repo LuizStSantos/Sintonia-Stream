@@ -11,12 +11,13 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::color;
 use crate::widgets::{
-    icon_button, icon_label, paint_frame, paint_vertical_meter, seek_bar, switcher_button,
-    tally_header, tbar, time_label,
+    icon_button, icon_label, paint_frame, paint_vertical_meter, seek_bar, short_time_label,
+    switcher_button, tally_header, tbar, time_label,
 };
 
 const CENTER_WIDTH: f32 = 184.0;
-const HEADER_H: f32 = 24.0;
+/// Cabeçalho do monitor (rótulo + faixa de tally de 3 px com folga para o texto).
+const HEADER_H: f32 = 30.0;
 const MEDIA_BAR_H: f32 = 30.0;
 const METER_W: f32 = 22.0;
 
@@ -188,6 +189,7 @@ impl SintoniaApp {
                 .max_rect(inner)
                 .layout(Layout::left_to_right(Align::Center)),
         );
+        child.set_clip_rect(inner);
         {
             let ui = &mut child;
             ui.spacing_mut().item_spacing.x = 3.0;
@@ -231,8 +233,27 @@ impl SintoniaApp {
             if icon_button(ui, Icon::Loop, "Repetir (loop)", loop_fill).clicked() {
                 let _ = self.engine.set_looping(info.id, !info.looping);
             }
-            let time_w = 150.0;
-            let bar_w = (ui.available_width() - time_w - 6.0).max(40.0);
+            // O tempo é medido primeiro e a barra usa só o que sobra: nunca vaza da caixa.
+            let font = egui::FontId::monospace(11.0);
+            let min_bar = 60.0;
+            let measure = |text: &str| {
+                ui.painter()
+                    .layout_no_wrap(text.to_owned(), font.clone(), color::text_dim())
+                    .size()
+                    .x
+            };
+            let full = time_label(info.position, info.duration);
+            let short = short_time_label(info.position, info.duration);
+            // Folga fixa entre a barra e o tempo (a bolinha no fim não encosta no texto).
+            const GAP: f32 = 10.0;
+            let room = ui.available_width() - 12.0 - GAP;
+            let text = if measure(&full) + min_bar <= room {
+                full
+            } else {
+                short
+            };
+            let text_w = measure(&text);
+            let bar_w = (room - text_w).max(20.0);
             if let Some(pos) = seek_bar(
                 ui,
                 ("seek", info.id.raw()),
@@ -242,11 +263,10 @@ impl SintoniaApp {
             ) {
                 let _ = self.engine.seek(info.id, pos);
             }
-            ui.label(
-                RichText::new(time_label(info.position, info.duration))
-                    .monospace()
-                    .size(11.0)
-                    .color(color::text_dim()),
+            ui.add_space(GAP);
+            ui.add(
+                egui::Label::new(RichText::new(text).font(font).color(color::text_dim()))
+                    .wrap_mode(egui::TextWrapMode::Truncate),
             );
         }
     }
@@ -381,9 +401,12 @@ impl SintoniaApp {
             Icon::ChevronDown.paint(ui.painter(), menu_rect.shrink(3.0), color::text());
             let menu_resp = menu_resp.on_hover_text("Escolher efeito");
             egui::Popup::menu(&menu_resp).show(|ui| {
+                crate::menu::menu_spacing(ui);
+                crate::menu::menu_header(ui, &format!("Transição {}", slot + 1));
                 for kind in TransitionKind::ALL {
-                    if ui
-                        .selectable_label(kind == cfg.kind, kind.label())
+                    if crate::menu::MenuItem::new(kind.label())
+                        .selected(kind == cfg.kind)
+                        .show(ui)
                         .clicked()
                     {
                         ui.close();

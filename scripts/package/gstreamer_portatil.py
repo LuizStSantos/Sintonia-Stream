@@ -40,6 +40,8 @@ PLUGINS = [
     "mediafoundation", "nvcodec", "qsv", "amfcodec", "d3d11", "d3d12",
     # transmissão
     "rtmp2", "rtmp", "srt",
+    # saída de áudio para fones/caixas (monitor)
+    "wasapi", "wasapi2", "directsound",
 ]
 
 # DLLs do próprio Windows / runtime do sistema (não são copiadas).

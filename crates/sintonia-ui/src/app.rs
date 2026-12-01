@@ -22,9 +22,17 @@ pub struct SintoniaApp {
     /// Valor exibido na T-bar (0..1).
     pub(crate) tbar: f32,
     pub(crate) show_audio_mixer: bool,
+    /// Mixer de áudio minimizado (só o master).
+    pub(crate) mixer_collapsed: bool,
     pub(crate) light_theme: bool,
     /// Ícone do Sintonia carregado como textura (marca no topo).
     pub(crate) brand: Option<egui::TextureHandle>,
+    /// Pedido de fechar com transmissão/gravação ativa aguardando confirmação.
+    pub(crate) confirm_close: bool,
+    /// Fechamento já confirmado pelo operador.
+    pub(crate) close_confirmed: bool,
+    /// Aviso de disco baixo já exibido nesta gravação.
+    pub(crate) disk_warned: bool,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -48,7 +56,11 @@ impl SintoniaApp {
             dialogs: Dialogs::default(),
             tbar: 0.0,
             show_audio_mixer: interface.show_audio_mixer,
+            mixer_collapsed: interface.audio_mixer_collapsed,
             light_theme: interface.light_theme,
+            confirm_close: false,
+            close_confirmed: false,
+            disk_warned: false,
         }
     }
 
@@ -57,12 +69,19 @@ impl SintoniaApp {
         if self.light_theme != theme::tema_claro() {
             theme::aplicar(ctx, self.light_theme);
         }
-        let (light, mixer) = (self.light_theme, self.show_audio_mixer);
+        let (light, mixer, collapsed) = (
+            self.light_theme,
+            self.show_audio_mixer,
+            self.mixer_collapsed,
+        );
         let current = self.engine.settings().interface;
-        if (current.light_theme != light || current.show_audio_mixer != mixer)
+        if (current.light_theme != light
+            || current.show_audio_mixer != mixer
+            || current.audio_mixer_collapsed != collapsed)
             && let Err(e) = self.engine.update_settings(|s| {
                 s.interface.light_theme = light;
                 s.interface.show_audio_mixer = mixer;
+                s.interface.audio_mixer_collapsed = collapsed;
             })
         {
             self.toasts
@@ -131,6 +150,62 @@ impl SintoniaApp {
         self.textures.retain_thumbs(&ids);
     }
 
+    /// Avisa uma vez por gravação quando o disco fica com pouco espaço.
+    fn disk_warning(&mut self) {
+        match self.snapshot.disk_low {
+            Some(free) if !self.disk_warned => {
+                self.disk_warned = true;
+                self.toasts.error(format!(
+                    "Pouco espaço no disco da gravação: {:.1} GB livres.",
+                    free as f64 / 1e9
+                ));
+            }
+            None => self.disk_warned = false,
+            _ => {}
+        }
+    }
+
+    /// Ao fechar a janela com transmissão ou gravação no ar, pede confirmação.
+    fn handle_close_request(&mut self, ctx: &egui::Context) {
+        let live = self.snapshot.recording.state.is_active()
+            || self.snapshot.streams.iter().any(|s| s.state.is_active());
+        let wants = self.engine.settings().interface.confirm_close_when_live;
+        if ctx.input(|i| i.viewport().close_requested()) && live && wants && !self.close_confirmed {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_close = true;
+        }
+        if !self.confirm_close {
+            return;
+        }
+        egui::Modal::new(egui::Id::unique("confirmar-fechar")).show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(RichText::new("Encerrar com saídas no ar?").font(theme::titulo(17.0)));
+            ui.add_space(4.0);
+            ui.label("A transmissão e/ou a gravação serão finalizadas antes de fechar.");
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.button("Continuar no ar").clicked() {
+                    self.confirm_close = false;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new("Encerrar e fechar").color(color::on_color()),
+                            )
+                            .fill(color::program()),
+                        )
+                        .clicked()
+                    {
+                        self.confirm_close = false;
+                        self.close_confirmed = true;
+                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
+            });
+        });
+    }
+
     fn missing_plugins_banner(&self, ui: &mut egui::Ui) {
         let missing = &self.engine.diagnostics().missing_elements;
         if missing.is_empty() {
@@ -195,6 +270,8 @@ impl eframe::App for SintoniaApp {
             .show(ui, |ui| self.inputs_area(ui));
 
         self.show_dialogs(&ctx);
+        self.handle_close_request(&ctx);
+        self.disk_warning();
         self.toasts.show(&ctx);
         self.save_interface(&ctx);
 

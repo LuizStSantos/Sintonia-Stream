@@ -1,0 +1,852 @@
+//! Thread do mixer e sua API de controle.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, Sender};
+use parking_lot::Mutex;
+use sintonia_core::audio::{LevelMeter, peak_levels};
+use sintonia_core::state::{MixerStats, MixerStatus, TransitionStatus};
+use sintonia_core::{
+    AUDIO_FORMAT, FrameSlot, InputId, TransitionConfig, TransitionKind, VideoFormat, VideoFrame,
+};
+
+use crate::compose;
+use crate::sink::{ProgramSink, ProgramTick, SinkId};
+use crate::source::SourceHandle;
+
+/// Erros do mixer.
+#[derive(Debug, thiserror::Error)]
+pub enum MixerError {
+    #[error("formato de vídeo inválido: {0}")]
+    InvalidFormat(String),
+    #[error("falha ao iniciar a thread do mixer: {0}")]
+    Thread(#[source] std::io::Error),
+}
+
+/// Eventos emitidos pelo mixer (consumidos pela engine para auto play/pause).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MixerEvent {
+    /// Uma transição começou: `to` vai entrar no Program.
+    TransitionStarted {
+        from: Option<InputId>,
+        to: Option<InputId>,
+    },
+    /// O Program mudou (fim de transição ou corte).
+    ProgramChanged {
+        previous: Option<InputId>,
+        current: Option<InputId>,
+    },
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Driver {
+    Auto { start: Instant, duration: Duration },
+    Manual { position: f32 },
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ActiveTransition {
+    kind: TransitionKind,
+    from: Option<InputId>,
+    to: Option<InputId>,
+    driver: Driver,
+}
+
+impl ActiveTransition {
+    fn progress(&self, now: Instant) -> f32 {
+        match self.driver {
+            Driver::Auto { start, duration } => {
+                if duration.is_zero() {
+                    1.0
+                } else {
+                    (now.saturating_duration_since(start).as_secs_f32() / duration.as_secs_f32())
+                        .min(1.0)
+                }
+            }
+            Driver::Manual { position } => position,
+        }
+    }
+
+    fn is_manual(&self) -> bool {
+        matches!(self.driver, Driver::Manual { .. })
+    }
+}
+
+struct State {
+    sources: HashMap<InputId, SourceHandle>,
+    preview: Option<InputId>,
+    program: Option<InputId>,
+    transition: Option<ActiveTransition>,
+    ftb_target: bool,
+    ftb_level: f32,
+    ftb_duration: Duration,
+    master_volume: f32,
+    sinks: Vec<(SinkId, Arc<dyn ProgramSink>)>,
+    next_sink_id: SinkId,
+}
+
+struct Shared {
+    format: VideoFormat,
+    state: Mutex<State>,
+    preview_out: FrameSlot,
+    program_out: FrameSlot,
+    stats: Mutex<MixerStats>,
+    master_meter: LevelMeter,
+    running: AtomicBool,
+    events: Sender<MixerEvent>,
+}
+
+impl Shared {
+    fn emit(&self, event: MixerEvent) {
+        // Sem receptor (ex.: em testes) o evento é simplesmente descartado.
+        let _ = self.events.try_send(event);
+    }
+
+    /// Conclui a transição: `to` vai para o Program e o Program anterior
+    /// volta para o Preview (comportamento "swap" do vMix).
+    fn complete_transition(&self, state: &mut State, tr: ActiveTransition) {
+        state.transition = None;
+        let previous = state.program;
+        state.program = tr.to;
+        state.preview = tr.from;
+        self.emit(MixerEvent::ProgramChanged {
+            previous,
+            current: state.program,
+        });
+    }
+}
+
+/// Mixer Preview/Program em tempo real.
+///
+/// Todas as operações são thread-safe e não bloqueiam a renderização por mais
+/// que alguns microssegundos.
+pub struct Mixer {
+    shared: Arc<Shared>,
+    thread: Option<JoinHandle<()>>,
+    events_rx: Receiver<MixerEvent>,
+}
+
+impl fmt::Debug for Mixer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Mixer")
+            .field("format", &self.shared.format)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Mixer {
+    /// Cria o mixer e inicia a thread de renderização.
+    pub fn start(format: VideoFormat) -> Result<Self, MixerError> {
+        format
+            .validate()
+            .map_err(|e| MixerError::InvalidFormat(e.to_string()))?;
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let shared = Arc::new(Shared {
+            format,
+            state: Mutex::new(State {
+                sources: HashMap::new(),
+                preview: None,
+                program: None,
+                transition: None,
+                ftb_target: false,
+                ftb_level: 0.0,
+                ftb_duration: Duration::from_secs(1),
+                master_volume: 1.0,
+                sinks: Vec::new(),
+                next_sink_id: 1,
+            }),
+            preview_out: FrameSlot::new(),
+            program_out: FrameSlot::new(),
+            stats: Mutex::new(MixerStats::default()),
+            master_meter: LevelMeter::default(),
+            running: AtomicBool::new(true),
+            events: tx,
+        });
+        let thread_shared = Arc::clone(&shared);
+        let thread = thread::Builder::new()
+            .name("sintonia-mixer".into())
+            .spawn(move || render_loop(&thread_shared))
+            .map_err(MixerError::Thread)?;
+        tracing::info!(format = %format.label(), "mixer iniciado");
+        Ok(Self {
+            shared,
+            thread: Some(thread),
+            events_rx: rx,
+        })
+    }
+
+    /// Formato de vídeo do projeto.
+    pub fn format(&self) -> VideoFormat {
+        self.shared.format
+    }
+
+    /// Canal de eventos (pode ser clonado e consumido em outra thread).
+    pub fn events(&self) -> Receiver<MixerEvent> {
+        self.events_rx.clone()
+    }
+
+    // ----------------------------------------------------------------- fontes
+
+    pub fn add_source(&self, id: InputId, handle: SourceHandle) {
+        self.shared.state.lock().sources.insert(id, handle);
+    }
+
+    /// Remove uma fonte. Se ela estiver no Preview/Program, eles ficam vazios.
+    pub fn remove_source(&self, id: InputId) {
+        let mut st = self.shared.state.lock();
+        st.sources.remove(&id);
+        if st.preview == Some(id) {
+            st.preview = None;
+        }
+        if st.program == Some(id) {
+            let previous = st.program.take();
+            self.shared.emit(MixerEvent::ProgramChanged {
+                previous,
+                current: None,
+            });
+        }
+        if let Some(tr) = st.transition
+            && (tr.from == Some(id) || tr.to == Some(id))
+        {
+            st.transition = None;
+        }
+    }
+
+    // --------------------------------------------------------- preview/program
+
+    pub fn set_preview(&self, id: Option<InputId>) {
+        self.shared.state.lock().preview = id;
+    }
+
+    pub fn preview(&self) -> Option<InputId> {
+        self.shared.state.lock().preview
+    }
+
+    pub fn program(&self) -> Option<InputId> {
+        self.shared.state.lock().program
+    }
+
+    /// Corte seco do Preview para o Program (troca os dois).
+    pub fn cut(&self) {
+        let mut st = self.shared.state.lock();
+        let tr = st.transition.take().unwrap_or(ActiveTransition {
+            kind: TransitionKind::Cut,
+            from: st.program,
+            to: st.preview,
+            driver: Driver::Manual { position: 1.0 },
+        });
+        self.shared.emit(MixerEvent::TransitionStarted {
+            from: tr.from,
+            to: tr.to,
+        });
+        self.shared.complete_transition(&mut st, tr);
+    }
+
+    /// Inicia uma transição automática do Preview para o Program.
+    /// Ignorada se já houver uma transição em andamento.
+    pub fn transition(&self, config: TransitionConfig) {
+        if config.kind == TransitionKind::Cut || config.duration_ms == 0 {
+            self.cut();
+            return;
+        }
+        let mut st = self.shared.state.lock();
+        if st.transition.is_some() {
+            return;
+        }
+        let tr = ActiveTransition {
+            kind: config.kind,
+            from: st.program,
+            to: st.preview,
+            driver: Driver::Auto {
+                start: Instant::now(),
+                duration: config.duration(),
+            },
+        };
+        st.transition = Some(tr);
+        self.shared.emit(MixerEvent::TransitionStarted {
+            from: tr.from,
+            to: tr.to,
+        });
+    }
+
+    /// Coloca `id` no Preview e faz a transição para o Program ("Quick Play" da entrada).
+    pub fn transition_input(&self, id: InputId, config: TransitionConfig) {
+        {
+            let mut st = self.shared.state.lock();
+            if st.transition.is_some() {
+                return;
+            }
+            st.preview = Some(id);
+        }
+        self.transition(config);
+    }
+
+    /// Corta `id` direto para o Program sem alterar o Preview (botão "Cut" da entrada).
+    pub fn cut_input(&self, id: InputId) {
+        let mut st = self.shared.state.lock();
+        st.transition = None;
+        let previous = st.program;
+        if previous == Some(id) {
+            return;
+        }
+        self.shared.emit(MixerEvent::TransitionStarted {
+            from: previous,
+            to: Some(id),
+        });
+        st.program = Some(id);
+        self.shared.emit(MixerEvent::ProgramChanged {
+            previous,
+            current: Some(id),
+        });
+    }
+
+    /// Controla a transição manualmente pela T-bar (`position` de 0.0 a 1.0).
+    ///
+    /// - Ao sair de 0 inicia a transição `kind`;
+    /// - ao chegar em 1 conclui (troca Preview/Program);
+    /// - ao voltar para 0 cancela.
+    pub fn set_tbar(&self, position: f32, kind: TransitionKind) {
+        let position = position.clamp(0.0, 1.0);
+        let mut st = self.shared.state.lock();
+        match st.transition {
+            Some(tr) if !tr.is_manual() => {}
+            Some(mut tr) => {
+                if position <= 0.0 {
+                    st.transition = None;
+                } else if position >= 1.0 {
+                    self.shared.complete_transition(&mut st, tr);
+                } else {
+                    tr.driver = Driver::Manual { position };
+                    st.transition = Some(tr);
+                }
+            }
+            None if position > 0.0 => {
+                let tr = ActiveTransition {
+                    kind,
+                    from: st.program,
+                    to: st.preview,
+                    driver: Driver::Manual { position },
+                };
+                self.shared.emit(MixerEvent::TransitionStarted {
+                    from: tr.from,
+                    to: tr.to,
+                });
+                if position >= 1.0 {
+                    self.shared.complete_transition(&mut st, tr);
+                } else {
+                    st.transition = Some(tr);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Liga/desliga o Fade To Black (FTB).
+    pub fn toggle_fade_to_black(&self, duration: Duration) {
+        let mut st = self.shared.state.lock();
+        st.ftb_target = !st.ftb_target;
+        st.ftb_duration = duration;
+    }
+
+    /// Volume do master (linear).
+    pub fn set_master_volume(&self, volume: f32) {
+        self.shared.state.lock().master_volume = volume.clamp(0.0, 2.0);
+    }
+
+    // ----------------------------------------------------------------- saídas
+
+    /// Registra uma saída que passará a receber cada quadro do Program.
+    pub fn add_sink(&self, sink: Arc<dyn ProgramSink>) -> SinkId {
+        let mut st = self.shared.state.lock();
+        let id = st.next_sink_id;
+        st.next_sink_id += 1;
+        st.sinks.push((id, sink));
+        id
+    }
+
+    pub fn remove_sink(&self, id: SinkId) {
+        self.shared.state.lock().sinks.retain(|(sid, _)| *sid != id);
+    }
+
+    // ------------------------------------------------------------- leitura UI
+
+    /// Quadro atual do Preview (com número de sequência).
+    pub fn preview_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.shared.preview_out.latest_with_seq()
+    }
+
+    /// Quadro atual do Program (com número de sequência).
+    pub fn program_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.shared.program_out.latest_with_seq()
+    }
+
+    /// Snapshot do estado para a interface.
+    pub fn status(&self) -> MixerStatus {
+        let now = Instant::now();
+        let st = self.shared.state.lock();
+        MixerStatus {
+            preview: st.preview,
+            program: st.program,
+            transition: st.transition.map(|tr| TransitionStatus {
+                kind: tr.kind,
+                progress: tr.progress(now),
+                manual: tr.is_manual(),
+            }),
+            ftb_active: st.ftb_target || st.ftb_level > 0.0,
+            ftb_level: st.ftb_level,
+            master_levels: self.shared.master_meter.levels(),
+            master_volume: st.master_volume,
+            stats: *self.shared.stats.lock(),
+        }
+    }
+
+    /// Para a thread de renderização (também chamado no `Drop`).
+    pub fn stop(&mut self) {
+        self.shared.running.store(false, Ordering::Release);
+        if let Some(handle) = self.thread.take() {
+            let _ = handle.join();
+            tracing::info!("mixer parado");
+        }
+    }
+}
+
+impl Drop for Mixer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Thread de renderização
+// ---------------------------------------------------------------------------
+
+/// Tudo que um quadro precisa, copiado do estado sob o lock.
+struct FramePlan {
+    preview: Option<SourceHandle>,
+    program: Option<SourceHandle>,
+    transition: Option<(
+        TransitionKind,
+        Option<SourceHandle>,
+        Option<SourceHandle>,
+        f32,
+    )>,
+    /// Peso de cada fonte no áudio "segue o vídeo".
+    audio_weights: Vec<(InputId, SourceHandle, f32)>,
+    ftb_level: f32,
+    master_volume: f32,
+    sinks: Vec<Arc<dyn ProgramSink>>,
+}
+
+fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FramePlan {
+    let mut st = shared.state.lock();
+
+    // Avança/conclui transição automática.
+    if let Some(tr) = st.transition
+        && !tr.is_manual()
+        && tr.progress(now) >= 1.0
+    {
+        shared.complete_transition(&mut st, tr);
+    }
+
+    // Avança o Fade To Black.
+    let step = if st.ftb_duration.is_zero() {
+        1.0
+    } else {
+        frame_duration.as_secs_f32() / st.ftb_duration.as_secs_f32()
+    };
+    st.ftb_level = if st.ftb_target {
+        (st.ftb_level + step).min(1.0)
+    } else {
+        (st.ftb_level - step).max(0.0)
+    };
+
+    let get = |id: Option<InputId>| id.and_then(|id| st.sources.get(&id).cloned());
+    let transition = st
+        .transition
+        .map(|tr| (tr.kind, get(tr.from), get(tr.to), tr.progress(now)));
+
+    let audio_weights = st
+        .sources
+        .iter()
+        .map(|(id, src)| {
+            let on_air = match st.transition {
+                Some(tr) => {
+                    let p = tr.progress(now);
+                    let mut w = 0.0;
+                    if tr.from == Some(*id) {
+                        w += 1.0 - p;
+                    }
+                    if tr.to == Some(*id) {
+                        w += p;
+                    }
+                    w.min(1.0)
+                }
+                None => {
+                    if st.program == Some(*id) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+            };
+            (*id, src.clone(), on_air)
+        })
+        .collect();
+
+    FramePlan {
+        preview: get(st.preview),
+        program: get(st.program),
+        transition,
+        audio_weights,
+        ftb_level: st.ftb_level,
+        master_volume: st.master_volume,
+        sinks: st.sinks.iter().map(|(_, s)| Arc::clone(s)).collect(),
+    }
+}
+
+fn latest_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<VideoFrame> {
+    src.and_then(|s| s.video.latest())
+        .filter(|f| f.same_size(black))
+        .unwrap_or_else(|| Arc::clone(black))
+}
+
+/// Estado de áudio mantido entre quadros (rampas anti-estalo).
+struct AudioMixState {
+    last_gain: HashMap<InputId, f32>,
+    scratch: Vec<f32>,
+}
+
+impl AudioMixState {
+    fn mix(&mut self, plan: &FramePlan, frames: usize) -> Vec<f32> {
+        let channels = AUDIO_FORMAT.channels;
+        let mut master = vec![0.0f32; frames * channels];
+        self.scratch.resize(frames * channels, 0.0);
+
+        let mut seen = Vec::with_capacity(plan.audio_weights.len());
+        for (id, src, on_air) in &plan.audio_weights {
+            seen.push(*id);
+            src.audio.lock().pull(&mut self.scratch);
+
+            let controls = &src.controls;
+            let volume = controls.volume.get();
+            for s in &mut self.scratch {
+                *s *= volume;
+            }
+            controls.meter.update(peak_levels(&self.scratch));
+
+            let target = if controls.is_muted() {
+                0.0
+            } else if controls.follows_video() {
+                *on_air
+            } else {
+                1.0
+            };
+            let start = self.last_gain.get(id).copied().unwrap_or(target);
+            self.last_gain.insert(*id, target);
+            if start == 0.0 && target == 0.0 {
+                continue;
+            }
+            // Rampa linear de ganho ao longo do bloco: evita estalos em cortes.
+            let step = (target - start) / frames.max(1) as f32;
+            for (i, (dst, src)) in master
+                .chunks_exact_mut(channels)
+                .zip(self.scratch.chunks_exact(channels))
+                .enumerate()
+            {
+                let g = start + step * i as f32;
+                for (d, s) in dst.iter_mut().zip(src) {
+                    *d += s * g;
+                }
+            }
+        }
+        self.last_gain.retain(|id, _| seen.contains(id));
+
+        let gain = plan.master_volume * (1.0 - plan.ftb_level);
+        for s in &mut master {
+            *s = (*s * gain).clamp(-1.0, 1.0);
+        }
+        master
+    }
+}
+
+fn render_loop(shared: &Shared) {
+    let format = shared.format;
+    let frame_duration = format.frame_duration();
+    let black = Arc::new(VideoFrame::black(format.width, format.height));
+    let mut audio = AudioMixState {
+        last_gain: HashMap::new(),
+        scratch: Vec::new(),
+    };
+    let mut last_preview: Option<Arc<VideoFrame>> = None;
+    let mut last_program: Option<Arc<VideoFrame>> = None;
+
+    let start = Instant::now();
+    let mut index: u64 = 0;
+    let mut dropped: u64 = 0;
+    let mut window_start = Instant::now();
+    let mut window_frames = 0u32;
+    let mut window_render = Duration::ZERO;
+
+    while shared.running.load(Ordering::Acquire) {
+        // Relógio ideal: o quadro N deve sair em start + N * duração.
+        let target = start + format.pts_of(index);
+        let now = Instant::now();
+        if now < target {
+            thread::sleep(target - now);
+        } else if now.duration_since(target) > frame_duration * 4 {
+            // Muito atrasado (sistema sobrecarregado): pula quadros.
+            let elapsed = now.duration_since(start).as_nanos();
+            let should_be = (elapsed * u128::from(format.fps_num)
+                / (1_000_000_000u128 * u128::from(format.fps_den)))
+                as u64;
+            if should_be > index {
+                dropped += should_be - index;
+                index = should_be;
+            }
+        }
+
+        let t0 = Instant::now();
+        let plan = plan_frame(shared, t0, frame_duration);
+
+        // ---- vídeo
+        let preview = latest_or_black(plan.preview.as_ref(), &black);
+        let mut program = match &plan.transition {
+            Some((kind, from, to, p)) => {
+                let a = latest_or_black(from.as_ref(), &black);
+                let b = latest_or_black(to.as_ref(), &black);
+                compose::compose(*kind, &a, &b, *p)
+            }
+            None => latest_or_black(plan.program.as_ref(), &black),
+        };
+        if plan.ftb_level > 0.0 {
+            program = Arc::new(compose::darken(&program, plan.ftb_level));
+        }
+
+        // ---- áudio
+        let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
+        let master = audio.mix(&plan, frames);
+        shared.master_meter.update(peak_levels(&master));
+
+        // ---- publicação (UI só recebe quando o quadro muda de fato)
+        if !last_preview
+            .as_ref()
+            .is_some_and(|l| Arc::ptr_eq(l, &preview))
+        {
+            shared.preview_out.publish(Arc::clone(&preview));
+            last_preview = Some(preview);
+        }
+        if !last_program
+            .as_ref()
+            .is_some_and(|l| Arc::ptr_eq(l, &program))
+        {
+            shared.program_out.publish(Arc::clone(&program));
+            last_program = Some(Arc::clone(&program));
+        }
+
+        if !plan.sinks.is_empty() {
+            let tick = ProgramTick {
+                index,
+                pts: format.pts_of(index),
+                duration: format.pts_of(index + 1) - format.pts_of(index),
+                video: program,
+                audio: Arc::from(master),
+            };
+            for sink in &plan.sinks {
+                sink.push(&tick);
+            }
+        }
+
+        // ---- estatísticas (janela de 1 s)
+        window_render += t0.elapsed();
+        window_frames += 1;
+        index += 1;
+        let window = window_start.elapsed();
+        if window >= Duration::from_secs(1) {
+            let mut stats = shared.stats.lock();
+            stats.fps = window_frames as f32 / window.as_secs_f32();
+            stats.render_time_ms = window_render.as_secs_f32() * 1000.0 / window_frames as f32;
+            stats.dropped_frames = dropped;
+            stats.frame_count = index;
+            window_start = Instant::now();
+            window_frames = 0;
+            window_render = Duration::ZERO;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FMT: VideoFormat = VideoFormat::new(32, 18, 100, 1);
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+    fn source(color: [u8; 4]) -> SourceHandle {
+        let h = SourceHandle::new();
+        h.video
+            .publish(Arc::new(VideoFrame::solid(FMT.width, FMT.height, color)));
+        h
+    }
+
+    fn wait_until(mut cond: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < deadline {
+            if cond() {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    fn program_pixel(m: &Mixer) -> Option<[u8; 4]> {
+        m.program_frame().and_then(|(_, f)| f.pixel(0, 0))
+    }
+
+    #[test]
+    fn cut_swaps_preview_and_program() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(a, source(RED));
+        m.add_source(b, source(BLUE));
+
+        m.set_preview(Some(a));
+        m.cut();
+        assert_eq!(m.program(), Some(a));
+        assert_eq!(m.preview(), None);
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+
+        m.set_preview(Some(b));
+        m.cut();
+        assert_eq!(m.program(), Some(b));
+        assert_eq!(m.preview(), Some(a));
+        assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
+    }
+
+    #[test]
+    fn auto_transition_completes_and_emits_events() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let events = m.events();
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(a, source(RED));
+        m.add_source(b, source(BLUE));
+        m.set_preview(Some(a));
+        m.cut();
+        m.set_preview(Some(b));
+        m.transition(TransitionConfig::new(TransitionKind::Fade, 100));
+        assert!(m.status().transition.is_some());
+        assert!(wait_until(|| m.program() == Some(b)));
+        assert_eq!(m.preview(), Some(a));
+        assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
+
+        let evs: Vec<_> = events.try_iter().collect();
+        assert!(evs.contains(&MixerEvent::TransitionStarted {
+            from: Some(a),
+            to: Some(b)
+        }));
+        assert!(evs.contains(&MixerEvent::ProgramChanged {
+            previous: Some(a),
+            current: Some(b)
+        }));
+    }
+
+    #[test]
+    fn tbar_drives_transition_manually() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(a, source(RED));
+        m.add_source(b, source(BLUE));
+        m.set_preview(Some(a));
+        m.cut();
+        m.set_preview(Some(b));
+
+        m.set_tbar(0.5, TransitionKind::Fade);
+        let st = m.status();
+        let tr = st.transition.expect("transição manual");
+        assert!(tr.manual);
+        assert!((tr.progress - 0.5).abs() < f32::EPSILON);
+        assert_eq!(m.program(), Some(a));
+
+        // Voltar a zero cancela.
+        m.set_tbar(0.0, TransitionKind::Fade);
+        assert!(m.status().transition.is_none());
+        assert_eq!(m.program(), Some(a));
+
+        // Ir até o fim conclui.
+        m.set_tbar(0.3, TransitionKind::Fade);
+        m.set_tbar(1.0, TransitionKind::Fade);
+        assert_eq!(m.program(), Some(b));
+        assert_eq!(m.preview(), Some(a));
+    }
+
+    #[test]
+    fn fade_to_black_darkens_program() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let a = InputId::from_raw(1);
+        m.add_source(a, source(RED));
+        m.set_preview(Some(a));
+        m.cut();
+        m.toggle_fade_to_black(Duration::from_millis(50));
+        assert!(wait_until(|| program_pixel(&m) == Some([0, 0, 0, 255])));
+        m.toggle_fade_to_black(Duration::from_millis(50));
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+    }
+
+    struct CollectSink(Mutex<Vec<ProgramTick>>);
+
+    impl ProgramSink for CollectSink {
+        fn push(&self, tick: &ProgramTick) {
+            self.0.lock().push(tick.clone());
+        }
+    }
+
+    #[test]
+    fn sinks_receive_video_and_audio_follow_video() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        let src_a = source(RED);
+        let src_b = source(BLUE);
+        // Muito áudio em ambas as fontes; só `a` estará no Program.
+        src_a.audio.lock().push(&vec![0.5; 48_000]);
+        src_b.audio.lock().push(&vec![0.25; 48_000]);
+        m.add_source(a, src_a);
+        m.add_source(b, src_b);
+        m.set_preview(Some(a));
+        m.cut();
+
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+
+        let ticks = sink.0.lock();
+        for w in ticks.windows(2) {
+            assert_eq!(w[1].index, w[0].index + 1, "índices contínuos");
+            assert!(w[1].pts > w[0].pts);
+        }
+        let last = ticks.last().expect("ticks");
+        assert_eq!(last.audio.len(), 480 * 2); // 48 kHz / 100 fps, estéreo
+        assert_eq!(last.video.pixel(0, 0), Some(RED));
+        // Somente a fonte `a` (0.5) deve estar no master.
+        assert!(last.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn removing_program_source_goes_black() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let a = InputId::from_raw(1);
+        m.add_source(a, source(RED));
+        m.set_preview(Some(a));
+        m.cut();
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+        m.remove_source(a);
+        assert_eq!(m.program(), None);
+        assert!(wait_until(|| program_pixel(&m) == Some([0, 0, 0, 255])));
+    }
+}

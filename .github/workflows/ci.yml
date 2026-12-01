@@ -1,0 +1,88 @@
+# Integração contínua do Sintonia Stream.
+#
+# - qualidade: formatação e lint (clippy -D warnings);
+# - testes: build + testes de todo o workspace em Linux, Windows e macOS,
+#   cada um com o GStreamer oficial daquele sistema.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Mantenha igual ao rust-toolchain.toml.
+  RUST_TOOLCHAIN: "1.97.0"
+  # GStreamer oficial usado no Windows e no macOS.
+  GSTREAMER_VERSION: "1.28.9"
+
+jobs:
+  qualidade:
+    name: Formatação e lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: GStreamer e bibliotecas do Linux
+        run: ./scripts/ci/instalar-gstreamer-linux.sh
+      - name: Formatação
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  testes:
+    name: Testes (${{ matrix.nome }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Linux
+            os: ubuntu-24.04
+          - nome: Windows
+            os: windows-latest
+          - nome: macOS
+            os: macos-latest
+    env:
+      GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.nome }}
+
+      - name: Cache do instalador do GStreamer
+        if: runner.os != 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../gst-cache
+          key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
+
+      - name: GStreamer (Linux)
+        if: runner.os == 'Linux'
+        run: ./scripts/ci/instalar-gstreamer-linux.sh
+      - name: GStreamer (macOS)
+        if: runner.os == 'macOS'
+        run: ./scripts/ci/instalar-gstreamer-macos.sh "$GSTREAMER_VERSION"
+      - name: GStreamer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/instalar-gstreamer-windows.ps1 -Versao $env:GSTREAMER_VERSION
+
+      - name: Build
+        run: cargo build --workspace --all-targets --locked
+      - name: Testes
+        run: cargo test --workspace --locked

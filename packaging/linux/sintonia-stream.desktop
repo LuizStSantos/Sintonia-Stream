@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sintonia Stream
+GenericName=Produção de vídeo ao vivo
+Comment=Switcher de vídeo ao vivo: Preview/Output, transições, transmissão e gravação
+Exec=sintonia-stream %F
+Icon=sintonia-stream
+Terminal=false
+Categories=AudioVideo;Video;Recorder;
+Keywords=stream;live;switcher;rtmp;srt;broadcast;
+StartupWMClass=sintonia-stream

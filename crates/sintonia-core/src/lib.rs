@@ -1,0 +1,30 @@
+//! # sintonia-core
+//!
+//! Tipos de domínio compartilhados por todas as crates do Sintonia Stream.
+//!
+//! Esta crate **não depende de GStreamer nem de UI**: ela define o "idioma"
+//! comum (identificadores, formatos, quadros de vídeo, buffers de áudio,
+//! configurações e snapshots de estado) e pode ser testada em qualquer
+//! plataforma sem bibliotecas nativas.
+
+pub mod audio;
+pub mod error;
+pub mod format;
+pub mod frame;
+pub mod ids;
+pub mod settings;
+pub mod state;
+pub mod time;
+pub mod transition;
+
+pub use error::{CoreError, CoreResult};
+pub use format::{AUDIO_FORMAT, AudioFormat, VideoFormat};
+pub use frame::{FrameSlot, VideoFrame};
+pub use ids::InputId;
+pub use transition::{TransitionConfig, TransitionKind};
+
+/// Nome do produto exibido na interface e nos metadados.
+pub const PRODUCT_NAME: &str = "Sintonia Stream";
+
+/// Versão do produto (vem do `[workspace.package]`).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,144 @@
+//! Snapshots de estado consumidos pela interface.
+//!
+//! São cópias baratas, tiradas a cada repintura da UI; nenhuma referência
+//! aos objetos internos da engine vaza para a interface.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use crate::ids::InputId;
+use crate::transition::TransitionKind;
+
+/// Tipo de entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum InputKind {
+    /// Arquivo de vídeo (com ou sem áudio).
+    Video,
+    /// Imagem estática (PNG, JPG...).
+    Image,
+    /// Arquivo somente de áudio.
+    Audio,
+}
+
+impl InputKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Video => "Vídeo",
+            Self::Image => "Imagem",
+            Self::Audio => "Áudio",
+        }
+    }
+}
+
+/// Estado de reprodução de uma entrada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaybackState {
+    Loading,
+    Paused,
+    Playing,
+    Ended,
+    Error(String),
+}
+
+impl PlaybackState {
+    pub fn is_playing(&self) -> bool {
+        matches!(self, Self::Playing)
+    }
+}
+
+/// Informações de uma entrada para a interface.
+#[derive(Debug, Clone)]
+pub struct InputInfo {
+    pub id: InputId,
+    /// Número exibido (1, 2, 3...).
+    pub number: usize,
+    pub title: String,
+    pub path: PathBuf,
+    pub kind: InputKind,
+    pub state: PlaybackState,
+    pub position: Option<Duration>,
+    pub duration: Option<Duration>,
+    pub looping: bool,
+    pub has_audio: bool,
+    pub has_video: bool,
+    pub volume: f32,
+    pub muted: bool,
+    pub audio_follow_video: bool,
+    pub levels: [f32; 2],
+}
+
+/// Estado de uma saída (stream ou gravação).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum OutputState {
+    #[default]
+    Idle,
+    Starting,
+    Running {
+        since: Instant,
+    },
+    Stopping,
+    Error(String),
+}
+
+impl OutputState {
+    pub fn is_active(&self) -> bool {
+        matches!(self, Self::Starting | Self::Running { .. } | Self::Stopping)
+    }
+
+    /// Tempo no ar, se estiver rodando.
+    pub fn elapsed(&self) -> Option<Duration> {
+        match self {
+            Self::Running { since } => Some(since.elapsed()),
+            _ => None,
+        }
+    }
+}
+
+/// Informações de uma saída para a interface.
+#[derive(Debug, Clone, Default)]
+pub struct OutputInfo {
+    pub state: OutputState,
+    /// Descrição segura (URL sem chave, caminho do arquivo...).
+    pub detail: String,
+    /// Encoder de vídeo em uso (ex.: `x264enc`).
+    pub encoder: Option<String>,
+}
+
+/// Transição em andamento.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransitionStatus {
+    pub kind: TransitionKind,
+    /// Progresso de 0.0 a 1.0.
+    pub progress: f32,
+    /// Verdadeiro se controlada pela T-bar.
+    pub manual: bool,
+}
+
+/// Estatísticas de renderização do mixer.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct MixerStats {
+    /// Quadros por segundo efetivamente renderizados.
+    pub fps: f32,
+    /// Tempo médio de renderização de um quadro (ms).
+    pub render_time_ms: f32,
+    /// Quadros descartados por atraso.
+    pub dropped_frames: u64,
+    /// Total de quadros renderizados.
+    pub frame_count: u64,
+}
+
+/// Estado do mixer (Preview/Program).
+#[derive(Debug, Clone, Default)]
+pub struct MixerStatus {
+    pub preview: Option<InputId>,
+    pub program: Option<InputId>,
+    pub transition: Option<TransitionStatus>,
+    /// Fade To Black ativo (ou em andamento).
+    pub ftb_active: bool,
+    /// Nível do FTB: 0 = normal, 1 = totalmente preto.
+    pub ftb_level: f32,
+    /// Nível do master `[E, D]` (linear).
+    pub master_levels: [f32; 2],
+    pub master_volume: f32,
+    pub stats: MixerStats,
+}

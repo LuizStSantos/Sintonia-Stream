@@ -1,0 +1,74 @@
+//! # sintonia-media
+//!
+//! Entradas de mídia baseadas em GStreamer.
+//!
+//! Cada entrada roda em um **pipeline GStreamer independente** que decodifica,
+//! converte para o formato do projeto (RGBA na resolução do projeto e áudio
+//! f32 48 kHz estéreo) e publica os dados em um [`SourceHandle`] lido pelo
+//! mixer. Pipelines independentes tornam trivial pausar, buscar (seek),
+//! repetir (loop) e adicionar/remover entradas com a produção no ar.
+//!
+//! [`SourceHandle`]: sintonia_mixer::SourceHandle
+
+mod error;
+mod file_input;
+mod util;
+
+pub use error::{MediaError, MediaResult};
+pub use file_input::{FileInput, detect_kind};
+
+/// Elementos GStreamer necessários para as entradas.
+pub const REQUIRED_ELEMENTS: &[&str] = &[
+    "uridecodebin",
+    "queue",
+    "tee",
+    "videoconvert",
+    "videoscale",
+    "videorate",
+    "imagefreeze",
+    "capsfilter",
+    "audioconvert",
+    "audioresample",
+    "appsink",
+];
+
+/// Inicializa o GStreamer (idempotente).
+pub fn init() -> MediaResult<()> {
+    gst::init().map_err(|e| MediaError::Init(e.to_string()))?;
+    register_bundled_plugins();
+    tracing::info!(version = %gstreamer_version(), "GStreamer inicializado");
+    Ok(())
+}
+
+/// Pacotes portáteis (ex.: `.zip` do Windows) trazem os plugins do GStreamer
+/// junto do executável, em `<pasta do executável>/lib/gstreamer-1.0`.
+/// Registra essa pasta para que funcionem sem instalar o GStreamer.
+fn register_bundled_plugins() {
+    let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|p| p.join("lib").join("gstreamer-1.0")))
+    else {
+        return;
+    };
+    if dir.is_dir() {
+        let added = gst::Registry::get().scan_path(&dir);
+        tracing::info!(path = %dir.display(), added, "plugins do GStreamer embutidos");
+    }
+}
+
+/// Versão do runtime GStreamer carregado.
+pub fn gstreamer_version() -> String {
+    gst::version_string().to_string()
+}
+
+/// Lista os elementos (dentre `names`) que não estão instalados.
+pub fn missing_elements(names: &[&str]) -> Vec<String> {
+    names
+        .iter()
+        .filter(|name| gst::ElementFactory::find(name).is_none())
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
+#[cfg(feature = "test-utils")]
+pub mod testing;

@@ -1,0 +1,3 @@
+# unwrap/expect são aceitos em testes; em código de produção o lint fica ativo.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

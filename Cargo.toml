@@ -1,0 +1,82 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+default-members = ["apps/sintonia-stream"]
+
+# ---------------------------------------------------------------------------
+# Metadados compartilhados. A versão do produto vive SOMENTE aqui:
+# todas as crates usam `version.workspace = true` e o workflow de
+# versionamento (`.github/workflows/version.yml`) altera apenas esta linha.
+# ---------------------------------------------------------------------------
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+authors = ["Equipe Sintonia Stream"]
+license = "LicenseRef-Proprietary"
+publish = false
+description = "Sintonia Stream - software de produção de vídeo ao vivo"
+
+[workspace.dependencies]
+# Crates internas
+sintonia-core = { path = "crates/sintonia-core" }
+sintonia-mixer = { path = "crates/sintonia-mixer" }
+sintonia-media = { path = "crates/sintonia-media" }
+sintonia-output = { path = "crates/sintonia-output" }
+sintonia-engine = { path = "crates/sintonia-engine" }
+sintonia-ui = { path = "crates/sintonia-ui" }
+
+# GStreamer (bindings oficiais). v1_20 = versão mínima suportada do runtime.
+gst = { package = "gstreamer", version = "0.25", features = ["v1_20"] }
+gst-app = { package = "gstreamer-app", version = "0.25", features = ["v1_20"] }
+gst-video = { package = "gstreamer-video", version = "0.25", features = ["v1_20"] }
+gst-audio = { package = "gstreamer-audio", version = "0.25", features = ["v1_20"] }
+
+# Interface
+eframe = { version = "0.37", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+egui = "0.37"
+rfd = "0.18"
+
+# Infra
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4", features = ["derive"] }
+crossbeam-channel = "0.5"
+directories = "6"
+parking_lot = "0.13"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+
+# Dependências otimizadas mesmo em debug: decodificação, blending e egui
+# ficam inutilizáveis em tempo real sem otimização.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+panic = "unwind"

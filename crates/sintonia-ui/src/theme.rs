@@ -1,0 +1,310 @@
+//! Identidade visual do Sintonia aplicada ao Sintonia Stream.
+//!
+//! Mesmas cores do site do Sintonia (`client/src/styles/index.css`) e do
+//! Sintonia Teleprompter: tema escuro padrão e tema claro opcional. Fontes
+//! também iguais — Space Grotesk (títulos/marca), IBM Plex Sans (texto) e
+//! IBM Plex Mono (relógios e timecodes) — embutidas no executável
+//! (licença SIL OFL, ver `assets/fonts`).
+//!
+//! Convenção de cores de produção (tally):
+//! - **vermelho** = no ar (Output/Program, gravando, transmitindo);
+//! - **verde** = Preview (próximo a entrar);
+//! - **âmbar** = transição em andamento / atenção.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use egui::epaint::text::VariationCoords;
+use egui::{
+    Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Stroke,
+    TextStyle,
+};
+
+/// Paleta de cores do Sintonia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Paleta {
+    pub bg: Color32,
+    pub panel: Color32,
+    pub panel_2: Color32,
+    pub borda: Color32,
+    pub texto: Color32,
+    pub texto_fraco: Color32,
+    pub texto_mais_fraco: Color32,
+    pub vermelho: Color32,
+    pub ambar: Color32,
+    pub verde: Color32,
+    pub azul: Color32,
+}
+
+const fn hex(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// `:root` do Sintonia (tema escuro).
+pub const ESCURO: Paleta = Paleta {
+    bg: hex(0x14161A),
+    panel: hex(0x1B1E24),
+    panel_2: hex(0x21252C),
+    borda: hex(0x2A2E37),
+    texto: hex(0xF0F1F3),
+    texto_fraco: hex(0x9096A1),
+    texto_mais_fraco: hex(0x5D636F),
+    vermelho: hex(0xE4372B),
+    ambar: hex(0xE8A93A),
+    verde: hex(0x4CAF6D),
+    azul: hex(0x4C8BE8),
+};
+
+/// `:root[data-theme="claro"]` do Sintonia.
+pub const CLARO: Paleta = Paleta {
+    bg: hex(0xF4F5F7),
+    panel: hex(0xFFFFFF),
+    panel_2: hex(0xECEEF1),
+    borda: hex(0xC7CBD1),
+    texto: hex(0x15171B),
+    texto_fraco: hex(0x464B54),
+    texto_mais_fraco: hex(0x6B7078),
+    vermelho: hex(0xC22A1F),
+    ambar: hex(0x96650E),
+    verde: hex(0x1E7A45),
+    azul: hex(0x1D5FC2),
+};
+
+static TEMA_CLARO: AtomicBool = AtomicBool::new(false);
+
+/// Paleta do tema ativo.
+pub fn paleta() -> Paleta {
+    if tema_claro() { CLARO } else { ESCURO }
+}
+
+pub fn tema_claro() -> bool {
+    TEMA_CLARO.load(Ordering::Relaxed)
+}
+
+/// Cores semânticas usadas pela interface (sempre do tema ativo).
+pub mod color {
+    use egui::Color32;
+
+    use super::paleta;
+
+    /// Fundo geral (área de trabalho).
+    pub fn bg() -> Color32 {
+        paleta().bg
+    }
+    /// Barras e painéis.
+    pub fn panel() -> Color32 {
+        paleta().panel
+    }
+    /// Cartões, botões e campos.
+    pub fn panel_2() -> Color32 {
+        paleta().panel_2
+    }
+    pub fn border() -> Color32 {
+        paleta().borda
+    }
+    pub fn button() -> Color32 {
+        paleta().panel_2
+    }
+    pub fn button_hover() -> Color32 {
+        paleta().borda
+    }
+    pub fn text() -> Color32 {
+        paleta().texto
+    }
+    pub fn text_dim() -> Color32 {
+        paleta().texto_fraco
+    }
+    pub fn text_faint() -> Color32 {
+        paleta().texto_mais_fraco
+    }
+    /// Tally de Preview.
+    pub fn preview() -> Color32 {
+        paleta().verde
+    }
+    /// Tally de Program / no ar.
+    pub fn program() -> Color32 {
+        paleta().vermelho
+    }
+    /// Transição em andamento.
+    pub fn accent() -> Color32 {
+        paleta().ambar
+    }
+    pub fn warning() -> Color32 {
+        paleta().ambar
+    }
+    pub fn info() -> Color32 {
+        paleta().azul
+    }
+    /// Texto sobre fundos coloridos (vermelho/verde/âmbar): sempre claro.
+    pub fn on_color() -> Color32 {
+        Color32::from_rgb(0xF0, 0xF1, 0xF3)
+    }
+    pub fn meter_green() -> Color32 {
+        paleta().verde
+    }
+    pub fn meter_yellow() -> Color32 {
+        paleta().ambar
+    }
+    pub fn meter_red() -> Color32 {
+        paleta().vermelho
+    }
+    /// Fundo de medidores, trilhos e monitores (escuro nos dois temas).
+    pub fn well() -> Color32 {
+        Color32::from_rgb(0x0E, 0x0F, 0x12)
+    }
+}
+
+/// Fonte de títulos (Space Grotesk 600), como o `.brand-title`/`h1` do site.
+pub fn titulo(tamanho: f32) -> FontId {
+    FontId::new(tamanho, FontFamily::Name("sintonia-titulo".into()))
+}
+
+/// Peso forte do IBM Plex Sans (botões principais, rótulos).
+pub fn forte(tamanho: f32) -> FontId {
+    FontId::new(tamanho, FontFamily::Name("sintonia-forte".into()))
+}
+
+const PLEX_SANS: &[u8] = include_bytes!("../assets/fonts/IBMPlexSans-Variable.ttf");
+const PLEX_MONO: &[u8] = include_bytes!("../assets/fonts/IBMPlexMono-Medium.ttf");
+const SPACE_GROTESK: &[u8] = include_bytes!("../assets/fonts/SpaceGrotesk-Variable.ttf");
+
+/// Ícone do Sintonia (torre de rádio no quadrado vermelho), igual ao do site.
+pub const ICONE_PNG: &[u8] = include_bytes!("../../../assets/icons/icone-256.png");
+
+fn variavel(bytes: &'static [u8], peso: f32) -> FontData {
+    FontData::from_static(bytes).tweak(FontTweak {
+        coords: VariationCoords::new([(b"wght", peso)]),
+        ..Default::default()
+    })
+}
+
+/// Fontes da interface: as do Sintonia primeiro, as padrão do egui como reserva.
+pub fn fontes() -> FontDefinitions {
+    let mut defs = FontDefinitions::default();
+    let mut insere = |nome: &str, dados: FontData| {
+        defs.font_data.insert(nome.to_owned(), Arc::new(dados));
+    };
+    insere("IBM Plex Sans", variavel(PLEX_SANS, 400.0));
+    insere("IBM Plex Sans SemiBold", variavel(PLEX_SANS, 600.0));
+    insere("IBM Plex Mono", FontData::from_static(PLEX_MONO));
+    insere("Space Grotesk", variavel(SPACE_GROTESK, 600.0));
+
+    let reserva = defs
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
+    let com_reserva = |primeira: &str| {
+        let mut v = vec![primeira.to_owned()];
+        v.extend(reserva.iter().cloned());
+        v
+    };
+    defs.families
+        .insert(FontFamily::Proportional, com_reserva("IBM Plex Sans"));
+    defs.families.insert(
+        FontFamily::Name("sintonia-forte".into()),
+        com_reserva("IBM Plex Sans SemiBold"),
+    );
+    defs.families.insert(
+        FontFamily::Name("sintonia-titulo".into()),
+        com_reserva("Space Grotesk"),
+    );
+    if let Some(mono) = defs.families.get_mut(&FontFamily::Monospace) {
+        mono.insert(0, "IBM Plex Mono".into());
+    }
+    defs
+}
+
+/// Aplica cores, cantos e tamanhos de texto do Sintonia no egui.
+pub fn aplicar(ctx: &egui::Context, claro: bool) {
+    TEMA_CLARO.store(claro, Ordering::Relaxed);
+    let p = paleta();
+    ctx.set_theme(if claro {
+        egui::ThemePreference::Light
+    } else {
+        egui::ThemePreference::Dark
+    });
+    let mut v = if claro {
+        egui::Visuals::light()
+    } else {
+        egui::Visuals::dark()
+    };
+    let raio = CornerRadius::same(7);
+
+    v.panel_fill = p.bg;
+    v.window_fill = p.panel;
+    v.window_stroke = Stroke::new(1.0, p.borda);
+    v.window_corner_radius = CornerRadius::same(10);
+    v.menu_corner_radius = CornerRadius::same(8);
+    v.extreme_bg_color = p.bg;
+    v.text_edit_bg_color = Some(if claro { p.panel } else { p.bg });
+    v.faint_bg_color = p.panel_2;
+    v.code_bg_color = p.panel_2;
+    v.hyperlink_color = p.azul;
+    v.warn_fg_color = p.ambar;
+    v.error_fg_color = p.vermelho;
+    v.selection.bg_fill = p.vermelho.gamma_multiply(if claro { 0.85 } else { 0.75 });
+    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
+
+    let w = &mut v.widgets;
+    w.noninteractive.bg_fill = p.panel;
+    w.noninteractive.weak_bg_fill = p.panel;
+    w.noninteractive.bg_stroke = Stroke::new(1.0, p.borda);
+    w.noninteractive.fg_stroke = Stroke::new(1.0, p.texto_fraco);
+    w.noninteractive.corner_radius = raio;
+
+    w.inactive.bg_fill = p.panel_2;
+    w.inactive.weak_bg_fill = p.panel_2;
+    w.inactive.bg_stroke = Stroke::new(1.0, p.borda);
+    w.inactive.fg_stroke = Stroke::new(1.0, p.texto);
+    w.inactive.corner_radius = raio;
+
+    w.hovered.bg_fill = p.borda;
+    w.hovered.weak_bg_fill = p.borda;
+    w.hovered.bg_stroke = Stroke::new(1.0, p.texto_mais_fraco);
+    w.hovered.fg_stroke = Stroke::new(1.5, p.texto);
+    w.hovered.corner_radius = raio;
+
+    w.active.bg_fill = p.borda;
+    w.active.weak_bg_fill = p.borda;
+    w.active.bg_stroke = Stroke::new(1.0, p.vermelho);
+    w.active.fg_stroke = Stroke::new(1.5, p.texto);
+    w.active.corner_radius = raio;
+
+    w.open.bg_fill = p.panel_2;
+    w.open.weak_bg_fill = p.panel_2;
+    w.open.bg_stroke = Stroke::new(1.0, p.borda);
+    w.open.fg_stroke = Stroke::new(1.0, p.texto);
+    w.open.corner_radius = raio;
+
+    ctx.all_styles_mut(|s| {
+        s.visuals = v.clone();
+        s.text_styles.insert(TextStyle::Heading, titulo(19.0));
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(13.5));
+        s.text_styles
+            .insert(TextStyle::Button, FontId::proportional(13.0));
+        s.text_styles
+            .insert(TextStyle::Small, FontId::proportional(11.0));
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(12.5));
+        s.spacing.item_spacing = egui::vec2(6.0, 5.0);
+        s.spacing.button_padding = egui::vec2(9.0, 4.0);
+        s.spacing.interact_size.y = 24.0;
+    });
+}
+
+/// Carrega o ícone do Sintonia como textura (para a marca no topo).
+pub fn textura_marca(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    let icone = eframe::icon_data::from_png_bytes(ICONE_PNG).ok()?;
+    let img = egui::ColorImage::from_rgba_unmultiplied(
+        [icone.width as usize, icone.height as usize],
+        &icone.rgba,
+    );
+    Some(ctx.load_texture("sintonia-marca", img, egui::TextureOptions::LINEAR))
+}
+
+/// Ícone da janela (barra de tarefas / dock).
+pub fn icone_janela() -> Option<egui::IconData> {
+    eframe::icon_data::from_png_bytes(ICONE_PNG).ok()
+}

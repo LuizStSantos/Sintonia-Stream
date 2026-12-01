@@ -1,0 +1,129 @@
+//! Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer).
+
+use std::path::PathBuf;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use sintonia_core::VideoFormat;
+use sintonia_core::settings::{RecordingContainer, RecordingSettings, Settings};
+use sintonia_core::state::PlaybackState;
+use sintonia_engine::{Engine, EngineError};
+use sintonia_media::testing;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sintonia-engine-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("diretório temporário");
+    dir
+}
+
+fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if cond() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+fn settings(dir: &std::path::Path) -> Settings {
+    let mut recording = RecordingSettings {
+        directory: dir.join("gravacoes"),
+        container: RecordingContainer::Mkv,
+        ..RecordingSettings::default()
+    };
+    recording.encoder.video_bitrate_kbps = 800;
+    Settings {
+        video: VideoFormat::new(320, 180, 30, 1),
+        recording,
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn produce_record_and_automate() -> anyhow::Result<()> {
+    let dir = temp_dir("e2e");
+    let clip = dir.join("clipe.mkv");
+    let image = dir.join("logo.png");
+    testing::write_test_clip(&clip, Duration::from_secs(3), 320, 240)?;
+    testing::write_test_image(&image, 160, 160, "ball")?;
+
+    let engine = Engine::new(settings(&dir), None)?;
+    let a = engine.add_file_input(&clip)?;
+    let b = engine.add_file_input(&image)?;
+    assert_eq!(engine.input_by_number(1), Some(a));
+    assert_eq!(engine.input_by_number(2), Some(b));
+    assert_eq!(engine.inputs().len(), 2);
+
+    // Preview → Quick Play: o clipe entra no ar e começa a tocar sozinho.
+    engine.set_preview(Some(a));
+    engine.quick_play();
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .program
+        == Some(a)));
+    assert!(wait_until(Duration::from_secs(3), || engine.inputs()[0]
+        .state
+        == PlaybackState::Playing));
+
+    let path = engine.start_recording()?;
+    assert!(wait_until(Duration::from_secs(5), || engine.is_recording()));
+    thread::sleep(Duration::from_millis(1200));
+
+    // Corta para a imagem: o clipe sai do ar e é pausado automaticamente.
+    engine.set_preview(Some(b));
+    engine.cut();
+    assert_eq!(engine.mixer_status().program, Some(b));
+    assert_eq!(engine.mixer_status().preview, Some(a));
+    assert!(wait_until(Duration::from_secs(3), || engine.inputs()[0]
+        .state
+        == PlaybackState::Paused));
+    thread::sleep(Duration::from_millis(500));
+
+    engine.stop_recording();
+    engine.shutdown();
+    drop(engine);
+
+    let size = std::fs::metadata(&path)?.len();
+    assert!(size > 5_000, "gravação muito pequena: {size}");
+    assert_eq!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("mkv"),
+        "{}",
+        path.display()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn streaming_without_destination_is_an_error() -> anyhow::Result<()> {
+    let dir = temp_dir("nostream");
+    let engine = Engine::new(settings(&dir), None)?;
+    assert!(matches!(
+        engine.start_streaming(),
+        Err(EngineError::NoStreamDestination)
+    ));
+    assert!(!engine.is_streaming());
+    let infos = engine.stream_infos();
+    assert_eq!(infos.len(), 3);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn removing_input_on_air_goes_black() -> anyhow::Result<()> {
+    let dir = temp_dir("remove");
+    let image = dir.join("img.png");
+    testing::write_test_image(&image, 64, 64, "smpte")?;
+    let engine = Engine::new(settings(&dir), None)?;
+    let id = engine.add_file_input(&image)?;
+    engine.cut_input(id);
+    assert_eq!(engine.mixer_status().program, Some(id));
+    engine.remove_input(id);
+    assert_eq!(engine.mixer_status().program, None);
+    assert!(engine.inputs().is_empty());
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

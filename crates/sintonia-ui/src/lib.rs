@@ -1,0 +1,63 @@
+//! # sintonia-ui
+//!
+//! Interface gráfica do Sintonia Stream, inspirada no layout clássico de
+//! switchers de produção ao vivo (como o vMix):
+//!
+//! ```text
+//! ┌────────────── Preview ─────────────┬─ Transições ─┬────────────── Output ──────────────┐
+//! │                                    │ Quick Play   │                                    │
+//! │                                    │ Cut          │                                 ▌▌ │
+//! │                                    │ 1 2 3 4      │                                    │
+//! │ ⏮ ▶ 🔁 ──────⏺─────── 00:00:12     │ T-bar  FTB   │ ⏮ ▶ 🔁 ──────⏺─────── 00:00:12     │
+//! ├────────────────────────────────────┴──────────────┴──────────────────────┬─────────────┤
+//! │ [1 Entrada] [2 Entrada] [3 Entrada] ...                                  │ Mixer áudio │
+//! ├──────────────────────────────────────────────────────────────────────────┴─────────────┤
+//! │ Adicionar Entrada │ Gravar ⚙ │ Externa │ Transmitir ⚙ │ ...        FPS 30  Render 2 ms │
+//! └────────────────────────────────────────────────────────────────────────────────────────┘
+//! ```
+
+mod app;
+mod dialogs;
+mod icons;
+mod panels;
+mod platform;
+mod shortcuts;
+mod textures;
+pub mod theme;
+mod toasts;
+mod widgets;
+
+use std::sync::Arc;
+
+pub use app::SintoniaApp;
+use sintonia_engine::Engine;
+
+/// Opções da janela principal.
+pub fn native_options(icon: Option<egui::IconData>) -> eframe::NativeOptions {
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title(format!(
+            "{} {}",
+            sintonia_engine::core::PRODUCT_NAME,
+            sintonia_engine::core::VERSION
+        ))
+        .with_app_id("sintonia-stream")
+        .with_inner_size([1600.0, 900.0])
+        .with_min_inner_size([1100.0, 650.0])
+        .with_drag_and_drop(true);
+    if let Some(icon) = icon {
+        viewport = viewport.with_icon(icon);
+    }
+    eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    }
+}
+
+/// Abre a janela principal e bloqueia até ela ser fechada.
+pub fn run(engine: Arc<Engine>, icon: Option<egui::IconData>) -> eframe::Result<()> {
+    eframe::run_native(
+        sintonia_engine::core::PRODUCT_NAME,
+        native_options(icon),
+        Box::new(move |cc| Ok(Box::new(SintoniaApp::new(cc, engine)))),
+    )
+}

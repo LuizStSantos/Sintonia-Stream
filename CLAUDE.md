@@ -1,0 +1,44 @@
+# Sintonia Stream — guia para a IA
+
+Switcher de vídeo ao vivo multiplataforma (Windows, macOS, Linux) em **Rust +
+GStreamer**, interface **eframe/egui 0.37** no layout clássico de produção
+(estilo vMix) com a **identidade visual do Sintonia** (a mesma do Sintonia
+Teleprompter). Público: operadores de produção/transmissão no Brasil — **toda
+a interface, mensagens e documentação em português do Brasil**.
+
+## Estrutura (workspace)
+
+| Crate | Papel | Agente |
+|---|---|---|
+| `crates/sintonia-core` | Tipos de domínio puros (formatos, quadros, áudio, configurações, snapshots). Sem GStreamer/egui. | `arquiteto-sintonia-stream` |
+| `crates/sintonia-mixer` | Preview/Program, transições, T-bar, FTB, mix de áudio. Sem GStreamer. | `mixer-producao` |
+| `crates/sintonia-media` | Entradas (um pipeline GStreamer por entrada). | `entradas-gstreamer` |
+| `crates/sintonia-output` | Saídas: stream RTMP/SRT e gravação; encoders. | `saidas-streaming` |
+| `crates/sintonia-engine` | Fachada thread-safe usada pela UI; automação. | `arquiteto-sintonia-stream` |
+| `crates/sintonia-ui` | Interface egui (tema, ícones vetoriais, painéis, diálogos). | `design-sintonia` |
+| `apps/sintonia-stream` | Executável (CLI, logs, janela). | `arquiteto-sintonia-stream` |
+
+Testes de verdade (Xvfb, gravação, RTMP): agente `qa-sintonia-stream`.
+CI, pacotes e versões: agente `release-multiplataforma`.
+Detalhes: `docs/ARQUITETURA.md` e `docs/adr/`. Como contribuir: `CONTRIBUTING.md`.
+
+## Comandos
+
+- `cargo run -- -i video.mp4 -i logo.png` — roda o app já com entradas
+- `cargo test --workspace` — testes (os de mídia geram arquivos sintéticos com GStreamer)
+- `./scripts/verificar.sh` — o mesmo que o CI (fmt, clippy `-D warnings`, testes). Rode antes de entregar.
+- `./scripts/build-windows.sh` — `.zip` portátil do Windows a partir do Linux.
+- `./scripts/ci/instalar-gstreamer-linux.sh` — dependências no Ubuntu/Debian.
+
+## Regras que não podem quebrar
+
+1. **Dependências só para baixo** (ver tabela). `core` e `mixer` nunca dependem de GStreamer nem de egui.
+2. **A UI nunca bloqueia**: nada de E/S, rede ou espera de pipeline na thread da interface.
+3. **A thread do mixer nunca bloqueia**: `ProgramSink::push` só enfileira; locks só por microssegundos.
+4. **Chave de transmissão nunca em log** nem visível fora do campo de senha.
+5. **Encoders recebem 4:2:0** (I420/NV12), nunca RGBA direto.
+6. **Cores só pelo `theme::color`** (temas escuro e claro); **ícones só vetoriais** (`icons.rs`), nunca emoji.
+7. Sem `unsafe` (lint `forbid`) e sem `unwrap` em código de produção.
+8. Commits e títulos de PR em **Conventional Commits** (`feat:`, `fix:`…) — o CHANGELOG sai deles.
+9. Versão única em `[workspace.package]` do `Cargo.toml` da raiz (use o workflow **Versionar**).
+10. Mudou o uso? Atualize `README.md` (e `docs/` se for estrutural).

@@ -1,0 +1,8 @@
+SINTONIA STREAM — macOS (Intel e Apple Silicon)
+
+1. Instale o GStreamer (runtime) 1.24 ou mais novo:
+   https://gstreamer.freedesktop.org/download/#macos
+   Baixe o pacote "runtime installer" (gstreamer-1.0-X.Y.Z-universal.pkg) e instale.
+2. Arraste "Sintonia Stream.app" para a pasta Aplicativos.
+3. Na primeira vez, clique com o botão direito no app → Abrir
+   (o app ainda não é notarizado pela Apple).

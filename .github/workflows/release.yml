@@ -1,0 +1,211 @@
+# Compila e publica o Sintonia Stream para Windows, macOS e Linux.
+#
+# Dispara quando:
+# - a versão do Cargo.toml muda no main (cria a tag vX.Y.Z sozinho);
+# - uma tag vX.Y.Z é enviada;
+# - o workflow "Versionar" termina (chamada direta, com a tag criada);
+# - manualmente (Actions → Release → Run workflow).
+#
+# Pacotes:
+# - Windows: .zip PORTÁTIL (exe + GStreamer embutido, não precisa instalar nada);
+# - macOS:   .dmg universal (Intel + Apple Silicon), usa o GStreamer.framework instalado;
+# - Linux:   .deb (dependências do apt) e .tar.gz com instalador para o usuário.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag ou commit a publicar (vazio = versão atual do main, se ainda não publicada)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        description: "Tag a publicar"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.97.0"
+  GSTREAMER_VERSION: "1.28.9"
+
+jobs:
+  versao:
+    name: Versão
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.v.outputs.versao }}
+      publicar: ${{ steps.v.outputs.publicar }}
+      sha: ${{ steps.v.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
+      - id: v
+        run: |
+          VERSAO="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ -n "${{ inputs.ref }}" || "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+          elif git rev-parse -q --verify "refs/tags/v$VERSAO" >/dev/null; then
+            echo "A versão $VERSAO já foi publicada; nada a fazer."
+            echo "publicar=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build ${{ matrix.nome }}
+    needs: versao
+    if: needs.versao.outputs.publicar == 'sim'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Windows
+            os: windows-latest
+          - nome: macOS
+            os: macos-latest
+          # 22.04 = glibc mais antiga → o binário roda em mais distribuições.
+          - nome: Linux
+            os: ubuntu-22.04
+    env:
+      GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.versao.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.nome }}
+      - name: Cache do instalador do GStreamer
+        if: runner.os != 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../gst-cache
+          key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
+
+      # ------------------------------------------------------------- Windows
+      - name: GStreamer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/instalar-gstreamer-windows.ps1 -Versao $env:GSTREAMER_VERSION
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: cargo build --release --locked -p sintonia-stream
+      - name: Pacote portátil (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dst = "dist/Sintonia Stream"
+          $gst = $env:GSTREAMER_1_0_ROOT_MSVC_X86_64
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item target/release/sintonia-stream.exe "$dst/Sintonia Stream.exe"
+          # Só os plugins usados + as DLLs de que dependem (lidas das tabelas de importação).
+          python scripts/package/gstreamer_portatil.py $gst $dst "$dst/Sintonia Stream.exe"
+          Copy-Item packaging/windows/LEIA-ME.txt $dst
+          Compress-Archive -Path $dst -DestinationPath sintonia-stream-windows-x64.zip
+
+      # --------------------------------------------------------------- macOS
+      - name: GStreamer (macOS)
+        if: runner.os == 'macOS'
+        run: ./scripts/ci/instalar-gstreamer-macos.sh "$GSTREAMER_VERSION"
+      - name: "Build + pacote (macOS universal: Intel e Apple Silicon)"
+        if: runner.os == 'macOS'
+        env:
+          PKG_CONFIG_ALLOW_CROSS: "1"
+        run: |
+          cargo build --release --locked -p sintonia-stream --target aarch64-apple-darwin
+          cargo build --release --locked -p sintonia-stream --target x86_64-apple-darwin
+          lipo -create -output sintonia-stream \
+            target/aarch64-apple-darwin/release/sintonia-stream \
+            target/x86_64-apple-darwin/release/sintonia-stream
+          ./packaging/macos/criar-app.sh sintonia-stream
+          mkdir -p dmg
+          cp -R "Sintonia Stream.app" packaging/macos/LEIA-ME.txt dmg/
+          ln -s /Applications dmg/Aplicativos
+          hdiutil create -volname "Sintonia Stream" -srcfolder dmg -ov -format UDZO sintonia-stream-macos-universal.dmg
+
+      # --------------------------------------------------------------- Linux
+      - name: GStreamer (Linux)
+        if: runner.os == 'Linux'
+        run: ./scripts/ci/instalar-gstreamer-linux.sh
+      - name: Build + pacotes (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked -p sintonia-stream
+          cargo install cargo-deb --locked
+          cargo deb -p sintonia-stream --no-build --output sintonia-stream-linux-x64.deb
+          mkdir -p dist/sintonia-stream
+          cp target/release/sintonia-stream packaging/linux/sintonia-stream.desktop packaging/linux/instalar.sh dist/sintonia-stream/
+          cp assets/icons/icone-256.png dist/sintonia-stream/sintonia-stream.png
+          tar -C dist -czf sintonia-stream-linux-x64.tar.gz sintonia-stream
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sintonia-stream-${{ runner.os }}
+          path: |
+            sintonia-stream-*.zip
+            sintonia-stream-*.dmg
+            sintonia-stream-*.deb
+            sintonia-stream-*.tar.gz
+          if-no-files-found: error
+
+  publicar:
+    name: Publicar Release
+    needs: [versao, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.versao.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: pacotes
+          merge-multiple: true
+      - name: Código-fonte, checksums e notas da versão
+        run: |
+          V="${{ needs.versao.outputs.versao }}"
+          for f in pacotes/sintonia-stream-*; do
+            mv "$f" "${f/sintonia-stream-/sintonia-stream-$V-}"
+          done
+          git archive --format=tar.gz --prefix="sintonia-stream-$V/" -o "pacotes/sintonia-stream-$V-codigo-fonte.tar.gz" HEAD
+          (cd pacotes && sha256sum sintonia-stream-* > SHA256SUMS.txt)
+          # Notas: a seção "## V" do CHANGELOG.md, até a próxima versão.
+          awk -v v="$V" '$0 ~ "^## "v" " {p=1; next} /^## [0-9]/ {p=0} p' CHANGELOG.md > notas.md
+          {
+            echo
+            echo "### Downloads"
+            echo "- **Windows** (portátil, GStreamer incluso): \`sintonia-stream-$V-windows-x64.zip\` — descompacte e abra *Sintonia Stream.exe*"
+            echo "- **macOS** (Intel e Apple Silicon): \`sintonia-stream-$V-macos-universal.dmg\` — requer o GStreamer instalado (veja o LEIA-ME)"
+            echo "- **Linux**: \`sintonia-stream-$V-linux-x64.deb\` (\`sudo apt install ./arquivo.deb\`) ou \`.tar.gz\` com \`./instalar.sh\`"
+            echo "- **Conferência**: \`SHA256SUMS.txt\`"
+          } >> notas.md
+          ls -la pacotes; cat notas.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.versao.outputs.versao }}
+          target_commitish: ${{ needs.versao.outputs.sha }}
+          name: Sintonia Stream ${{ needs.versao.outputs.versao }}
+          body_path: notas.md
+          files: pacotes/*

@@ -1,0 +1,16 @@
+SINTONIA STREAM — Windows 10/11 (64 bits)
+
+Esta pasta é PORTÁTIL: já inclui o GStreamer (motor de vídeo) e todos os
+plugins necessários. Não é preciso instalar nada.
+
+1. Descompacte a pasta inteira (não rode de dentro do .zip).
+2. Abra "Sintonia Stream.exe".
+   Se o Windows mostrar "O Windows protegeu o computador", clique em
+   "Mais informações" → "Executar assim mesmo" (o app ainda não é assinado).
+
+Dicas:
+- Arraste vídeos, imagens ou áudios para a janela para criar entradas.
+- Clique numa entrada para mandá-la ao Preview; "Quick Play" ou Espaço leva ao Output.
+- Configure a transmissão no botão de engrenagem ao lado de "Transmitir".
+
+Configurações ficam em %APPDATA%\Sintonia\Sintonia Stream\config\settings.toml.

@@ -1,0 +1,8 @@
+# O GStreamer.framework oficial do macOS usa @rpath: executáveis e testes
+# precisam saber onde ele fica. (Inofensivo com o GStreamer do Homebrew.)
+[target.'cfg(target_os = "macos")']
+rustflags = [
+    "-C", "link-arg=-Wl,-rpath,/Library/Frameworks/GStreamer.framework/Versions/1.0/lib",
+    "-C", "link-arg=-Wl,-rpath,/Library/Frameworks/GStreamer.framework/Versions/1.0",
+    "-C", "link-arg=-Wl,-rpath,/Library/Frameworks",
+]

@@ -1,0 +1,484 @@
+//! Pipeline de saída: appsrc → encoders → mux → destino.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use gst::prelude::*;
+use parking_lot::{Condvar, Mutex};
+use sintonia_core::settings::{EncoderSettings, RecordingContainer};
+use sintonia_core::state::{OutputInfo, OutputState};
+use sintonia_core::{AUDIO_FORMAT, VideoFormat, VideoFrame};
+use sintonia_mixer::{ProgramSink, ProgramTick};
+
+use crate::encoder::{
+    VideoEncoderSpec, build_audio_encoder, build_video_encoder, select_audio_encoder,
+    select_video_encoder,
+};
+use crate::error::{OutputError, OutputResult};
+
+/// Destino de uma saída.
+#[derive(Clone, PartialEq, Eq)]
+pub enum OutputTarget {
+    /// RTMP/RTMPS (URL completa, incluindo a chave).
+    Rtmp { url: String },
+    /// SRT (URI completa, ex.: `srt://host:9000?streamid=...`).
+    Srt { uri: String },
+    /// Arquivo local.
+    File {
+        path: PathBuf,
+        container: RecordingContainer,
+    },
+}
+
+impl std::fmt::Debug for OutputTarget {
+    // Nunca imprime URLs completas: podem conter a chave de transmissão.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rtmp { .. } => f.write_str("Rtmp(<oculto>)"),
+            Self::Srt { .. } => f.write_str("Srt(<oculto>)"),
+            Self::File { path, container } => f
+                .debug_struct("File")
+                .field("path", path)
+                .field("container", container)
+                .finish(),
+        }
+    }
+}
+
+/// Configuração completa de uma saída.
+#[derive(Debug, Clone)]
+pub struct OutputConfig {
+    pub target: OutputTarget,
+    pub encoder: EncoderSettings,
+    pub format: VideoFormat,
+    /// Texto seguro exibido na UI (URL sem chave, caminho do arquivo...).
+    pub detail: String,
+}
+
+/// Envolve um `Arc<VideoFrame>` para virar `gst::Buffer` sem cópia.
+struct FrameBytes(Arc<VideoFrame>);
+
+impl AsRef<[u8]> for FrameBytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data()
+    }
+}
+
+/// Recebe os quadros do mixer e os empurra para os `appsrc`.
+///
+/// É o objeto registrado no mixer (`Arc<dyn ProgramSink>`); nunca bloqueia.
+pub struct OutputFeeder {
+    video: gst_app::AppSrc,
+    audio: gst_app::AppSrc,
+    base_pts: Mutex<Option<Duration>>,
+    accepting: AtomicBool,
+}
+
+impl std::fmt::Debug for OutputFeeder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutputFeeder")
+            .field("accepting", &self.accepting.load(Ordering::Relaxed))
+            .finish_non_exhaustive()
+    }
+}
+
+fn clock(d: Duration) -> gst::ClockTime {
+    gst::ClockTime::from_nseconds(u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
+}
+
+impl ProgramSink for OutputFeeder {
+    fn push(&self, tick: &ProgramTick) {
+        if !self.accepting.load(Ordering::Acquire) {
+            return;
+        }
+        let base = *self.base_pts.lock().get_or_insert(tick.pts);
+        let pts = clock(tick.pts.saturating_sub(base));
+
+        let mut video = gst::Buffer::from_slice(FrameBytes(Arc::clone(&tick.video)));
+        if let Some(b) = video.get_mut() {
+            b.set_pts(pts);
+            b.set_duration(clock(tick.duration));
+        }
+        // Erros de push (pipeline parando/fila cheia) são tratados pelo bus.
+        let _ = self.video.push_buffer(video);
+
+        let samples = tick.audio.len() / AUDIO_FORMAT.channels;
+        let bytes: Vec<u8> = tick.audio.iter().flat_map(|s| s.to_le_bytes()).collect();
+        let mut audio = gst::Buffer::from_mut_slice(bytes);
+        if let Some(b) = audio.get_mut() {
+            b.set_pts(pts);
+            b.set_duration(gst::ClockTime::from_nseconds(
+                samples as u64 * 1_000_000_000 / u64::from(AUDIO_FORMAT.sample_rate),
+            ));
+        }
+        let _ = self.audio.push_buffer(audio);
+    }
+}
+
+#[derive(Debug)]
+struct Shared {
+    state: Mutex<OutputState>,
+    eos: Mutex<bool>,
+    eos_cv: Condvar,
+    stop: AtomicBool,
+}
+
+/// Uma saída em execução.
+pub struct OutputPipeline {
+    pipeline: gst::Pipeline,
+    feeder: Arc<OutputFeeder>,
+    shared: Arc<Shared>,
+    bus_thread: Option<JoinHandle<()>>,
+    detail: String,
+    encoder: VideoEncoderSpec,
+    stopped: bool,
+}
+
+impl std::fmt::Debug for OutputPipeline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutputPipeline")
+            .field("detail", &self.detail)
+            .field("encoder", &self.encoder.factory)
+            .finish_non_exhaustive()
+    }
+}
+
+fn make(factory: &str) -> OutputResult<gst::Element> {
+    gst::ElementFactory::make(factory)
+        .build()
+        .map_err(|_| OutputError::MissingElement(factory.to_owned()))
+}
+
+fn first_available(factories: &[&str]) -> OutputResult<gst::Element> {
+    for f in factories {
+        if let Ok(e) = gst::ElementFactory::make(f).build() {
+            return Ok(e);
+        }
+    }
+    Err(OutputError::MissingElement(factories.join(" ou ")))
+}
+
+/// Monta muxer + destino conforme o alvo.
+fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst::Element)> {
+    match target {
+        OutputTarget::Rtmp { url } => {
+            if url.trim().is_empty() {
+                return Err(OutputError::InvalidTarget("URL RTMP vazia".into()));
+            }
+            let mux = make("flvmux")?;
+            mux.set_property("streamable", true);
+            let sink = first_available(&["rtmp2sink", "rtmpsink"])?;
+            sink.set_property("location", url.as_str());
+            Ok((mux, sink))
+        }
+        OutputTarget::Srt { uri } => {
+            if !uri.starts_with("srt://") {
+                return Err(OutputError::InvalidTarget(
+                    "a URL SRT deve começar com srt://".into(),
+                ));
+            }
+            let mux = make("mpegtsmux")?;
+            crate::encoder::set_prop(&mux, "alignment", "7");
+            let sink = make("srtsink")?;
+            sink.set_property("uri", uri.as_str());
+            crate::encoder::set_prop(&sink, "wait-for-connection", "false");
+            Ok((mux, sink))
+        }
+        OutputTarget::File { path, container } => {
+            let mux = match container {
+                RecordingContainer::Mp4 => make("mp4mux")?,
+                RecordingContainer::Mkv => make("matroskamux")?,
+                RecordingContainer::Mov => make("qtmux")?,
+            };
+            let sink = make("filesink")?;
+            sink.set_property("location", path.to_string_lossy().as_ref());
+            Ok((mux, sink))
+        }
+    }
+}
+
+impl OutputPipeline {
+    /// Monta e inicia o pipeline. O chamador deve registrar
+    /// [`OutputPipeline::feeder`] no mixer para começar a enviar quadros.
+    pub fn start(config: &OutputConfig) -> OutputResult<Self> {
+        let spec = select_video_encoder(config.encoder.hardware)?;
+        match Self::start_with(config, spec) {
+            Ok(p) => Ok(p),
+            Err(e) if spec.hardware => {
+                // Encoder de hardware listado mas indisponível (sem GPU/driver):
+                // tenta novamente em software.
+                tracing::warn!(
+                    encoder = spec.factory,
+                    "falha no encoder de hardware ({e}); usando software"
+                );
+                let sw = select_video_encoder(false)?;
+                Self::start_with(config, sw)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn start_with(config: &OutputConfig, spec: VideoEncoderSpec) -> OutputResult<Self> {
+        let format = config.format;
+        let pipeline = gst::Pipeline::with_name("sintonia-output");
+
+        // ---- vídeo
+        let video_caps = gst::Caps::builder("video/x-raw")
+            .field("format", "RGBA")
+            .field("width", i32::try_from(format.width).unwrap_or(1280))
+            .field("height", i32::try_from(format.height).unwrap_or(720))
+            .field(
+                "framerate",
+                gst::Fraction::new(
+                    i32::try_from(format.fps_num).unwrap_or(30),
+                    i32::try_from(format.fps_den).unwrap_or(1),
+                ),
+            )
+            .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+            .build();
+        let video_src = gst_app::AppSrc::builder()
+            .name("video_src")
+            .caps(&video_caps)
+            .format(gst::Format::Time)
+            .is_live(true)
+            .do_timestamp(false)
+            .block(false)
+            .max_bytes((format.frame_bytes() * 8) as u64)
+            .leaky_type(gst_app::AppLeakyType::Downstream)
+            .build();
+        let vqueue = make("queue")?;
+        let vconvert = make("videoconvert")?;
+        let vcaps = make("capsfilter")?;
+        vcaps.set_property(
+            "caps",
+            gst::Caps::builder("video/x-raw")
+                .field("format", spec.input_format)
+                .build(),
+        );
+        let venc = build_video_encoder(spec, &config.encoder, &format)?;
+        let vparse = make("h264parse")?;
+        crate::encoder::set_prop(&vparse, "config-interval", "-1");
+        let vqueue2 = make("queue")?;
+
+        // ---- áudio
+        let audio_caps = gst::Caps::builder("audio/x-raw")
+            .field("format", "F32LE")
+            .field(
+                "rate",
+                i32::try_from(AUDIO_FORMAT.sample_rate).unwrap_or(48_000),
+            )
+            .field(
+                "channels",
+                i32::try_from(AUDIO_FORMAT.channels).unwrap_or(2),
+            )
+            .field("layout", "interleaved")
+            .build();
+        let audio_src = gst_app::AppSrc::builder()
+            .name("audio_src")
+            .caps(&audio_caps)
+            .format(gst::Format::Time)
+            .is_live(true)
+            .do_timestamp(false)
+            .block(false)
+            .max_bytes(u64::from(AUDIO_FORMAT.sample_rate) * 2 * 4)
+            .leaky_type(gst_app::AppLeakyType::Downstream)
+            .build();
+        let aqueue = make("queue")?;
+        let aconvert = make("audioconvert")?;
+        let aresample = make("audioresample")?;
+        let aspec = select_audio_encoder()?;
+        let aenc = build_audio_encoder(aspec, &config.encoder)?;
+        let aparse = make("aacparse")?;
+        let aqueue2 = make("queue")?;
+
+        let (mux, sink) = build_mux_and_sink(&config.target)?;
+
+        let video_src_el = video_src.clone().upcast::<gst::Element>();
+        let audio_src_el = audio_src.clone().upcast::<gst::Element>();
+        let video_chain = [
+            &video_src_el,
+            &vqueue,
+            &vconvert,
+            &vcaps,
+            &venc,
+            &vparse,
+            &vqueue2,
+        ];
+        let audio_chain = [
+            &audio_src_el,
+            &aqueue,
+            &aconvert,
+            &aresample,
+            &aenc,
+            &aparse,
+            &aqueue2,
+        ];
+        pipeline.add_many(video_chain)?;
+        pipeline.add_many(audio_chain)?;
+        pipeline.add_many([&mux, &sink])?;
+        gst::Element::link_many(video_chain)?;
+        gst::Element::link_many(audio_chain)?;
+        vqueue2.link(&mux)?;
+        aqueue2.link(&mux)?;
+        mux.link(&sink)?;
+
+        let shared = Arc::new(Shared {
+            state: Mutex::new(OutputState::Starting),
+            eos: Mutex::new(false),
+            eos_cv: Condvar::new(),
+            stop: AtomicBool::new(false),
+        });
+        let bus = pipeline
+            .bus()
+            .ok_or_else(|| OutputError::Gst("pipeline sem bus".into()))?;
+        let bus_thread = {
+            let shared = Arc::clone(&shared);
+            let weak = pipeline.downgrade();
+            thread::Builder::new()
+                .name("output-bus".into())
+                .spawn(move || bus_loop(&bus, &weak, &shared))
+                .map_err(|e| OutputError::Gst(format!("thread do bus: {e}")))?
+        };
+
+        let feeder = Arc::new(OutputFeeder {
+            video: video_src,
+            audio: audio_src,
+            base_pts: Mutex::new(None),
+            accepting: AtomicBool::new(true),
+        });
+
+        let mut this = Self {
+            pipeline,
+            feeder,
+            shared,
+            bus_thread: Some(bus_thread),
+            detail: config.detail.clone(),
+            encoder: spec,
+            stopped: false,
+        };
+        if let Err(e) = this.pipeline.set_state(gst::State::Playing) {
+            this.shutdown(Duration::ZERO);
+            return Err(e.into());
+        }
+        tracing::info!(
+            target = ?config.target,
+            video_encoder = spec.factory,
+            audio_encoder = aspec.factory,
+            "saída iniciada"
+        );
+        Ok(this)
+    }
+
+    /// Objeto a ser registrado no mixer.
+    pub fn feeder(&self) -> Arc<OutputFeeder> {
+        Arc::clone(&self.feeder)
+    }
+
+    pub fn state(&self) -> OutputState {
+        self.shared.state.lock().clone()
+    }
+
+    /// Encoder de vídeo em uso.
+    pub fn encoder(&self) -> VideoEncoderSpec {
+        self.encoder
+    }
+
+    pub fn info(&self) -> OutputInfo {
+        OutputInfo {
+            state: self.state(),
+            detail: self.detail.clone(),
+            encoder: Some(self.encoder.label.to_owned()),
+        }
+    }
+
+    /// Para a saída de forma limpa: envia EOS (finaliza o arquivo/stream),
+    /// aguarda até `timeout` e libera o pipeline.
+    pub fn stop(&mut self, timeout: Duration) {
+        self.shutdown(timeout);
+    }
+
+    fn shutdown(&mut self, timeout: Duration) {
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        self.feeder.accepting.store(false, Ordering::Release);
+        let had_error = matches!(self.state(), OutputState::Error(_));
+        if !had_error {
+            *self.shared.state.lock() = OutputState::Stopping;
+        }
+        if !timeout.is_zero() && !had_error {
+            let _ = self.feeder.video.end_of_stream();
+            let _ = self.feeder.audio.end_of_stream();
+            let deadline = Instant::now() + timeout;
+            let mut eos = self.shared.eos.lock();
+            while !*eos {
+                if self
+                    .shared
+                    .eos_cv
+                    .wait_until(&mut eos, deadline)
+                    .timed_out()
+                {
+                    tracing::warn!("timeout aguardando EOS da saída");
+                    break;
+                }
+            }
+        }
+        let _ = self.pipeline.set_state(gst::State::Null);
+        self.shared.stop.store(true, Ordering::Release);
+        if let Some(t) = self.bus_thread.take() {
+            let _ = t.join();
+        }
+        let mut st = self.shared.state.lock();
+        if !matches!(*st, OutputState::Error(_)) {
+            *st = OutputState::Idle;
+        }
+        tracing::info!(detail = %self.detail, "saída finalizada");
+    }
+}
+
+impl Drop for OutputPipeline {
+    fn drop(&mut self) {
+        self.shutdown(Duration::from_secs(3));
+    }
+}
+
+fn bus_loop(bus: &gst::Bus, pipeline: &gst::glib::WeakRef<gst::Pipeline>, shared: &Shared) {
+    use gst::MessageView;
+
+    while !shared.stop.load(Ordering::Acquire) {
+        let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) else {
+            continue;
+        };
+        match msg.view() {
+            MessageView::Eos(_) => {
+                *shared.eos.lock() = true;
+                shared.eos_cv.notify_all();
+            }
+            MessageView::Error(err) => {
+                let text = err.error().to_string();
+                tracing::error!(debug = ?err.debug(), "erro na saída: {text}");
+                *shared.state.lock() = OutputState::Error(text);
+                *shared.eos.lock() = true;
+                shared.eos_cv.notify_all();
+            }
+            MessageView::StateChanged(sc) => {
+                let is_pipeline = pipeline
+                    .upgrade()
+                    .is_some_and(|p| msg.src() == Some(p.upcast_ref::<gst::Object>()));
+                if is_pipeline && sc.current() == gst::State::Playing {
+                    let mut st = shared.state.lock();
+                    if matches!(*st, OutputState::Starting) {
+                        *st = OutputState::Running {
+                            since: Instant::now(),
+                        };
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}

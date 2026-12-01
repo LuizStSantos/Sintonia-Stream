@@ -1,0 +1,23 @@
+//! # sintonia-output
+//!
+//! Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e
+//! **Gravação** (MP4, MKV, MOV).
+//!
+//! ```text
+//! mixer ──ProgramTick──▶ OutputFeeder ──▶ appsrc(vídeo) ─ videoconvert ─ encoder H.264 ─ h264parse ─┐
+//!                                     └─▶ appsrc(áudio) ─ audioconvert ─ encoder AAC ─── aacparse ──┴─ mux ─ sink
+//! ```
+//!
+//! Cada destino roda em um pipeline independente: se um servidor RTMP cair,
+//! a gravação e os demais destinos continuam.
+
+mod encoder;
+mod error;
+mod pipeline;
+
+pub use encoder::{
+    AudioEncoderSpec, VideoEncoderSpec, available_audio_encoders, available_video_encoders,
+    select_audio_encoder, select_video_encoder,
+};
+pub use error::{OutputError, OutputResult};
+pub use pipeline::{OutputConfig, OutputFeeder, OutputPipeline, OutputTarget};

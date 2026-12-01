@@ -1,0 +1,27 @@
+[package]
+name = "sintonia-output"
+description = "Saídas (Stream RTMP/SRT e Gravação) baseadas em GStreamer do Sintonia Stream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sintonia-core.workspace = true
+sintonia-mixer.workspace = true
+gst.workspace = true
+gst-app.workspace = true
+gst-video.workspace = true
+gst-audio.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+sintonia-media = { workspace = true, features = ["test-utils"] }
+
+[lints]
+workspace = true

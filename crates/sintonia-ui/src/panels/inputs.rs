@@ -1,0 +1,369 @@
+//! Lista de entradas (caixas com miniatura, tally e botões rápidos).
+
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, ScrollArea, Sense,
+    Stroke, StrokeKind, Ui, pos2, vec2,
+};
+use sintonia_engine::core::state::{InputInfo, InputKind, PlaybackState};
+use sintonia_engine::core::time::format_hms;
+
+use crate::app::SintoniaApp;
+use crate::icons::Icon;
+use crate::theme::color;
+use crate::widgets::{icon_button, paint_frame, paint_horizontal_meter};
+
+const BOX_W: f32 = 214.0;
+const HEADER_H: f32 = 20.0;
+const BUTTONS_H: f32 = 24.0;
+
+impl SintoniaApp {
+    pub(crate) fn inputs_area(&mut self, ui: &mut Ui) {
+        if self.show_audio_mixer {
+            egui::Panel::right("audio_mixer")
+                .resizable(true)
+                .default_size(320.0)
+                .size_range(150.0..=900.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(color::panel())
+                        .stroke(Stroke::new(1.0, color::border()))
+                        .inner_margin(egui::Margin::same(6)),
+                )
+                .show(ui, |ui| self.audio_mixer(ui));
+        }
+        egui::CentralPanel::no_frame().show(ui, |ui| {
+            let inputs = self.snapshot.inputs.clone();
+            if inputs.is_empty() {
+                ui.centered_and_justified(|ui| {
+                    ui.label(
+                        RichText::new(
+                            "Nenhuma entrada.\nClique em \"Adicionar Entrada\" ou arraste arquivos de vídeo, imagem ou áudio para cá.",
+                        )
+                        .color(color::text_dim())
+                        .size(14.0),
+                    );
+                });
+                return;
+            }
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                        for info in &inputs {
+                            self.input_box(ui, info);
+                        }
+                    });
+                });
+        });
+    }
+
+    fn input_box(&mut self, ui: &mut Ui, info: &InputInfo) {
+        let thumb_h = BOX_W * 9.0 / 16.0;
+        let size = vec2(BOX_W, HEADER_H + thumb_h + BUTTONS_H + 4.0);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let mixer = &self.snapshot.mixer;
+        let on_program = mixer.program == Some(info.id);
+        let on_preview = mixer.preview == Some(info.id);
+        let tally = if on_program {
+            Some(color::program())
+        } else if on_preview {
+            Some(color::preview())
+        } else {
+            None
+        };
+
+        let painter = ui.painter_at(rect.expand(2.0));
+        painter.rect_filled(rect, CornerRadius::same(2), color::panel());
+
+        // ---- cabeçalho: número + título
+        let header = Rect::from_min_size(rect.min, vec2(BOX_W, HEADER_H));
+        painter.rect_filled(
+            header,
+            CornerRadius::ZERO,
+            tally.unwrap_or(color::panel_2()),
+        );
+        let num_rect = Rect::from_min_size(header.min, vec2(26.0, HEADER_H));
+        painter.rect_filled(num_rect, CornerRadius::ZERO, Color32::from_black_alpha(70));
+        painter.text(
+            num_rect.center(),
+            Align2::CENTER_CENTER,
+            info.number.to_string(),
+            crate::theme::forte(13.0),
+            if tally.is_some() {
+                color::on_color()
+            } else {
+                color::text()
+            },
+        );
+        let kind_icon = match info.kind {
+            InputKind::Video => Icon::Film,
+            InputKind::Image => Icon::Image,
+            InputKind::Audio => Icon::Music,
+        };
+        let header_fg = if tally.is_some() {
+            color::on_color()
+        } else {
+            color::text()
+        };
+        kind_icon.paint(
+            &painter,
+            Rect::from_center_size(
+                pos2(header.max.x - 13.0, header.center().y),
+                egui::Vec2::splat(14.0),
+            ),
+            header_fg,
+        );
+        let title_galley = painter.layout(
+            info.title.clone(),
+            FontId::proportional(12.5),
+            header_fg,
+            BOX_W - 56.0,
+        );
+        let title_galley = if title_galley.rows.len() > 1 {
+            painter.layout_no_wrap(
+                truncate(&info.title, 24),
+                FontId::proportional(12.5),
+                header_fg,
+            )
+        } else {
+            title_galley
+        };
+        painter.galley(
+            pos2(
+                num_rect.max.x + 6.0,
+                header.center().y - title_galley.size().y / 2.0,
+            ),
+            title_galley,
+            header_fg,
+        );
+
+        // ---- miniatura
+        let thumb = Rect::from_min_size(pos2(rect.min.x, header.max.y), vec2(BOX_W, thumb_h));
+        let response = ui.interact(
+            thumb,
+            ui.scope_id().with(("thumb", info.id.raw())),
+            Sense::click(),
+        );
+        if info.has_video || info.kind != InputKind::Audio {
+            paint_frame(ui, thumb, self.textures.thumb(info.id));
+        } else {
+            painter.rect_filled(
+                thumb,
+                CornerRadius::ZERO,
+                Color32::from_rgb(0x10, 0x14, 0x1c),
+            );
+            Icon::Music.paint(
+                &painter,
+                Rect::from_center_size(thumb.center(), egui::Vec2::splat(52.0)),
+                color::text_dim(),
+            );
+        }
+        self.thumb_overlays(ui, thumb, info);
+        if response.hovered() {
+            painter.rect_stroke(
+                thumb,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, Color32::from_white_alpha(90)),
+                StrokeKind::Inside,
+            );
+        }
+        if response.clicked() {
+            self.engine.set_preview(Some(info.id));
+        }
+        if response.double_clicked() {
+            let _ = self.engine.toggle_play(info.id);
+        }
+        response
+            .on_hover_text(format!(
+                "{}\nClique: Preview • Duplo clique: Play/Pause • Botão direito: opções",
+                info.path.display()
+            ))
+            .context_menu(|ui| self.input_context_menu(ui, info));
+
+        // ---- botões rápidos
+        let buttons = Rect::from_min_max(
+            pos2(rect.min.x + 3.0, thumb.max.y + 3.0),
+            pos2(rect.max.x - 3.0, rect.max.y - 2.0),
+        );
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(buttons)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        {
+            let ui = &mut child;
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding = vec2(4.0, 1.0);
+            let small = |text: &str| RichText::new(text).size(11.5);
+            if icon_button(ui, Icon::Close, "Fechar entrada", None).clicked() {
+                self.engine.remove_input(info.id);
+            }
+            if ui
+                .add(egui::Button::new(small("Quick Play")).min_size(vec2(66.0, 20.0)))
+                .on_hover_text("Transição desta entrada para o Output")
+                .clicked()
+            {
+                self.engine.quick_play_input(info.id);
+            }
+            if ui
+                .add(egui::Button::new(small("Cut")).min_size(vec2(34.0, 20.0)))
+                .on_hover_text("Corta esta entrada direto para o Output")
+                .clicked()
+            {
+                self.engine.cut_input(info.id);
+            }
+            let toggle = |ui: &mut Ui, text: &str, on: bool, fill: Color32, tip: &str| {
+                let mut b = egui::Button::new(small(text)).min_size(vec2(24.0, 20.0));
+                if on {
+                    b = b.fill(fill);
+                }
+                ui.add(b).on_hover_text(tip).clicked()
+            };
+            if info.kind != InputKind::Image
+                && icon_button(
+                    ui,
+                    Icon::Loop,
+                    "Repetir (loop)",
+                    info.looping.then(color::accent),
+                )
+                .clicked()
+            {
+                let _ = self.engine.set_looping(info.id, !info.looping);
+            }
+            if info.has_audio {
+                if toggle(ui, "M", info.muted, color::program(), "Silenciar (mute)") {
+                    let _ = self.engine.set_muted(info.id, !info.muted);
+                }
+                if toggle(
+                    ui,
+                    "A",
+                    info.audio_follow_video,
+                    color::preview().gamma_multiply(0.8),
+                    "Áudio automático: só toca quando a entrada está no Output",
+                ) {
+                    let _ = self
+                        .engine
+                        .set_audio_follow_video(info.id, !info.audio_follow_video);
+                }
+            }
+        }
+
+        // ---- moldura com tally
+        let border = match tally {
+            Some(c) => Stroke::new(2.0, c),
+            None => Stroke::new(1.0, color::border()),
+        };
+        painter.rect_stroke(rect, CornerRadius::same(2), border, StrokeKind::Outside);
+    }
+
+    fn thumb_overlays(&self, ui: &Ui, thumb: Rect, info: &InputInfo) {
+        let painter = ui.painter_at(thumb);
+        // Estado (canto superior esquerdo).
+        let light = Color32::from_rgb(0xF0, 0xF1, 0xF3);
+        let state = match &info.state {
+            PlaybackState::Playing => (Icon::Play, color::preview()),
+            PlaybackState::Paused => (Icon::Pause, light),
+            PlaybackState::Ended => (Icon::Stop, light),
+            PlaybackState::Loading => (Icon::More, light),
+            PlaybackState::Error(_) => (Icon::Warning, color::warning()),
+        };
+        if info.kind != InputKind::Image {
+            let r = Rect::from_min_size(thumb.min + vec2(4.0, 4.0), vec2(22.0, 18.0));
+            painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(170));
+            state.0.paint(&painter, r.shrink(4.0), state.1);
+        }
+        if let PlaybackState::Error(msg) = &info.state {
+            painter.text(
+                thumb.center(),
+                Align2::CENTER_CENTER,
+                truncate(msg, 40),
+                FontId::proportional(11.0),
+                color::warning(),
+            );
+        }
+        // Tempo restante (canto inferior direito), como nos switchers.
+        if let (Some(pos), Some(dur)) = (info.position, info.duration)
+            && info.kind != InputKind::Image
+        {
+            let remaining = dur.saturating_sub(pos);
+            let text = format!("-{}", format_hms(remaining));
+            let galley = painter.layout_no_wrap(text, FontId::monospace(11.0), color::on_color());
+            let r = Rect::from_min_size(
+                thumb.max - galley.size() - vec2(10.0, 12.0),
+                galley.size() + vec2(6.0, 2.0),
+            );
+            painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(170));
+            painter.galley(r.min + vec2(3.0, 1.0), galley, color::on_color());
+        }
+        // Medidor de áudio (rodapé da miniatura).
+        if info.has_audio {
+            let meter = Rect::from_min_max(pos2(thumb.min.x, thumb.max.y - 5.0), thumb.max);
+            paint_horizontal_meter(ui, meter, info.levels);
+        }
+    }
+
+    fn input_context_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
+        ui.label(RichText::new(format!("{} - {}", info.number, info.title)).strong());
+        ui.separator();
+        if ui.button("Enviar para o Preview").clicked() {
+            ui.close();
+            self.engine.set_preview(Some(info.id));
+        }
+        if ui.button("Quick Play").clicked() {
+            ui.close();
+            self.engine.quick_play_input(info.id);
+        }
+        if ui.button("Cut para o Output").clicked() {
+            ui.close();
+            self.engine.cut_input(info.id);
+        }
+        if info.kind != InputKind::Image {
+            ui.separator();
+            if ui.button("Play / Pause").clicked() {
+                ui.close();
+                let _ = self.engine.toggle_play(info.id);
+            }
+            if ui.button("Reiniciar").clicked() {
+                ui.close();
+                let _ = self.engine.restart(info.id);
+            }
+            let mut looping = info.looping;
+            if ui.checkbox(&mut looping, "Repetir (loop)").changed() {
+                let _ = self.engine.set_looping(info.id, looping);
+            }
+        }
+        if info.has_audio {
+            let mut follow = info.audio_follow_video;
+            if ui
+                .checkbox(&mut follow, "Áudio automático (segue o vídeo)")
+                .changed()
+            {
+                let _ = self.engine.set_audio_follow_video(info.id, follow);
+            }
+        }
+        ui.separator();
+        if ui.button("Mostrar arquivo na pasta").clicked() {
+            ui.close();
+            if let Some(dir) = info.path.parent() {
+                crate::platform::open_folder(dir);
+            }
+        }
+        if ui
+            .button(RichText::new("Fechar entrada").color(color::program()))
+            .clicked()
+        {
+            ui.close();
+            self.engine.remove_input(info.id);
+        }
+    }
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        let cut: String = text.chars().take(max.saturating_sub(1)).collect();
+        format!("{cut}…")
+    }
+}

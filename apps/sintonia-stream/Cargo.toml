@@ -1,0 +1,43 @@
+[package]
+name = "sintonia-stream"
+description = "Sintonia Stream - software de produção de vídeo ao vivo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "sintonia-stream"
+path = "src/main.rs"
+
+[dependencies]
+sintonia-core.workspace = true
+sintonia-engine.workspace = true
+sintonia-ui.workspace = true
+clap.workspace = true
+rfd.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+# Ícone/metadados do .exe (só usado quando o alvo é Windows).
+winresource = "0.1"
+
+[package.metadata.deb]
+name = "sintonia-stream"
+maintainer = "Equipe Sintonia Stream"
+section = "video"
+priority = "optional"
+extended-description = "Switcher de vídeo ao vivo com Preview/Output, transições, transmissão RTMP/SRT e gravação."
+depends = "$auto, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-x"
+assets = [
+    ["target/release/sintonia-stream", "usr/bin/", "755"],
+    ["../../packaging/linux/sintonia-stream.desktop", "usr/share/applications/", "644"],
+    ["../../assets/icons/icone-256.png", "usr/share/icons/hicolor/256x256/apps/sintonia-stream.png", "644"],
+    ["../../assets/icons/icone-512.png", "usr/share/icons/hicolor/512x512/apps/sintonia-stream.png", "644"],
+]
+
+[lints]
+workspace = true

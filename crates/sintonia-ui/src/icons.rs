@@ -64,6 +64,7 @@ pub(crate) fn kind_icon(kind: sintonia_engine::core::state::InputKind) -> Icon {
         K::Ndi => Icon::Ndi,
         K::AudioDevice => Icon::Microphone,
         K::Generator => Icon::ColorBars,
+        K::Stream => Icon::Broadcast,
     }
 }
 

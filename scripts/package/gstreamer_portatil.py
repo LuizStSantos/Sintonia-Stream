@@ -47,7 +47,13 @@ PLUGINS = [
     "winks", "directshow", "decklink", "ndi",
     # geradores de teste (barras de cor e tom)
     "videotestsrc", "audiotestsrc",
+    # entradas por rede: SRT/RTMP (acima), RTSP, RTP/UDP, HTTP e HLS/DASH
+    "udp", "tcp", "rtsp", "rtp", "rtpmanager", "sdpelem", "soup", "adaptivedemux2", "hls", "dash",
 ]
+
+# Bibliotecas carregadas em tempo de execução (não aparecem nas importações do PE):
+# o plugin "soup" abre a libsoup sozinho.
+DLLS_DINAMICAS = ["libsoup-3.0-0.dll"]
 
 # DLLs do próprio Windows / runtime do sistema (não são copiadas).
 SISTEMA_PREFIXOS = ("api-ms-win-", "ext-ms-")
@@ -158,6 +164,14 @@ def main() -> int:
 
     copiadas: set[str] = set()
     faltando: set[str] = set()
+    for nome in DLLS_DINAMICAS:
+        origem = disponiveis.get(nome.lower())
+        if origem is None:
+            print(f"  (biblioteca ausente nesta instalação: {nome})")
+            continue
+        copiadas.add(nome.lower())
+        shutil.copy2(origem, destino / origem.name)
+        pendentes.append(origem)
     while pendentes:
         arquivo = pendentes.pop()
         for dep in importacoes(arquivo):

@@ -29,7 +29,7 @@ relativos a `crates/sintonia-ui/src/`.
 
 | Janela | Arquivo | Observação |
 |---|---|---|
-| Adicionar Entrada (Arquivo, Câmera, Blackmagic, NDI, Microfone, Gerador) | `dialogs/add_input.rs` | abre em segundo plano: `Engine::request_capture_input` |
+| Adicionar Entrada (Arquivo, Câmera, Blackmagic, NDI, Stream / URL, Microfone, Gerador) | `dialogs/add_input.rs` (`stream_tab`, `ndi_manual`) | abre em segundo plano: `Engine::request_capture_input`; Atualizar: `Engine::refresh_devices` |
 | Transmissão (5 destinos) | `dialogs/stream.rs` | destinos: `sintonia-core/src/settings.rs` (`StreamDestination`, `STREAM_DESTINATIONS`) |
 | Gravação | `dialogs/recording.rs` | nome do arquivo: `RecordingSettings::render_file_name` |
 | Configurações (Geral, Vídeo, Áudio, Transições, Saídas, Atalhos, Diagnóstico, Sobre) | `dialogs/settings.rs` | uma função `page_*` por página |
@@ -52,7 +52,8 @@ relativos a `crates/sintonia-ui/src/`.
 |---|---|
 | Fachada usada pela UI (tudo passa por aqui) | `crates/sintonia-engine/src/engine.rs` (`Engine`) |
 | Entradas de arquivo (vídeo, imagem, áudio, loop, seek) | `crates/sintonia-media/src/file_input.rs` |
-| Entradas ao vivo (câmera, Blackmagic, NDI, microfone, gerador; reconexão) | `crates/sintonia-media/src/capture.rs` |
+| Entradas ao vivo (câmera, Blackmagic, NDI, stream SRT/RTMP/RTSP/HLS/UDP, microfone, gerador; reconexão) | `crates/sintonia-media/src/capture.rs` (`LiveVideo`) |
+| Validação de endereços de stream | `crates/sintonia-core/src/capture.rs` (`validate_stream_url`) |
 | Lista de dispositivos (DeviceMonitor, duplicatas entre APIs) | `crates/sintonia-media/src/devices.rs` |
 | Ramos comuns de vídeo/áudio das entradas (RGBA, miniatura, áudio 48 kHz) | `crates/sintonia-media/src/branch.rs` |
 | Arquivo ou ao vivo atrás de uma interface só | `crates/sintonia-engine/src/source.rs` (`Source`) |

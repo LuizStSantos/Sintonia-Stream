@@ -29,6 +29,8 @@ pub enum InputKind {
     AudioDevice,
     /// Gerador de teste: barras de cor e/ou tom de 1 kHz.
     Generator,
+    /// Stream da rede: SRT, RTMP, RTSP, HLS, HTTP, UDP.
+    Stream,
 }
 
 impl InputKind {
@@ -42,6 +44,7 @@ impl InputKind {
             Self::Ndi => "NDI",
             Self::AudioDevice => "Microfone",
             Self::Generator => "Gerador",
+            Self::Stream => "Stream",
         }
     }
 
@@ -49,7 +52,12 @@ impl InputKind {
     pub const fn is_live(self) -> bool {
         matches!(
             self,
-            Self::Camera | Self::Blackmagic | Self::Ndi | Self::AudioDevice | Self::Generator
+            Self::Camera
+                | Self::Blackmagic
+                | Self::Ndi
+                | Self::AudioDevice
+                | Self::Generator
+                | Self::Stream
         )
     }
 

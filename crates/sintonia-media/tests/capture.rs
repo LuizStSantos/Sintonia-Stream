@@ -1,6 +1,8 @@
 //! Testes de integração das entradas ao vivo (exigem GStreamer instalado).
 
 use std::thread;
+
+use gst::prelude::*;
 use std::time::{Duration, Instant};
 
 use sintonia_core::VideoFormat;
@@ -157,5 +159,94 @@ fn device_watcher_lists_and_opens_audio_device() -> anyhow::Result<()> {
         .lock()
         .available_frames()
         > 0));
+    Ok(())
+}
+
+/// Primeiro elemento instalado dentre `names`.
+fn first_available(names: &[&'static str]) -> Option<&'static str> {
+    names
+        .iter()
+        .copied()
+        .find(|n| gst::ElementFactory::find(n).is_some())
+}
+
+/// Recebe um stream SRT em modo ouvinte (como receber do OBS), com vídeo e áudio.
+#[test]
+fn srt_listener_receives_video_and_audio() -> anyhow::Result<()> {
+    sintonia_media::init()?;
+    let (Some(venc), Some(aenc)) = (
+        first_available(&["x264enc", "openh264enc"]),
+        first_available(&["avenc_aac", "voaacenc", "fdkaacenc"]),
+    ) else {
+        eprintln!("sem encoders H.264/AAC: teste ignorado");
+        return Ok(());
+    };
+    if gst::ElementFactory::find("srtsrc").is_none() {
+        eprintln!("sem plugin SRT: teste ignorado");
+        return Ok(());
+    }
+    let port = 20_000 + (std::process::id() % 10_000) as u16;
+    let input = CaptureInput::open(
+        LiveSpec {
+            kind: InputKind::Stream,
+            title: "SRT".into(),
+            device: None,
+            video: Some(LiveVideo::Url(format!(
+                "srt://127.0.0.1:{port}?mode=listener"
+            ))),
+            audio: Some(LiveAudio::Embedded),
+        },
+        FORMAT,
+    )?;
+    let venc_opts = if venc == "x264enc" {
+        "x264enc tune=zerolatency speed-preset=ultrafast key-int-max=30"
+    } else {
+        "openh264enc"
+    };
+    let sender = gst::parse::launch(&format!(
+        "videotestsrc is-live=true ! video/x-raw,width=320,height=180,framerate=30/1 ! videoconvert ! {venc_opts} ! h264parse config-interval=-1 ! mpegtsmux name=m alignment=7 ! srtsink uri=srt://127.0.0.1:{port} mode=caller \
+         audiotestsrc is-live=true ! audioconvert ! audioresample ! {aenc} ! aacparse ! m."
+    ))?;
+    sender.set_state(gst::State::Playing)?;
+    let handle = input.source_handle();
+    let ok = wait_until(Duration::from_secs(15), || {
+        handle.video.latest().is_some() && handle.audio.lock().available_frames() > 0
+    });
+    let _ = sender.set_state(gst::State::Null);
+    assert!(
+        ok,
+        "não chegou vídeo e áudio pelo SRT (estado: {:?})",
+        input.state()
+    );
+    assert!(input.has_video() && input.has_audio());
+    Ok(())
+}
+
+/// Endereço `file://` passa pelo mesmo caminho dos streams HTTP/HLS (uridecodebin).
+#[test]
+fn url_input_plays_file_uri() -> anyhow::Result<()> {
+    sintonia_media::init()?;
+    let dir = std::env::temp_dir().join(format!("sintonia-url-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let clip = dir.join("clipe.mkv");
+    sintonia_media::testing::write_test_clip(&clip, Duration::from_secs(2), 320, 240)?;
+    let uri = gst::glib::filename_to_uri(&clip, None)?;
+    let input = CaptureInput::open(
+        LiveSpec {
+            kind: InputKind::Stream,
+            title: "URL".into(),
+            device: None,
+            video: Some(LiveVideo::Url(uri.to_string())),
+            audio: Some(LiveAudio::Embedded),
+        },
+        FORMAT,
+    )?;
+    let handle = input.source_handle();
+    assert!(wait_until(Duration::from_secs(5), || handle
+        .video
+        .latest()
+        .is_some()));
+    assert!(wait_until(Duration::from_secs(5), || input.has_audio()));
+    let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

@@ -37,6 +37,21 @@ pub enum LiveVideo {
     Device(DeviceHandle),
     /// Barras de cor SMPTE (gerador de teste).
     ColorBars,
+    /// Stream da rede pelo endereço (SRT, RTMP, RTSP, HLS/HTTP, UDP): `uridecodebin`.
+    Url(String),
+    /// Fonte NDI pelo nome ("MÁQUINA (Fonte)") e/ou IP:porta, sem passar pela lista.
+    NdiName {
+        name: String,
+        address: String,
+    },
+}
+
+impl LiveVideo {
+    /// Streams da rede seguem o relógio (HLS/HTTP não são "ao vivo" e tocariam
+    /// acelerado); câmeras, placas e NDI entregam o mais rápido possível.
+    fn syncs_to_clock(&self) -> bool {
+        matches!(self, Self::Url(_))
+    }
 }
 
 /// Origem do áudio de uma entrada ao vivo.
@@ -119,7 +134,7 @@ impl CaptureInput {
             pipeline: pipeline.downgrade(),
             format,
             is_image: false,
-            live: true,
+            live: !spec.video.as_ref().is_some_and(LiveVideo::syncs_to_clock),
             want_video: spec.video.is_some(),
             want_audio: matches!(spec.audio, Some(LiveAudio::Embedded)),
             handle: handle.clone(),
@@ -138,10 +153,21 @@ impl CaptureInput {
             .bus()
             .ok_or_else(|| MediaError::Gst("pipeline sem bus".into()))?;
         if let Err(e) = pipeline.set_state(gst::State::Playing) {
-            let detail = first_error(&bus).unwrap_or_else(|| e.to_string());
+            let mut detail = first_error(&bus).unwrap_or_else(|| e.to_string());
+            if let Some(LiveVideo::Url(url)) = &spec.video
+                && !url.trim().is_empty()
+            {
+                detail = detail.replace(url.trim(), &spec.title);
+            }
             let _ = pipeline.set_state(gst::State::Null);
             return Err(MediaError::Gst(format!("não foi possível abrir: {detail}")));
         }
+        // Endereços de stream podem trazer a chave no caminho: as mensagens de erro
+        // do GStreamer mostram o rótulo da entrada no lugar do endereço.
+        let redact = match &spec.video {
+            Some(LiveVideo::Url(url)) => Some((url.trim().to_owned(), spec.title.clone())),
+            _ => None,
+        };
         let bus_thread = {
             let pipeline = pipeline.downgrade();
             let shared = Arc::clone(&shared);
@@ -149,7 +175,7 @@ impl CaptureInput {
             let name = spec.title.clone();
             thread::Builder::new()
                 .name(format!("live-bus-{}", id.raw()))
-                .spawn(move || bus_loop(&bus, &pipeline, &shared, &audio, &name))
+                .spawn(move || bus_loop(&bus, &pipeline, &shared, &audio, &name, redact.as_ref()))
                 .map_err(|e| MediaError::Gst(format!("thread do bus: {e}")))?
         };
 
@@ -255,6 +281,39 @@ fn build(
 
     match &spec.video {
         None => {}
+        Some(LiveVideo::Url(uri)) => {
+            let decoder = make("uridecodebin")?;
+            decoder.set_property("uri", uri.trim());
+            pipeline.add(&decoder)?;
+            let b = Arc::clone(branches);
+            let s = Arc::clone(shared);
+            decoder.connect_pad_added(move |_, pad| {
+                if let Err(e) = b.on_pad_added(pad) {
+                    tracing::error!("falha ao montar ramo do stream: {e}");
+                    *s.state.lock() = PlaybackState::Error(e.to_string());
+                }
+            });
+        }
+        Some(LiveVideo::NdiName { name, address }) => {
+            let src = make("ndisrc")?;
+            if !name.trim().is_empty() {
+                src.set_property("ndi-name", name.trim());
+            }
+            if !address.trim().is_empty() {
+                src.set_property("url-address", address.trim());
+            }
+            let demux = make("ndisrcdemux")?;
+            pipeline.add_many([&src, &demux])?;
+            src.link(&demux)?;
+            let b = Arc::clone(branches);
+            let s = Arc::clone(shared);
+            demux.connect_pad_added(move |_, pad| {
+                if let Err(e) = b.on_pad_added(pad) {
+                    tracing::error!("falha ao montar ramo do NDI: {e}");
+                    *s.state.lock() = PlaybackState::Error(e.to_string());
+                }
+            });
+        }
         Some(LiveVideo::ColorBars) => {
             let src = make("videotestsrc")?;
             src.set_property("is-live", true);
@@ -351,9 +410,14 @@ fn bus_loop(
     shared: &Shared,
     audio: &sintonia_core::audio::SharedAudioRing,
     name: &str,
+    redact: Option<&(String, String)>,
 ) {
     use gst::MessageView;
 
+    let clean = |text: String| match redact {
+        Some((url, label)) if !url.is_empty() => text.replace(url.as_str(), label),
+        _ => text,
+    };
     let mut retry_at: Option<Instant> = None;
     while !shared.stop.load(Ordering::Acquire) {
         if let Some(at) = retry_at
@@ -378,8 +442,9 @@ fn bus_loop(
         };
         match msg.view() {
             MessageView::Error(err) => {
-                let text = err.error().to_string();
-                tracing::error!(input = name, debug = ?err.debug(), "erro na entrada ao vivo: {text}");
+                let text = clean(err.error().to_string());
+                let detalhe = err.debug().map(|d| clean(d.to_string()));
+                tracing::error!(input = name, ?detalhe, "erro na entrada ao vivo: {text}");
                 *shared.state.lock() = PlaybackState::Error(text);
                 retry_at.get_or_insert(Instant::now() + RETRY_EVERY);
             }

@@ -386,6 +386,27 @@ impl Engine {
 
     // ------------------------------------------------------------ captura
 
+    /// Procura os dispositivos de novo (reinicia o monitor e a descoberta NDI),
+    /// em segundo plano. A lista fica vazia por alguns instantes.
+    pub fn refresh_devices(&self) {
+        let old = self.inner.devices.lock().take();
+        let weak = Arc::downgrade(&self.inner);
+        let spawned = thread::Builder::new()
+            .name("sintonia-dispositivos".into())
+            .spawn(move || {
+                drop(old);
+                let watcher = DeviceWatcher::start();
+                if let Some(inner) = weak.upgrade()
+                    && !inner.stop.load(Ordering::Acquire)
+                {
+                    *inner.devices.lock() = Some(watcher);
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!("não foi possível procurar dispositivos: {e}");
+        }
+    }
+
     /// O monitor de dispositivos já terminou de iniciar.
     pub fn devices_ready(&self) -> bool {
         self.inner.devices.lock().is_some()
@@ -493,6 +514,30 @@ impl Engine {
             Some(VideoChoice::ColorBars) => {
                 names.push("Barras de cor".into());
                 (InputKind::Generator, Some(LiveVideo::ColorBars))
+            }
+            Some(VideoChoice::Url(url)) => {
+                sintonia_core::capture::validate_stream_url(url)
+                    .map_err(EngineError::InvalidCapture)?;
+                names.push(stream_label(url));
+                (
+                    InputKind::Stream,
+                    Some(LiveVideo::Url(url.trim().to_owned())),
+                )
+            }
+            Some(VideoChoice::NdiSource { name, address }) => {
+                let label = if name.trim().is_empty() {
+                    address.trim()
+                } else {
+                    name.trim()
+                };
+                names.push(format!("{label} (NDI)"));
+                (
+                    InputKind::Ndi,
+                    Some(LiveVideo::NdiName {
+                        name: name.trim().to_owned(),
+                        address: address.trim().to_owned(),
+                    }),
+                )
             }
             Some(VideoChoice::Device(key)) => {
                 let (dev, handle) = self.device(key)?;
@@ -1148,6 +1193,22 @@ impl Drop for Engine {
             let _ = t.join();
         }
     }
+}
+
+/// Nome curto de um stream para o título da entrada ("SRT 192.168.0.10:9000").
+fn stream_label(url: &str) -> String {
+    let url = url.trim();
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or(rest);
+    let host = if host.is_empty() || host.starts_with(':') {
+        format!("porta {}", host.trim_start_matches(':'))
+    } else {
+        host.to_owned()
+    };
+    // Só protocolo e servidor: o caminho pode ter a chave do stream.
+    format!("{} · {host}", scheme.to_ascii_uppercase())
 }
 
 /// Espaço livre no disco de `dir` (ou da pasta existente mais próxima).

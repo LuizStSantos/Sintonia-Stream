@@ -25,16 +25,18 @@ pub(crate) enum AddTab {
     Camera,
     Blackmagic,
     Ndi,
+    Stream,
     Audio,
     Gerador,
 }
 
 impl AddTab {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Arquivo,
         Self::Camera,
         Self::Blackmagic,
         Self::Ndi,
+        Self::Stream,
         Self::Audio,
         Self::Gerador,
     ];
@@ -45,6 +47,7 @@ impl AddTab {
             Self::Camera => "Câmera",
             Self::Blackmagic => "Blackmagic",
             Self::Ndi => "NDI",
+            Self::Stream => "Stream / URL",
             Self::Audio => "Microfone / Áudio",
             Self::Gerador => "Gerador",
         }
@@ -56,6 +59,7 @@ impl AddTab {
             Self::Camera => "webcams USB, câmeras virtuais e placas de captura",
             Self::Blackmagic => "DeckLink, UltraStudio e Intensity (SDI/HDMI)",
             Self::Ndi => "fontes NDI na rede local",
+            Self::Stream => "SRT, RTMP, RTSP, HLS, HTTP e UDP",
             Self::Audio => "entrada P2, microfone USB, placa de som, ASIO",
             Self::Gerador => "barras de cor e tom de teste",
         }
@@ -67,6 +71,7 @@ impl AddTab {
             Self::Camera => kind_icon(InputKind::Camera),
             Self::Blackmagic => kind_icon(InputKind::Blackmagic),
             Self::Ndi => kind_icon(InputKind::Ndi),
+            Self::Stream => kind_icon(InputKind::Stream),
             Self::Audio => kind_icon(InputKind::AudioDevice),
             Self::Gerador => kind_icon(InputKind::Generator),
         }
@@ -78,7 +83,7 @@ impl AddTab {
             Self::Blackmagic => Some(DeviceCategory::Blackmagic),
             Self::Ndi => Some(DeviceCategory::Ndi),
             Self::Audio => Some(DeviceCategory::Audio),
-            Self::Arquivo | Self::Gerador => None,
+            Self::Arquivo | Self::Gerador | Self::Stream => None,
         }
     }
 
@@ -94,14 +99,15 @@ impl AddTab {
                  (driver da placa) e reinicie o Sintonia Stream."
             }
             Self::Ndi => {
-                "Nenhuma fonte NDI na rede. Instale o NDI Tools/NDI Runtime e confira se o \
-                 emissor está na mesma rede. As fontes aparecem aqui sozinhas."
+                "Nenhuma fonte NDI encontrada ainda. Clique em Atualizar para procurar de novo, \
+                 confira se o NDI Tools/NDI Runtime está instalado e se o emissor está na mesma \
+                 rede — ou digite a fonte abaixo."
             }
             Self::Audio => {
                 "Nenhum dispositivo de áudio encontrado. Conecte o microfone (P2 ou USB) ou \
                  a interface de áudio."
             }
-            Self::Arquivo | Self::Gerador => "",
+            Self::Arquivo | Self::Gerador | Self::Stream => "",
         }
     }
 }
@@ -122,7 +128,27 @@ pub(crate) struct AddInputDialog {
     generator: Generator,
     devices: Vec<CaptureDevice>,
     refreshed: Option<Instant>,
+    /// Endereço do stream (aba Stream / URL).
+    url: String,
+    /// Fonte NDI digitada (quando não aparece na lista).
+    ndi_name: String,
+    ndi_addr: String,
+    /// A descoberta NDI já foi reiniciada ao abrir a aba (uma vez por janela).
+    ndi_kicked: bool,
 }
+
+/// Exemplos da aba Stream / URL: (rótulo, endereço).
+const STREAM_EXAMPLES: [(&str, &str); 6] = [
+    (
+        "SRT · receber (OBS → Sintonia)",
+        "srt://:9000?mode=listener",
+    ),
+    ("SRT · buscar de um servidor", "srt://servidor:9000"),
+    ("RTMP · buscar de um servidor", "rtmp://servidor/app/stream"),
+    ("RTSP · câmera IP", "rtsp://camera.local:554/stream1"),
+    ("HLS · link .m3u8", "https://servidor/ao-vivo/index.m3u8"),
+    ("UDP · MPEG-TS", "udp://0.0.0.0:5000"),
+];
 
 impl AddInputDialog {
     pub(crate) fn new(tab: AddTab) -> Self {
@@ -134,6 +160,10 @@ impl AddInputDialog {
             generator: Generator::BarsAndTone,
             devices: Vec::new(),
             refreshed: None,
+            url: String::new(),
+            ndi_name: String::new(),
+            ndi_addr: String::new(),
+            ndi_kicked: false,
         }
     }
 
@@ -164,7 +194,12 @@ impl AddInputDialog {
             self.tab = tab;
             self.selected = None;
             self.title.clear();
-            self.audio = AudioChoice::None;
+            // Stream e NDI trazem o áudio junto.
+            self.audio = if matches!(tab, AddTab::Stream | AddTab::Ndi) {
+                AudioChoice::Embedded
+            } else {
+                AudioChoice::None
+            };
         }
     }
 
@@ -226,6 +261,19 @@ impl AddInputDialog {
             AddTab::Audio => CaptureRequest {
                 video: None,
                 audio: AudioChoice::Device(self.selected.clone()?),
+                title,
+            },
+            AddTab::Stream => CaptureRequest {
+                video: Some(VideoChoice::Url(self.url.trim().to_owned())),
+                audio: self.audio.clone(),
+                title,
+            },
+            AddTab::Ndi if self.selected.is_none() => CaptureRequest {
+                video: Some(VideoChoice::NdiSource {
+                    name: self.ndi_name.trim().to_owned(),
+                    address: self.ndi_addr.trim().to_owned(),
+                }),
+                audio: self.audio.clone(),
                 title,
             },
             AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi => CaptureRequest {
@@ -390,9 +438,41 @@ impl AddInputDialog {
                 ui.add_space(14.0);
                 self.title_row(ui, "Gerador");
             }
+            AddTab::Stream => self.stream_tab(ui, app),
             AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi | AddTab::Audio => {
+                // NDI: a descoberta pode demorar ou "dormir"; ao abrir a aba sem
+                // nenhuma fonte, procura de novo uma vez.
+                if self.tab == AddTab::Ndi
+                    && !self.ndi_kicked
+                    && app.engine.devices_ready()
+                    && !self
+                        .devices
+                        .iter()
+                        .any(|d| d.category == DeviceCategory::Ndi)
+                {
+                    self.ndi_kicked = true;
+                    app.engine.refresh_devices();
+                    self.refreshed = None;
+                }
                 self.device_list(ui, app);
-                if self.selected.is_some() {
+                let manual_ndi = self.tab == AddTab::Ndi
+                    && self.selected.is_none()
+                    && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
+                if self.tab == AddTab::Ndi {
+                    ui.add_space(10.0);
+                    self.ndi_manual(ui);
+                }
+                if manual_ndi {
+                    ui.add_space(8.0);
+                    let hint = if self.ndi_name.trim().is_empty() {
+                        self.ndi_addr.trim().to_owned()
+                    } else {
+                        self.ndi_name.trim().to_owned()
+                    };
+                    self.title_row(ui, &hint);
+                    ui.add_space(6.0);
+                    self.audio_row(ui, app);
+                } else if self.selected.is_some() {
                     ui.add_space(12.0);
                     let hint = self
                         .selected_device()
@@ -434,16 +514,26 @@ impl AddInputDialog {
                     None,
                     true,
                 )
-                .on_hover_text("Procurar de novo (a lista também se atualiza sozinha)")
+                .on_hover_text(
+                    "Procurar de novo (reinicia a busca de câmeras, placas e fontes NDI)",
+                )
                 .clicked()
                 {
-                    self.refresh(app, true);
+                    app.engine.refresh_devices();
+                    self.refreshed = None;
                 }
             });
         });
         ui.add_space(4.0);
-        let list_h =
-            (ui.available_height() - if self.selected.is_some() { 110.0 } else { 0.0 }).max(90.0);
+        // Espaço embaixo da lista: título/áudio (110) e, no NDI, a fonte digitada (64).
+        let manual_ndi = self.tab == AddTab::Ndi
+            && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
+        let below = if self.selected.is_some() || manual_ndi {
+            110.0
+        } else {
+            0.0
+        } + if self.tab == AddTab::Ndi { 76.0 } else { 0.0 };
+        let list_h = (ui.available_height() - below).max(90.0);
         egui::Frame::new()
             .fill(color::bg())
             .stroke(egui::Stroke::new(1.0, color::border()))
@@ -552,10 +642,101 @@ impl AddInputDialog {
     }
 
     /// Escolha do áudio da câmera: embutido, nenhum, um dispositivo ou outra entrada.
+    /// NDI que não aparece na lista: nome da fonte e/ou IP:porta.
+    fn ndi_manual(&mut self, ui: &mut Ui) {
+        super::section(ui, "NÃO APARECE? DIGITE A FONTE");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            let w = (ui.available_width() - 8.0) / 2.0;
+            let name = ui.add(
+                egui::TextEdit::singleline(&mut self.ndi_name)
+                    .hint_text("MÁQUINA (Fonte)")
+                    .desired_width(w),
+            );
+            let addr = ui.add(
+                egui::TextEdit::singleline(&mut self.ndi_addr)
+                    .hint_text("IP:porta (opcional), ex.: 192.168.0.20:5961")
+                    .font(egui::FontId::monospace(12.5))
+                    .desired_width(w),
+            );
+            if name.changed() || addr.changed() {
+                // Digitar uma fonte desfaz a escolha da lista.
+                self.selected = None;
+                if self.audio == AudioChoice::None {
+                    self.audio = AudioChoice::Embedded;
+                }
+            }
+        });
+    }
+
+    /// Aba Stream / URL: exemplos, endereço e validação.
+    fn stream_tab(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        super::section(ui, "EXEMPLOS (CLIQUE PARA USAR)");
+        ui.add_space(4.0);
+        egui::Grid::new("stream_examples")
+            .num_columns(3)
+            .spacing([6.0, 6.0])
+            .show(ui, |ui| {
+                for (i, (label, url)) in STREAM_EXAMPLES.iter().enumerate() {
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(*label).size(12.5))
+                                .min_size(vec2(180.0, 28.0)),
+                        )
+                        .on_hover_text(*url)
+                        .clicked()
+                    {
+                        self.url = (*url).to_owned();
+                    }
+                    if i % 3 == 2 {
+                        ui.end_row();
+                    }
+                }
+            });
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                vec2(70.0, 24.0),
+                egui::Label::new(RichText::new("Endereço").color(color::text_dim())),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.url)
+                    .hint_text("srt://… · rtmp://… · rtsp://… · https://….m3u8 · udp://…")
+                    .font(egui::FontId::monospace(12.5))
+                    .desired_width(ui.available_width()),
+            );
+        });
+        let check = if self.url.trim().is_empty() {
+            None
+        } else {
+            sintonia_engine::core::capture::validate_stream_url(&self.url).err()
+        };
+        if let Some(err) = check {
+            ui.add_space(2.0);
+            ui.label(RichText::new(err).small().color(color::warning()));
+        }
+        ui.add_space(8.0);
+        self.title_row(ui, "nome da entrada");
+        ui.add_space(6.0);
+        self.audio_row(ui, app);
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(
+                "Para receber do OBS, use SRT em modo ouvinte (o OBS envia para srt://IP-deste-PC:9000). \
+                 RTMP é buscado de um servidor (ex.: MediaMTX). Se o endereço tiver chave, ela não \
+                 aparece na lista de entradas.",
+            )
+            .small()
+            .color(color::text_dim()),
+        );
+    }
+
     fn audio_row(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        let embedded = self
-            .selected_device()
-            .is_some_and(|d| d.category.has_embedded_audio());
+        let embedded = matches!(self.tab, AddTab::Stream)
+            || (self.tab == AddTab::Ndi && self.selected.is_none())
+            || self
+                .selected_device()
+                .is_some_and(|d| d.category.has_embedded_audio());
         let mics: Vec<(String, String)> = self
             .devices
             .iter()
@@ -576,6 +757,7 @@ impl AddInputDialog {
                 AudioChoice::None => "Sem áudio".to_owned(),
                 AudioChoice::Embedded => match self.tab {
                     AddTab::Ndi => "Áudio do NDI".to_owned(),
+                    AddTab::Stream => "Áudio do stream".to_owned(),
                     _ => "Áudio embutido (SDI/HDMI)".to_owned(),
                 },
                 AudioChoice::Tone => "Tom de 1 kHz".to_owned(),

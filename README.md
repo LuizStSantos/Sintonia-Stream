@@ -17,7 +17,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);
   - **Blackmagic**: DeckLink, UltraStudio e Intensity, com o áudio SDI/HDMI embutido
     (precisa do driver *Blackmagic Desktop Video*);
-  - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*);
+  - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*); se uma
+    fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte;
+  - **Stream / URL**: **SRT** (inclusive recebendo do OBS em modo ouvinte,
+    `srt://:9000?mode=listener`), **RTMP** buscado de um servidor, **RTSP** (câmeras
+    IP), **HLS/HTTP** (`.m3u8`) e **UDP** (MPEG-TS). Chaves no endereço não aparecem
+    na lista de entradas;
   - **Microfone / Áudio**: entrada P2, microfone USB, placa de som (WASAPI, Core Audio,
     PulseAudio/PipeWire) e interfaces **ASIO**;
   - **Gerador**: barras de cor e tom de 1 kHz para testes.
@@ -26,11 +31,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   dispositivo** (ex.: webcam + microfone P2) ou de uma **entrada de áudio** já
   adicionada (botão direito na câmera → *Áudio desta entrada*): o som passa a seguir
   o vídeo da câmera. Se o sinal cair, a entrada mostra o aviso e reconecta sozinha.
+  Qualquer entrada pode ser **renomeada** (duplo clique no nome ou botão direito → *Renomear*).
 - **Preview / Output** — clique numa entrada para mandá-la ao **Preview** (verde);
   **Quick Play** faz a transição para o **Output** (vermelho) e os dois trocam de
   lugar, como num switcher profissional.
-- **Transições** — Cut, Fade, Wipe, Slide e Zoom em 4 botões configuráveis
-  (efeito + duração), **T-bar** para transição manual e **FTB** (Fade To Black).
+- **Transições** (coluna no modelo do vMix) — Quick Play e Cut, 4 botões com seta ▾
+  para escolher o efeito (Cut, Fade, Wipe, Slide, Zoom) e a duração, **FTB** (Fade To
+  Black) e a **T-bar** embaixo para transição manual.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
   coluna fina. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
@@ -40,7 +47,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   LRA e pico real, normaliza devagar e, se quiser, limita o pico real.
 - **Ouvir no computador** — o master toca nos fones/caixas do PC (botão de fone no
   mixer; dispositivo em Configurações → Áudio).
-- **Transmitir** — até **3 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
+- **Transmitir** — até **5 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
   atalhos para YouTube, Twitch e Facebook, qualidade própria por destino e
   **reconexão automática**. Botão dividido como no vMix: liga/desliga tudo, e a
   seta abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
@@ -48,10 +55,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
   (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar
   junto com a transmissão e aviso de pouco espaço em disco.
+- **Barra inferior e status** — engrenagem ao lado de cada botão (como no vMix),
+  **foto do Output** em PNG, **cadeado** que trava os controles contra clique
+  acidental e linha de status com formato, FPS, render, **CPU**, quadros perdidos e
+  loudness do master.
 - **Tema escuro e claro** (menu Exibir), atalhos de teclado e diagnóstico do
   GStreamer (Ajuda → Diagnóstico).
 
-![No ar: Transmitir ativo (1 de 3 destinos), Câmera 2 no Output e Câmera 1 de volta ao Preview](docs/tela-ao-vivo.png)
+![No ar: Transmitir ativo, Câmera 2 no Output e Câmera 1 de volta ao Preview](docs/tela-ao-vivo.png)
 
 ### Atalhos
 

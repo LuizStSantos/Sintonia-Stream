@@ -15,6 +15,7 @@ chrono.workspace = true
 eframe.workspace = true
 egui.workspace = true
 rfd.workspace = true
+pollster.workspace = true
 tracing.workspace = true
 
 [lints]

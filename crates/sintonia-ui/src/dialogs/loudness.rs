@@ -8,7 +8,7 @@ use sintonia_engine::core::time::format_hms;
 use super::{loudness_color, paint_loudness_bar};
 use crate::app::SintoniaApp;
 use crate::theme::{self, color};
-use crate::widgets::paint_vertical_meter;
+use crate::widgets::{fixed_text, paint_vertical_meter};
 
 fn reading(ui: &mut Ui, label: &str, value: String, c: egui::Color32) {
     ui.horizontal(|ui| {
@@ -72,33 +72,65 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
 
         ui.horizontal_top(|ui| {
             let h = 230.0;
+            // Colunas de largura fixa: os números embaixo das barras mudam o tempo
+            // todo (−9.8, −15.3, −∞) e não podem empurrar o resto da janela.
+            const COL: f32 = 46.0;
+            let small = egui::FontId::proportional(11.0);
+            let mono = egui::FontId::monospace(11.0);
             // Pico (dBFS)
             ui.vertical(|ui| {
-                ui.label(RichText::new("dBFS").small().color(color::text_dim()));
-                let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
-                paint_vertical_meter(ui, r, mixer.master_levels);
+                ui.set_width(COL);
+                fixed_text(
+                    ui,
+                    vec2(COL, 16.0),
+                    "dBFS",
+                    small.clone(),
+                    color::text_dim(),
+                    egui::Align2::CENTER_CENTER,
+                );
+                ui.horizontal(|ui| {
+                    ui.add_space((COL - 26.0) / 2.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
+                    paint_vertical_meter(ui, r, mixer.master_levels);
+                });
                 let peak = mixer.master_levels[0].max(mixer.master_levels[1]);
-                ui.label(
-                    RichText::new(format_db(Some(linear_to_db(peak))))
-                        .monospace()
-                        .size(11.0),
+                fixed_text(
+                    ui,
+                    vec2(COL, 16.0),
+                    format_db(Some(linear_to_db(peak))),
+                    mono.clone(),
+                    color::text(),
+                    egui::Align2::CENTER_CENTER,
                 );
             });
             // Loudness de curto prazo com faixa do alvo
             ui.vertical(|ui| {
-                ui.label(RichText::new("LUFS").small().color(color::text_dim()));
-                let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
-                paint_loudness_bar(
+                ui.set_width(COL);
+                fixed_text(
                     ui,
-                    r,
-                    l.short_term,
-                    Some((config.target.integrated_lufs, config.target.tolerance_lu)),
+                    vec2(COL, 16.0),
+                    "LUFS",
+                    small.clone(),
+                    color::text_dim(),
+                    egui::Align2::CENTER_CENTER,
                 );
-                ui.label(
-                    RichText::new(format_db(l.short_term))
-                        .monospace()
-                        .size(11.0)
-                        .color(color::info()),
+                ui.horizontal(|ui| {
+                    ui.add_space((COL - 26.0) / 2.0);
+                    let (r, _) = ui.allocate_exact_size(vec2(26.0, h), Sense::hover());
+                    paint_loudness_bar(
+                        ui,
+                        r,
+                        l.short_term,
+                        Some((config.target.integrated_lufs, config.target.tolerance_lu)),
+                    );
+                });
+                fixed_text(
+                    ui,
+                    vec2(COL, 16.0),
+                    format_db(l.short_term),
+                    mono,
+                    color::info(),
+                    egui::Align2::CENTER_CENTER,
                 );
             });
             ui.add_space(6.0);
@@ -108,11 +140,14 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
                     ui.label(RichText::new("Integrado (I)").color(color::text_dim()));
                     let c = loudness_color(l.in_target());
                     ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new(format_db(l.integrated))
-                                .monospace()
-                                .size(32.0)
-                                .color(c),
+                        // Largura fixa para "−15.4", "−9.8" ou "—": a unidade não dança.
+                        fixed_text(
+                            ui,
+                            vec2(118.0, 40.0),
+                            format_db(l.integrated),
+                            egui::FontId::monospace(32.0),
+                            c,
+                            egui::Align2::LEFT_CENTER,
                         );
                         ui.label(RichText::new(config.standard.unit()).color(color::text_dim()));
                     });
@@ -123,9 +158,18 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
                             config.target.tolerance_lu
                         ),
                         Some(false) => "Fora do alvo".to_owned(),
-                        None => "Medindo… (precisa de alguns segundos de áudio)".to_owned(),
+                        None => "Medindo… (alguns segundos de áudio)".to_owned(),
                     };
-                    ui.label(RichText::new(status).small().color(c));
+                    // Uma linha só, sempre da mesma altura (quebrar mudava a altura da janela).
+                    let w = ui.available_width();
+                    fixed_text(
+                        ui,
+                        vec2(w, 16.0),
+                        status,
+                        egui::FontId::proportional(11.0),
+                        c,
+                        egui::Align2::LEFT_CENTER,
+                    );
                 });
                 ui.add_space(4.0);
                 reading(
@@ -178,7 +222,14 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
             {
                 app.engine.set_master_volume(v);
             }
-            ui.label(RichText::new(format_db(Some(linear_to_db(v)))).monospace());
+            fixed_text(
+                ui,
+                vec2(52.0, 20.0),
+                format_db(Some(linear_to_db(v))),
+                egui::FontId::monospace(12.5),
+                color::text(),
+                egui::Align2::RIGHT_CENTER,
+            );
         });
         ui.add_space(4.0);
         ui.horizontal(|ui| {

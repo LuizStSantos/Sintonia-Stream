@@ -41,6 +41,7 @@ eframe = { version = "0.37", default-features = false, features = [
 ] }
 egui = "0.37"
 rfd = "0.18"
+pollster = "0.4"
 
 # Infra
 anyhow = "1"

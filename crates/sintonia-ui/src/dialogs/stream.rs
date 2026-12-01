@@ -1,4 +1,4 @@
-//! Janela Transmissão (3 destinos, no fluxo do vMix).
+//! Janela Transmissão (5 destinos, no fluxo do vMix).
 
 use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use sintonia_engine::core::settings::{
@@ -127,7 +127,7 @@ impl StreamDialog {
             let (dot, status) = status_line(&info);
             let selected = self.selected == i;
             let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 64.0), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
             let painter = ui.painter_at(rect.expand(1.0));
             let fill = if selected {
                 color::panel_2()
@@ -150,7 +150,7 @@ impl StreamDialog {
                 ),
                 StrokeKind::Inside,
             );
-            let badge = egui::Rect::from_min_size(rect.min + vec2(10.0, 10.0), vec2(22.0, 22.0));
+            let badge = egui::Rect::from_min_size(rect.min + vec2(10.0, 8.0), vec2(22.0, 22.0));
             painter.rect_filled(badge, CornerRadius::same(6), color::bg());
             painter.text(
                 badge.center(),
@@ -187,7 +187,7 @@ impl StreamDialog {
             status_dot(ui, pos2(rect.max.x - 14.0, badge.center().y), dot);
             paint_fit_text(
                 &painter,
-                pos2(rect.min.x + 12.0, rect.max.y - 14.0),
+                pos2(rect.min.x + 12.0, rect.max.y - 12.0),
                 egui::Align2::LEFT_CENTER,
                 status,
                 egui::FontId::monospace(11.0),
@@ -197,15 +197,17 @@ impl StreamDialog {
             if response.clicked() {
                 self.selected = i;
             }
-            ui.add_space(6.0);
+            ui.add_space(5.0);
         }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.label(
-                RichText::new("Cada destino tem sua própria qualidade. Se um cair, os outros continuam no ar.")
-                    .small()
-                    .color(color::text_dim()),
-            );
-        });
+        // No fluxo (logo abaixo dos cartões): nunca por cima do último destino.
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "Cada destino tem sua própria qualidade. Se um cair, os outros continuam no ar.",
+            )
+            .small()
+            .color(color::text_dim()),
+        );
     }
 
     fn form(&mut self, ui: &mut Ui, app: &mut SintoniaApp) {

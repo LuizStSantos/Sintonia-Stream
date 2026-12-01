@@ -116,6 +116,17 @@ impl SintoniaApp {
 
         // ---- cabeçalho: número + título
         let header = Rect::from_min_size(rect.min, vec2(box_w, HEADER_H));
+        let header_response = ui.interact(
+            header,
+            ui.scope_id().with(("header", info.id.raw())),
+            Sense::click(),
+        );
+        if header_response
+            .on_hover_text("Duplo clique para renomear")
+            .double_clicked()
+        {
+            self.renaming = Some((info.id, info.title.clone()));
+        }
         painter.rect_filled(
             header,
             CornerRadius::ZERO,
@@ -463,6 +474,10 @@ impl SintoniaApp {
             if let Some(dir) = info.path.parent() {
                 crate::platform::open_folder(dir);
             }
+        }
+        if MenuItem::new("Renomear…").show(ui).clicked() {
+            ui.close();
+            self.renaming = Some((info.id, info.title.clone()));
         }
         if MenuItem::new("Fechar entrada")
             .icon(Icon::Close)

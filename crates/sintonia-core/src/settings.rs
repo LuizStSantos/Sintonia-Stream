@@ -12,7 +12,7 @@ use crate::loudness::{LoudnessConfig, LoudnessMode, LoudnessStandard, LoudnessTa
 use crate::transition::{TransitionConfig, TransitionKind};
 
 /// Quantidade de destinos de transmissão simultâneos (como no vMix).
-pub const STREAM_DESTINATIONS: usize = 3;
+pub const STREAM_DESTINATIONS: usize = 5;
 
 /// Raiz das configurações.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -157,7 +157,7 @@ impl Settings {
                 });
             }
         };
-        let settings: Self = toml::from_str(&text).map_err(|e| CoreError::InvalidSettings {
+        let mut settings: Self = toml::from_str(&text).map_err(|e| CoreError::InvalidSettings {
             path: path.to_owned(),
             message: e.to_string(),
         })?;
@@ -168,7 +168,16 @@ impl Settings {
                 path: path.to_owned(),
                 message: e.to_string(),
             })?;
+        settings.normalize();
         Ok(settings)
+    }
+
+    /// Ajusta configurações de versões anteriores ao formato atual (ex.: sempre
+    /// `STREAM_DESTINATIONS` destinos — arquivos antigos tinham 3).
+    pub fn normalize(&mut self) {
+        self.stream
+            .destinations
+            .resize_with(STREAM_DESTINATIONS, StreamDestination::default);
     }
 
     /// Carrega do disco; em caso de erro registra um aviso e usa o padrão.
@@ -692,6 +701,21 @@ impl Default for RecordingSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_settings_get_five_destinations() {
+        let dir = std::env::temp_dir().join(format!("sintonia-norm-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let path = dir.join("settings.toml");
+        let mut old = Settings::default();
+        old.stream.destinations.truncate(3);
+        old.stream.destinations[0].url = "rtmp://exemplo/live".into();
+        std::fs::write(&path, toml::to_string(&old).expect("toml")).expect("grava");
+        let loaded = Settings::load(&path).expect("carrega");
+        assert_eq!(loaded.stream.destinations.len(), STREAM_DESTINATIONS);
+        assert_eq!(loaded.stream.destinations[0].url, "rtmp://exemplo/live");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn roundtrip_toml() {

@@ -24,6 +24,13 @@ impl Source {
         }
     }
 
+    pub fn set_title(&mut self, title: &str) {
+        match self {
+            Self::File(f) => f.set_title(title),
+            Self::Live(l) => l.set_title(title),
+        }
+    }
+
     pub fn source_handle(&self) -> SourceHandle {
         match self {
             Self::File(f) => f.source_handle(),

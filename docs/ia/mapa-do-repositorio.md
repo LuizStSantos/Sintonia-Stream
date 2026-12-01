@@ -1,0 +1,226 @@
+# Mapa do repositório — Sintonia Stream
+
+Índice gerado por `python3 scripts/mapa/mapa.py` (não edite à mão). É um guia de
+navegação: confirme sempre no código antes de mudar algo.
+
+## Como achar algo rápido
+
+```sh
+python3 scripts/mapa/mapa.py --buscar "Quick Play"   # texto que aparece na tela
+python3 scripts/mapa/mapa.py --buscar loudness       # arquivo, função ou tipo
+python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
+```
+
+- **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
+- **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
+- **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
+- **Índice completo** (símbolos e 377 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+
+## Linguagens
+
+- Rust: 70 arquivos
+- Markdown: 19 arquivos
+- TOML: 13 arquivos
+- Shell: 8 arquivos
+- Outro: 7 arquivos
+- YAML: 5 arquivos
+- Python: 3 arquivos
+- Desktop: 1 arquivos
+- PowerShell: 1 arquivos
+
+## `crates/sintonia-core/` — Tipos de domínio compartilhados por todas as crates do Sintonia Stream.
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `new` |
+| `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `AudioChoice` · `CaptureRequest` · `label` |
+| `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
+| `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `new` · `validate` · `fps` · `frame_duration` |
+| `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `VideoFrame` · `FrameSlot` · `new` · `solid` · `black` · `width` |
+| `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
+| `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
+| `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
+| `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` · `StreamService` |
+| `src/state.rs` | Snapshots de estado consumidos pela interface. | `InputKind` · `PlaybackState` · `InputInfo` · `OutputState` · `OutputInfo` · `TransitionStatus` |
+| `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
+| `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `label` · `new` · `duration` |
+
+## `crates/sintonia-engine/` — Fachada única usada pela interface. Orquestra:
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
+| `src/engine.rs` | Implementação da engine. | `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `Engine` · `new` · `format` |
+| `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
+| `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
+| `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
+| `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
+| `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
+
+## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` | Utilitários para gerar mídia sintética em testes de outras crates. |  |
+| `examples/depurar_ao_vivo.rs` | Diagnóstico: fluxo de áudio/vídeo de uma entrada ao vivo (gerador). | `main` |
+| `examples/depurar_loop.rs` | Diagnóstico: imprime o estado de uma entrada em loop a cada 50 ms. | `main` |
+| `examples/fluxo_audio.rs` | Diagnóstico: consome o áudio de uma entrada em tempo real e mostra quantas | `main` |
+| `examples/listar_dispositivos.rs` | Lista os dispositivos de captura encontrados (câmeras, Blackmagic, NDI, áudio). | `main` |
+| `src/branch.rs` | Ramos comuns a todas as entradas. | `Branches` · `Heads` · `on_pad_added` · `attach_video` · `attach_audio` · `link_pad` |
+| `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `id` |
+| `src/devices.rs` | Descoberta de dispositivos de captura (câmeras, placas, NDI, áudio). | `DeviceHandle` · `DeviceWatcher` · `name` · `start` · `devices` |
+| `src/error.rs` | Erros das entradas de mídia. | `MediaResult` · `MediaError` |
+| `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
+| `src/lib.rs` | Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes | `init` · `gstreamer_version` · `capture_support` · `missing_elements` |
+| `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_test_image` |
+| `src/util.rs` | Utilitários GStreamer internos. | `make` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `sample_to_f32` · `pad_media_type` |
+| `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
+| `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `image_input_shows_frame` · `missing_file_is_reported` |
+
+## `crates/sintonia-mixer/` — Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix.
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `blend` · `wipe` · `slide` · `zoom` |
+| `src/lib.rs` | Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix. |  |
+| `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
+| `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `format` · `events` |
+| `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
+| `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` |
+
+## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `src/encoder.rs` | Seleção e configuração de encoders H.264/AAC por plataforma. | `VideoEncoderSpec` · `AudioEncoderSpec` · `available_video_encoders` · `available_audio_encoders` · `select_video_encoder` · `select_audio_encoder` |
+| `src/error.rs` | Erros das saídas. | `OutputResult` · `OutputError` |
+| `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e |  |
+| `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `audio_output_devices` · `start` · `feeder` · `set_volume` |
+| `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `start` · `feeder` |
+| `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` · `split_recording_creates_parts_and_scales` |
+
+## `crates/sintonia-ui/` — Interface gráfica do Sintonia Stream, inspirada no layout clássico de
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `assets/fonts/OFL-IBMPlex.txt` |  |  |
+| `assets/fonts/OFL-SpaceGrotesk.txt` |  |  |
+| `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
+| `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
+| `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
+| `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_add_input` · `open_stream_dialog` · `open_recording_dialog` · `open_settings` · `show_dialogs` |
+| `src/dialogs/recording.rs` | Janela Gravação. | `RecordingDialog` · `new` · `show` |
+| `src/dialogs/settings.rs` | Janela Configurações: menu lateral com páginas (como o vMix). | `SettingsPage` · `SettingsDialog` · `new` · `show` |
+| `src/dialogs/stream.rs` | Janela Transmissão (5 destinos, no fluxo do vMix). | `StreamDialog` · `status_line` · `new` · `show` |
+| `src/icons.rs` | Ícones vetoriais desenhados com o `Painter` do egui. | `Icon` · `kind_icon` · `paint` |
+| `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `native_options` · `run` |
+| `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `toggle` · `shortcut` |
+| `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
+| `src/panels/bottom_bar.rs` | Barra inferior: Adicionar Entrada, Gravar, Transmitir (com menu de destinos) | `bottom_bar` |
+| `src/panels/inputs.rs` | Lista de entradas (caixas com miniatura, tally e botões rápidos). | `inputs_area` · `input_title` |
+| `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
+| `src/panels/mod.rs` | Painéis da janela principal. |  |
+| `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
+| `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_folder` · `take` |
+| `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
+| `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
+| `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `retain_thumbs` · `preview` |
+| `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
+| `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `error` · `show` |
+| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `labeled_button` · `switcher_button` · `icon_button` · `indicator` · `icon_label` · `fit_text` |
+
+## `apps/sintonia-stream/` — Sintonia Stream — ponto de entrada do aplicativo.
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `build.rs` | Script de build do executável. | `main` |
+| `src/main.rs` | Sintonia Stream — ponto de entrada do aplicativo. | `init_logging` · `fatal` · `main` |
+
+## `(raiz)/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `.editorconfig` |  |  |
+| `.gitignore` |  |  |
+| `CHANGELOG.md` | Changelog |  |
+| `CLAUDE.md` | Sintonia Stream — guia para a IA |  |
+| `CONTRIBUTING.md` | Como contribuir |  |
+| `Cargo.toml` | --------------------------------------------------------------------------- |  |
+| `README.md` | Sintonia Stream |  |
+| `SECURITY.md` | Segurança |  |
+| `cliff.toml` | Configuração do git-cliff (gera o CHANGELOG a partir dos commits). |  |
+| `clippy.toml` | unwrap/expect são aceitos em testes; em código de produção o lint fica ativo. |  |
+| `rust-toolchain.toml` | Toolchain fixa para builds reproduzíveis. Ao atualizar, mude também |  |
+| `rustfmt.toml` |  |  |
+
+## `.cargo/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `config.toml` | O GStreamer.framework oficial do macOS usa @rpath: executáveis e testes |  |
+
+## `.claude/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `agents/arquiteto-sintonia-stream.md` |  |  |
+| `agents/design-sintonia.md` |  |  |
+| `agents/entradas-gstreamer.md` |  |  |
+| `agents/mixer-producao.md` |  |  |
+| `agents/qa-sintonia-stream.md` |  |  |
+| `agents/release-multiplataforma.md` |  |  |
+| `agents/saidas-streaming.md` |  |  |
+
+## `.github/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `ISSUE_TEMPLATE/problema.md` |  |  |
+| `ISSUE_TEMPLATE/sugestao.md` |  |  |
+| `dependabot.yml` | Atualizações de dependências (uma vez por semana, agrupadas). |  |
+| `pull_request_template.md` | O que muda |  |
+| `workflows/ci.yml` | Integração contínua do Sintonia Stream. |  |
+| `workflows/pr-titulo.yml` | O título do PR vira a mensagem do squash-merge, e o CHANGELOG é gerado a |  |
+| `workflows/release.yml` | Compila e publica o Sintonia Stream para Windows, macOS e Linux. |  |
+| `workflows/version.yml` | Versionamento: sobe a versão (SemVer), gera o CHANGELOG a partir dos |  |
+
+## `docs/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `ARQUITETURA.md` | Arquitetura do Sintonia Stream |  |
+| `adr/0001-rust-gstreamer.md` | 0001 — Rust + GStreamer |  |
+| `adr/0002-mixer-proprio.md` | 0002 — Mixer próprio em vez do `compositor` do GStreamer |  |
+| `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
+
+## `packaging/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `linux/instalar.sh` | Instala o Sintonia Stream para o usuário atual (sem sudo): |  |
+| `linux/sintonia-stream.desktop` |  |  |
+| `macos/Info.plist` |  |  |
+| `macos/LEIA-ME.txt` |  |  |
+| `macos/criar-app.sh` | Monta "Sintonia Stream.app" a partir do executável (uso: criar-app.sh <executavel>). |  |
+| `windows/LEIA-ME.txt` |  |  |
+
+## `scripts/`
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `build-windows.sh` | Gera o Sintonia Stream PORTÁTIL para Windows a partir do Linux (compilação |  |
+| `ci/instalar-gstreamer-linux.sh` | Instala o GStreamer (bibliotecas de desenvolvimento + plugins) e as |  |
+| `ci/instalar-gstreamer-macos.sh` | Instala o GStreamer oficial (runtime + devel, binário universal) no macOS. |  |
+| `ci/instalar-gstreamer-windows.ps1` | Instala o GStreamer oficial (MSVC x86_64, runtime + devel) no Windows. |  |
+| `mapa/mapa.py` | Mapa do repositório do Sintonia Stream: índice de arquivos, símbolos e textos da tela. | `elegivel` · `arquivos_candidatos` · `ler_indice` · `resumo` · `simbolos` · `textos_da_tela` |
+| `mapa/test_mapa.py` | Testes do mapa do repositório (python3 -m unittest scripts/mapa/test_mapa.py). | `test_resumo_rust_ignora_titulo` · `test_simbolos_rust` · `test_textos_da_tela` · `test_elegivel` |
+| `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |
+| `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
+| `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
+| `verificar.sh` | Mesmas verificações do CI: formatação, lint, testes e mapa do repositório. |  |

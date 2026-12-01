@@ -179,6 +179,10 @@ impl CaptureInput {
         self.kind
     }
 
+    pub fn set_title(&mut self, title: impl Into<String>) {
+        self.title = title.into();
+    }
+
     pub fn device(&self) -> Option<&str> {
         self.device.as_deref()
     }

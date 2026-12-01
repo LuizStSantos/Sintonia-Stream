@@ -33,6 +33,12 @@ pub struct SintoniaApp {
     pub(crate) close_confirmed: bool,
     /// Aviso de disco baixo já exibido nesta gravação.
     pub(crate) disk_warned: bool,
+    /// Contexto do egui (para pedir repintura de outras threads).
+    pub(crate) egui_ctx: egui::Context,
+    /// Janela de escolha de arquivos aberta fora da thread da interface.
+    pub(crate) picker: crate::picker::Picker,
+    /// Entrada sendo renomeada: (id, texto em edição).
+    pub(crate) renaming: Option<(sintonia_engine::core::InputId, String)>,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -48,6 +54,9 @@ impl SintoniaApp {
         theme::aplicar(&cc.egui_ctx, interface.light_theme);
         let snapshot = engine.snapshot();
         Self {
+            egui_ctx: cc.egui_ctx.clone(),
+            picker: crate::picker::Picker::default(),
+            renaming: None,
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -111,14 +120,17 @@ impl SintoniaApp {
         }
     }
 
-    /// Abre o seletor de arquivos do sistema.
+    /// Abre o seletor de arquivos do sistema (sem travar o Preview/Output).
     pub(crate) fn pick_files(&mut self) {
-        let files = rfd::FileDialog::new()
-            .set_title("Adicionar Entrada")
-            .add_filter("Vídeo, imagem e áudio", crate::platform::MEDIA_EXTENSIONS)
-            .add_filter("Todos os arquivos", &["*"])
-            .pick_files();
-        if let Some(files) = files {
+        let ctx = self.egui_ctx.clone();
+        self.picker.pick_media_files(&ctx);
+    }
+
+    /// Arquivos escolhidos na janela do sistema (quando ela fecha).
+    fn collect_picked_files(&mut self) {
+        if let Some(files) = self.picker.take()
+            && !files.is_empty()
+        {
             self.add_files(files);
         }
     }
@@ -250,6 +262,7 @@ impl eframe::App for SintoniaApp {
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
         self.collect_capture_results();
+        self.collect_picked_files();
 
         self.missing_plugins_banner(ui);
         egui::Panel::top("menu_bar")

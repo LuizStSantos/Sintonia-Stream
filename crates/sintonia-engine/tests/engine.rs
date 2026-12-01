@@ -5,7 +5,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sintonia_core::VideoFormat;
-use sintonia_core::settings::{RecordingContainer, RecordingSettings, Settings};
+use sintonia_core::settings::{
+    RecordingContainer, RecordingSettings, STREAM_DESTINATIONS, Settings,
+};
 use sintonia_core::state::PlaybackState;
 use sintonia_engine::{Engine, EngineError};
 use sintonia_media::testing;
@@ -110,7 +112,7 @@ fn streaming_without_destination_is_an_error() -> anyhow::Result<()> {
     ));
     assert!(!engine.is_streaming());
     let infos = engine.stream_infos();
-    assert_eq!(infos.len(), 3);
+    assert_eq!(infos.len(), STREAM_DESTINATIONS);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

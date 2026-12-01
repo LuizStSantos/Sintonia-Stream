@@ -157,7 +157,8 @@ impl Engine {
     /// Inicializa o GStreamer, o mixer, o monitor de áudio e a automação.
     ///
     /// `settings_path`: onde salvar alterações de configuração (`None` = não persiste).
-    pub fn new(settings: Settings, settings_path: Option<PathBuf>) -> EngineResult<Self> {
+    pub fn new(mut settings: Settings, settings_path: Option<PathBuf>) -> EngineResult<Self> {
+        settings.normalize();
         sintonia_media::init()?;
         let format = settings.video;
         let mixer = Mixer::start(format)?;
@@ -714,6 +715,23 @@ impl Engine {
         self.with_input(id, |i| i.set_looping(looping))
     }
 
+    /// Renomeia uma entrada (o título aparece na lista, nos monitores e no mixer).
+    pub fn rename_input(&self, id: InputId, title: &str) -> EngineResult<()> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err(EngineError::InvalidCapture(
+                "o nome não pode ficar vazio".into(),
+            ));
+        }
+        let mut inputs = self.inner.inputs.write();
+        let entry = inputs
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .ok_or(EngineError::InputNotFound(id))?;
+        entry.input.set_title(title);
+        Ok(())
+    }
+
     pub fn set_volume(&self, id: InputId, volume: f32) -> EngineResult<()> {
         self.with_input(id, |i| {
             i.source_handle()
@@ -894,7 +912,7 @@ impl Engine {
         }
     }
 
-    /// Inicia um destino específico (0..3).
+    /// Inicia um destino específico (0..STREAM_DESTINATIONS).
     pub fn start_stream_destination(&self, index: usize) -> EngineResult<()> {
         if let Some(slot) = self.inner.streams.lock().get_mut(index) {
             slot.retry = None;

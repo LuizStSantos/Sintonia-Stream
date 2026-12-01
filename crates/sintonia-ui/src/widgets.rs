@@ -534,3 +534,22 @@ pub(crate) fn radio_value<T: PartialEq>(
     }
     response
 }
+
+/// Texto numa caixa de tamanho FIXO: valores que mudam a todo instante (níveis,
+/// LUFS, tempos) não mudam a largura/altura do layout ao redor. Corta com "…"
+/// se não couber.
+pub(crate) fn fixed_text(
+    ui: &mut Ui,
+    size: Vec2,
+    text: impl Into<String>,
+    font: FontId,
+    color: Color32,
+    align: Align2,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let anchor = align.pos_in_rect(&rect);
+        paint_fit_text(ui.painter(), anchor, align, text, font, color, rect.width());
+    }
+    response
+}

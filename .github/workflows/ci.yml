@@ -37,6 +37,10 @@ jobs:
         run: ./scripts/ci/instalar-gstreamer-linux.sh
       - name: Formatação
         run: cargo fmt --all --check
+      - name: Mapa do repositório em dia (docs/ia)
+        run: |
+          python3 -m unittest scripts/mapa/test_mapa.py
+          python3 scripts/mapa/mapa.py --verificar
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

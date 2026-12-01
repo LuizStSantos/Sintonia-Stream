@@ -22,11 +22,23 @@ Testes de verdade (Xvfb, gravação, RTMP): agente `qa-sintonia-stream`.
 CI, pacotes e versões: agente `release-multiplataforma`.
 Detalhes: `docs/ARQUITETURA.md` e `docs/adr/`. Como contribuir: `CONTRIBUTING.md`.
 
+## Navegação rápida (leia antes de procurar no escuro)
+
+1. `docs/ia/onde-fica.md` — da tela e de cada recurso até o arquivo/função.
+2. `python3 scripts/mapa/mapa.py --buscar "<termo>"` — acha arquivos, funções, tipos e **textos
+   que aparecem na tela** (ex.: `--buscar "Quick Play"` leva à linha do botão). Atualiza o índice antes.
+3. `docs/ia/mapa-do-repositorio.md` — cada arquivo com seu resumo e principais itens (gerado).
+4. `docs/ia/notas-verificadas.md` — fatos já conferidos; registre ali descobertas que poupam tempo.
+
+Leia só os trechos relevantes; não cole `docs/ia/indice.json` inteiro numa conversa. Mudou de lugar
+ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atualizado pelo
+`./scripts/verificar.sh` e o CI falha se ele estiver desatualizado.
+
 ## Comandos
 
 - `cargo run -- -i video.mp4 -i logo.png` — roda o app já com entradas
 - `cargo test --workspace` — testes (os de mídia geram arquivos sintéticos com GStreamer)
-- `./scripts/verificar.sh` — o mesmo que o CI (fmt, clippy `-D warnings`, testes). Rode antes de entregar.
+- `./scripts/verificar.sh` — o mesmo que o CI (mapa, fmt, clippy `-D warnings`, testes). Rode antes de entregar.
 - `./scripts/build-windows.sh` — `.zip` portátil do Windows a partir do Linux.
 - `./scripts/ci/instalar-gstreamer-linux.sh` — dependências no Ubuntu/Debian.
 

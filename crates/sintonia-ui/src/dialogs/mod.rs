@@ -68,7 +68,60 @@ impl SintoniaApp {
         self.dialogs.settings = Some(SettingsDialog::new(&self.engine.settings(), page, devices));
     }
 
+    /// Janelinha "Renomear entrada" (Enter confirma, Esc cancela).
+    fn rename_dialog(&mut self, ctx: &egui::Context) {
+        let Some((id, mut text)) = self.renaming.take() else {
+            return;
+        };
+        let mut keep = true;
+        let mut confirm = false;
+        egui::Modal::new(egui::Id::unique("renomear-entrada")).show(ctx, |ui| {
+            ui.set_width(360.0);
+            ui.label(
+                RichText::new("Renomear entrada")
+                    .font(theme::titulo(16.0))
+                    .color(color::text()),
+            );
+            ui.add_space(8.0);
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut text)
+                    .desired_width(f32::INFINITY)
+                    .char_limit(80),
+            );
+            if ui.memory(|m| m.focused().is_none()) {
+                edit.request_focus();
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                confirm = true;
+            }
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                keep = false;
+            }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if primary_button(ui, "Renomear").clicked() {
+                        confirm = true;
+                    }
+                    if secondary_button(ui, "Cancelar").clicked() {
+                        keep = false;
+                    }
+                });
+            });
+        });
+        if confirm {
+            match self.engine.rename_input(id, &text) {
+                Ok(()) => keep = false,
+                Err(e) => self.toasts.error(format!("Renomear: {e}")),
+            }
+        }
+        if keep {
+            self.renaming = Some((id, text));
+        }
+    }
+
     pub(crate) fn show_dialogs(&mut self, ctx: &egui::Context) {
+        self.rename_dialog(ctx);
         // Esc fecha a janela aberta (como Cancelar), a não ser que um menu/lista
         // esteja aberto ou um campo de texto esteja em edição — aí o Esc é deles.
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))

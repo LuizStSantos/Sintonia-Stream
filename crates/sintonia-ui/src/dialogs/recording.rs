@@ -23,6 +23,8 @@ pub(crate) struct RecordingDialog {
     advanced: bool,
     /// (quando mediu, espaço livre) — medido no máximo 1x por segundo.
     free: Option<(Instant, Option<u64>)>,
+    /// Escolha de pasta aberta fora da thread da interface.
+    picker: crate::picker::Picker,
 }
 
 impl RecordingDialog {
@@ -33,6 +35,7 @@ impl RecordingDialog {
             dir_text,
             advanced: false,
             free: None,
+            picker: crate::picker::Picker::default(),
         }
     }
 
@@ -114,16 +117,20 @@ impl RecordingDialog {
                             .font(egui::FontId::monospace(12.5))
                             .desired_width(field_w - 140.0),
                     );
-                    if ui
-                        .add(egui::Button::new("Procurar…").min_size(vec2(90.0, 26.0)))
-                        .clicked()
-                        && let Some(dir) = rfd::FileDialog::new()
-                            .set_title("Pasta de gravação")
-                            .set_directory(&self.draft.directory)
-                            .pick_folder()
-                    {
+                    if let Some(dir) = self.picker.take().and_then(|d| d.into_iter().next()) {
                         self.dir_text = dir.display().to_string();
                         self.free = None;
+                    }
+                    if ui
+                        .add_enabled(
+                            !self.picker.busy(),
+                            egui::Button::new("Procurar…").min_size(vec2(90.0, 26.0)),
+                        )
+                        .clicked()
+                    {
+                        let start = self.draft.directory.clone();
+                        self.picker
+                            .pick_folder(ui.ctx(), "Pasta de gravação", &start);
                     }
                     if icon_button(ui, Icon::Folder, "Abrir pasta", None).clicked() {
                         let dir = PathBuf::from(self.dir_text.trim());

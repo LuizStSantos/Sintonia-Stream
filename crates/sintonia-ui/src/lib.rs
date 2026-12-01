@@ -21,6 +21,7 @@ mod dialogs;
 mod icons;
 mod menu;
 mod panels;
+mod picker;
 mod platform;
 mod shortcuts;
 mod textures;
@@ -50,6 +51,17 @@ pub fn native_options(icon: Option<egui::IconData>) -> eframe::NativeOptions {
     }
     eframe::NativeOptions {
         viewport,
+        // A repintura já segue o fps do projeto. Com vsync, no Windows, a troca de
+        // quadros pode segurar a janela quando outra fica na frente (o Preview e o
+        // Output pareciam parados com o navegador aberto por cima).
+        glow_options: egui_glow_config(),
+        ..Default::default()
+    }
+}
+
+fn egui_glow_config() -> eframe::egui_glow::GlowConfiguration {
+    eframe::egui_glow::GlowConfiguration {
+        vsync: false,
         ..Default::default()
     }
 }

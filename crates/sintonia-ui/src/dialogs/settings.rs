@@ -1,6 +1,6 @@
 //! Janela Configurações: menu lateral com páginas (como o vMix).
 
-use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Ui, pos2, vec2};
 use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
 use sintonia_engine::core::settings::{AudioSettings, InterfaceSettings, Settings};
 use sintonia_engine::core::{TransitionConfig, TransitionKind, VideoFormat};
@@ -120,7 +120,7 @@ impl SettingsDialog {
         .resizable(false)
         .fixed_size([
             960.0,
-            (ctx.content_rect().height() - 120.0).clamp(480.0, 680.0),
+            (ctx.content_rect().height() - 110.0).clamp(480.0, 760.0),
         ])
         .show(ctx, |ui| {
             egui::Panel::bottom("settings_footer")
@@ -290,9 +290,15 @@ impl SettingsDialog {
     }
 
     fn page_audio(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        Self::title(ui, "Áudio", "saída master · loudness · monitor");
+        Self::title(
+            ui,
+            "Áudio",
+            "loudness do master e fones/caixas do computador",
+        );
+
+        // ---- Padrão de loudness
         section(ui, "PADRÃO DE LOUDNESS DO MASTER");
-        ui.horizontal(|ui| {
+        ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let w = (ui.available_width() - 24.0) / 4.0;
             for std in LoudnessStandard::ALL {
@@ -300,7 +306,7 @@ impl SettingsDialog {
                 let value = format!("{} {}", format_db(Some(t.integrated_lufs)), std.unit());
                 if choice_card(
                     ui,
-                    vec2(w, 86.0),
+                    vec2(w, 78.0),
                     std.label(),
                     Some(&value),
                     std.usage(),
@@ -313,186 +319,190 @@ impl SettingsDialog {
                 }
             }
         });
-        ui.add_space(8.0);
-        let target = self
-            .audio
-            .loudness_standard
-            .target(self.audio.custom_target);
-        let custom = self.audio.loudness_standard == LoudnessStandard::Custom;
-        Grid::new("loudness_values")
-            .num_columns(6)
-            .spacing([12.0, 8.0])
+        ui.add_space(6.0);
+        self.loudness_values(ui);
+
+        // ---- O que fazer
+        super::divider(ui);
+        section(ui, "AJUSTE AUTOMÁTICO DO VOLUME");
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            let w = (ui.available_width() - 16.0) / 3.0;
+            for (mode, title, hint) in [
+                (
+                    LoudnessMode::Measure,
+                    "Só medir",
+                    "mostra LUFS e pico real; não mexe no volume",
+                ),
+                (
+                    LoudnessMode::Normalize,
+                    "Normalizar",
+                    "ajusta o volume devagar, sem \"bombar\", até o alvo",
+                ),
+                (
+                    LoudnessMode::NormalizeAndLimit,
+                    "Normalizar + limitador",
+                    "e segura o pico real abaixo do máximo",
+                ),
+            ] {
+                if choice_card(
+                    ui,
+                    vec2(w, 62.0),
+                    title,
+                    None,
+                    hint,
+                    self.audio.loudness_mode == mode,
+                    color::program(),
+                )
+                .on_hover_text(mode.description())
+                .clicked()
+                {
+                    self.audio.loudness_mode = mode;
+                }
+            }
+        });
+        ui.add_space(10.0);
+        Grid::new("audio_meter")
+            .num_columns(2)
+            .spacing([14.0, 8.0])
+            .min_col_width(150.0)
             .show(ui, |ui| {
-                field_label(ui, "Alvo integrado");
-                if custom {
-                    ui.add(
-                        egui::DragValue::new(&mut self.audio.custom_target.integrated_lufs)
-                            .range(-36.0..=-8.0)
-                            .speed(0.1)
-                            .suffix(" LUFS"),
-                    );
-                } else {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} {}",
-                            format_db(Some(target.integrated_lufs)),
-                            self.audio.loudness_standard.unit()
-                        ))
-                        .monospace(),
-                    );
-                }
-                field_label(ui, "Pico real máximo");
-                if custom {
-                    ui.add(
-                        egui::DragValue::new(&mut self.audio.custom_target.true_peak_dbtp)
-                            .range(-9.0..=0.0)
-                            .speed(0.1)
-                            .suffix(" dBTP"),
-                    );
-                } else {
-                    ui.label(
-                        RichText::new(format!("{} dBTP", format_db(Some(target.true_peak_dbtp))))
-                            .monospace(),
-                    );
-                }
-                field_label(ui, "Tolerância");
-                if custom {
-                    ui.add(
-                        egui::DragValue::new(&mut self.audio.custom_target.tolerance_lu)
-                            .range(0.5..=5.0)
-                            .speed(0.1)
-                            .prefix("±")
-                            .suffix(" LU"),
-                    );
-                } else {
-                    ui.label(RichText::new(format!("±{:.0} LU", target.tolerance_lu)).monospace());
-                }
+                field_label(ui, "Medidor do master");
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for (lufs, text) in [(true, "LUFS + pico real"), (false, "Só pico (dBFS)")] {
+                        if crate::widgets::labeled_button(
+                            ui,
+                            None,
+                            text,
+                            vec2(140.0, 28.0),
+                            (self.audio.master_meter_lufs == lufs).then(color::program),
+                            true,
+                        )
+                        .clicked()
+                        {
+                            self.audio.master_meter_lufs = lufs;
+                        }
+                    }
+                });
                 ui.end_row();
             });
-        ui.label(
-            RichText::new("Medição integrada com gate (ITU-R BS.1770-4).")
-                .small()
-                .color(color::text_dim()),
-        );
 
-        ui.add_space(10.0);
-        section(ui, "O QUE FAZER COM O ÁUDIO");
-        for mode in LoudnessMode::ALL {
-            let selected = self.audio.loudness_mode == mode;
-            let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::click());
-            let painter = ui.painter_at(rect.expand(1.0));
-            painter.rect_filled(
-                rect,
-                CornerRadius::same(9),
-                if selected {
-                    color::panel_2()
-                } else {
-                    color::panel()
-                },
-            );
-            painter.rect_stroke(
-                rect,
-                CornerRadius::same(9),
-                Stroke::new(
-                    1.0,
-                    if selected {
-                        color::program()
-                    } else {
-                        color::border()
-                    },
-                ),
-                StrokeKind::Inside,
-            );
-            let c = pos2(rect.min.x + 18.0, rect.center().y);
-            painter.circle_stroke(
-                c,
-                7.0,
-                Stroke::new(
-                    2.0,
-                    if selected {
-                        color::program()
-                    } else {
-                        color::text_faint()
-                    },
-                ),
-            );
-            if selected {
-                painter.circle_filled(c, 3.5, color::program());
-            }
-            painter.text(
-                pos2(rect.min.x + 36.0, rect.min.y + 14.0),
-                egui::Align2::LEFT_CENTER,
-                mode.label(),
-                theme::forte(13.5),
-                color::text(),
-            );
-            painter.text(
-                pos2(rect.min.x + 36.0, rect.min.y + 32.0),
-                egui::Align2::LEFT_CENTER,
-                mode.description(),
-                egui::FontId::proportional(12.0),
-                color::text_dim(),
-            );
-            if response.clicked() {
-                self.audio.loudness_mode = mode;
-            }
-            ui.add_space(4.0);
-        }
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Medidor do master:").color(color::text_dim()));
-            crate::widgets::radio_value(
-                ui,
-                &mut self.audio.master_meter_lufs,
-                true,
-                "LUFS + pico real",
-            );
-            crate::widgets::radio_value(
-                ui,
-                &mut self.audio.master_meter_lufs,
-                false,
-                "Só pico (dBFS)",
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new("48 kHz").monospace());
-                ui.label(RichText::new("Taxa de amostragem:").color(color::text_dim()));
-            });
-        });
-
-        ui.add_space(12.0);
+        // ---- Monitor
+        super::divider(ui);
         section(ui, "OUVIR NO COMPUTADOR (FONES / CAIXAS)");
         let monitor = &mut self.audio.monitor;
         Grid::new("monitor_grid")
             .num_columns(2)
-            .spacing([14.0, 8.0])
+            .spacing([14.0, 10.0])
+            .min_col_width(150.0)
             .show(ui, |ui| {
                 field_label(ui, "Monitor");
                 crate::widgets::checkbox(ui, &mut monitor.enabled, "Tocar o master no computador");
                 ui.end_row();
+                let on = monitor.enabled;
                 field_label(ui, "Dispositivo");
-                let label = monitor
-                    .device
-                    .clone()
-                    .unwrap_or_else(|| "Padrão do sistema".to_owned());
-                ComboBox::from_id_salt("monitor_device")
-                    .width(360.0)
-                    .selected_text(label)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut monitor.device, None, "Padrão do sistema");
-                        for d in &self.devices {
-                            ui.selectable_value(&mut monitor.device, Some(d.clone()), d);
-                        }
-                    });
+                ui.add_enabled_ui(on, |ui| {
+                    let label = monitor
+                        .device
+                        .clone()
+                        .unwrap_or_else(|| "Padrão do sistema".to_owned());
+                    ComboBox::from_id_salt("monitor_device")
+                        .width(360.0)
+                        .selected_text(label)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut monitor.device, None, "Padrão do sistema");
+                            for d in &self.devices {
+                                ui.selectable_value(&mut monitor.device, Some(d.clone()), d);
+                            }
+                        });
+                });
                 ui.end_row();
-                field_label(ui, "Volume do monitor");
-                ui.add(egui::Slider::new(&mut monitor.volume, 0.0..=2.0).show_value(false));
+                field_label(ui, "Volume");
+                ui.add_enabled_ui(on, |ui| {
+                    let mut pct = (monitor.volume * 100.0).round();
+                    if ui
+                        .add(
+                            egui::Slider::new(&mut pct, 0.0..=200.0)
+                                .step_by(5.0)
+                                .suffix("%"),
+                        )
+                        .changed()
+                    {
+                        monitor.volume = pct / 100.0;
+                    }
+                });
                 ui.end_row();
             });
+        ui.add_space(4.0);
         if let Some(err) = &app.snapshot.monitor.error {
             ui.label(
-                RichText::new(format!("Problema na saída de áudio: {err}")).color(color::warning()),
+                RichText::new(
+                    "Não foi possível abrir os fones/caixas escolhidos. Confira se o aparelho \
+                     está ligado ou escolha outro dispositivo.",
+                )
+                .size(12.0)
+                .color(color::warning()),
+            )
+            .on_hover_text(err.as_str());
+        } else {
+            ui.label(
+                RichText::new(
+                    "Só para você ouvir: não muda o volume da transmissão nem da gravação.",
+                )
+                .size(12.0)
+                .color(color::text_dim()),
             );
         }
+    }
+
+    /// Alvo, pico e tolerância do padrão escolhido (editáveis no Personalizado).
+    fn loudness_values(&mut self, ui: &mut Ui) {
+        let target = self
+            .audio
+            .loudness_standard
+            .target(self.audio.custom_target);
+        if self.audio.loudness_standard != LoudnessStandard::Custom {
+            ui.label(
+                RichText::new(format!(
+                    "Pico real máximo {} dBTP · tolerância ±{:.0} LU · medição ITU-R \
+                     BS.1770-4 em 48 kHz",
+                    format_db(Some(target.true_peak_dbtp)),
+                    target.tolerance_lu
+                ))
+                .size(12.0)
+                .color(color::text_dim()),
+            );
+            return;
+        }
+        let c = &mut self.audio.custom_target;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            field_label(ui, "Alvo");
+            ui.add(
+                egui::DragValue::new(&mut c.integrated_lufs)
+                    .range(-36.0..=-8.0)
+                    .speed(0.1)
+                    .suffix(" LUFS"),
+            );
+            ui.add_space(12.0);
+            field_label(ui, "Pico real máximo");
+            ui.add(
+                egui::DragValue::new(&mut c.true_peak_dbtp)
+                    .range(-9.0..=0.0)
+                    .speed(0.1)
+                    .suffix(" dBTP"),
+            );
+            ui.add_space(12.0);
+            field_label(ui, "Tolerância");
+            ui.add(
+                egui::DragValue::new(&mut c.tolerance_lu)
+                    .range(0.5..=5.0)
+                    .speed(0.1)
+                    .prefix("±")
+                    .suffix(" LU"),
+            );
+        });
     }
 
     fn page_transitions(&mut self, ui: &mut Ui) {

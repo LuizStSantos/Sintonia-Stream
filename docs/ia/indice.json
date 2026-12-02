@@ -13761,10 +13761,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/settings.rs": {
-   "bytes": 26540,
+   "bytes": 26617,
    "linguagem": "Rust",
    "resumo": "Janela Configurações: menu lateral com páginas (como o vMix).",
-   "sha256": "490f90b955cb386343aa2b11f575ea609b6c93a44afb982f0001cd71c3c6001c",
+   "sha256": "b1035511876431632933425b3230d779dbd7fdf2d81f5db0c8d63f2ad6f901e4",
    "simbolos": [
     {
      "linha": 13,
@@ -13865,35 +13865,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 498,
+     "linha": 460,
+     "nome": "loudness_values",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 508,
      "nome": "page_transitions",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 542,
+     "linha": 552,
      "nome": "page_outputs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 579,
+     "linha": 589,
      "nome": "page_shortcuts",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 644,
+     "linha": 654,
      "nome": "page_diagnostics",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 703,
+     "linha": 713,
      "nome": "page_about",
      "publico": false,
      "teste": false,
@@ -14002,300 +14009,308 @@
      "texto": "O novo formato será aplicado ao reiniciar o Sintonia Stream."
     },
     {
-     "linha": 293,
-     "texto": "saída master · loudness · monitor"
+     "linha": 296,
+     "texto": "loudness do master e fones/caixas do computador"
     },
     {
-     "linha": 294,
+     "linha": 300,
      "texto": "PADRÃO DE LOUDNESS DO MASTER"
     },
     {
-     "linha": 326,
-     "texto": "Alvo integrado"
+     "linha": 327,
+     "texto": "AJUSTE AUTOMÁTICO DO VOLUME"
     },
     {
-     "linha": 332,
-     "texto": " LUFS"
+     "linha": 334,
+     "texto": "Só medir"
+    },
+    {
+     "linha": 335,
+     "texto": "mostra LUFS e pico real; não mexe no volume"
+    },
+    {
+     "linha": 339,
+     "texto": "Normalizar"
+    },
+    {
+     "linha": 340,
+     "texto": "ajusta o volume devagar, sem \\\"bombar\\\", até o alvo"
     },
     {
      "linha": 344,
-     "texto": "Pico real máximo"
+     "texto": "Normalizar + limitador"
     },
     {
-     "linha": 350,
-     "texto": " dBTP"
+     "linha": 345,
+     "texto": "e segura o pico real abaixo do máximo"
     },
     {
-     "linha": 358,
-     "texto": "Tolerância"
-    },
-    {
-     "linha": 365,
-     "texto": " LU"
-    },
-    {
-     "linha": 368,
-     "texto": "±{:.0} LU"
+     "linha": 370,
+     "texto": "Medidor do master"
     },
     {
      "linha": 373,
-     "texto": "Medição integrada com gate (ITU-R BS.1770-4)."
-    },
-    {
-     "linha": 379,
-     "texto": "O QUE FAZER COM O ÁUDIO"
-    },
-    {
-     "linha": 443,
-     "texto": "Medidor do master:"
-    },
-    {
-     "linha": 448,
      "texto": "LUFS + pico real"
     },
     {
-     "linha": 454,
+     "linha": 373,
      "texto": "Só pico (dBFS)"
     },
     {
-     "linha": 457,
-     "texto": "48 kHz"
-    },
-    {
-     "linha": 458,
-     "texto": "Taxa de amostragem:"
-    },
-    {
-     "linha": 463,
+     "linha": 393,
      "texto": "OUVIR NO COMPUTADOR (FONES / CAIXAS)"
     },
     {
-     "linha": 469,
+     "linha": 400,
      "texto": "Monitor"
     },
     {
-     "linha": 470,
+     "linha": 401,
      "texto": "Tocar o master no computador"
     },
     {
-     "linha": 472,
+     "linha": 404,
      "texto": "Dispositivo"
     },
     {
-     "linha": 476,
+     "linha": 409,
      "texto": "Padrão do sistema"
     },
     {
-     "linha": 487,
-     "texto": "Volume do monitor"
+     "linha": 421,
+     "texto": "Volume"
     },
     {
-     "linha": 493,
-     "texto": "Problema na saída de áudio: {err}"
+     "linha": 451,
+     "texto": "Só para você ouvir: não muda o volume da transmissão nem da gravação."
     },
     {
-     "linha": 499,
+     "linha": 481,
+     "texto": "Alvo"
+    },
+    {
+     "linha": 486,
+     "texto": " LUFS"
+    },
+    {
+     "linha": 489,
+     "texto": "Pico real máximo"
+    },
+    {
+     "linha": 494,
+     "texto": " dBTP"
+    },
+    {
+     "linha": 497,
+     "texto": "Tolerância"
+    },
+    {
+     "linha": 503,
+     "texto": " LU"
+    },
+    {
+     "linha": 509,
      "texto": "Quick Play, botões 1–4 e FTB"
     },
     {
-     "linha": 514,
+     "linha": 524,
      "texto": " ms"
     },
     {
-     "linha": 522,
+     "linha": 532,
      "texto": "Quick Play"
     },
     {
-     "linha": 526,
+     "linha": 536,
      "texto": "Botão {}"
     },
     {
-     "linha": 527,
+     "linha": 537,
      "texto": "tr{i}"
     },
     {
-     "linha": 530,
+     "linha": 540,
      "texto": "Fade To Black"
     },
     {
-     "linha": 546,
+     "linha": 556,
      "texto": "o que este computador consegue codificar"
     },
     {
-     "linha": 549,
+     "linha": 559,
      "texto": "ENCODERS DE VÍDEO (H.264)"
     },
     {
-     "linha": 568,
+     "linha": 578,
      "texto": "ENCODERS DE ÁUDIO (AAC)"
     },
     {
-     "linha": 574,
+     "linha": 584,
      "texto": "Escolha o encoder de cada saída nas janelas Transmissão e Gravação."
     },
     {
-     "linha": 587,
+     "linha": 597,
      "texto": "Coloca a entrada N no Preview"
     },
     {
-     "linha": 588,
+     "linha": 598,
      "texto": "Espaço"
     },
     {
-     "linha": 588,
+     "linha": 598,
      "texto": "Quick Play (transição padrão)"
     },
     {
-     "linha": 589,
+     "linha": 599,
      "texto": "Enter"
     },
     {
-     "linha": 589,
+     "linha": 599,
      "texto": "Cut"
     },
     {
-     "linha": 591,
+     "linha": 601,
      "texto": "Play/Pause da entrada no Preview"
     },
     {
-     "linha": 594,
+     "linha": 604,
      "texto": "Cmd+O"
     },
     {
-     "linha": 596,
+     "linha": 606,
      "texto": "Ctrl+O"
     },
     {
-     "linha": 598,
+     "linha": 608,
      "texto": "Adicionar entrada"
     },
     {
-     "linha": 602,
+     "linha": 612,
      "texto": "Cmd+,"
     },
     {
-     "linha": 604,
+     "linha": 614,
      "texto": "Ctrl+,"
     },
     {
-     "linha": 610,
+     "linha": 620,
      "texto": "Cmd+S"
     },
     {
-     "linha": 612,
+     "linha": 622,
      "texto": "Ctrl+S"
     },
     {
-     "linha": 614,
+     "linha": 624,
      "texto": "Salvar preset"
     },
     {
-     "linha": 618,
+     "linha": 628,
      "texto": "Cmd+Shift+S"
     },
     {
-     "linha": 620,
+     "linha": 630,
      "texto": "Ctrl+Shift+S"
     },
     {
-     "linha": 622,
+     "linha": 632,
      "texto": "Salvar preset como"
     },
     {
-     "linha": 626,
+     "linha": 636,
      "texto": "Cmd+Shift+O"
     },
     {
-     "linha": 628,
+     "linha": 638,
      "texto": "Ctrl+Shift+O"
     },
     {
-     "linha": 630,
+     "linha": 640,
      "texto": "Abrir preset"
     },
     {
-     "linha": 632,
+     "linha": 642,
      "texto": "Tela cheia"
     },
     {
-     "linha": 633,
+     "linha": 643,
      "texto": "Esc"
     },
     {
-     "linha": 633,
+     "linha": 643,
      "texto": "Fecha a janela aberta"
     },
     {
-     "linha": 634,
+     "linha": 644,
      "texto": "Duplo clique no Preview"
     },
     {
-     "linha": 635,
+     "linha": 645,
      "texto": "Arrastar arquivos"
     },
     {
-     "linha": 635,
+     "linha": 645,
      "texto": "Adiciona entradas"
     },
     {
-     "linha": 645,
+     "linha": 655,
      "texto": "motor de vídeo e desempenho"
     },
     {
-     "linha": 652,
+     "linha": 662,
      "texto": "GStreamer"
     },
     {
-     "linha": 655,
+     "linha": 665,
      "texto": "Plugins ausentes"
     },
     {
-     "linha": 662,
+     "linha": 672,
      "texto": "Render"
     },
     {
-     "linha": 668,
+     "linha": 678,
      "texto": "Saída de áudio"
     },
     {
-     "linha": 679,
+     "linha": 689,
      "texto": "Encoders de vídeo"
     },
     {
-     "linha": 682,
+     "linha": 692,
      "texto": "Encoders de áudio"
     },
     {
-     "linha": 685,
+     "linha": 695,
      "texto": "Captura"
     },
     {
-     "linha": 691,
+     "linha": 701,
      "texto": "não"
     },
     {
-     "linha": 714,
+     "linha": 724,
      "texto": "Sintonia"
     },
     {
-     "linha": 718,
+     "linha": 728,
      "texto": "Stream"
     },
     {
-     "linha": 722,
+     "linha": 732,
      "texto": "Versão {}"
     },
     {
-     "linha": 723,
+     "linha": 733,
      "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/stream.rs": {
-   "bytes": 21659,
+   "bytes": 21817,
    "linguagem": "Rust",
    "resumo": "Janela Transmissão (5 destinos, no fluxo do vMix).",
-   "sha256": "0bb080c0ff8829016721fe8267e0b52a3f26358afa699ef63abb3b530e49a291",
+   "sha256": "62a702a7bb967269bc759f08bd153fd8148d83f114138c89aefe55f78f307ae7",
    "simbolos": [
     {
      "linha": 20,
@@ -14347,21 +14362,28 @@
      "tipo": "fn"
     },
     {
-     "linha": 122,
+     "linha": 132,
      "nome": "destinations",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 229,
+     "linha": 278,
+     "nome": "form_header",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 367,
      "nome": "form",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 506,
+     "linha": 558,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -14402,155 +14424,171 @@
      "texto": "Transmissão"
     },
     {
-     "linha": 167,
+     "linha": 199,
+     "texto": "Destino {}"
+    },
+    {
+     "linha": 215,
      "texto": "não configurado"
     },
     {
-     "linha": 248,
-     "texto": "Incluir ao clicar em Transmitir"
+     "linha": 217,
+     "texto": "fora do botão Transmitir"
     },
     {
-     "linha": 258,
-     "texto": "Nome"
-    },
-    {
-     "linha": 264,
-     "texto": "ex.: YouTube da igreja (vazio: Destino {})"
-    },
-    {
-     "linha": 270,
-     "texto": "Serviço"
-    },
-    {
-     "linha": 298,
-     "texto": "Formato"
-    },
-    {
-     "linha": 306,
-     "texto": "Horizontal 16:9"
-    },
-    {
-     "linha": 307,
-     "texto": "YouTube, Facebook, site"
-    },
-    {
-     "linha": 311,
-     "texto": "Vertical 9:16"
-    },
-    {
-     "linha": 312,
-     "texto": "Instagram, TikTok, YouTube Shorts, Kwai"
-    },
-    {
-     "linha": 347,
-     "texto": "Servidor (URL)"
-    },
-    {
-     "linha": 350,
-     "texto": "srt://servidor:9000?latency=200"
-    },
-    {
-     "linha": 363,
-     "texto": "Chave da transmissão"
-    },
-    {
-     "linha": 364,
-     "texto": "Stream ID"
-    },
-    {
-     "linha": 373,
-     "texto": "cole aqui a chave do serviço"
-    },
-    {
-     "linha": 378,
-     "texto": "Mostrar/ocultar a chave"
-    },
-    {
-     "linha": 381,
-     "texto": "Colar da área de transferência"
-    },
-    {
-     "linha": 391,
-     "texto": "Qualidade"
-    },
-    {
-     "linha": 414,
-     "texto": "Encoder"
-    },
-    {
-     "linha": 418,
-     "texto": "Opções"
-    },
-    {
-     "linha": 423,
-     "texto": "Reconectar automaticamente se a conexão cair"
-    },
-    {
-     "linha": 428,
-     "texto": "Começar a gravar junto com a transmissão"
-    },
-    {
-     "linha": 444,
-     "texto": "No ar"
-    },
-    {
-     "linha": 445,
-     "texto": "Conectando"
-    },
-    {
-     "linha": 446,
-     "texto": "Com problema"
-    },
-    {
-     "linha": 447,
-     "texto": "Finalizando"
-    },
-    {
-     "linha": 448,
-     "texto": "Parado"
-    },
-    {
-     "linha": 455,
-     "texto": " · fila {q:.1} s"
-    },
-    {
-     "linha": 458,
-     "texto": " · {enc}"
-    },
-    {
-     "linha": 477,
-     "texto": "Parar destino {}"
-    },
-    {
-     "linha": 489,
-     "texto": "Iniciar destino {}"
-    },
-    {
-     "linha": 498,
-     "texto": "Destino {}: {e}"
-    },
-    {
-     "linha": 511,
+     "linha": 242,
      "texto": "Iniciar todos"
     },
     {
-     "linha": 520,
+     "linha": 247,
+     "texto": "Salva e põe no ar todos os destinos marcados para o Transmitir"
+    },
+    {
+     "linha": 252,
      "texto": "Transmissão: {e}"
     },
     {
-     "linha": 525,
+     "linha": 257,
      "texto": "Parar todos"
     },
     {
-     "linha": 535,
+     "linha": 296,
+     "texto": "NO AR {}"
+    },
+    {
+     "linha": 301,
+     "texto": "COM PROBLEMA"
+    },
+    {
+     "linha": 311,
+     "texto": "Parar este destino"
+    },
+    {
+     "linha": 321,
+     "texto": "Iniciar este destino"
+    },
+    {
+     "linha": 326,
+     "texto": "Preencha o servidor e a chave primeiro"
+    },
+    {
+     "linha": 334,
+     "texto": " · fila {q:.1} s"
+    },
+    {
+     "linha": 337,
+     "texto": " · {enc}"
+    },
+    {
+     "linha": 354,
+     "texto": "Entra no ar junto ao clicar em Transmitir"
+    },
+    {
+     "linha": 363,
+     "texto": "Destino {}: {e}"
+    },
+    {
+     "linha": 387,
+     "texto": "Nome"
+    },
+    {
+     "linha": 393,
+     "texto": "ex.: YouTube da igreja (vazio: Destino {})"
+    },
+    {
+     "linha": 399,
+     "texto": "Serviço"
+    },
+    {
+     "linha": 427,
+     "texto": "Formato"
+    },
+    {
+     "linha": 435,
+     "texto": "Horizontal 16:9"
+    },
+    {
+     "linha": 436,
+     "texto": "YouTube, Facebook, site"
+    },
+    {
+     "linha": 440,
+     "texto": "Vertical 9:16"
+    },
+    {
+     "linha": 441,
+     "texto": "Instagram, TikTok, YouTube Shorts, Kwai"
+    },
+    {
+     "linha": 460,
+     "texto": "Para YouTube, Facebook e site (deitado)."
+    },
+    {
+     "linha": 476,
+     "texto": "CONEXÃO"
+    },
+    {
+     "linha": 478,
+     "texto": "Servidor (URL)"
+    },
+    {
+     "linha": 481,
+     "texto": "srt://servidor:9000?latency=200"
+    },
+    {
+     "linha": 494,
+     "texto": "Chave da transmissão"
+    },
+    {
+     "linha": 495,
+     "texto": "Stream ID"
+    },
+    {
+     "linha": 504,
+     "texto": "cole aqui a chave do serviço"
+    },
+    {
+     "linha": 509,
+     "texto": "Mostrar/ocultar a chave"
+    },
+    {
+     "linha": 512,
+     "texto": "Colar da área de transferência"
+    },
+    {
+     "linha": 521,
+     "texto": "Se a conexão cair"
+    },
+    {
+     "linha": 522,
+     "texto": "Reconectar sozinho"
+    },
+    {
+     "linha": 534,
+     "texto": "Predefinição"
+    },
+    {
+     "linha": 551,
+     "texto": "Encoder"
+    },
+    {
+     "linha": 563,
+     "texto": "Começar a gravar junto com a transmissão"
+    },
+    {
+     "linha": 565,
+     "texto": "Vale para o botão Transmitir (todos os destinos)"
+    },
+    {
+     "linha": 567,
      "texto": "Salvar"
     },
     {
-     "linha": 536,
+     "linha": 568,
      "texto": "Configurações de transmissão salvas."
     },
     {
-     "linha": 539,
+     "linha": 571,
      "texto": "Cancelar"
     }
    ]

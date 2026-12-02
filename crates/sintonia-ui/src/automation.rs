@@ -641,9 +641,9 @@ fn action_params(
     playlists: &[String],
     i: usize,
 ) {
-    let needs = action.input().is_some()
-        || action.channel().is_some()
-        || matches!(action, Action::PlayListIniciar { .. });
+    let needs =
+        action.input().is_some() || action.channel().is_some() || action.playlist().is_some();
+    let action_kind = action.kind_index();
     if !needs {
         return;
     }
@@ -686,11 +686,17 @@ fn action_params(
                     }
                 });
         }
-        Action::PlayListIniciar { name } => {
+        Action::PlayListIniciar { name } | Action::PlayListEscolher { name } => {
+            // "Iniciar" aceita "a escolhida"; "Deixar pronta" precisa de um nome.
+            let any = matches!(action_kind, 16);
             field_label(ui, "PlayList");
             let missing = !name.is_empty() && !playlists.iter().any(|p| p == name);
             let text = if name.is_empty() {
-                RichText::new("a que estiver escolhida")
+                if any {
+                    RichText::new("a que estiver escolhida")
+                } else {
+                    RichText::new("escolha a PlayList").color(color::text_faint())
+                }
             } else if missing {
                 RichText::new(format!("{name} (não existe)")).color(color::warning())
             } else {
@@ -700,7 +706,9 @@ fn action_params(
                 .width(240.0)
                 .selected_text(text)
                 .show_ui(ui, |ui| {
-                    ui.selectable_value(name, String::new(), "a que estiver escolhida");
+                    if any {
+                        ui.selectable_value(name, String::new(), "a que estiver escolhida");
+                    }
                     for p in playlists {
                         ui.selectable_value(name, p.clone(), p);
                     }

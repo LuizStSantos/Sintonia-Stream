@@ -766,6 +766,15 @@ impl Engine {
         Ok(())
     }
 
+    /// Escolhe a lista pelo nome, sem tocar (fica pronta para o botão PlayList).
+    pub fn playlist_select_named(&self, name: &str) -> EngineResult<()> {
+        let index = self.inner.playlist.lock().find(name).ok_or_else(|| {
+            EngineError::InvalidCapture(format!("PlayList \"{name}\" não existe"))
+        })?;
+        self.playlist_select(index);
+        Ok(())
+    }
+
     /// Escolhe a lista que a janela mostra e o Iniciar executa (não para a que toca).
     pub fn playlist_select(&self, index: usize) {
         let mut pl = self.inner.playlist.lock();

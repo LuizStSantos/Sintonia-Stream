@@ -224,3 +224,40 @@ fn video_ended_cuts_to_camera_and_switch_off_stops_rules() -> anyhow::Result<()>
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+#[test]
+fn rule_leaves_a_playlist_ready_without_playing_it() -> anyhow::Result<()> {
+    let engine = engine()?;
+    let cam = bars(&engine, "Câmera 1")?;
+    engine.playlist_add("Encerramento");
+    engine.set_playlist_items(vec![sintonia_engine::PlaylistItem::new(cam)]);
+    engine.playlist_select(0);
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![rule(
+            4,
+            Trigger::GravacaoParou,
+            vec![(
+                0.0,
+                Action::PlayListEscolher {
+                    name: "encerramento".into(),
+                },
+            )],
+        )],
+    })?;
+    engine.run_rule_now(4)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .playlist()
+        .selected
+        == 1));
+    // Pronta, mas parada: o botão PlayList é que toca.
+    assert_eq!(engine.playlist().playing, None);
+    engine.toggle_playlist();
+    assert_eq!(engine.playlist().playing, Some(1));
+    // O item entra com a transição dele (Fade).
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .program
+        == Some(cam)));
+    Ok(())
+}

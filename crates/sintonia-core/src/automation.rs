@@ -497,6 +497,11 @@ pub enum Action {
         #[serde(default)]
         name: String,
     },
+    /// Só escolhe a PlayList pelo nome (fica pronta: o botão PlayList a toca).
+    PlayListEscolher {
+        #[serde(default)]
+        name: String,
+    },
     PlayListParar,
     PlayListProximo,
     /// Liga/desliga o Fade To Black.
@@ -523,6 +528,7 @@ impl Action {
         "Pausar entrada",
         "Voltar ao início",
         "Iniciar PlayList",
+        "Deixar PlayList pronta",
         "Parar PlayList",
         "Próximo da PlayList",
         "Fade To Black",
@@ -547,9 +553,10 @@ impl Action {
             Self::Pausar { .. } => 14,
             Self::VoltarAoInicio { .. } => 15,
             Self::PlayListIniciar { .. } => 16,
-            Self::PlayListParar => 17,
-            Self::PlayListProximo => 18,
-            Self::FadeToBlack => 19,
+            Self::PlayListEscolher { .. } => 17,
+            Self::PlayListParar => 18,
+            Self::PlayListProximo => 19,
+            Self::FadeToBlack => 20,
         }
     }
 
@@ -562,6 +569,14 @@ impl Action {
             | Self::Play { input }
             | Self::Pausar { input }
             | Self::VoltarAoInicio { input } => Some(input),
+            _ => None,
+        }
+    }
+
+    /// PlayList citada pela ação (pelo nome).
+    pub fn playlist(&self) -> Option<&str> {
+        match self {
+            Self::PlayListIniciar { name } | Self::PlayListEscolher { name } => Some(name),
             _ => None,
         }
     }
@@ -601,10 +616,13 @@ impl Action {
             14 => Self::Pausar { input },
             15 => Self::VoltarAoInicio { input },
             16 => Self::PlayListIniciar {
-                name: String::new(),
+                name: self.playlist().unwrap_or_default().to_owned(),
             },
-            17 => Self::PlayListParar,
-            18 => Self::PlayListProximo,
+            17 => Self::PlayListEscolher {
+                name: self.playlist().unwrap_or_default().to_owned(),
+            },
+            18 => Self::PlayListParar,
+            19 => Self::PlayListProximo,
             _ => Self::FadeToBlack,
         }
     }
@@ -630,6 +648,9 @@ impl Action {
             Self::VoltarAoInicio { input } => format!("{} volta ao início", or_any(input)),
             Self::PlayListIniciar { name } if !name.trim().is_empty() => {
                 format!("Iniciar a PlayList {name}")
+            }
+            Self::PlayListEscolher { name } => {
+                format!("Deixar a PlayList {} pronta", or_any(name))
             }
             other => Self::KINDS[other.kind_index()].to_owned(),
         }

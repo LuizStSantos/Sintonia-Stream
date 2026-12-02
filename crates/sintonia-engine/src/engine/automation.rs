@@ -449,6 +449,11 @@ impl Engine {
                 self.playlist_start(0);
                 Ok("PlayList iniciada".into())
             }
+            Action::PlayListEscolher { name } => {
+                self.playlist_select_named(name)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!("PlayList {name} pronta (botão PlayList toca)"))
+            }
             Action::PlayListParar => {
                 self.playlist_stop();
                 Ok("PlayList parada".into())

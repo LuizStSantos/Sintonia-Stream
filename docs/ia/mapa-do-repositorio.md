@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 830 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 828 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -35,7 +35,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `new` |
 | `src/automation.rs` | Automação: regras "quando X, faça Y". | `AutomationSettings` · `AutomationRule` · `Trigger` · `TimeTrigger` · `Step` · `TakeMode` |
-| `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `AudioChoice` · `CaptureRequest` · `label` |
+| `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `StreamKind` · `AudioChoice` · `CaptureRequest` |
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `new` · `validate` · `fps` · `frame_duration` |
 | `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `VideoFrame` · `FrameSlot` · `new` · `solid` · `black` · `width` |

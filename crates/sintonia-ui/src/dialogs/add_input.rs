@@ -144,19 +144,6 @@ pub(crate) struct AddInputDialog {
     title_model: Option<u32>,
 }
 
-/// Exemplos da aba Stream / URL: (rótulo, endereço).
-const STREAM_EXAMPLES: [(&str, &str); 6] = [
-    (
-        "SRT · receber (OBS → Sintonia)",
-        "srt://:9000?mode=listener",
-    ),
-    ("SRT · buscar de um servidor", "srt://servidor:9000"),
-    ("RTMP · buscar de um servidor", "rtmp://servidor/app/stream"),
-    ("RTSP · câmera IP", "rtsp://camera.local:554/stream1"),
-    ("HLS · link .m3u8", "https://servidor/ao-vivo/index.m3u8"),
-    ("UDP · MPEG-TS", "udp://0.0.0.0:5000"),
-];
-
 impl AddInputDialog {
     pub(crate) fn new(tab: AddTab) -> Self {
         Self {
@@ -680,29 +667,7 @@ impl AddInputDialog {
 
     /// Aba Stream / URL: exemplos, endereço e validação.
     fn stream_tab(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        super::section(ui, "EXEMPLOS (CLIQUE PARA USAR)");
-        ui.add_space(4.0);
-        egui::Grid::new("stream_examples")
-            .num_columns(3)
-            .spacing([6.0, 6.0])
-            .show(ui, |ui| {
-                for (i, (label, url)) in STREAM_EXAMPLES.iter().enumerate() {
-                    if ui
-                        .add(
-                            egui::Button::new(RichText::new(*label).size(12.5))
-                                .min_size(vec2(180.0, 28.0)),
-                        )
-                        .on_hover_text(*url)
-                        .clicked()
-                    {
-                        self.url = (*url).to_owned();
-                    }
-                    if i % 3 == 2 {
-                        ui.end_row();
-                    }
-                }
-            });
-        ui.add_space(12.0);
+        // Só o endereço: o tipo (SRT, RTMP, RTSP, HLS...) é reconhecido sozinho.
         ui.horizontal(|ui| {
             ui.add_sized(
                 vec2(70.0, 24.0),
@@ -710,20 +675,54 @@ impl AddInputDialog {
             );
             ui.add(
                 egui::TextEdit::singleline(&mut self.url)
-                    .hint_text("srt://… · rtmp://… · rtsp://… · https://….m3u8 · udp://…")
+                    .hint_text("cole aqui o endereço do stream ou da câmera IP")
                     .font(egui::FontId::monospace(12.5))
                     .desired_width(ui.available_width()),
             );
         });
-        let check = if self.url.trim().is_empty() {
-            None
-        } else {
-            sintonia_engine::core::capture::validate_stream_url(&self.url).err()
-        };
-        if let Some(err) = check {
-            ui.add_space(2.0);
-            ui.label(RichText::new(err).small().color(color::warning()));
-        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add_space(76.0);
+            let url = self.url.trim().to_owned();
+            if url.is_empty() {
+                ui.label(
+                    RichText::new("O tipo aparece aqui assim que você colar o endereço.")
+                        .small()
+                        .color(color::text_faint()),
+                );
+            } else if let Some(full) = sintonia_engine::core::capture::guess_stream_url(&url) {
+                // Sem protocolo, mas dá para adivinhar pela porta.
+                let scheme = full.split("://").next().unwrap_or_default().to_uppercase();
+                ui.label(
+                    RichText::new(format!("Faltou o protocolo. Parece {scheme}:"))
+                        .small()
+                        .color(color::warning()),
+                );
+                if ui
+                    .small_button(format!("usar {full}"))
+                    .on_hover_text("Completa o endereço com o protocolo")
+                    .clicked()
+                {
+                    self.url = full;
+                }
+            } else {
+                match sintonia_engine::core::capture::describe_stream_url(&url) {
+                    Ok(kind) => {
+                        let (r, _) = ui.allocate_exact_size(vec2(14.0, 14.0), egui::Sense::hover());
+                        Icon::Check.paint(ui.painter(), r, color::info());
+                        ui.label(
+                            RichText::new(kind.protocol)
+                                .font(crate::theme::forte(12.5))
+                                .color(color::info()),
+                        );
+                        ui.label(RichText::new(kind.detail).small().color(color::text()));
+                    }
+                    Err(err) => {
+                        ui.label(RichText::new(err).small().color(color::warning()));
+                    }
+                }
+            }
+        });
         ui.add_space(8.0);
         self.title_row(ui, "nome da entrada");
         ui.add_space(6.0);
@@ -731,9 +730,10 @@ impl AddInputDialog {
         ui.add_space(10.0);
         ui.label(
             RichText::new(
-                "Para receber do OBS, use SRT em modo ouvinte (o OBS envia para srt://IP-deste-PC:9000). \
-                 RTMP é buscado de um servidor (ex.: MediaMTX). Se o endereço tiver chave, ela não \
-                 aparece na lista de entradas.",
+                "Aceita: SRT (srt://), RTMP/RTMPS (rtmp://), RTSP de câmera IP (rtsp://), HLS \
+                 (https://…/index.m3u8), HTTP e UDP/RTP (udp://, rtp://). Para receber do OBS, use \
+                 srt://:9000 aqui e, no OBS, envie para srt://IP-deste-PC:9000. Senha e chave do \
+                 endereço não aparecem na lista de entradas.",
             )
             .small()
             .color(color::text_dim()),

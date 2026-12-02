@@ -155,10 +155,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 14398,
+   "bytes": 14606,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "7ae513a25af74a7e6879bea29f4d856c297c4c837510967b6ee4ad66ee88f0e3",
+   "sha256": "28ba56f80c49baa2c53fb7ef43eb910c1216e4ff29d6f1c1dc0e0e9a05f8273d",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -978,10 +978,10 @@
    ]
   },
   "crates/sintonia-core/src/capture.rs": {
-   "bytes": 7156,
+   "bytes": 14208,
    "linguagem": "Rust",
    "resumo": "Dispositivos de captura e pedidos de entrada ao vivo.",
-   "sha256": "79562d95b3c1d9c8af9c048a8c7a286085ad082b020fc3b91f228fffde921440",
+   "sha256": "46d5dfab011c1bf8b1afeffa4fd87ea46bfed40702ec7bdc8a04ebb1000e8eec",
    "simbolos": [
     {
      "linha": 11,
@@ -1069,55 +1069,97 @@
     },
     {
      "linha": 112,
+     "nome": "StreamKind",
+     "publico": true,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 121,
+     "nome": "host_port",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 133,
+     "nome": "describe_stream_url",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 228,
+     "nome": "guess_stream_url",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 252,
      "nome": "AudioChoice",
      "publico": true,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 129,
+     "linha": 269,
      "nome": "CaptureRequest",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 137,
+     "linha": 277,
      "nome": "CaptureRequest",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 139,
+     "linha": 279,
      "nome": "is_valid",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 157,
+     "linha": 297,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 161,
+     "linha": 299,
+     "nome": "stream_type_is_recognized_from_the_address",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 330,
+     "nome": "missing_protocol_is_guessed_by_port",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 352,
      "nome": "request_validation",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 173,
+     "linha": 364,
      "nome": "stream_urls",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 199,
+     "linha": 390,
      "nome": "categories_map_to_kinds",
      "publico": false,
      "teste": true,
@@ -11043,10 +11085,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/add_input.rs": {
-   "bytes": 35220,
+   "bytes": 35665,
    "linguagem": "Rust",
    "resumo": "Janela \"Adicionar Entrada\" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI,",
-   "sha256": "cf9b93f017fc21a5f55bbf9a6eb915b2708bf9f2aa1b36ac58679abd5ac8e514",
+   "sha256": "bb81fc34511e55d70d6696f2140c55700e95f5d2329c3bf7189adc2c02933825",
    "simbolos": [
     {
      "linha": 20,
@@ -11126,140 +11168,133 @@
      "tipo": "struct"
     },
     {
-     "linha": 148,
-     "nome": "STREAM_EXAMPLES",
-     "publico": false,
-     "teste": false,
-     "tipo": "const"
-    },
-    {
-     "linha": 160,
+     "linha": 147,
      "nome": "AddInputDialog",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 161,
+     "linha": 148,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 178,
+     "linha": 165,
      "nome": "tab",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 182,
+     "linha": 169,
      "nome": "refresh",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 200,
+     "linha": 187,
      "nome": "select_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 216,
+     "linha": 203,
      "nome": "select_device",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 228,
+     "linha": 215,
      "nome": "matching_microphone",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 229,
+     "linha": 216,
      "nome": "GENERIC",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 256,
+     "linha": 243,
      "nome": "request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 296,
+     "linha": 283,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 339,
+     "linha": 326,
      "nome": "nav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 388,
+     "linha": 375,
      "nome": "header",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 403,
+     "linha": 390,
      "nome": "body",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 500,
+     "linha": 487,
      "nome": "selected_device",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 505,
+     "linha": 492,
      "nome": "device_list",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 581,
+     "linha": 568,
      "nome": "device_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 639,
+     "linha": 626,
      "nome": "title_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 655,
+     "linha": 642,
      "nome": "ndi_manual",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 682,
+     "linha": 669,
      "nome": "stream_tab",
      "publico": false,
      "teste": false,
@@ -11356,99 +11391,83 @@
      "texto": "barras de cor e tom de teste"
     },
     {
-     "linha": 150,
-     "texto": "SRT · receber (OBS → Sintonia)"
-    },
-    {
-     "linha": 151,
-     "texto": "srt://:9000?mode=listener"
-    },
-    {
-     "linha": 153,
-     "texto": "SRT · buscar de um servidor"
-    },
-    {
-     "linha": 154,
-     "texto": "RTMP · buscar de um servidor"
-    },
-    {
-     "linha": 155,
-     "texto": "RTSP · câmera IP"
-    },
-    {
-     "linha": 156,
-     "texto": "HLS · link .m3u8"
-    },
-    {
-     "linha": 157,
-     "texto": "UDP · MPEG-TS"
-    },
-    {
-     "linha": 231,
+     "linha": 218,
      "texto": "câmera"
     },
     {
-     "linha": 234,
+     "linha": 221,
      "texto": "vídeo"
     },
     {
-     "linha": 301,
+     "linha": 288,
      "texto": "Adicionar Entrada"
     },
     {
-     "linha": 418,
+     "linha": 405,
      "texto": "Escolher arquivos…"
     },
     {
-     "linha": 442,
+     "linha": 429,
      "texto": "Barras de cor + tom de 1 kHz"
     },
     {
-     "linha": 444,
+     "linha": 431,
      "texto": "Só barras de cor"
     },
     {
-     "linha": 445,
+     "linha": 432,
      "texto": "Só tom de 1 kHz"
     },
     {
-     "linha": 521,
+     "linha": 508,
      "texto": "Atualizar"
     },
     {
-     "linha": 527,
+     "linha": 514,
      "texto": "Procurar de novo (reinicia a busca de câmeras, placas e fontes NDI)"
     },
     {
-     "linha": 562,
+     "linha": 549,
      "texto": "Procurando dispositivos…"
     },
     {
-     "linha": 656,
+     "linha": 643,
      "texto": "NÃO APARECE? DIGITE A FONTE"
     },
     {
-     "linha": 662,
+     "linha": 649,
      "texto": "MÁQUINA (Fonte)"
     },
     {
-     "linha": 667,
+     "linha": 654,
      "texto": "IP:porta (opcional), ex.: 192.168.0.20:5961"
     },
     {
-     "linha": 683,
-     "texto": "EXEMPLOS (CLIQUE PARA USAR)"
-    },
-    {
-     "linha": 709,
+     "linha": 674,
      "texto": "Endereço"
     },
     {
-     "linha": 713,
-     "texto": "srt://… · rtmp://… · rtsp://… · https://….m3u8 · udp://…"
+     "linha": 678,
+     "texto": "cole aqui o endereço do stream ou da câmera IP"
     },
     {
-     "linha": 728,
+     "linha": 689,
+     "texto": "O tipo aparece aqui assim que você colar o endereço."
+    },
+    {
+     "linha": 697,
+     "texto": "Faltou o protocolo. Parece {scheme}:"
+    },
+    {
+     "linha": 702,
+     "texto": "usar {full}"
+    },
+    {
+     "linha": 703,
+     "texto": "Completa o endereço com o protocolo"
+    },
+    {
+     "linha": 727,
      "texto": "nome da entrada"
     },
     {
@@ -11725,27 +11744,27 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/loudness.rs": {
-   "bytes": 10788,
+   "bytes": 11509,
    "linguagem": "Rust",
    "resumo": "Janela \"Loudness do Master\": medidores e leituras BS.1770.",
-   "sha256": "4995d394383d4caac519f5f17f6c7eea3eda479e661ca561f2fd1aea0c43cad5",
+   "sha256": "f995548d40b49be48c81099a95969e0d0db8e1876a5b5a10c5a6a7d5666372db",
    "simbolos": [
     {
-     "linha": 13,
+     "linha": 14,
      "nome": "reading",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 23,
+     "linha": 24,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 77,
+     "linha": 78,
      "nome": "COL",
      "publico": false,
      "teste": false,
@@ -11754,84 +11773,92 @@
    ],
    "textos": [
     {
-     "linha": 28,
+     "linha": 29,
      "texto": "Loudness do Master"
     },
     {
-     "linha": 67,
+     "linha": 68,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 86,
+     "linha": 87,
      "texto": "dBFS"
     },
     {
-     "linha": 140,
+     "linha": 141,
      "texto": "Integrado (I)"
     },
     {
-     "linha": 156,
+     "linha": 157,
      "texto": "Dentro do alvo ({} ±{:.0} LU)"
     },
     {
-     "linha": 160,
+     "linha": 161,
      "texto": "Fora do alvo"
     },
     {
-     "linha": 161,
+     "linha": 162,
      "texto": "Medindo… (alguns segundos de áudio)"
     },
     {
-     "linha": 177,
+     "linha": 178,
      "texto": "Momentâneo (M)"
     },
     {
-     "linha": 183,
+     "linha": 184,
      "texto": "Curto prazo (S)"
     },
     {
-     "linha": 189,
+     "linha": 190,
      "texto": "Faixa (LRA)"
     },
     {
-     "linha": 190,
+     "linha": 191,
      "texto": ".to_owned(), |r| format!("
     },
     {
-     "linha": 200,
+     "linha": 201,
      "texto": "Pico real (TP)"
     },
     {
-     "linha": 209,
+     "linha": 210,
      "texto": "Ganho automático"
     },
     {
-     "linha": 210,
+     "linha": 211,
      "texto": "Medindo há"
     },
     {
-     "linha": 216,
+     "linha": 217,
      "texto": "Volume"
     },
     {
-     "linha": 238,
-     "texto": "Mudo (ligado)"
-    },
-    {
-     "linha": 238,
+     "linha": 248,
      "texto": "Mudo"
     },
     {
-     "linha": 249,
-     "texto": "Zerar medição"
+     "linha": 254,
+     "texto": "Master silenciado — clique para ligar"
     },
     {
      "linha": 256,
-     "texto": "Normalizar: ligado"
+     "texto": "Silenciar o master"
     },
     {
-     "linha": 258,
-     "texto": "Normalizar: desligado"
+     "linha": 265,
+     "texto": "Zerar medição"
+    },
+    {
+     "linha": 270,
+     "texto": "Recomeça a medição integrada (I), LRA e pico"
+    },
+    {
+     "linha": 279,
+     "texto": "Normalizar"
+    },
+    {
+     "linha": 287,
+     "texto": "Normalização automática desligada (só mede) — clique para ligar"
     }
    ]
   },

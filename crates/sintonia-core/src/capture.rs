@@ -107,6 +107,146 @@ pub fn validate_stream_url(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Tipo de stream reconhecido pelo endereço, para mostrar ao operador.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamKind {
+    /// "SRT", "RTMP", "RTSP", "HLS"...
+    pub protocol: &'static str,
+    /// O que vai acontecer: "recebendo na porta 9000 (o OBS envia para cá)".
+    pub detail: String,
+}
+
+/// Servidor e porta do endereço, sem usuário/senha e sem o caminho (que pode
+/// ter a chave do stream).
+fn host_port(rest: &str) -> (String, Option<u16>) {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority.rsplit('@').next().unwrap_or_default();
+    match authority.rsplit_once(':') {
+        Some((h, p)) if !h.ends_with(']') || authority.starts_with('[') => {
+            (h.to_owned(), p.parse().ok())
+        }
+        _ => (authority.to_owned(), None),
+    }
+}
+
+/// Reconhece o tipo do stream pelo endereço (com protocolo).
+pub fn describe_stream_url(url: &str) -> Result<StreamKind, String> {
+    validate_stream_url(url)?;
+    let url = url.trim();
+    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
+    let scheme = scheme.to_ascii_lowercase();
+    let lower = rest.to_ascii_lowercase();
+    let (host, port) = host_port(rest);
+    let at = |default: Option<u16>| match (host.is_empty(), port.or(default)) {
+        (false, Some(p)) => format!("{host}:{p}"),
+        (false, None) => host.clone(),
+        (true, Some(p)) => format!("porta {p}"),
+        (true, None) => "?".into(),
+    };
+    let kind = match scheme.as_str() {
+        "srt" => {
+            let listener = host.is_empty()
+                || host == "0.0.0.0"
+                || lower.contains("mode=listener")
+                || lower.contains("mode=server");
+            if listener {
+                StreamKind {
+                    protocol: "SRT",
+                    detail: format!(
+                        "recebendo na porta {} (o OBS/encoder envia para este computador)",
+                        port.map_or_else(|| "?".to_owned(), |p| p.to_string())
+                    ),
+                }
+            } else {
+                StreamKind {
+                    protocol: "SRT",
+                    detail: format!("buscando de {}", at(None)),
+                }
+            }
+        }
+        "rtmp" | "rtmps" => StreamKind {
+            protocol: if scheme == "rtmps" { "RTMPS" } else { "RTMP" },
+            detail: format!(
+                "buscando do servidor {}",
+                at((scheme == "rtmp").then_some(1935))
+            ),
+        },
+        "rtsp" | "rtsps" => StreamKind {
+            protocol: "RTSP",
+            detail: format!(
+                "câmera IP / servidor {}",
+                at((scheme == "rtsp").then_some(554))
+            ),
+        },
+        "http" | "https" if lower.contains(".m3u8") => StreamKind {
+            protocol: "HLS",
+            detail: format!("lista .m3u8 de {host}"),
+        },
+        "http" | "https" if lower.contains(".mpd") => StreamKind {
+            protocol: "DASH",
+            detail: format!("manifesto .mpd de {host}"),
+        },
+        "http" | "https" => StreamKind {
+            protocol: "HTTP",
+            detail: format!("vídeo/stream da web em {host}"),
+        },
+        "udp" => {
+            let multicast = host
+                .split('.')
+                .next()
+                .and_then(|o| o.parse::<u8>().ok())
+                .is_some_and(|o| (224..=239).contains(&o));
+            StreamKind {
+                protocol: "UDP",
+                detail: if multicast {
+                    format!("MPEG-TS em multicast {}", at(None))
+                } else {
+                    format!(
+                        "MPEG-TS recebido na porta {}",
+                        port.map_or_else(|| "?".to_owned(), |p| p.to_string())
+                    )
+                },
+            }
+        }
+        "rtp" => StreamKind {
+            protocol: "RTP",
+            detail: format!(
+                "recebido na porta {}",
+                port.map_or_else(|| "?".to_owned(), |p| p.to_string())
+            ),
+        },
+        _ => StreamKind {
+            protocol: "Arquivo",
+            detail: "arquivo local".into(),
+        },
+    };
+    Ok(kind)
+}
+
+/// Endereço sem protocolo ("192.168.0.50:554/stream1"): adivinha pelo jeito
+/// (porta conhecida, .m3u8) e devolve o endereço completo para o operador usar.
+pub fn guess_stream_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    if url.is_empty() || url.contains("://") {
+        return None;
+    }
+    let lower = url.to_ascii_lowercase();
+    if lower.contains(".m3u8") || lower.contains(".mpd") {
+        return Some(format!("https://{url}"));
+    }
+    let (_, port) = host_port(url);
+    let scheme = match port? {
+        554 | 8554 => "rtsp",
+        1935 => "rtmp",
+        9000 | 9998 | 9999 | 10000 | 10080 => "srt",
+        1234 | 5000 | 5004 => "udp",
+        80 | 8080 => "http",
+        443 => "https",
+        _ => return None,
+    };
+    Some(format!("{scheme}://{url}"))
+}
+
 /// De onde vem o áudio de uma entrada ao vivo.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum AudioChoice {
@@ -155,6 +295,57 @@ impl CaptureRequest {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stream_type_is_recognized_from_the_address() {
+        let k = |u: &str| super::describe_stream_url(u).expect(u);
+        assert_eq!(k("srt://:9000").protocol, "SRT");
+        assert!(
+            k("srt://:9000")
+                .detail
+                .starts_with("recebendo na porta 9000")
+        );
+        assert!(
+            k("srt://0.0.0.0:9000?mode=listener")
+                .detail
+                .contains("recebendo")
+        );
+        assert_eq!(k("srt://10.0.0.5:9000").detail, "buscando de 10.0.0.5:9000");
+        assert_eq!(
+            k("rtmp://servidor.com/live/CHAVE").detail,
+            "buscando do servidor servidor.com:1935"
+        );
+        // Usuário e senha da câmera nunca aparecem.
+        let rtsp = k("rtsp://admin:senha@192.168.0.50/stream1");
+        assert_eq!(rtsp.protocol, "RTSP");
+        assert_eq!(rtsp.detail, "câmera IP / servidor 192.168.0.50:554");
+        assert!(!rtsp.detail.contains("senha"));
+        assert_eq!(k("https://cdn.exemplo.com/live/index.m3u8").protocol, "HLS");
+        assert_eq!(k("https://exemplo.com/video.mp4").protocol, "HTTP");
+        assert!(k("udp://239.0.0.1:1234").detail.contains("multicast"));
+        assert!(k("udp://:5000").detail.contains("porta 5000"));
+        assert!(super::describe_stream_url("ftp://x").is_err());
+    }
+
+    #[test]
+    fn missing_protocol_is_guessed_by_port() {
+        let g = super::guess_stream_url;
+        assert_eq!(
+            g("192.168.0.50:554/stream1").as_deref(),
+            Some("rtsp://192.168.0.50:554/stream1")
+        );
+        assert_eq!(
+            g("servidor.com:1935/live").as_deref(),
+            Some("rtmp://servidor.com:1935/live")
+        );
+        assert_eq!(g("10.0.0.5:9000").as_deref(), Some("srt://10.0.0.5:9000"));
+        assert_eq!(
+            g("cdn.com/a/index.m3u8").as_deref(),
+            Some("https://cdn.com/a/index.m3u8")
+        );
+        assert_eq!(g("rtsp://ja.tem/protocolo"), None);
+        assert_eq!(g("sem-porta"), None);
+    }
+
     use super::*;
 
     #[test]

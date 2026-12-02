@@ -30,10 +30,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     (precisa do driver *Blackmagic Desktop Video*);
   - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*); se uma
     fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte;
-  - **Stream / URL**: **SRT** (inclusive recebendo do OBS em modo ouvinte,
-    `srt://:9000?mode=listener`), **RTMP** buscado de um servidor, **RTSP** (câmeras
-    IP), **HLS/HTTP** (`.m3u8`) e **UDP** (MPEG-TS). Chaves no endereço não aparecem
-    na lista de entradas;
+  - **Stream / URL**: é só colar o endereço — o tipo é **reconhecido sozinho** e
+    aparece embaixo do campo: **SRT** (inclusive recebendo do OBS, `srt://:9000`),
+    **RTMP** buscado de um servidor, **RTSP** (câmeras IP), **HLS/HTTP** (`.m3u8`) e
+    **UDP/RTP** (MPEG-TS). Sem o protocolo (`192.168.0.50:554/stream1`), ele sugere pela
+    porta (554 → RTSP, 1935 → RTMP, 9000 → SRT…). Senha e chave do endereço não
+    aparecem na tela nem na lista de entradas;
   - **Microfone / Áudio**: entrada P2, microfone USB, placa de som (WASAPI, Core Audio,
     PulseAudio/PipeWire) e interfaces **ASIO**;
   - **Gerador**: barras de cor e tom de 1 kHz para testes.

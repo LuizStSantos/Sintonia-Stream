@@ -298,3 +298,126 @@ fn stream_destinations_are_found_by_the_name_the_operator_gave() -> anyhow::Resu
         )));
     Ok(())
 }
+
+/// Arquivos de uma pasta (nome, tamanho), em ordem.
+fn files_in(dir: &std::path::Path) -> Vec<(String, u64)> {
+    let mut files: Vec<(String, u64)> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| {
+                    let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                    (e.file_name().to_string_lossy().into_owned(), size)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    files
+}
+
+#[test]
+fn finished_recordings_are_copied_to_another_folder() -> anyhow::Result<()> {
+    use sintonia_core::automation::RecordingOrigin;
+    use sintonia_core::settings::RecordingContainer;
+
+    let dir = std::env::temp_dir().join(format!("sintonia-auto-copia-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut s = Settings {
+        video: VideoFormat::new(320, 180, 30, 1),
+        ..Settings::default()
+    };
+    s.audio.monitor.enabled = false;
+    s.recording.directory = dir.join("gravacoes");
+    s.recording.container = RecordingContainer::Mkv;
+    s.recording.encoder.video_bitrate_kbps = 600;
+    s.multicorder.directory = dir.join("multicorder");
+    s.multicorder.container = RecordingContainer::Mkv;
+    s.multicorder.encoder.video_bitrate_kbps = 600;
+    s.multicorder.inputs = vec!["Câmera 1".into(), "Câmera 2".into()];
+    s.multicorder.include_output = false;
+    let engine = Engine::new(s, None)?;
+    bars(&engine, "Câmera 1")?;
+    bars(&engine, "Câmera 2")?;
+    let copy = |origem, pasta: &std::path::Path, id| {
+        rule(
+            id,
+            Trigger::GravacaoTerminou { origem },
+            vec![(
+                0.0,
+                Action::CopiarArquivos {
+                    pasta: pasta.display().to_string(),
+                },
+            )],
+        )
+    };
+    // A pasta de rede é uma pasta comum aqui; ela ainda não existe.
+    let nas = dir.join("nas").join("culto");
+    let backup = dir.join("backup");
+    engine.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![
+            copy(RecordingOrigin::Gravacao, &nas, 8),
+            copy(RecordingOrigin::MultiCorder, &backup, 9),
+        ],
+    })?;
+
+    // As duas câmeras abrindo (o MultiCorder só grava entradas com sinal).
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .inputs()
+        .iter()
+        .all(|i| i.has_video)));
+    engine.start_recording()?;
+    assert_eq!(engine.start_multicorder()?, 2);
+    thread::sleep(Duration::from_millis(1500));
+    engine.stop_recording();
+    engine.stop_multicorder();
+
+    let done = |d: &std::path::Path, n: usize| {
+        let f = files_in(d);
+        f.len() == n && f.iter().all(|(name, _)| !name.ends_with(".copiando"))
+    };
+    assert!(
+        wait_until(Duration::from_secs(20), || done(&nas, 1)
+            && done(&backup, 2)),
+        "{:?} / {:?} / {:?}",
+        files_in(&nas),
+        files_in(&backup),
+        engine.automation_status().log
+    );
+    // Cópias idênticas às originais (que continuam no lugar).
+    assert_eq!(files_in(&nas), files_in(&dir.join("gravacoes")));
+    assert_eq!(files_in(&backup), files_in(&dir.join("multicorder")));
+    assert!(files_in(&nas)[0].1 > 5_000);
+    let log = engine.automation_status().log;
+    assert!(
+        log.iter()
+            .any(|l| l.rule == "Regra 9" && l.text.starts_with("2 arquivo(s) copiado(s)")),
+        "{log:?}"
+    );
+    assert!(log.iter().all(|l| l.ok), "{log:?}");
+
+    // "Testar agora" usa a última gravação que terminou (a normal ou o
+    // MultiCorder, a que fechou por último) e não sobrescreve: "nome (2)".
+    let last = engine.last_recording_files();
+    let target = if last.len() == 1 { &nas } else { &backup };
+    let before = files_in(target).len();
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![copy(RecordingOrigin::Qualquer, target, 10)],
+    })?;
+    engine.run_rule_now(10)?;
+    assert!(wait_until(Duration::from_secs(10), || done(
+        target,
+        before + last.len()
+    )));
+    assert!(
+        files_in(target)
+            .iter()
+            .any(|(n, _)| n.ends_with(" (2).mkv")),
+        "{:?}",
+        files_in(target)
+    );
+    engine.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

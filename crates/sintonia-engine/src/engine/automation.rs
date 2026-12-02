@@ -7,6 +7,7 @@
 //! esperas entre eles, para nunca atrasar a vigia nem a interface.
 
 use std::collections::{HashMap, VecDeque};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -14,7 +15,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, Utc};
 use sintonia_core::InputId;
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, TakeMode, Trigger, describe_next,
+    Action, AutomationRule, AutomationSettings, RecordingOrigin, TakeMode, Trigger, describe_next,
 };
 use sintonia_core::state::PlaybackState;
 use sintonia_mixer::MixerEvent;
@@ -61,6 +62,53 @@ pub(super) struct AutomationState {
     ended: HashMap<InputId, bool>,
     log: VecDeque<AutomationLogEntry>,
     running: usize,
+}
+
+/// Gravações sendo finalizadas (cada parada é um lote: a gravação, ou todos os
+/// arquivos do MultiCorder) e as que já ficaram prontas no disco.
+#[derive(Default)]
+pub(super) struct FinishedRecordings {
+    next: u64,
+    /// Lote → (origem, arquivos ainda fechando, arquivos prontos).
+    pending: HashMap<u64, (RecordingOrigin, usize, Vec<PathBuf>)>,
+    /// Lotes prontos que a vigia ainda não viu.
+    ready: Vec<(RecordingOrigin, Vec<PathBuf>)>,
+    /// O último lote pronto ("Testar agora" usa estes arquivos).
+    last: Vec<PathBuf>,
+}
+
+impl FinishedRecordings {
+    /// Começa um lote de `outputs` saídas; devolve o número dele.
+    pub(super) fn begin(&mut self, origin: RecordingOrigin, outputs: usize) -> u64 {
+        let batch = self.next;
+        self.next += 1;
+        self.pending.insert(batch, (origin, outputs, Vec::new()));
+        batch
+    }
+
+    /// Uma saída do lote terminou de fechar os arquivos dela.
+    pub(super) fn file_done(&mut self, batch: u64, files: Vec<PathBuf>) {
+        let Some((_, remaining, done)) = self.pending.get_mut(&batch) else {
+            return;
+        };
+        done.extend(files);
+        *remaining = remaining.saturating_sub(1);
+        if *remaining == 0
+            && let Some((origin, _, files)) = self.pending.remove(&batch)
+            && !files.is_empty()
+        {
+            self.ready.push((origin, files));
+        }
+    }
+
+    /// Lotes prontos desde a última vez (e guarda o último).
+    fn take_ready(&mut self) -> Vec<(RecordingOrigin, Vec<PathBuf>)> {
+        let ready = std::mem::take(&mut self.ready);
+        if let Some((_, files)) = ready.last() {
+            self.last.clone_from(files);
+        }
+        ready
+    }
 }
 
 impl Default for AutomationState {
@@ -136,8 +184,14 @@ impl Engine {
             .rule(id)
             .cloned()
             .ok_or_else(|| EngineError::InvalidCapture("regra não encontrada".into()))?;
-        self.fire(rule, "teste", true);
+        let files = self.inner.finished.lock().last.clone();
+        self.fire(rule, "teste", true, files);
         Ok(())
+    }
+
+    /// Arquivos da última gravação que terminou (MultiCorder: todos os dele).
+    pub fn last_recording_files(&self) -> Vec<PathBuf> {
+        self.inner.finished.lock().last.clone()
     }
 
     /// Liga a entrada na camada de overlay `channel` (0 a 3), se ainda não estiver.
@@ -181,6 +235,8 @@ impl Engine {
                 st.streaming = None;
                 st.recording = None;
                 st.ended.clear();
+                drop(st);
+                self.inner.finished.lock().take_ready();
                 return;
             }
             s.automation.clone()
@@ -198,7 +254,7 @@ impl Engine {
                 if let Trigger::Horario(t) = &rule.trigger
                     && t.fires_between(last, now)
                 {
-                    self.fire(rule.clone(), &t.describe(), false);
+                    self.fire(rule.clone(), &t.describe(), false, Vec::new());
                 }
             }
         } else if now > last {
@@ -206,6 +262,18 @@ impl Engine {
                 "automação: relógio pulou {} s; horários desse intervalo não disparam",
                 gap.as_secs()
             );
+        }
+
+        // Gravações cujos arquivos ficaram prontos no disco.
+        let ready = self.inner.finished.lock().take_ready();
+        for (origem, files) in ready {
+            let event = Trigger::GravacaoTerminou { origem };
+            for rule in settings.rules.iter().filter(|r| r.enabled) {
+                if triggers_match(&rule.trigger, &event) {
+                    let cause = format!("{} ({} arquivo(s))", origem_text(origem), files.len());
+                    self.fire(rule.clone(), &cause, false, files.clone());
+                }
+            }
         }
 
         // Amostragem: transmissão, gravação e vídeos que terminaram.
@@ -288,13 +356,14 @@ impl Engine {
     fn fire_matching(&self, settings: &AutomationSettings, event: &Trigger) {
         for rule in settings.rules.iter().filter(|r| r.enabled) {
             if triggers_match(&rule.trigger, event) {
-                self.fire(rule.clone(), &event.describe(), false);
+                self.fire(rule.clone(), &event.describe(), false, Vec::new());
             }
         }
     }
 
     /// Executa os passos da regra numa thread própria (com as esperas).
-    fn fire(&self, rule: AutomationRule, cause: &str, test: bool) {
+    /// `files`: arquivos da gravação que terminou (para "Copiar os arquivos").
+    fn fire(&self, rule: AutomationRule, cause: &str, test: bool, files: Vec<PathBuf>) {
         tracing::info!(regra = %rule.name, "automação: {cause}");
         self.log(&rule.name, format!("disparou: {cause}"), true);
         self.inner.automation.lock().running += 1;
@@ -302,7 +371,7 @@ impl Engine {
         let spawned = thread::Builder::new()
             .name("sintonia-regra".into())
             .spawn(move || {
-                run_steps(&weak, &rule, test);
+                run_steps(&weak, &rule, test, &files);
                 if let Some(inner) = weak.upgrade() {
                     let mut st = inner.automation.lock();
                     st.running = st.running.saturating_sub(1);
@@ -335,7 +404,7 @@ impl Engine {
     }
 
     /// Faz uma ação. `Ok` traz o que aconteceu, para o registro.
-    fn run_action(&self, action: &Action) -> Result<String, String> {
+    fn run_action(&self, action: &Action, files: &[PathBuf]) -> Result<String, String> {
         let input = |name: &str| {
             self.input_by_title(name)
                 .ok_or_else(|| format!("entrada \"{name}\" não existe"))
@@ -488,6 +557,7 @@ impl Engine {
                 self.toggle_fade_to_black();
                 Ok("Fade To Black".into())
             }
+            Action::CopiarArquivos { pasta } => copy_files(files, pasta),
         }
     }
 }
@@ -495,7 +565,7 @@ impl Engine {
 /// Os passos de uma regra, em ordem, com as esperas. Para se o programa
 /// fechar, a regra for apagada/desligada ou a automação for desligada (um teste
 /// manual só para se o programa fechar).
-fn run_steps(weak: &Weak<Inner>, rule: &AutomationRule, test: bool) {
+fn run_steps(weak: &Weak<Inner>, rule: &AutomationRule, test: bool, files: &[PathBuf]) {
     for step in &rule.steps {
         let wait = Duration::from_secs_f32(step.delay_secs.clamp(0.0, 24.0 * 3600.0));
         let until = Instant::now() + wait;
@@ -510,7 +580,22 @@ fn run_steps(weak: &Weak<Inner>, rule: &AutomationRule, test: bool) {
             return;
         }
         let engine = Engine::from_inner(inner);
-        match engine.run_action(&step.action) {
+        if let Action::CopiarArquivos { pasta } = &step.action
+            && !files.is_empty()
+            && !pasta.trim().is_empty()
+        {
+            engine.log(
+                &rule.name,
+                format!(
+                    "copiando {} arquivo(s) ({}) para {}…",
+                    files.len(),
+                    size_text(files.iter().map(|f| file_len(f)).sum()),
+                    pasta.trim()
+                ),
+                true,
+            );
+        }
+        match engine.run_action(&step.action, files) {
             Ok(text) => engine.log(&rule.name, text, true),
             Err(e) => engine.log(
                 &rule.name,
@@ -535,6 +620,91 @@ fn still_wanted(weak: &Weak<Inner>, rule: u32, test: bool) -> bool {
     s.automation.enabled && s.automation.rule(rule).is_some_and(|r| r.enabled)
 }
 
+fn origem_text(origem: RecordingOrigin) -> &'static str {
+    match origem {
+        RecordingOrigin::MultiCorder => "arquivos do MultiCorder prontos",
+        _ => "arquivo da gravação pronto",
+    }
+}
+
+fn file_len(path: &Path) -> u64 {
+    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+/// "820 MB", "1,4 GB".
+fn size_text(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    let mb = bytes as f64 / MB;
+    if mb >= 1024.0 {
+        format!("{:.1} GB", mb / 1024.0).replace('.', ",")
+    } else if mb >= 1.0 {
+        format!("{mb:.0} MB")
+    } else {
+        format!("{} KB", (bytes / 1024).max(1))
+    }
+}
+
+/// Copia os arquivos para a pasta (local ou de rede). Cada um é copiado com a
+/// extensão `.copiando` e renomeado no fim, para quem vigia a pasta (edição,
+/// NAS) nunca pegar um arquivo pela metade. Não sobrescreve: "nome (2).mp4".
+fn copy_files(files: &[PathBuf], pasta: &str) -> Result<String, String> {
+    let pasta = pasta.trim();
+    if pasta.is_empty() {
+        return Err("escolha a pasta de destino".into());
+    }
+    if files.is_empty() {
+        return Err(
+            "nenhuma gravação terminou ainda (use com o gatilho \"Gravação terminou\")".into(),
+        );
+    }
+    let dir = Path::new(pasta);
+    std::fs::create_dir_all(dir).map_err(|e| format!("a pasta {pasta} não abriu: {e}"))?;
+    let mut total = 0u64;
+    for file in files {
+        let name = file
+            .file_name()
+            .ok_or_else(|| format!("{} não é um arquivo", file.display()))?;
+        let target = free_name(dir, Path::new(name));
+        let mut partial = target.clone().into_os_string();
+        partial.push(".copiando");
+        let partial = PathBuf::from(partial);
+        let copied = std::fs::copy(file, &partial)
+            .and_then(|n| std::fs::rename(&partial, &target).map(|()| n));
+        match copied {
+            Ok(n) => total += n,
+            Err(e) => {
+                let _ = std::fs::remove_file(&partial);
+                return Err(format!(
+                    "{} não foi copiado para {pasta}: {e}",
+                    name.to_string_lossy()
+                ));
+            }
+        }
+    }
+    Ok(format!(
+        "{} arquivo(s) copiado(s) para {pasta} ({})",
+        files.len(),
+        size_text(total)
+    ))
+}
+
+/// `dir/nome.ext`, ou `dir/nome (2).ext`… se já existir.
+fn free_name(dir: &Path, name: &Path) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let stem = name.file_stem().unwrap_or_default().to_string_lossy();
+    let ext = name
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    (2..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
+}
+
 /// O gatilho da regra corresponde ao acontecimento? (entradas pelo nome, sem
 /// diferenciar maiúsculas e espaços nas pontas.)
 fn triggers_match(rule: &Trigger, event: &Trigger) -> bool {
@@ -543,6 +713,9 @@ fn triggers_match(rule: &Trigger, event: &Trigger) -> bool {
         (Trigger::EntrouNoAr { input: a }, Trigger::EntrouNoAr { input: b })
         | (Trigger::SaiuDoAr { input: a }, Trigger::SaiuDoAr { input: b })
         | (Trigger::VideoTerminou { input: a }, Trigger::VideoTerminou { input: b }) => same(a, b),
+        (Trigger::GravacaoTerminou { origem: a }, Trigger::GravacaoTerminou { origem: b }) => {
+            a.accepts(*b)
+        }
         (Trigger::Horario(_), _) => false,
         (a, b) => a == b,
     }
@@ -577,5 +750,48 @@ mod tests {
             &Trigger::GravacaoComecou,
             &Trigger::GravacaoParou
         ));
+        let done = |origem| Trigger::GravacaoTerminou { origem };
+        assert!(triggers_match(
+            &done(RecordingOrigin::Qualquer),
+            &done(RecordingOrigin::MultiCorder)
+        ));
+        assert!(!triggers_match(
+            &done(RecordingOrigin::Gravacao),
+            &done(RecordingOrigin::MultiCorder)
+        ));
+    }
+
+    #[test]
+    fn a_batch_is_ready_only_when_every_file_closed() {
+        let mut f = FinishedRecordings::default();
+        let b = f.begin(RecordingOrigin::MultiCorder, 2);
+        f.file_done(b, vec![PathBuf::from("a.mkv")]);
+        assert!(f.take_ready().is_empty());
+        f.file_done(b, vec![PathBuf::from("b.mkv")]);
+        let ready = f.take_ready();
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].1.len(), 2);
+        assert_eq!(f.last.len(), 2);
+        // Gravação que não gerou arquivo (falhou ao abrir): nada a avisar.
+        let b = f.begin(RecordingOrigin::Gravacao, 1);
+        f.file_done(b, Vec::new());
+        assert!(f.take_ready().is_empty());
+    }
+
+    #[test]
+    fn copies_never_overwrite() {
+        let dir = std::env::temp_dir().join(format!("sintonia-nome-livre-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("pasta");
+        let name = Path::new("Sintonia 2026-12-02 19-00-00.mp4");
+        assert_eq!(free_name(&dir, name), dir.join(name));
+        std::fs::write(dir.join(name), b"x").expect("arquivo");
+        assert_eq!(
+            free_name(&dir, name),
+            dir.join("Sintonia 2026-12-02 19-00-00 (2).mp4")
+        );
+        assert_eq!(size_text(3 * 1024 * 1024 * 1024 / 2), "1,5 GB");
+        assert_eq!(size_text(820 * 1024 * 1024), "820 MB");
+        assert!(copy_files(&[], "D:/x").is_err());
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -177,6 +177,8 @@ pub struct OutputPipeline {
     /// (instante, bytes, kbps) da última medição de taxa.
     rate: Mutex<(Instant, u64, Option<u32>)>,
     frame_duration: Duration,
+    /// Gravação em arquivo: caminho e se é dividida em partes.
+    file: Option<(std::path::PathBuf, bool)>,
 }
 
 impl std::fmt::Debug for OutputPipeline {
@@ -502,6 +504,10 @@ impl OutputPipeline {
             bytes,
             rate: Mutex::new((Instant::now(), 0, None)),
             frame_duration: format.frame_duration(),
+            file: match &config.target {
+                OutputTarget::File { path, split, .. } => Some((path.clone(), split.is_some())),
+                _ => None,
+            },
         };
         if let Err(e) = this.pipeline.set_state(gst::State::Playing) {
             this.shutdown(Duration::ZERO);
@@ -682,6 +688,7 @@ impl OutputPipeline {
             bytes: Arc::new(AtomicU64::new(0)),
             rate: Mutex::new((Instant::now(), 0, None)),
             frame_duration: format.frame_duration(),
+            file: None,
         };
         if let Err(e) = this.pipeline.set_state(gst::State::Playing) {
             this.shutdown(Duration::ZERO);
@@ -737,6 +744,48 @@ impl OutputPipeline {
     /// aguarda até `timeout` e libera o pipeline.
     pub fn stop(&mut self, timeout: Duration) {
         self.shutdown(timeout);
+    }
+
+    /// Arquivos que a gravação gerou (as partes, se dividida), na ordem. Vazio
+    /// para transmissões e saídas sem arquivo. Lê a pasta: chame depois de `stop`.
+    pub fn output_files(&self) -> Vec<std::path::PathBuf> {
+        let Some((path, split)) = &self.file else {
+            return Vec::new();
+        };
+        if !split {
+            return if path.exists() {
+                vec![path.clone()]
+            } else {
+                Vec::new()
+            };
+        }
+        // Partes: "{nome} parte 00.{ext}", "{nome} parte 01.{ext}"...
+        let stem = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let ext = path
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let prefix = format!("{stem} parte ");
+        let dir = path.parent().unwrap_or(std::path::Path::new("."));
+        let mut parts: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .map(|e| e.path())
+                    .filter(|p| {
+                        let name = p
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        name.starts_with(&prefix) && name.ends_with(&format!(".{ext}"))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        parts.sort();
+        parts
     }
 
     fn shutdown(&mut self, timeout: Duration) {

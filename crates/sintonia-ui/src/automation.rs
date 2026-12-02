@@ -4,14 +4,15 @@
 
 use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Ui, vec2};
 use sintonia_engine::core::automation::{
-    Action, AutomationRule, AutomationSettings, Step, TIMEZONES, TakeMode, TimeTrigger, Trigger,
-    WEEKDAYS, timezone_is_valid, timezone_label,
+    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TIMEZONES, TakeMode,
+    TimeTrigger, Trigger, WEEKDAYS, timezone_is_valid, timezone_label,
 };
 
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, secondary_button, section};
 use crate::icons::Icon;
 use crate::kit;
+use crate::picker::Picker;
 use crate::theme::{self, color};
 use crate::widgets::{icon_button, labeled_button};
 
@@ -23,6 +24,9 @@ pub(crate) struct AutomationUi {
     draft: Option<AutomationSettings>,
     selected: Option<u32>,
     dirty: bool,
+    /// Escolha da pasta de "Copiar os arquivos" (regra, ação).
+    picker: Picker,
+    picking: Option<(u32, usize)>,
 }
 
 impl SintoniaApp {
@@ -251,15 +255,32 @@ impl SintoniaApp {
         let playlists = self.engine.playlist().lists;
         let destinations = self.engine.stream_destination_labels();
         let selected = self.automation.selected;
+        let was_dirty = self.automation.dirty;
         let mut delete = false;
         let mut test = None;
         let mut save = false;
         let mut undo = false;
         let mut changed = false;
         {
-            let Some(draft) = self.automation.draft.as_mut() else {
+            let ui_state = &mut self.automation;
+            let Some(draft) = ui_state.draft.as_mut() else {
                 return;
             };
+            // Pasta escolhida na janela do sistema.
+            if let Some(dir) = ui_state.picker.take().and_then(|d| d.into_iter().next())
+                && let Some((rule_id, step)) = ui_state.picking.take()
+                && let Some(Action::CopiarArquivos { pasta }) = draft
+                    .rules
+                    .iter_mut()
+                    .find(|r| r.id == rule_id)
+                    .and_then(|r| r.steps.get_mut(step))
+                    .map(|s| &mut s.action)
+            {
+                *pasta = dir.display().to_string();
+                ui_state.dirty = true;
+            }
+            let picker = &mut ui_state.picker;
+            let picking = &mut ui_state.picking;
             let Some(rule) = selected.and_then(|id| draft.rules.iter_mut().find(|r| r.id == id))
             else {
                 ui.add_space(20.0);
@@ -290,7 +311,17 @@ impl SintoniaApp {
                     ui.add_space(12.0);
                     section(ui, "FAÇA (EM ORDEM)");
                     ui.add_space(4.0);
-                    steps_editor(ui, &mut rule.steps, &inputs, &playlists, &destinations);
+                    let lists = Lists {
+                        inputs: &inputs,
+                        playlists: &playlists,
+                        destinations: &destinations,
+                    };
+                    let mut folder = FolderPick {
+                        picker: &mut *picker,
+                        picking: &mut *picking,
+                        rule: rule.id,
+                    };
+                    steps_editor(ui, &mut rule.steps, &lists, &mut folder);
                 });
             if *rule != before {
                 changed = true;
@@ -323,7 +354,7 @@ impl SintoniaApp {
                     delete = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = if self.automation.dirty || changed {
+                    let label = if was_dirty || ui_state.dirty || changed {
                         "Salvar"
                     } else {
                         "Salvo"
@@ -432,7 +463,28 @@ fn trigger_editor(ui: &mut Ui, trigger: &mut Trigger, inputs: &[String], rule_id
         if let Some(input) = trigger_input_mut(trigger) {
             input_combo(ui, ("gatilho-entrada", rule_id), input, inputs);
         }
+        if let Trigger::GravacaoTerminou { origem } = trigger {
+            ComboBox::from_id_salt(("gatilho-origem", rule_id))
+                .width(200.0)
+                .selected_text(origem.label())
+                .show_ui(ui, |ui| {
+                    for o in RecordingOrigin::ALL {
+                        ui.selectable_value(origem, o, o.label());
+                    }
+                });
+        }
     });
+    if matches!(trigger, Trigger::GravacaoTerminou { .. }) {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(
+                "Dispara quando os arquivos terminam de ser fechados no disco (alguns \
+                 segundos depois de parar). Gravação em partes e MultiCorder: todos os \
+                 arquivos juntos.",
+            )
+            .color(color::text_dim()),
+        );
+    }
     if kind != trigger.kind_index() {
         *trigger = trigger.with_kind(kind);
     }
@@ -562,12 +614,25 @@ fn time_editor(ui: &mut Ui, t: &mut TimeTrigger, rule_id: u32) {
         });
 }
 
+/// Nomes que aparecem nas listas das ações.
+struct Lists<'a> {
+    inputs: &'a [String],
+    playlists: &'a [String],
+    destinations: &'a [String],
+}
+
+/// Janela "Procurar…" da pasta de "Copiar os arquivos".
+struct FolderPick<'a> {
+    picker: &'a mut Picker,
+    picking: &'a mut Option<(u32, usize)>,
+    rule: u32,
+}
+
 fn steps_editor(
     ui: &mut Ui,
     steps: &mut Vec<Step>,
-    inputs: &[String],
-    playlists: &[String],
-    destinations: &[String],
+    lists: &Lists<'_>,
+    folder: &mut FolderPick<'_>,
 ) {
     let n = steps.len();
     let mut remove = None;
@@ -617,7 +682,7 @@ fn steps_editor(
                     }
                 });
             });
-            action_params(ui, &mut step.action, inputs, playlists, destinations, i);
+            action_params(ui, &mut step.action, lists, folder, i);
         });
         ui.add_space(6.0);
     }
@@ -644,15 +709,20 @@ fn steps_editor(
 fn action_params(
     ui: &mut Ui,
     action: &mut Action,
-    inputs: &[String],
-    playlists: &[String],
-    destinations: &[String],
+    lists: &Lists<'_>,
+    folder: &mut FolderPick<'_>,
     i: usize,
 ) {
+    let Lists {
+        inputs,
+        playlists,
+        destinations,
+    } = *lists;
     let needs = action.input().is_some()
         || action.channel().is_some()
         || action.playlist().is_some()
-        || action.destination().is_some();
+        || action.destination().is_some()
+        || matches!(action, Action::CopiarArquivos { .. });
     let action_kind = action.kind_index();
     if !needs {
         return;
@@ -751,8 +821,46 @@ fn action_params(
             field_label(ui, "Entrada");
             input_combo(ui, ("acao-entrada", i), input, inputs);
         }
+        Action::CopiarArquivos { pasta } => {
+            field_label(ui, "Pasta");
+            ui.add(
+                egui::TextEdit::singleline(pasta)
+                    .desired_width(320.0)
+                    .hint_text(r"D:\Cópias  ou  \\servidor\videos"),
+            );
+            let waiting = *folder.picking == Some((folder.rule, i)) && folder.picker.busy();
+            if ui
+                .add_enabled(
+                    !folder.picker.busy(),
+                    egui::Button::new(if waiting {
+                        "Escolhendo…"
+                    } else {
+                        "Procurar…"
+                    })
+                    .min_size(vec2(90.0, 26.0)),
+                )
+                .clicked()
+            {
+                let start = std::path::PathBuf::from(pasta.trim());
+                folder
+                    .picker
+                    .pick_folder(ui.ctx(), "Copiar as gravações para", &start);
+                *folder.picking = Some((folder.rule, i));
+            }
+        }
         _ => {}
     });
+    if matches!(action, Action::CopiarArquivos { .. }) {
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(
+                "Servidor/NAS: use o caminho da rede (\\\\servidor\\pasta) que abre no \
+                 Explorador de Arquivos. O original fica onde está; a cópia aparece com o \
+                 nome completo só quando termina.",
+            )
+            .color(color::text_dim()),
+        );
+    }
 }
 
 fn channel_buttons(ui: &mut Ui, channel: &mut u8) {

@@ -99,13 +99,18 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **horário** com **fuso** (Brasília, Manaus, Lisboa, Nova York… qualquer fuso IANA,
   com horário de verão automático) em dias da semana ou numa data só; quando uma
   **entrada entra/sai do Output**; quando um **vídeo termina**; quando a transmissão ou a
-  gravação começa/para. *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
+  gravação começa/para; quando os **arquivos de uma gravação ficam prontos** (a normal, o
+  MultiCorder ou qualquer uma). *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
   transmissão (todos os destinos ou um escolhido pelo nome), gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
   voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
-  PlayList toca quando você quiser), parar, próximo; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
+  PlayList toca quando você quiser), parar, próximo; Fade To Black; **copiar os arquivos
+  da gravação** para outra pasta — no próprio PC, num HD externo ou no **servidor/NAS**
+  pelo caminho da rede (`\\servidor\pasta`). A cópia não trava nada, nunca sobrescreve
+  (`nome (2).mp4`) e só aparece com o nome final quando termina; o original fica onde
+  está. Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
-  1 e tirar depois de 8 s. **Testar agora** executa a regra na hora; a chave geral liga
+  1 e tirar depois de 8 s; quando o MultiCorder terminar, copiar tudo para o NAS. **Testar agora** executa a regra na hora; a chave geral liga
   e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são
   citadas pelo nome (valem depois de abrir um preset). O registro mostra o que disparou
   e o que deu errado.

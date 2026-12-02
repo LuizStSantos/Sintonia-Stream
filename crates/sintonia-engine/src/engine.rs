@@ -8,6 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
+use sintonia_core::automation::RecordingOrigin;
 use sintonia_core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
@@ -213,6 +214,8 @@ struct Inner {
     preset: Mutex<preset::PresetState>,
     /// Automação: relógio, estado vigiado e registro.
     automation: Mutex<automation::AutomationState>,
+    /// Gravações sendo finalizadas e as que já ficaram prontas no disco.
+    finished: Arc<Mutex<automation::FinishedRecordings>>,
     stop: AtomicBool,
 }
 
@@ -320,6 +323,7 @@ impl Engine {
             disk: Mutex::new(DiskState::default()),
             cpu: Mutex::new(CpuSampler::new()),
             finishing: Mutex::new(Vec::new()),
+            finished: Arc::default(),
             diagnostics,
             devices: Mutex::new(None),
             device_handles: Mutex::new(HashMap::new()),
@@ -683,9 +687,10 @@ impl Engine {
     /// Para o MultiCorder (os arquivos são finalizados em segundo plano).
     pub fn stop_multicorder(&self) {
         let all = std::mem::take(&mut *self.inner.multicorder.lock());
-        for rec in all {
-            self.inner.finish_in_background(rec.active);
-        }
+        self.inner.finish_recordings(
+            all.into_iter().map(|r| r.active).collect(),
+            RecordingOrigin::MultiCorder,
+        );
     }
 
     pub fn is_multicorder(&self) -> bool {
@@ -1467,9 +1472,10 @@ impl Engine {
             *mc = keep;
             gone
         };
-        for rec in isos {
-            self.inner.finish_in_background(rec.active);
-        }
+        self.inner.finish_recordings(
+            isos.into_iter().map(|r| r.active).collect(),
+            RecordingOrigin::MultiCorder,
+        );
         {
             let mut pl = self.inner.playlist.lock();
             let current_input = pl
@@ -1940,9 +1946,8 @@ impl Engine {
     /// Para a gravação (o arquivo é finalizado em segundo plano).
     pub fn stop_recording(&self) {
         let active = self.inner.recording.lock().take();
-        if let Some(active) = active {
-            self.inner.finish_in_background(active);
-        }
+        self.inner
+            .finish_recordings(active.into_iter().collect(), RecordingOrigin::Gravacao);
         self.inner.disk.lock().low = None;
     }
 
@@ -2117,11 +2122,39 @@ fn recording_path(rec: &sintonia_core::settings::RecordingSettings) -> PathBuf {
 
 impl Inner {
     fn finish_in_background(&self, active: ActiveOutput) {
+        self.finish_then(active, |_| {});
+    }
+
+    /// Finaliza gravações em segundo plano e, quando todos os arquivos estiverem
+    /// fechados no disco, avisa a automação ("Gravação terminou").
+    fn finish_recordings(&self, actives: Vec<ActiveOutput>, origin: RecordingOrigin) {
+        if actives.is_empty() {
+            return;
+        }
+        let batch = self.finished.lock().begin(origin, actives.len());
+        for active in actives {
+            let finished = Arc::clone(&self.finished);
+            self.finish_then(active, move |pipeline| {
+                let files = pipeline.output_files();
+                finished.lock().file_done(batch, files);
+            });
+        }
+    }
+
+    /// Para a saída numa thread própria e depois chama `after` (lá mesmo).
+    fn finish_then(
+        &self,
+        active: ActiveOutput,
+        after: impl FnOnce(&OutputPipeline) + Send + 'static,
+    ) {
         self.mixer.remove_sink(active.sink);
         let mut pipeline = active.pipeline;
         let handle = thread::Builder::new()
             .name("output-finish".into())
-            .spawn(move || pipeline.stop(OUTPUT_STOP_TIMEOUT));
+            .spawn(move || {
+                pipeline.stop(OUTPUT_STOP_TIMEOUT);
+                after(&pipeline);
+            });
         match handle {
             Ok(h) => {
                 let mut finishing = self.finishing.lock();
@@ -2220,9 +2253,7 @@ impl Inner {
             .add_sink_with_overlays(pipeline.feeder(), overlay_mask);
         let previous = recording.replace(ActiveOutput { pipeline, sink });
         drop(recording);
-        if let Some(old) = previous {
-            self.finish_in_background(old);
-        }
+        self.finish_recordings(previous.into_iter().collect(), RecordingOrigin::Gravacao);
         *self.disk.lock() = DiskState::default();
         tracing::info!(path = %path.display(), "gravação iniciada");
         Ok(path)

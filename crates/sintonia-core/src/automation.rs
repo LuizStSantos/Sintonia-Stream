@@ -132,6 +132,48 @@ pub enum Trigger {
     TransmissaoParou,
     GravacaoComecou,
     GravacaoParou,
+    /// Os arquivos de uma gravação ficaram prontos (finalizados no disco).
+    GravacaoTerminou {
+        #[serde(default)]
+        origem: RecordingOrigin,
+    },
+}
+
+/// Qual gravação: a normal, a do MultiCorder ou qualquer uma.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RecordingOrigin {
+    #[default]
+    Qualquer,
+    Gravacao,
+    MultiCorder,
+}
+
+impl RecordingOrigin {
+    pub const ALL: [Self; 3] = [Self::Qualquer, Self::Gravacao, Self::MultiCorder];
+
+    /// Para a lista: "Qualquer gravação", "Gravação (botão Gravar)", "MultiCorder".
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Qualquer => "Qualquer gravação",
+            Self::Gravacao => "Gravação (botão Gravar)",
+            Self::MultiCorder => "MultiCorder",
+        }
+    }
+
+    /// "os arquivos do MultiCorder ficaram prontos".
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::Qualquer => "os arquivos de uma gravação ficaram prontos",
+            Self::Gravacao => "os arquivos da gravação ficaram prontos",
+            Self::MultiCorder => "os arquivos do MultiCorder ficaram prontos",
+        }
+    }
+
+    /// `self` (da regra) aceita o que aconteceu (`event`)?
+    pub fn accepts(self, event: Self) -> bool {
+        self == Self::Qualquer || self == event
+    }
 }
 
 impl Default for Trigger {
@@ -151,6 +193,7 @@ impl Trigger {
         "Transmissão parou",
         "Gravação começou",
         "Gravação parou",
+        "Gravação terminou (arquivos prontos)",
     ];
 
     /// Índice em [`Trigger::KINDS`].
@@ -164,6 +207,7 @@ impl Trigger {
             Self::TransmissaoParou => 5,
             Self::GravacaoComecou => 6,
             Self::GravacaoParou => 7,
+            Self::GravacaoTerminou { .. } => 8,
         }
     }
 
@@ -178,6 +222,9 @@ impl Trigger {
             5 => Self::TransmissaoParou,
             6 => Self::GravacaoComecou,
             7 => Self::GravacaoParou,
+            8 => Self::GravacaoTerminou {
+                origem: RecordingOrigin::default(),
+            },
             _ => match self {
                 Self::Horario(t) => Self::Horario(t.clone()),
                 _ => Self::Horario(TimeTrigger::default()),
@@ -206,6 +253,7 @@ impl Trigger {
             Self::TransmissaoParou => "a transmissão parou".into(),
             Self::GravacaoComecou => "a gravação começou".into(),
             Self::GravacaoParou => "a gravação parou".into(),
+            Self::GravacaoTerminou { origem } => origem.describe().into(),
         }
     }
 }
@@ -516,6 +564,12 @@ pub enum Action {
     PlayListProximo,
     /// Liga/desliga o Fade To Black.
     FadeToBlack,
+    /// Copia os arquivos da gravação que acabou de terminar para uma pasta
+    /// (local ou de rede, ex.: `\\servidor\videos`).
+    CopiarArquivos {
+        #[serde(default)]
+        pasta: String,
+    },
 }
 
 impl Action {
@@ -542,6 +596,7 @@ impl Action {
         "Parar PlayList",
         "Próximo da PlayList",
         "Fade To Black",
+        "Copiar os arquivos da gravação",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -567,6 +622,7 @@ impl Action {
             Self::PlayListParar => 18,
             Self::PlayListProximo => 19,
             Self::FadeToBlack => 20,
+            Self::CopiarArquivos { .. } => 21,
         }
     }
 
@@ -644,6 +700,9 @@ impl Action {
             },
             18 => Self::PlayListParar,
             19 => Self::PlayListProximo,
+            21 => Self::CopiarArquivos {
+                pasta: String::new(),
+            },
             _ => Self::FadeToBlack,
         }
     }
@@ -675,6 +734,13 @@ impl Action {
             Self::VoltarAoInicio { input } => format!("{} volta ao início", or_any(input)),
             Self::PlayListIniciar { name } if !name.trim().is_empty() => {
                 format!("Iniciar a PlayList {name}")
+            }
+            Self::CopiarArquivos { pasta } => {
+                if pasta.trim().is_empty() {
+                    "Copiar os arquivos da gravação (escolha a pasta)".into()
+                } else {
+                    format!("Copiar os arquivos para {pasta}")
+                }
             }
             Self::PlayListEscolher { name } => {
                 format!("Deixar a PlayList {} pronta", or_any(name))
@@ -893,5 +959,44 @@ mod tests {
         let text = toml::to_string_pretty(&settings).expect("toml");
         let back: AutomationSettings = toml::from_str(&text).expect("ler");
         assert_eq!(back, settings);
+    }
+
+    #[test]
+    fn copy_rule_keeps_the_network_path() {
+        let rule = AutomationRule {
+            id: 2,
+            name: "Cópia para o NAS".into(),
+            trigger: Trigger::GravacaoTerminou {
+                origem: RecordingOrigin::MultiCorder,
+            },
+            steps: vec![Step {
+                delay_secs: 0.0,
+                action: Action::CopiarArquivos {
+                    pasta: r"\\nas-igreja\videos\cultos".into(),
+                },
+            }],
+            ..AutomationRule::default()
+        };
+        let settings = AutomationSettings {
+            enabled: true,
+            rules: vec![rule],
+        };
+        let text = toml::to_string_pretty(&settings).expect("toml");
+        let back: AutomationSettings = toml::from_str(&text).expect("ler");
+        assert_eq!(back, settings);
+        assert_eq!(
+            back.rules[0].summary(),
+            r"Quando os arquivos do MultiCorder ficaram prontos → Copiar os arquivos para \\nas-igreja\videos\cultos"
+        );
+        // Sem a origem (escrito à mão): qualquer gravação.
+        let t: Trigger = toml::from_str(r#"tipo = "gravacao_terminou""#).expect("ler");
+        assert_eq!(
+            t,
+            Trigger::GravacaoTerminou {
+                origem: RecordingOrigin::Qualquer
+            }
+        );
+        assert!(RecordingOrigin::Qualquer.accepts(RecordingOrigin::Gravacao));
+        assert!(!RecordingOrigin::MultiCorder.accepts(RecordingOrigin::Gravacao));
     }
 }

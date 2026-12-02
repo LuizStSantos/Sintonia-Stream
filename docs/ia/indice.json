@@ -6619,10 +6619,10 @@
    ]
   },
   "crates/sintonia-media/src/capture.rs": {
-   "bytes": 16428,
+   "bytes": 19355,
    "linguagem": "Rust",
    "resumo": "Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador.",
-   "sha256": "4a0a1a00abfd746d2492a4ea802605c5dc9bbf7c0b3288b603612758547b9959",
+   "sha256": "ba2be7a356b7db963126c533771d4b72acf894b00edc0e114ae85eff4b8a06ec",
    "simbolos": [
     {
      "linha": 32,
@@ -6709,122 +6709,164 @@
      "tipo": "fn"
     },
     {
-     "linha": 196,
+     "linha": 204,
      "nome": "id",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 200,
+     "linha": 208,
      "nome": "title",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 204,
+     "linha": 212,
      "nome": "kind",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 208,
+     "linha": 216,
      "nome": "set_title",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 212,
+     "linha": 220,
      "nome": "device",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 216,
+     "linha": 224,
      "nome": "source_handle",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 220,
+     "linha": 228,
      "nome": "thumbnail",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 224,
+     "linha": 232,
      "nome": "state",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 228,
+     "linha": 236,
      "nome": "has_audio",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 232,
+     "linha": 240,
      "nome": "has_video",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 237,
+     "linha": 245,
      "nome": "info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 262,
+     "linha": 270,
      "nome": "Drop for CaptureInput",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 263,
+     "linha": 271,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 274,
+     "linha": 282,
      "nome": "build",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 389,
+     "linha": 403,
+     "nome": "DeckLinkPort",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 408,
+     "nome": "DeckLinkPort",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 409,
+     "nome": "of",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 425,
+     "nome": "apply",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 435,
      "nome": "src_pad",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 396,
+     "linha": 442,
      "nome": "first_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 407,
+     "linha": 453,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 514,
+     "nome": "tests",
+     "publico": false,
+     "teste": true,
+     "tipo": "mod"
+    },
+    {
+     "linha": 520,
+     "nome": "decklink_audio_uses_the_same_port_as_video",
+     "publico": false,
+     "teste": true,
      "tipo": "fn"
     }
    ]

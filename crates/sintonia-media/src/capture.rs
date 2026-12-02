@@ -153,7 +153,15 @@ impl CaptureInput {
             .bus()
             .ok_or_else(|| MediaError::Gst("pipeline sem bus".into()))?;
         if let Err(e) = pipeline.set_state(gst::State::Playing) {
-            let mut detail = first_error(&bus).unwrap_or_else(|| e.to_string());
+            let found = first_error(&bus);
+            let mut detail = found.clone().unwrap_or_else(|| e.to_string());
+            // A placa não manda mensagem de erro quando a porta não abre.
+            if spec.kind == InputKind::Blackmagic && found.is_none() {
+                detail = "a porta da placa não abriu — ela pode estar em uso (outra entrada \
+                          ou outro programa) ou configurada como saída no Blackmagic Desktop \
+                          Video Setup"
+                    .to_owned();
+            }
             if let Some(LiveVideo::Url(url)) = &spec.video
                 && !url.trim().is_empty()
             {
@@ -277,7 +285,8 @@ fn build(
     branches: &Arc<Branches>,
     shared: &Arc<Shared>,
 ) -> MediaResult<()> {
-    let mut decklink_number: Option<i32> = None;
+    // Placa Blackmagic do vídeo: o áudio embutido tem de vir da mesma porta.
+    let mut decklink: Option<DeckLinkPort> = None;
 
     match &spec.video {
         None => {}
@@ -335,8 +344,8 @@ fn build(
                 // NDI chega multiplexado: o demuxer separa vídeo e áudio.
                 make("ndisrcdemux")?
             } else {
-                if factory.starts_with("decklink") && src.has_property("device-number") {
-                    decklink_number = Some(src.property::<i32>("device-number"));
+                if factory.starts_with("decklink") {
+                    decklink = Some(DeckLinkPort::of(&src));
                 }
                 // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
                 // (e só repassa quando já é vídeo cru).
@@ -359,9 +368,9 @@ fn build(
         None => {}
         // NDI: vem pelo demuxer (ramo dinâmico acima).
         Some(LiveAudio::Embedded) => {
-            if let Some(number) = decklink_number {
+            if let Some(port) = decklink {
                 let asrc = make("decklinkaudiosrc")?;
-                asrc.set_property("device-number", number);
+                port.apply(&asrc);
                 pipeline.add(&asrc)?;
                 branches.attach_audio(pipeline, &src_pad(&asrc)?)?;
             }
@@ -384,6 +393,43 @@ fn build(
         }
     }
     Ok(())
+}
+
+/// Qual porta da placa Blackmagic um elemento usa. A lista de dispositivos do
+/// GStreamer identifica cada porta pelo `persistent-id` (o `device-number` fica
+/// em 0): copiar só o número fazia o áudio da 2ª porta em diante tentar abrir a
+/// 1ª, já em uso ("Element failed to change its state").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DeckLinkPort {
+    persistent_id: Option<i64>,
+    number: i32,
+}
+
+impl DeckLinkPort {
+    fn of(element: &gst::Element) -> Self {
+        let persistent_id = element
+            .has_property("persistent-id")
+            .then(|| element.property::<i64>("persistent-id"))
+            .filter(|id| *id >= 0);
+        let number = if element.has_property("device-number") {
+            element.property::<i32>("device-number")
+        } else {
+            0
+        };
+        Self {
+            persistent_id,
+            number,
+        }
+    }
+
+    fn apply(&self, element: &gst::Element) {
+        match self.persistent_id {
+            Some(id) if element.has_property("persistent-id") => {
+                element.set_property("persistent-id", id);
+            }
+            _ => element.set_property("device-number", self.number),
+        }
+    }
 }
 
 fn src_pad(element: &gst::Element) -> MediaResult<gst::Pad> {
@@ -461,5 +507,34 @@ fn bus_loop(
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// O áudio embutido abre a mesma porta da placa que o vídeo (a 2ª, 3ª e 4ª
+    /// portas da DeckLink Duo não abriam: o áudio ia para a 1ª).
+    #[test]
+    fn decklink_audio_uses_the_same_port_as_video() {
+        if crate::init().is_err() || gst::ElementFactory::find("decklinkvideosrc").is_none() {
+            return; // sem o plugin DeckLink nesta máquina
+        }
+        let video = make("decklinkvideosrc").expect("vídeo");
+        let audio = make("decklinkaudiosrc").expect("áudio");
+        // Como a lista de dispositivos cria a 3ª porta: persistent-id, número 0.
+        video.set_property("persistent-id", 3_000_000_123i64);
+        let port = DeckLinkPort::of(&video);
+        port.apply(&audio);
+        assert_eq!(audio.property::<i64>("persistent-id"), 3_000_000_123);
+
+        // Sem persistent-id: vale o número.
+        let video = make("decklinkvideosrc").expect("vídeo");
+        let audio = make("decklinkaudiosrc").expect("áudio");
+        video.set_property("device-number", 2i32);
+        DeckLinkPort::of(&video).apply(&audio);
+        assert_eq!(audio.property::<i32>("device-number"), 2);
+        assert_eq!(audio.property::<i64>("persistent-id"), -1);
     }
 }

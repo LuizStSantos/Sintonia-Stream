@@ -105,21 +105,81 @@ impl SintoniaApp {
         }
         self.stream_button(ui, GEAR_W, H);
         ui.add_space(14.0);
-        if fits(ui, GEAR_W + 112.0) {
-            soon(
-                ui,
-                "MultiCorder",
-                112.0,
-                "Em breve: gravação individual de cada entrada",
-            );
+        if fits(ui, GEAR_W + 124.0) {
+            self.multicorder_button(ui, GEAR_W, H);
+            ui.add_space(14.0);
         }
-        if fits(ui, GEAR_W + 96.0) {
-            soon(
-                ui,
-                "PlayList",
-                96.0,
-                "Em breve: playlist automática de entradas",
-            );
+        if fits(ui, GEAR_W + 110.0) {
+            self.playlist_button(ui, GEAR_W, H);
+        }
+    }
+
+    /// Engrenagem + MultiCorder (grava cada entrada marcada num arquivo).
+    fn multicorder_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
+        if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
+            .on_hover_text("MultiCorder: escolher as entradas, formato e pasta")
+            .clicked()
+        {
+            self.open_multicorder_dialog();
+        }
+        let recs = self.snapshot.multicorder.clone();
+        let label = match recs.iter().find_map(|(_, i)| i.state.elapsed()) {
+            Some(t) => format!("MC {}", format_hms(t)),
+            None => "MultiCorder".to_owned(),
+        };
+        let fill = if recs
+            .iter()
+            .any(|(_, i)| matches!(i.state, OutputState::Error(_)))
+        {
+            Some(color::warning().gamma_multiply(0.85))
+        } else if recs.is_empty() {
+            None
+        } else {
+            Some(color::program())
+        };
+        let tip = if recs.is_empty() {
+            "MultiCorder: grava cada entrada marcada num arquivo separado (sem overlays)".to_owned()
+        } else {
+            recs.iter()
+                .map(|(t, i)| format!("{t}: {}", state_text(i)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if labeled_button(ui, None, &label, vec2(124.0, h), fill, true)
+            .on_hover_text(tip)
+            .clicked()
+            && let Err(e) = self.engine.toggle_multicorder()
+        {
+            self.toasts.error(format!("MultiCorder: {e}"));
+            self.open_multicorder_dialog();
+        }
+    }
+
+    /// Engrenagem + PlayList (entradas em sequência).
+    fn playlist_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
+        if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
+            .on_hover_text("PlayList: montar a lista, tempos e transições")
+            .clicked()
+        {
+            self.playlist_open = true;
+        }
+        let current = self.snapshot.playlist_current;
+        let label = match current {
+            Some(i) => format!("PlayList {}", i + 1),
+            None => "PlayList".to_owned(),
+        };
+        let fill = current.map(|_| color::preview());
+        if labeled_button(ui, None, &label, vec2(110.0, h), fill, true)
+            .on_hover_text("Inicia/para a PlayList (a engrenagem monta a lista)")
+            .clicked()
+        {
+            if current.is_none() && self.engine.playlist().items.is_empty() {
+                self.toasts
+                    .info("A PlayList está vazia: monte a lista na engrenagem.");
+                self.playlist_open = true;
+            } else {
+                self.engine.toggle_playlist();
+            }
         }
     }
 
@@ -149,8 +209,13 @@ impl SintoniaApp {
         {
             self.take_photo();
         }
-        labeled_button(ui, Some(Icon::Grid), "", size, None, false)
-            .on_hover_text("Em breve: multiview");
+        let mv_fill = self.screens.multiview.then(color::info);
+        if labeled_button(ui, Some(Icon::Grid), "", size, mv_fill, true)
+            .on_hover_text("MultiView: Preview, Output e todas as entradas numa janela")
+            .clicked()
+        {
+            self.screens.multiview = !self.screens.multiview;
+        }
         let mixer_fill = self
             .show_audio_mixer
             .then_some(color::preview().gamma_multiply(0.7));

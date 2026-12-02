@@ -43,6 +43,9 @@
    fim da próxima transição (como no vMix).
 3. **Saídas** (`sintonia-output`): cada `ProgramTick` (quadro + áudio do mesmo
    intervalo, com PTS exato) é empurrado em `appsrc` → encoders → mux → destino.
+   O **MultiCorder** usa o mesmo caminho com saídas "por entrada"
+   (`Mixer::add_input_sink`): no mesmo relógio, cada uma recebe o quadro cru da
+   entrada e o áudio dela antes do volume.
 4. **UI** (`sintonia-ui`): a cada repintura lê um `EngineSnapshot` e envia texturas
    à GPU só quando o número de sequência do quadro muda.
 

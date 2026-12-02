@@ -25,6 +25,7 @@ use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
 use crate::overlays::{Overlays, Pending, TitleEntry, TitleFields};
+use crate::playlist::{PlaylistItem, PlaylistOptions, PlaylistState, PlaylistStatus, item_time};
 use crate::source::Source;
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
@@ -75,6 +76,10 @@ pub struct EngineSnapshot {
     pub disk_low: Option<u64>,
     /// Uso de CPU do computador inteiro (0–100 %), medido a cada segundo.
     pub cpu_percent: Option<f32>,
+    /// MultiCorder: uma gravação por entrada (nome da entrada, estado).
+    pub multicorder: Vec<(String, OutputInfo)>,
+    /// Item da PlayList no ar (`None` = parada).
+    pub playlist_current: Option<usize>,
 }
 
 /// Pedido de entrada ao vivo já validado, pronto para abrir.
@@ -183,7 +188,18 @@ struct Inner {
     capture_pending: std::sync::atomic::AtomicUsize,
     capture_opened: Mutex<Vec<(PreparedCapture, sintonia_media::MediaResult<CaptureInput>)>>,
     overlays: Overlays,
+    /// MultiCorder: gravações por entrada em andamento.
+    multicorder: Mutex<Vec<IsoRecording>>,
+    playlist: Mutex<PlaylistState>,
     stop: AtomicBool,
+}
+
+/// Uma gravação do MultiCorder (uma entrada ou o Output).
+struct IsoRecording {
+    title: String,
+    /// `None` = o Output.
+    input: Option<InputId>,
+    active: ActiveOutput,
 }
 
 /// A engine do Sintonia Stream.
@@ -267,6 +283,8 @@ impl Engine {
             capture_pending: std::sync::atomic::AtomicUsize::new(0),
             capture_opened: Mutex::new(Vec::new()),
             overlays,
+            multicorder: Mutex::new(Vec::new()),
+            playlist: Mutex::new(PlaylistState::default()),
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
@@ -304,6 +322,7 @@ impl Engine {
                         inner.supervise();
                         last_supervise = Instant::now();
                     }
+                    inner.playlist_tick();
                     drop(inner);
                     match events.recv_timeout(Duration::from_millis(100)) {
                         Ok(event) => {
@@ -387,6 +406,195 @@ impl Engine {
             monitor: self.monitor_info(),
             disk_low: self.inner.disk.lock().low,
             cpu_percent: self.inner.cpu.lock().value,
+            multicorder: self.multicorder_infos(),
+            playlist_current: self.inner.playlist.lock().current,
+        }
+    }
+
+    // ------------------------------------------------------------ MultiCorder
+
+    /// Inicia o MultiCorder: um arquivo para cada entrada marcada (sinal cru,
+    /// sem overlays) e, se marcado, um para o Output. Retorna quantos começaram.
+    pub fn start_multicorder(&self) -> EngineResult<usize> {
+        if !self.inner.multicorder.lock().is_empty() {
+            return Ok(self.inner.multicorder.lock().len());
+        }
+        let mc = self.inner.settings.read().multicorder.clone();
+        let chosen: Vec<(InputId, String, usize)> = self
+            .inputs()
+            .into_iter()
+            .filter(|i| mc.inputs.contains(&i.title) && (i.has_video || i.has_audio))
+            .map(|i| (i.id, i.title, i.number))
+            .collect();
+        if chosen.is_empty() && !mc.include_output {
+            return Err(EngineError::Multiple(
+                "nenhuma entrada marcada no MultiCorder (engrenagem ao lado do botão)".into(),
+            ));
+        }
+        std::fs::create_dir_all(&mc.directory).map_err(|source| EngineError::RecordingDir {
+            path: mc.directory.clone(),
+            source,
+        })?;
+        let now = chrono::Local::now();
+        let stamp = now.format("%Y-%m-%d %H-%M-%S").to_string();
+        let ext = mc.container.extension();
+        let split = mc
+            .split_enabled
+            .then(|| Duration::from_secs(u64::from(mc.split_minutes.max(1)) * 60));
+        let mut jobs: Vec<(Option<InputId>, String, PathBuf)> = chosen
+            .into_iter()
+            .map(|(id, title, number)| {
+                let name = format!("{stamp} - {number} {}", safe_file_name(&title));
+                (Some(id), title, mc.directory.join(format!("{name}.{ext}")))
+            })
+            .collect();
+        if mc.include_output {
+            jobs.push((
+                None,
+                "Output".into(),
+                mc.directory.join(format!("{stamp} - Output.{ext}")),
+            ));
+        }
+        let mut started = Vec::new();
+        let mut errors = Vec::new();
+        for (input, title, path) in jobs {
+            let config = OutputConfig {
+                target: OutputTarget::File {
+                    path: path.clone(),
+                    container: mc.container,
+                    split,
+                },
+                encoder: mc.encoder.clone(),
+                format: self.inner.format,
+                detail: path.display().to_string(),
+            };
+            match OutputPipeline::start(&config) {
+                Ok(pipeline) => {
+                    let sink = match input {
+                        Some(id) => self.inner.mixer.add_input_sink(id, pipeline.feeder()),
+                        None => self.inner.mixer.add_sink(pipeline.feeder()),
+                    };
+                    started.push(IsoRecording {
+                        title,
+                        input,
+                        active: ActiveOutput { pipeline, sink },
+                    });
+                }
+                Err(e) => errors.push(format!("{title}: {e}")),
+            }
+        }
+        let n = started.len();
+        *self.inner.multicorder.lock() = started;
+        tracing::info!(gravacoes = n, "MultiCorder iniciado");
+        if n == 0 {
+            return Err(EngineError::Multiple(errors.join("; ")));
+        }
+        if !errors.is_empty() {
+            tracing::warn!("MultiCorder: {}", errors.join("; "));
+        }
+        Ok(n)
+    }
+
+    /// Para o MultiCorder (os arquivos são finalizados em segundo plano).
+    pub fn stop_multicorder(&self) {
+        let all = std::mem::take(&mut *self.inner.multicorder.lock());
+        for rec in all {
+            self.inner.finish_in_background(rec.active);
+        }
+    }
+
+    pub fn is_multicorder(&self) -> bool {
+        !self.inner.multicorder.lock().is_empty()
+    }
+
+    /// Botão "MultiCorder".
+    pub fn toggle_multicorder(&self) -> EngineResult<()> {
+        if self.is_multicorder() {
+            self.stop_multicorder();
+            Ok(())
+        } else {
+            self.start_multicorder().map(|_| ())
+        }
+    }
+
+    /// Cada gravação do MultiCorder: entrada e estado.
+    pub fn multicorder_infos(&self) -> Vec<(String, OutputInfo)> {
+        self.inner
+            .multicorder
+            .lock()
+            .iter()
+            .map(|r| (r.title.clone(), r.active.pipeline.info()))
+            .collect()
+    }
+
+    // ------------------------------------------------------------ PlayList
+
+    pub fn playlist(&self) -> PlaylistStatus {
+        self.inner.playlist.lock().status()
+    }
+
+    /// Troca os itens (a janela da PlayList edita e manda a lista inteira).
+    pub fn set_playlist_items(&self, items: Vec<PlaylistItem>) {
+        let mut pl = self.inner.playlist.lock();
+        if let Some(cur) = pl.current {
+            // O item no ar continua no ar se ainda estiver na lista.
+            let on_air = pl.items.get(cur).map(|i| i.input);
+            pl.current = on_air.and_then(|id| items.iter().position(|i| i.input == id));
+        }
+        pl.items = items;
+    }
+
+    pub fn set_playlist_options(&self, options: PlaylistOptions) {
+        self.inner.playlist.lock().options = options;
+    }
+
+    /// Inicia a PlayList no item `from` (0 = o primeiro).
+    pub fn playlist_start(&self, from: usize) {
+        let clear = {
+            let pl = self.inner.playlist.lock();
+            if pl.items.is_empty() {
+                return;
+            }
+            pl.options.clear_overlays
+        };
+        if clear {
+            self.overlay_out_all();
+        }
+        self.inner.play_playlist_item(from);
+    }
+
+    pub fn playlist_stop(&self) {
+        let mut pl = self.inner.playlist.lock();
+        pl.current = None;
+        pl.ends_at = None;
+    }
+
+    pub fn playlist_next(&self) {
+        let next = {
+            let pl = self.inner.playlist.lock();
+            pl.current.map_or(Some(0), |c| pl.next_index(c).or(Some(0)))
+        };
+        if let Some(i) = next {
+            self.inner.play_playlist_item(i);
+        }
+    }
+
+    pub fn playlist_prev(&self) {
+        let prev = {
+            let pl = self.inner.playlist.lock();
+            pl.current.and_then(|c| pl.prev_index(c)).or(Some(0))
+        };
+        if let Some(i) = prev {
+            self.inner.play_playlist_item(i);
+        }
+    }
+
+    /// Botão "PlayList": inicia do primeiro item ou para.
+    pub fn toggle_playlist(&self) {
+        if self.inner.playlist.lock().current.is_some() {
+            self.playlist_stop();
+        } else {
+            self.playlist_start(0);
         }
     }
 
@@ -903,6 +1111,24 @@ impl Engine {
         if source.is_some() {
             let _ = self.set_audio_source(id, None);
         }
+        // MultiCorder dessa entrada para; itens dela saem da PlayList.
+        let isos: Vec<IsoRecording> = {
+            let mut mc = self.inner.multicorder.lock();
+            let (gone, keep): (Vec<_>, Vec<_>) = mc.drain(..).partition(|r| r.input == Some(id));
+            *mc = keep;
+            gone
+        };
+        for rec in isos {
+            self.inner.finish_in_background(rec.active);
+        }
+        {
+            let mut pl = self.inner.playlist.lock();
+            let current_input = pl.current.and_then(|c| pl.items.get(c)).map(|i| i.input);
+            pl.items.retain(|i| i.input != id);
+            pl.current = current_input
+                .filter(|c| *c != id)
+                .and_then(|c| pl.items.iter().position(|i| i.input == c));
+        }
         self.inner.mixer.remove_source(id);
         let removed = {
             let mut inputs = self.inner.inputs.write();
@@ -1381,6 +1607,26 @@ impl Drop for Engine {
     }
 }
 
+/// Nome de arquivo seguro a partir do nome de uma entrada.
+fn safe_file_name(title: &str) -> String {
+    let cleaned: String = title
+        .chars()
+        .map(|c| {
+            if "/\\:*?\"<>|".contains(c) || c.is_control() {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').to_owned();
+    if cleaned.is_empty() {
+        "Entrada".into()
+    } else {
+        cleaned
+    }
+}
+
 /// Nome curto de um stream para o título da entrada ("SRT 192.168.0.10:9000").
 fn stream_label(url: &str) -> String {
     let url = url.trim();
@@ -1661,6 +1907,76 @@ impl Inner {
                 if let Some(t) = find(Some(input)).and_then(|e| e.input.as_title()) {
                     t.input().play_in();
                 }
+            }
+        }
+    }
+
+    /// Põe o item `index` da PlayList no ar (com a transição dele).
+    fn play_playlist_item(&self, index: usize) {
+        let Some(item) = self.playlist.lock().items.get(index).copied() else {
+            return;
+        };
+        let info = {
+            let inputs = self.inputs.read();
+            inputs
+                .iter()
+                .enumerate()
+                .find(|(_, e)| e.input.id() == item.input)
+                .map(|(i, e)| {
+                    if item.from_start && e.input.info(i + 1).kind.has_timeline() {
+                        e.input.restart();
+                    }
+                    e.input.info(i + 1)
+                })
+        };
+        let Some(info) = info else {
+            return;
+        };
+        if self.mixer.program() != Some(item.input) {
+            self.mixer.transition_input(item.input, item.transition);
+        }
+        let time = item_time(&item, info.duration, info.position);
+        let mut pl = self.playlist.lock();
+        pl.current = Some(index);
+        pl.ends_at = Some(Instant::now() + time);
+    }
+
+    /// PlayList automática: quando o tempo do item acaba (ou o vídeo termina),
+    /// vai para o próximo.
+    fn playlist_tick(&self) {
+        let (current, item, ends_at, manual) = {
+            let pl = self.playlist.lock();
+            let Some(cur) = pl.current else { return };
+            let Some(item) = pl.items.get(cur).copied() else {
+                return;
+            };
+            (cur, item, pl.ends_at, pl.options.manual)
+        };
+        if manual {
+            return;
+        }
+        let ended = self
+            .inputs
+            .read()
+            .iter()
+            .find(|e| e.input.id() == item.input)
+            .is_some_and(|e| {
+                item.duration_secs <= 0.0
+                    && matches!(
+                        e.input.info(0).state,
+                        sintonia_core::state::PlaybackState::Ended
+                    )
+            });
+        if !(ended || ends_at.is_some_and(|t| Instant::now() >= t)) {
+            return;
+        }
+        let next = self.playlist.lock().next_index(current);
+        match next {
+            Some(i) => self.play_playlist_item(i),
+            None => {
+                let mut pl = self.playlist.lock();
+                pl.current = None;
+                pl.ends_at = None;
             }
         }
     }

@@ -1,0 +1,179 @@
+//! MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência).
+
+use std::path::PathBuf;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
+use sintonia_core::settings::{RecordingContainer, Settings};
+use sintonia_core::{TransitionConfig, TransitionKind, VideoFormat};
+use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions};
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("sintonia-mc-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("diretório temporário");
+    dir
+}
+
+fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if cond() {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+fn settings(dir: &std::path::Path) -> Settings {
+    let mut s = Settings {
+        video: VideoFormat::new(320, 180, 30, 1),
+        ..Settings::default()
+    };
+    s.audio.monitor.enabled = false;
+    s.multicorder.directory = dir.join("multicorder");
+    s.multicorder.container = RecordingContainer::Mkv;
+    s.multicorder.encoder.video_bitrate_kbps = 600;
+    s
+}
+
+fn generator(engine: &Engine, title: &str, tone: bool) -> anyhow::Result<sintonia_core::InputId> {
+    Ok(engine.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::ColorBars),
+        audio: if tone {
+            AudioChoice::Tone
+        } else {
+            AudioChoice::None
+        },
+        title: Some(title.into()),
+    })?)
+}
+
+#[test]
+fn multicorder_records_each_marked_input_and_output() -> anyhow::Result<()> {
+    let dir = temp_dir("rec");
+    let mut s = settings(&dir);
+    s.multicorder.inputs = vec!["Câmera A".into(), "Câmera B: palco".into()];
+    s.multicorder.include_output = true;
+    let engine = Engine::new(s, None)?;
+    generator(&engine, "Câmera A", true)?;
+    generator(&engine, "Câmera B: palco", false)?;
+    generator(&engine, "Fora", false)?;
+
+    assert_eq!(engine.start_multicorder()?, 3);
+    assert!(engine.is_multicorder());
+    let titles: Vec<String> = engine
+        .snapshot()
+        .multicorder
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert_eq!(titles, vec!["Câmera A", "Câmera B: palco", "Output"]);
+    thread::sleep(Duration::from_millis(1500));
+    engine.stop_multicorder();
+    assert!(!engine.is_multicorder());
+    engine.shutdown();
+    drop(engine);
+
+    let mut files: Vec<(String, u64)> = std::fs::read_dir(dir.join("multicorder"))?
+        .filter_map(Result::ok)
+        .map(|e| {
+            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            (e.file_name().to_string_lossy().into_owned(), size)
+        })
+        .collect();
+    files.sort();
+    assert_eq!(files.len(), 3, "{files:?}");
+    assert!(
+        files.iter().any(|(n, _)| n.ends_with(" - 1 Câmera A.mkv")),
+        "{files:?}"
+    );
+    // ":" não pode em nome de arquivo no Windows.
+    assert!(
+        files
+            .iter()
+            .any(|(n, _)| n.ends_with(" - 2 Câmera B_ palco.mkv")),
+        "{files:?}"
+    );
+    assert!(
+        files.iter().any(|(n, _)| n.ends_with(" - Output.mkv")),
+        "{files:?}"
+    );
+    for (name, size) in &files {
+        assert!(*size > 5_000, "{name} muito pequeno: {size}");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn multicorder_without_marked_inputs_is_an_error() -> anyhow::Result<()> {
+    let dir = temp_dir("vazio");
+    let engine = Engine::new(settings(&dir), None)?;
+    generator(&engine, "Câmera", false)?;
+    assert!(engine.start_multicorder().is_err());
+    assert!(!engine.is_multicorder());
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn playlist_plays_items_in_order_and_stops_or_loops() -> anyhow::Result<()> {
+    let dir = temp_dir("lista");
+    let engine = Engine::new(settings(&dir), None)?;
+    let a = generator(&engine, "A", false)?;
+    let b = generator(&engine, "B", false)?;
+    let cut = TransitionConfig::new(TransitionKind::Cut, 0);
+    let item = |input| PlaylistItem {
+        input,
+        duration_secs: 0.8,
+        transition: cut,
+        from_start: true,
+    };
+    engine.set_playlist_items(vec![item(a), item(b)]);
+    engine.playlist_start(0);
+    assert_eq!(engine.mixer_status().program, Some(a));
+    assert_eq!(engine.snapshot().playlist_current, Some(0));
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .program
+        == Some(b)));
+    // Sem repetir: acaba depois do último.
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .playlist()
+        .current
+        .is_none()));
+
+    // Repetindo: volta ao primeiro.
+    engine.set_playlist_options(PlaylistOptions {
+        looping: true,
+        ..PlaylistOptions::default()
+    });
+    engine.playlist_start(1);
+    assert_eq!(engine.mixer_status().program, Some(b));
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .program
+        == Some(a)));
+    assert!(engine.playlist().current.is_some());
+
+    // Manual: só anda no Próximo.
+    engine.set_playlist_options(PlaylistOptions {
+        manual: true,
+        ..PlaylistOptions::default()
+    });
+    let now = engine.mixer_status().program;
+    thread::sleep(Duration::from_millis(1200));
+    assert_eq!(engine.mixer_status().program, now);
+    engine.playlist_next();
+    assert_ne!(engine.mixer_status().program, now);
+    engine.playlist_stop();
+    assert!(engine.playlist().current.is_none());
+
+    // Fechar uma entrada tira os itens dela.
+    engine.remove_input(a);
+    assert_eq!(engine.playlist().items.len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

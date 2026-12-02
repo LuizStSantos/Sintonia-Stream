@@ -50,6 +50,13 @@ pub struct SintoniaApp {
     pub(crate) input_props_pos: Option<egui::Pos2>,
     /// Painel Overlay, Composer e Fontes de dados.
     pub(crate) overlay: crate::overlay::OverlayUi,
+    /// Janela PlayList: aberta, item escolhido na lista e entrada escolhida à esquerda.
+    pub(crate) playlist_open: bool,
+    pub(crate) playlist_sel: Option<usize>,
+    pub(crate) playlist_pick: Option<InputId>,
+    pub(crate) playlist_from_selected: bool,
+    /// Telas extras (tela cheia e MultiView).
+    pub(crate) screens: crate::screens::Screens,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -74,6 +81,11 @@ impl SintoniaApp {
             input_props: None,
             input_props_pos: None,
             overlay: crate::overlay::OverlayUi::default(),
+            playlist_open: false,
+            playlist_sel: None,
+            playlist_pick: None,
+            playlist_from_selected: false,
+            screens: crate::screens::Screens::default(),
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -187,11 +199,13 @@ impl SintoniaApp {
                 .update_thumb(ctx, *id, self.engine.input_thumbnail(*id));
         }
         self.textures.retain_thumbs(&ids);
-        for id in &self.input_monitors {
+        let mut full: Vec<InputId> = self.input_monitors.clone();
+        full.extend(self.screens.full_inputs());
+        for id in &full {
             self.textures
                 .update_monitor(ctx, *id, self.engine.input_frame(*id));
         }
-        self.textures.retain_monitors(&self.input_monitors);
+        self.textures.retain_monitors(&full);
         if self.overlay.composer_open {
             self.textures
                 .update_composer(ctx, self.engine.composer_frame());
@@ -340,6 +354,9 @@ impl eframe::App for SintoniaApp {
 
         self.input_windows(&ctx);
         self.overlay_windows(&ctx);
+        self.playlist_pick_valid();
+        self.playlist_window(&ctx);
+        self.screen_windows(&ctx);
         self.show_dialogs(&ctx);
         self.handle_close_request(&ctx);
         self.disk_warning();

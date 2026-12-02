@@ -2,6 +2,9 @@
 
 use egui::{RichText, Ui, ViewportCommand};
 
+use sintonia_engine::core::InputId;
+use sintonia_engine::core::state::InputKind;
+
 use crate::app::SintoniaApp;
 use crate::dialogs::SettingsPage;
 use crate::icons::Icon;
@@ -43,6 +46,8 @@ impl SintoniaApp {
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 self.on_air_indicators(ui);
+                ui.add_space(14.0);
+                self.fullscreen_button(ui);
                 ui.add_space(12.0);
                 // MenuBar de verdade: com um menu aberto, passar o mouse troca de menu.
                 egui::MenuBar::new()
@@ -172,6 +177,13 @@ impl SintoniaApp {
             menu_toggle(ui, &mut self.mixer_collapsed, "Mixer de áudio minimizado");
             menu_toggle(ui, &mut self.dialogs.loudness, "Loudness do master");
             ui.separator();
+            menu_toggle(
+                ui,
+                &mut self.screens.full.open,
+                "Tela cheia (Output em outro monitor)",
+            );
+            menu_toggle(ui, &mut self.screens.multiview, "MultiView");
+            ui.separator();
             menu_toggle(ui, &mut self.light_theme, "Tema claro");
             let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
             if MenuItem::new("Tela cheia")
@@ -212,6 +224,79 @@ impl SintoniaApp {
                 self.open_settings(SettingsPage::Sobre);
             }
         });
+    }
+
+    /// "Tela cheia" (como no vMix): botão liga/desliga e seta com o que mostrar
+    /// (Output, Preview, MultiView ou uma entrada) e onde (monitor ou janela).
+    fn fullscreen_button(&mut self, ui: &mut Ui) {
+        use crate::screens::ScreenSource;
+        let full = self.screens.full;
+        let caret = crate::widgets::icon_button(
+            ui,
+            Icon::ChevronDown,
+            "O que mostrar e em qual tela",
+            None,
+        );
+        let fill = full.open.then(color::info);
+        if crate::widgets::labeled_button(
+            ui,
+            Some(Icon::Monitor),
+            "Tela cheia",
+            egui::vec2(118.0, 28.0),
+            fill,
+            true,
+        )
+        .on_hover_text("Manda o Output (ou o Preview, o MultiView, uma entrada) para outro monitor, projetor ou TV")
+        .clicked()
+        {
+            self.screens.full.open = !full.open;
+        }
+        egui::Popup::menu(&caret)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                menu_spacing(ui);
+                crate::menu::menu_header(ui, "Mostrar");
+                let mut pick = |ui: &mut Ui, text: &str, src: ScreenSource| {
+                    if MenuItem::new(text)
+                        .selected(full.source == src)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.screens.full.source = src;
+                        self.screens.full.open = true;
+                        ui.close();
+                    }
+                };
+                pick(ui, "Output", ScreenSource::Output);
+                pick(ui, "Preview", ScreenSource::Preview);
+                pick(ui, "MultiView", ScreenSource::MultiView);
+                let inputs: Vec<(InputId, String)> = self
+                    .snapshot
+                    .inputs
+                    .iter()
+                    .filter(|i| i.has_video || i.kind == InputKind::Title)
+                    .map(|i| (i.id, format!("Entrada {} · {}", i.number, i.title)))
+                    .collect();
+                for (id, label) in inputs {
+                    pick(ui, &label, ScreenSource::Input(id));
+                }
+                ui.separator();
+                crate::menu::menu_header(ui, "Onde");
+                let mut place = |ui: &mut Ui, text: &str, monitor: Option<usize>| {
+                    if MenuItem::new(text)
+                        .selected(full.monitor == monitor)
+                        .show(ui)
+                        .clicked()
+                    {
+                        self.screens.full.monitor = monitor;
+                        ui.close();
+                    }
+                };
+                place(ui, "Numa janela (duplo clique = tela cheia)", None);
+                place(ui, "Monitor 1 (principal)", Some(0));
+                place(ui, "Monitor 2", Some(1));
+                place(ui, "Monitor 3", Some(2));
+            });
     }
 
     /// Formato de vídeo e luzes de AO VIVO / REC (layout da direita para a esquerda).

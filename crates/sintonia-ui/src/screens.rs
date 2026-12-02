@@ -1,0 +1,229 @@
+//! Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView
+//! ou uma entrada numa janela própria — em tela cheia num monitor escolhido
+//! (projetor, TV, segundo monitor) ou em janela. E a janela MultiView: Preview,
+//! Output e as entradas numa grade.
+
+use egui::{
+    Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, ViewportBuilder,
+    ViewportCommand, ViewportId, pos2, vec2,
+};
+use sintonia_engine::core::InputId;
+
+use crate::app::SintoniaApp;
+use crate::theme::color;
+
+/// O que uma tela mostra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScreenSource {
+    Output,
+    Preview,
+    MultiView,
+    Input(InputId),
+}
+
+/// A "Tela cheia" (uma por vez).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct FullScreen {
+    pub open: bool,
+    pub source: ScreenSource,
+    /// Monitor (0 = principal, 1 = segundo...); `None` = numa janela comum.
+    pub monitor: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Screens {
+    pub full: FullScreen,
+    /// Janela MultiView aberta.
+    pub multiview: bool,
+}
+
+impl Default for Screens {
+    fn default() -> Self {
+        Self {
+            full: FullScreen {
+                open: false,
+                source: ScreenSource::Output,
+                // Normalmente o projetor/TV é o segundo monitor.
+                monitor: Some(1),
+            },
+            multiview: false,
+        }
+    }
+}
+
+impl Screens {
+    /// Entradas que precisam do quadro em tamanho cheio (não da miniatura).
+    pub(crate) fn full_inputs(&self) -> Option<InputId> {
+        match self.full.source {
+            ScreenSource::Input(id) if self.full.open => Some(id),
+            _ => None,
+        }
+    }
+}
+
+impl SintoniaApp {
+    pub(crate) fn screen_windows(&mut self, ctx: &egui::Context) {
+        if self.screens.full.open {
+            let full = self.screens.full;
+            let mut builder = ViewportBuilder::default()
+                .with_title("Sintonia Stream — Tela cheia")
+                .with_inner_size([960.0, 540.0]);
+            if let Some(m) = full.monitor {
+                builder = builder.with_monitor(m);
+            }
+            let id = ViewportId::from_hash_of(("sintonia-tela-cheia", full.monitor));
+            let keep = ctx
+                .show_viewport_immediate(id, builder, |ui, _class| self.screen_ui(ui, full.source));
+            self.screens.full.open = keep;
+        }
+        if self.screens.multiview {
+            let builder = ViewportBuilder::default()
+                .with_title("Sintonia Stream — MultiView")
+                .with_inner_size([1280.0, 720.0]);
+            let keep = ctx.show_viewport_immediate(
+                ViewportId::from_hash_of("sintonia-multiview"),
+                builder,
+                |ui, _class| self.screen_ui(ui, ScreenSource::MultiView),
+            );
+            self.screens.multiview = keep;
+        }
+    }
+
+    /// Conteúdo de uma tela. Retorna `false` quando a janela foi fechada.
+    fn screen_ui(&mut self, ui: &mut Ui, source: ScreenSource) -> bool {
+        let ctx = ui.ctx().clone();
+        let closing = ctx.input(|i| i.viewport().close_requested());
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(color::video_black()))
+            .show(ui, |ui| {
+                let rect = ui.max_rect();
+                let resp = ui.interact(rect, ui.scope_id().with("tela"), Sense::click());
+                match source {
+                    ScreenSource::MultiView => self.paint_multiview(ui, rect),
+                    ScreenSource::Output => paint_fit(ui, rect, self.textures.program()),
+                    ScreenSource::Preview => paint_fit(ui, rect, self.textures.preview()),
+                    ScreenSource::Input(id) => paint_fit(ui, rect, self.textures.monitor(id)),
+                }
+                // Duplo clique: tela cheia no monitor onde a janela está (ou sai dela).
+                if resp.double_clicked() {
+                    let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                    ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!full));
+                }
+                if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
+                }
+                resp.on_hover_text(
+                    "Duplo clique: tela cheia neste monitor · Esc: sair da tela cheia",
+                );
+            });
+        // Repinta no ritmo do vídeo também nesta janela.
+        ctx.request_repaint_after(self.engine.format().frame_duration());
+        !closing
+    }
+
+    /// Grade do MultiView: Preview e Output grandes em cima, entradas embaixo.
+    fn paint_multiview(&self, ui: &Ui, rect: Rect) {
+        let gap = 6.0;
+        let inner = rect.shrink(gap);
+        let top_h = (inner.height() * 0.55).min((inner.width() - gap) / 2.0 * 9.0 / 16.0 + 22.0);
+        let half = (inner.width() - gap) / 2.0;
+        let mixer = &self.snapshot.mixer;
+        let preview_name = self.input_label(mixer.preview);
+        let program_name = self.input_label(mixer.program);
+        paint_cell(
+            ui,
+            Rect::from_min_size(inner.min, vec2(half, top_h)),
+            self.textures.preview(),
+            &format!("PREVIEW  {preview_name}"),
+            Some(color::preview()),
+        );
+        paint_cell(
+            ui,
+            Rect::from_min_size(inner.min + vec2(half + gap, 0.0), vec2(half, top_h)),
+            self.textures.program(),
+            &format!("OUTPUT  {program_name}"),
+            Some(color::program()),
+        );
+        let inputs = &self.snapshot.inputs;
+        if inputs.is_empty() {
+            return;
+        }
+        let area = Rect::from_min_max(pos2(inner.min.x, inner.min.y + top_h + gap), inner.max);
+        // Colunas para caber todas as entradas com a proporção 16:9.
+        let n = inputs.len();
+        let mut cols = 4usize;
+        while cols < n {
+            let rows = n.div_ceil(cols);
+            let w = (area.width() - gap * (cols - 1) as f32) / cols as f32;
+            if rows as f32 * (w * 9.0 / 16.0 + 20.0 + gap) <= area.height() {
+                break;
+            }
+            cols += 1;
+        }
+        let w = (area.width() - gap * (cols - 1) as f32) / cols as f32;
+        let h = w * 9.0 / 16.0 + 20.0;
+        for (i, info) in inputs.iter().enumerate() {
+            let (c, r) = (i % cols, i / cols);
+            let cell = Rect::from_min_size(
+                area.min + vec2(c as f32 * (w + gap), r as f32 * (h + gap)),
+                vec2(w, h),
+            );
+            if cell.min.y > area.max.y {
+                break;
+            }
+            let tally = if mixer.program == Some(info.id) {
+                Some(color::program())
+            } else if mixer.preview == Some(info.id) {
+                Some(color::preview())
+            } else {
+                None
+            };
+            paint_cell(
+                ui,
+                cell,
+                self.textures.thumb(info.id),
+                &format!("{}  {}", info.number, info.title),
+                tally,
+            );
+        }
+    }
+}
+
+/// Imagem inteira no retângulo (barras pretas se a proporção não bater).
+fn paint_fit(ui: &Ui, rect: Rect, texture: Option<&egui::TextureHandle>) {
+    crate::widgets::paint_frame(ui, rect, texture);
+}
+
+/// Uma célula do MultiView: imagem, faixa com o nome embaixo e contorno de tally.
+fn paint_cell(
+    ui: &Ui,
+    rect: Rect,
+    texture: Option<&egui::TextureHandle>,
+    label: &str,
+    tally: Option<Color32>,
+) {
+    let label_h = 20.0;
+    let image = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - label_h));
+    paint_fit(ui, image, texture);
+    let painter = ui.painter_at(rect.expand(3.0));
+    let strip = Rect::from_min_max(pos2(rect.min.x, rect.max.y - label_h), rect.max);
+    painter.rect_filled(strip, CornerRadius::ZERO, tally.unwrap_or(color::well()));
+    crate::widgets::paint_fit_text(
+        &painter,
+        strip.left_center() + vec2(6.0, 0.0),
+        Align2::LEFT_CENTER,
+        label.to_owned(),
+        FontId::proportional(12.5),
+        if tally.is_some() {
+            color::on_color()
+        } else {
+            color::text()
+        },
+        strip.width() - 12.0,
+    );
+    let border = match tally {
+        Some(c) => Stroke::new(3.0, c),
+        None => Stroke::new(1.0, color::border()),
+    };
+    painter.rect_stroke(rect, CornerRadius::ZERO, border, StrokeKind::Inside);
+}

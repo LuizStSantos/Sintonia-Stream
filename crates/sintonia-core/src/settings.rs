@@ -33,6 +33,8 @@ pub struct Settings {
     pub interface: InterfaceSettings,
     /// Modelos do Composer e fontes de dados dos overlays.
     pub overlays: OverlaySettings,
+    /// MultiCorder: cada entrada gravada num arquivo separado.
+    pub multicorder: MultiCorderSettings,
 }
 
 /// Preferências da interface.
@@ -135,6 +137,7 @@ impl Default for Settings {
             audio: AudioSettings::default(),
             interface: InterfaceSettings::default(),
             overlays: OverlaySettings::default(),
+            multicorder: MultiCorderSettings::default(),
         }
     }
 }
@@ -629,6 +632,38 @@ pub struct RecordingSettings {
     pub start_with_stream: bool,
     /// Avisar quando o disco tiver pouco espaço.
     pub warn_low_disk: bool,
+}
+
+/// MultiCorder (como no vMix): grava o sinal cru de cada entrada marcada — sem
+/// overlays nem efeitos — num arquivo próprio, além da gravação normal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MultiCorderSettings {
+    pub directory: PathBuf,
+    pub container: RecordingContainer,
+    pub encoder: EncoderSettings,
+    pub split_enabled: bool,
+    pub split_minutes: u32,
+    /// Gravar também o Output (com overlays), como mais um arquivo.
+    pub include_output: bool,
+    /// Nomes das entradas marcadas (as entradas existem só durante a sessão:
+    /// a escolha fica pelo nome e vale de novo quando a entrada voltar).
+    pub inputs: Vec<String>,
+}
+
+impl Default for MultiCorderSettings {
+    fn default() -> Self {
+        let rec = RecordingSettings::default();
+        Self {
+            directory: rec.directory.join("MultiCorder"),
+            container: rec.container,
+            encoder: rec.encoder,
+            split_enabled: false,
+            split_minutes: 60,
+            include_output: false,
+            inputs: Vec::new(),
+        }
+    }
 }
 
 /// Abaixo deste espaço livre o operador é avisado.

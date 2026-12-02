@@ -57,6 +57,20 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   avança sozinha a cada N segundos. O **Composer** (menu Overlay) desenha os modelos:
   camadas de texto, caixa, imagem e relógio, posição em % da tela, fontes do Sintonia,
   letreiro rolando e animações de entrada/saída (fade, deslizar, wipe, escala).
+- **MultiCorder** — grava **cada entrada marcada num arquivo separado**, com o sinal
+  cru dela (sem transições, overlays nem volume), além da gravação normal; pode incluir
+  o Output. Engrenagem ao lado do botão: entradas, formato, qualidade, encoder, pasta e
+  novo arquivo a cada N minutos. Os arquivos levam data/hora, número e nome da entrada.
+- **PlayList** — entradas que vão ao Output **uma depois da outra**. Engrenagem:
+  entradas disponíveis → lista (seta ou duplo clique), tempo no ar de cada item (0 = a
+  duração do vídeo; imagem/câmera/título: 10 s), transição e "do início"; **Repetir**,
+  **Limpar overlays ao iniciar**, **Modo manual** e **Começar do item escolhido**;
+  Iniciar, Anterior, Próximo e Parar. O botão PlayList liga/desliga (verde tocando).
+- **Tela cheia e MultiView** — o botão **Tela cheia** (no alto, à direita) manda o
+  **Output**, o **Preview**, o **MultiView** ou uma entrada para outro monitor,
+  projetor ou TV (seta: o que mostrar e em qual monitor; "numa janela" + duplo clique
+  também põe em tela cheia; Esc sai). O ícone de grade da barra inferior abre o
+  **MultiView**: Preview e Output grandes e todas as entradas com tally.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
   coluna fina. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam

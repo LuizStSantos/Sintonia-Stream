@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 599 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 666 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 87 arquivos
+- Rust: 92 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -57,9 +57,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
+| `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `PlaylistStatus` · `PlaylistState` · `new` · `status` |
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
+| `tests/multicorder_playlist.rs` | MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência). | `temp_dir` · `wait_until` · `settings` · `generator` · `multicorder_records_each_marked_input_and_output` · `multicorder_without_marked_inputs_is_an_error` |
 | `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `any_input_on_overlay_preview_then_output_with_channel_effect` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
@@ -130,7 +132,8 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
-| `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_add_input` · `open_stream_dialog` · `open_recording_dialog` · `open_settings` · `show_dialogs` |
+| `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` · `open_recording_dialog` · `open_settings` |
+| `src/dialogs/multicorder.rs` | Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar, | `MultiCorderDialog` · `new` · `show` |
 | `src/dialogs/recording.rs` | Janela Gravação. | `RecordingDialog` · `new` · `show` |
 | `src/dialogs/settings.rs` | Janela Configurações: menu lateral com páginas (como o vMix). | `SettingsPage` · `SettingsDialog` · `new` · `show` |
 | `src/dialogs/stream.rs` | Janela Transmissão (5 destinos, no fluxo do vMix). | `StreamDialog` · `status_line` · `new` · `show` |
@@ -148,9 +151,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/panels/inputs.rs` | Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras | `inputs_area` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |
+| `src/panels/playlist.rs` | Janela PlayList (engrenagem ao lado do botão), como no vMix: entradas | `playlist_window` · `playlist_pick_valid` |
 | `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
 | `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_folder` · `take` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
+| `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `Screens` · `full_inputs` · `screen_windows` |
 | `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |

@@ -22,6 +22,9 @@ relativos a `crates/sintonia-ui/src/`.
 | Mixer de áudio (Master + canais, minimizado) | `panels/audio_mixer.rs` → `audio_mixer`, `master_strip`, `audio_mixer_collapsed` | mistura: `sintonia-mixer/src/mixer.rs` (`AudioMixState::mix`) |
 | Barra inferior (modelo do vMix): Adicionar Entrada, ⚙ + Gravar, ⚙ + Transmitir, em breve | `panels/bottom_bar.rs` → `bottom_bar`, `record_button`, `stream_button` | `Engine::toggle_recording`, `Engine::toggle_streaming` |
 | Ícones da direita: Overlay, mixer, multiview, foto do Output, cadeado | `panels/bottom_bar.rs` → `bottom_icons`, `take_photo` | cadeado: `SintoniaApp::locked` (desliga produção, entradas e atalhos); Overlay abre a janela Camadas de overlay |
+| MultiCorder (botão e engrenagem) | `panels/bottom_bar.rs` → `multicorder_button`; janela `dialogs/multicorder.rs` | `Engine::start_multicorder`/`stop_multicorder`; mixer: `Mixer::add_input_sink` (quadro e áudio crus da entrada); config: `MultiCorderSettings` |
+| PlayList (botão e janela) | `panels/bottom_bar.rs` → `playlist_button`; janela `panels/playlist.rs` → `playlist_window` | `sintonia-engine/src/playlist.rs`; `Engine::playlist_start/next/prev/stop`, avanço em `playlist_tick` |
+| Tela cheia (Output/Preview/MultiView/entrada em outro monitor) e MultiView | `screens.rs` → `screen_windows`, `paint_multiview`; botão: `panels/menu_bar.rs` → `fullscreen_button`; grade: `bottom_icons` | janelas nativas do egui (`show_viewport_immediate`, `with_monitor`) |
 | Linha de status (formato, FPS, render, CPU, perdidos, loudness) | `panels/bottom_bar.rs` → `status_bar` | CPU: `CpuSampler` em `sintonia-engine/src/engine.rs` |
 | Menu de destinos do Transmitir (seta ▴) | `panels/bottom_bar.rs` → `destinations_menu` | `Engine::toggle_stream_destination` |
 | Avisos no canto (toasts) | `toasts.rs` | — |

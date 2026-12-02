@@ -156,6 +156,10 @@ pub mod color {
     pub fn well() -> Color32 {
         Color32::from_rgb(0x0E, 0x0F, 0x12)
     }
+    /// Preto do vídeo (telas cheias e monitores): igual nos dois temas.
+    pub fn video_black() -> Color32 {
+        Color32::BLACK
+    }
     /// "Vídeo de mentira" atrás do desenho do Composer (igual nos dois temas).
     pub fn stage() -> Color32 {
         Color32::from_rgb(0x2B, 0x33, 0x40)

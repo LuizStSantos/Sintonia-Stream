@@ -183,6 +183,8 @@ struct State {
     loudness: LoudnessConfig,
     loudness_reset: bool,
     sinks: Vec<(SinkId, Arc<dyn ProgramSink>)>,
+    /// Saídas de uma entrada só (MultiCorder): quadro e áudio crus dela.
+    input_sinks: Vec<(SinkId, InputId, Arc<dyn ProgramSink>)>,
     next_sink_id: SinkId,
 }
 
@@ -274,6 +276,7 @@ impl Mixer {
                 },
                 loudness_reset: false,
                 sinks: Vec::new(),
+                input_sinks: Vec::new(),
                 next_sink_id: 1,
             }),
             preview_out: FrameSlot::new(),
@@ -583,8 +586,21 @@ impl Mixer {
         id
     }
 
+    /// Registra uma saída que recebe só a entrada `input`, crua (sem transições,
+    /// overlays nem volume): o quadro mais recente dela e o áudio dela (MultiCorder).
+    pub fn add_input_sink(&self, input: InputId, sink: Arc<dyn ProgramSink>) -> SinkId {
+        let mut st = self.shared.state.lock();
+        let id = st.next_sink_id;
+        st.next_sink_id += 1;
+        st.input_sinks.push((id, input, sink));
+        id
+    }
+
+    /// Remove uma saída (do Program ou de uma entrada).
     pub fn remove_sink(&self, id: SinkId) {
-        self.shared.state.lock().sinks.retain(|(sid, _)| *sid != id);
+        let mut st = self.shared.state.lock();
+        st.sinks.retain(|(sid, _)| *sid != id);
+        st.input_sinks.retain(|(sid, _, _)| *sid != id);
     }
 
     // ------------------------------------------------------------- leitura UI
@@ -664,6 +680,8 @@ struct FramePlan {
     loudness: LoudnessConfig,
     loudness_reset: bool,
     sinks: Vec<Arc<dyn ProgramSink>>,
+    /// Saídas por entrada: a entrada (se ainda existe) e a saída.
+    input_sinks: Vec<(InputId, Option<SourceHandle>, Arc<dyn ProgramSink>)>,
 }
 
 fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FramePlan {
@@ -771,6 +789,11 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         loudness: st.loudness,
         loudness_reset: std::mem::take(&mut st.loudness_reset),
         sinks: st.sinks.iter().map(|(_, s)| Arc::clone(s)).collect(),
+        input_sinks: st
+            .input_sinks
+            .iter()
+            .map(|(_, id, s)| (*id, st.sources.get(id).cloned(), Arc::clone(s)))
+            .collect(),
     }
 }
 
@@ -782,6 +805,8 @@ fn latest_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<V
 
 /// Estado de áudio mantido entre quadros (rampas anti-estalo).
 struct AudioMixState {
+    /// Áudio cru deste quadro das entradas com saída própria (MultiCorder).
+    raw: HashMap<InputId, Vec<f32>>,
     last_gain: HashMap<InputId, f32>,
     scratch: Vec<f32>,
     loudness: LoudnessProcessor,
@@ -803,6 +828,12 @@ impl AudioMixState {
             }
             seen.push(*id);
             src.audio.lock().pull(&mut self.scratch);
+            // Cópia crua (antes do volume) para quem grava esta entrada sozinha.
+            if plan.input_sinks.iter().any(|(i, _, _)| i == id) {
+                let raw = self.raw.entry(*id).or_default();
+                raw.clear();
+                raw.extend_from_slice(&self.scratch);
+            }
 
             let controls = &src.controls;
             let volume = controls.volume.get();
@@ -876,6 +907,7 @@ fn render_loop(shared: &Shared) {
     let frame_duration = format.frame_duration();
     let black = Arc::new(VideoFrame::black(format.width, format.height));
     let mut audio = AudioMixState {
+        raw: HashMap::new(),
         last_gain: HashMap::new(),
         scratch: Vec::new(),
         loudness: LoudnessProcessor::default(),
@@ -938,6 +970,12 @@ fn render_loop(shared: &Shared) {
 
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
+        audio
+            .raw
+            .retain(|id, _| plan.input_sinks.iter().any(|(i, _, _)| i == id));
+        for raw in audio.raw.values_mut() {
+            raw.clear();
+        }
         let master = audio.mix(&plan, frames);
         shared.master_meter.update(peak_levels(&master));
         *shared.loudness_status.lock() = audio.loudness.status();
@@ -969,6 +1007,22 @@ fn render_loop(shared: &Shared) {
             for sink in &plan.sinks {
                 sink.push(&tick);
             }
+        }
+        // MultiCorder: cada entrada crua, no mesmo relógio do Program.
+        for (id, src, sink) in &plan.input_sinks {
+            let video = latest_or_black(src.as_ref(), &black);
+            let samples = frames * AUDIO_FORMAT.channels;
+            let audio_raw: Arc<[f32]> = match audio.raw.get(id) {
+                Some(raw) if raw.len() == samples => Arc::from(raw.as_slice()),
+                _ => Arc::from(vec![0.0f32; samples]),
+            };
+            sink.push(&ProgramTick {
+                index,
+                pts: format.pts_of(index),
+                duration: format.pts_of(index + 1) - format.pts_of(index),
+                video,
+                audio: audio_raw,
+            });
         }
 
         // ---- estatísticas (janela de 1 s)
@@ -1240,6 +1294,36 @@ mod tests {
         assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
         assert_eq!(m.overlays()[2].input, Some(logo));
         assert_eq!(m.overlays()[2].preview, None);
+    }
+
+    #[test]
+    fn input_sink_gets_raw_frame_and_audio_of_that_input() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam, logo) = (InputId::from_raw(1), InputId::from_raw(2));
+        let cam_src = source(RED);
+        cam_src.controls.volume.set(0.0); // volume não afeta a gravação crua
+        cam_src.audio.lock().push(&vec![0.5; 48_000]);
+        m.add_source(cam, cam_src);
+        m.add_source(logo, source(BLUE));
+        // No Output: logo por cima; a câmera nem está no Program.
+        m.set_overlay_effect(0, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.overlay_in(0, logo);
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_input_sink(cam, sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        let ticks = sink.0.lock();
+        let last = ticks.last().expect("ticks");
+        assert_eq!(last.video.pixel(0, 0), Some(RED));
+        assert!(
+            last.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6),
+            "{:?}",
+            &last.audio[..4]
+        );
+        let n = ticks.len();
+        drop(ticks);
+        thread::sleep(Duration::from_millis(60));
+        assert_eq!(sink.0.lock().len(), n, "removida: não recebe mais");
     }
 
     #[test]

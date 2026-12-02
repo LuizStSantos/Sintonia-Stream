@@ -5,4 +5,5 @@ mod bottom_bar;
 mod input_windows;
 mod inputs;
 mod menu_bar;
+mod playlist;
 mod production;

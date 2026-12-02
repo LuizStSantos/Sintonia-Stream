@@ -570,6 +570,15 @@ pub enum Action {
         #[serde(default)]
         pasta: String,
     },
+    /// Liga a saída vertical 9:16.
+    VerticalLigar,
+    /// Desliga a saída vertical (para os destinos 9:16 e a gravação vertical).
+    VerticalDesligar,
+    /// Troca o modelo da vertical (vale na hora, mesmo no ar).
+    VerticalModelo {
+        #[serde(default)]
+        modelo: crate::vertical::VerticalModel,
+    },
 }
 
 impl Action {
@@ -597,6 +606,9 @@ impl Action {
         "Próximo da PlayList",
         "Fade To Black",
         "Copiar os arquivos da gravação",
+        "Ligar a saída vertical (9:16)",
+        "Desligar a saída vertical",
+        "Trocar o modelo da vertical",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -623,6 +635,9 @@ impl Action {
             Self::PlayListProximo => 19,
             Self::FadeToBlack => 20,
             Self::CopiarArquivos { .. } => 21,
+            Self::VerticalLigar => 22,
+            Self::VerticalDesligar => 23,
+            Self::VerticalModelo { .. } => 24,
         }
     }
 
@@ -703,6 +718,11 @@ impl Action {
             21 => Self::CopiarArquivos {
                 pasta: String::new(),
             },
+            22 => Self::VerticalLigar,
+            23 => Self::VerticalDesligar,
+            24 => Self::VerticalModelo {
+                modelo: crate::vertical::VerticalModel::default(),
+            },
             _ => Self::FadeToBlack,
         }
     }
@@ -745,6 +765,7 @@ impl Action {
             Self::PlayListEscolher { name } => {
                 format!("Deixar a PlayList {} pronta", or_any(name))
             }
+            Self::VerticalModelo { modelo } => format!("Vertical no modelo {}", modelo.label()),
             other => Self::KINDS[other.kind_index()].to_owned(),
         }
     }

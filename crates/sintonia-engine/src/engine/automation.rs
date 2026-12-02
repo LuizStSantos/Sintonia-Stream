@@ -558,6 +558,28 @@ impl Engine {
                 Ok("Fade To Black".into())
             }
             Action::CopiarArquivos { pasta } => copy_files(files, pasta),
+            Action::VerticalLigar => {
+                if self.is_vertical_on() {
+                    return Ok("a saída vertical já estava ligada".into());
+                }
+                self.set_vertical_enabled(true).map_err(|e| e.to_string())?;
+                Ok("saída vertical ligada".into())
+            }
+            Action::VerticalDesligar => {
+                let busy = self.is_vertical_busy();
+                self.set_vertical_enabled(false)
+                    .map_err(|e| e.to_string())?;
+                Ok(if busy {
+                    "saída vertical desligada (destinos 9:16 e gravação vertical parados)".into()
+                } else {
+                    "saída vertical desligada".into()
+                })
+            }
+            Action::VerticalModelo { modelo } => {
+                self.set_vertical_model(*modelo)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!("vertical no modelo {}", modelo.label()))
+            }
         }
     }
 }

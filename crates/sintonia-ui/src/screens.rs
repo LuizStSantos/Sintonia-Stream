@@ -19,6 +19,8 @@ pub(crate) enum ScreenSource {
     Preview,
     MultiView,
     Input(InputId),
+    /// Saída vertical 9:16 (num monitor/TV em pé).
+    Vertical,
 }
 
 /// A "Tela cheia" (uma por vez).
@@ -53,6 +55,11 @@ impl Default for Screens {
 
 impl Screens {
     /// Entradas que precisam do quadro em tamanho cheio (não da miniatura).
+    /// A tela cheia está mostrando a vertical (precisa do quadro inteiro).
+    pub(crate) fn full_vertical(&self) -> bool {
+        self.full.open && self.full.source == ScreenSource::Vertical
+    }
+
     pub(crate) fn full_inputs(&self) -> Option<InputId> {
         match self.full.source {
             ScreenSource::Input(id) if self.full.open => Some(id),
@@ -103,6 +110,7 @@ impl SintoniaApp {
                     ScreenSource::Output => paint_fit(ui, rect, self.textures.program()),
                     ScreenSource::Preview => paint_fit(ui, rect, self.textures.preview()),
                     ScreenSource::Input(id) => paint_fit(ui, rect, self.textures.monitor(id)),
+                    ScreenSource::Vertical => paint_fit(ui, rect, self.textures.vertical()),
                 }
                 // Duplo clique: tela cheia no monitor onde a janela está (ou sai dela).
                 if resp.double_clicked() {

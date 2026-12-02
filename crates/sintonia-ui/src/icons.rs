@@ -65,6 +65,8 @@ pub(crate) enum Icon {
     Link,
     /// Desagrupar (elo partido).
     Unlink,
+    /// Tela em pé (saída vertical 9:16).
+    Portrait,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -473,6 +475,15 @@ impl Icon {
                     painter.line_segment([p(0.62, 0.36), p(0.9, 0.64)], stroke);
                     painter.line_segment([p(0.62, 0.64), p(0.9, 0.36)], stroke);
                 }
+            }
+            Self::Portrait => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.3, 0.08), p(0.7, 0.92)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.line_segment([p(0.44, 0.8), p(0.56, 0.8)], stroke);
             }
             Self::Monitor => {
                 painter.rect_stroke(

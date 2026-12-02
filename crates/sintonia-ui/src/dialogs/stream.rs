@@ -6,6 +6,7 @@ use sintonia_engine::core::settings::{
 };
 use sintonia_engine::core::state::{OutputInfo, OutputState};
 use sintonia_engine::core::time::format_hms;
+use sintonia_engine::core::vertical::StreamFormat;
 
 use super::{
     advanced_quality, encoder_combo, field_label, primary_button, quality_combo, secondary_button,
@@ -181,6 +182,15 @@ impl StreamDialog {
                 );
                 name_right = off.min.x - 8.0;
             }
+            if dest.format.is_vertical() {
+                let tag = crate::kit::paint_chip_right(
+                    &painter,
+                    pos2(name_right, badge.center().y),
+                    dest.format.tag(),
+                    color::info(),
+                );
+                name_right = tag.min.x - 6.0;
+            }
             paint_fit_text(
                 &painter,
                 pos2(badge.max.x + 8.0, badge.center().y),
@@ -218,7 +228,9 @@ impl StreamDialog {
 
     fn form(&mut self, ui: &mut Ui, app: &mut SintoniaApp) {
         let idx = self.selected;
-        let format = app.engine.format();
+        let project = app.engine.format();
+        let vertical_format = app.engine.vertical_format();
+        let vertical_on = app.snapshot.vertical.is_some();
         let choices = app.engine.diagnostics().video_encoder_choices.clone();
         let info = app.snapshot.streams.get(idx).cloned().unwrap_or_default();
         let Some(dest) = self.draft.destinations.get_mut(idx) else {
@@ -283,6 +295,55 @@ impl StreamDialog {
                 });
                 ui.end_row();
 
+                field_label(ui, "Formato");
+                ui.vertical(|ui| {
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let w = (field_w - 6.0) / 2.0;
+                        for (f, title, hint) in [
+                            (
+                                StreamFormat::Horizontal,
+                                "Horizontal 16:9",
+                                "YouTube, Facebook, site",
+                            ),
+                            (
+                                StreamFormat::Vertical,
+                                "Vertical 9:16",
+                                "Instagram, TikTok, YouTube Shorts, Kwai",
+                            ),
+                        ] {
+                            if super::choice_card(
+                                ui,
+                                vec2(w, 50.0),
+                                title,
+                                None,
+                                hint,
+                                dest.format == f,
+                                color::program(),
+                            )
+                            .clicked()
+                            {
+                                dest.format = f;
+                            }
+                        }
+                    });
+                    if dest.format.is_vertical() {
+                        let note = if vertical_on {
+                            format!(
+                                "Recebe a saída vertical ({}×{}). Modelo e fundo em \
+                                 Configurações → Saída vertical.",
+                                vertical_format.width, vertical_format.height
+                            )
+                        } else {
+                            "A saída vertical liga sozinha quando este destino entrar no ar \
+                             (modelo e fundo em Configurações → Saída vertical)."
+                                .to_owned()
+                        };
+                        ui.label(RichText::new(note).size(12.0).color(color::text_dim()));
+                    }
+                });
+                ui.end_row();
+
                 field_label(ui, "Servidor (URL)");
                 let hint = match dest.protocol {
                     StreamProtocol::Rtmp => "rtmp://servidor/app",
@@ -328,6 +389,11 @@ impl StreamDialog {
                 ui.end_row();
 
                 field_label(ui, "Qualidade");
+                let format = if dest.format.is_vertical() {
+                    vertical_format
+                } else {
+                    project
+                };
                 if quality_combo(
                     ui,
                     "stream_quality",

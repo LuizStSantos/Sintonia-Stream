@@ -83,6 +83,8 @@ pub struct PresetProject {
     pub loudness_standard: LoudnessStandard,
     pub loudness_target: LoudnessTarget,
     pub loudness_mode: LoudnessMode,
+    /// Saída vertical 9:16 (modelo, fundo, camadas, gravar junto).
+    pub vertical: crate::vertical::VerticalSettings,
 }
 
 impl Default for PresetProject {
@@ -117,6 +119,7 @@ impl PresetProject {
             loudness_standard: s.audio.loudness_standard,
             loudness_target: s.audio.custom_target,
             loudness_mode: s.audio.loudness_mode,
+            vertical: s.vertical.clone(),
         }
     }
 
@@ -169,6 +172,15 @@ impl PresetProject {
         s.audio.loudness_standard = self.loudness_standard;
         s.audio.custom_target = self.loudness_target;
         s.audio.loudness_mode = self.loudness_mode;
+        s.vertical = self.vertical.clone();
+        if let Some(bg) = &self.vertical.background
+            && !bg.exists()
+        {
+            notes.push(format!(
+                "Saída vertical: a imagem de fundo {} não existe neste computador.",
+                bg.display()
+            ));
+        }
         notes
     }
 }

@@ -19,6 +19,7 @@ mod loudness;
 mod mixer;
 mod sink;
 mod source;
+pub mod vertical;
 
 pub use mixer::{ALL_OVERLAYS, Mixer, MixerError, MixerEvent};
 pub use sink::{ProgramSink, ProgramTick, SinkId};

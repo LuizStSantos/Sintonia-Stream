@@ -721,6 +721,18 @@ impl SintoniaApp {
             }
             status_dot(ui, pos2(rect.min.x + 12.0, rect.center().y), dot);
             let text_w = rect.width() - 26.0 - 96.0;
+            // Formato do destino: 16:9 ou 9:16 (a saída vertical).
+            let tag_tone = if dest.format.is_vertical() {
+                color::info()
+            } else {
+                color::text_faint()
+            };
+            let tag = crate::kit::paint_chip_right(
+                &painter,
+                pos2(rect.min.x + 26.0 + text_w, rect.min.y + 14.0),
+                dest.format.tag(),
+                tag_tone,
+            );
             paint_fit_text(
                 &painter,
                 pos2(rect.min.x + 26.0, rect.min.y + 14.0),
@@ -732,7 +744,7 @@ impl SintoniaApp {
                 } else {
                     color::text_dim()
                 },
-                text_w,
+                tag.min.x - 8.0 - (rect.min.x + 26.0),
             );
             let detail = match &info.state {
                 OutputState::Idle if dest.is_configured() => {

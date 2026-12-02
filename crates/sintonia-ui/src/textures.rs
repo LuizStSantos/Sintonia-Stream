@@ -21,6 +21,10 @@ pub(crate) struct TextureCache {
     monitors: HashMap<InputId, FrameTexture>,
     /// Desenho do Composer (com transparência).
     composer: Option<FrameTexture>,
+    /// Saída vertical 9:16 (prévia).
+    vertical: Option<FrameTexture>,
+    /// Miniaturas dos modelos da vertical (janela da vertical).
+    vertical_models: [Option<FrameTexture>; 4],
 }
 
 fn upload(
@@ -119,6 +123,38 @@ impl TextureCache {
         if f.is_some() {
             upload_with(ctx, &mut self.composer, "composer", f, true);
         }
+    }
+
+    pub(crate) fn update_vertical(
+        &mut self,
+        ctx: &egui::Context,
+        f: Option<(u64, Arc<VideoFrame>)>,
+    ) {
+        upload(ctx, &mut self.vertical, "vertical", f);
+    }
+
+    pub(crate) fn vertical(&self) -> Option<&TextureHandle> {
+        self.vertical.as_ref().map(|t| &t.handle)
+    }
+
+    /// Miniaturas dos 4 modelos (na ordem de `VerticalModel::ALL`).
+    pub(crate) fn update_vertical_models(
+        &mut self,
+        ctx: &egui::Context,
+        seq: u64,
+        frames: Vec<Arc<VideoFrame>>,
+    ) {
+        for (slot, (i, f)) in self
+            .vertical_models
+            .iter_mut()
+            .zip(frames.into_iter().enumerate())
+        {
+            upload(ctx, slot, &format!("vertical-modelo-{i}"), Some((seq, f)));
+        }
+    }
+
+    pub(crate) fn vertical_model(&self, i: usize) -> Option<&TextureHandle> {
+        self.vertical_models.get(i)?.as_ref().map(|t| &t.handle)
     }
 
     /// Remove miniaturas e monitores de entradas que não existem mais.

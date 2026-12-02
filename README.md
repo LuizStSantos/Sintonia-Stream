@@ -104,7 +104,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   transmissão (todos os destinos ou um escolhido pelo nome), gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
   voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
-  PlayList toca quando você quiser), parar, próximo; Fade To Black; **copiar os arquivos
+  PlayList toca quando você quiser), parar, próximo; Fade To Black; ligar/desligar a
+  **saída vertical 9:16** e trocar o modelo dela; **copiar os arquivos
   da gravação** para outra pasta — no próprio PC, num HD externo ou no **servidor/NAS**
   pelo caminho da rede (`\\servidor\pasta`). A cópia não trava nada, nunca sobrescreve
   (`nome (2).mp4`) e só aparece com o nome final quando termina; o original fica onde
@@ -155,6 +156,20 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Transmitir | ⌃ 2/5** — a esquerda liga/desliga tudo; a direita mostra quantos
   destinos estão no ar e abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
   Quick Sync, VideoToolbox, Media Foundation, VA-API).
+- **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
+  projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
+  vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída
+  vertical (9:16)** escolha o modelo — **Recorte** (corta o meio; dá para mover o
+  recorte), **Fundo desfocado** (imagem inteira com o próprio vídeo borrado atrás),
+  **Fundo da marca** (imagem inteira sobre a sua arte ou cor) ou **Esticar** —, o
+  desfoque, o escurecimento, a posição do vídeo e quais **camadas de overlay** entram
+  na vertical; a prévia muda na hora. Em **Transmissão**, cada destino tem
+  **Formato: Horizontal 16:9 ou Vertical 9:16** (ex.: YouTube deitado, Instagram e
+  TikTok em pé); um clique em Transmitir põe todos no ar juntos e a lista mostra
+  `16:9`/`9:16`. O monitor **Vertical 9:16** fica ao lado do Output (Exibir → Monitor
+  vertical), **Tela cheia → Vertical 9:16** manda para uma TV em pé e **Gravar também a
+  vertical** cria o arquivo "… vertical.mp4" junto com a gravação. Na **automação**:
+  ligar/desligar a vertical e trocar o modelo (vale na hora, mesmo no ar).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
   (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar
   junto com a transmissão e aviso de pouco espaço em disco. **Gravação limpa**:

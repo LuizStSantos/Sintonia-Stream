@@ -25,12 +25,15 @@ pub(crate) struct RecordingDialog {
     free: Option<(Instant, Option<u64>)>,
     /// Escolha de pasta aberta fora da thread da interface.
     picker: crate::picker::Picker,
+    /// Gravar também a vertical (fica nas configurações da vertical).
+    vertical_record: bool,
 }
 
 impl RecordingDialog {
-    pub(crate) fn new(draft: RecordingSettings) -> Self {
+    pub(crate) fn new(draft: RecordingSettings, vertical_record: bool) -> Self {
         let dir_text = draft.directory.display().to_string();
         Self {
+            vertical_record,
             draft,
             dir_text,
             advanced: false,
@@ -234,6 +237,20 @@ impl RecordingDialog {
                     &mut self.draft.warn_low_disk,
                     "Avisar quando o disco tiver menos de 20 GB livres",
                 );
+                ui.horizontal(|ui| {
+                    crate::widgets::checkbox(
+                        ui,
+                        &mut self.vertical_record,
+                        "Gravar também a vertical 9:16 (2º arquivo “… vertical”)",
+                    );
+                    if self.vertical_record && app.snapshot.vertical.is_none() {
+                        ui.label(
+                            RichText::new("— ligue a saída vertical em Configurações")
+                                .size(12.0)
+                                .color(color::warning()),
+                        );
+                    }
+                });
             });
 
         super::divider(ui);
@@ -307,7 +324,11 @@ impl RecordingDialog {
                 if primary_button(ui, "Salvar").clicked() {
                     self.draft.directory = PathBuf::from(self.dir_text.trim());
                     let draft = self.draft.clone();
-                    match app.engine.update_settings(|s| s.recording = draft) {
+                    let vertical_record = self.vertical_record;
+                    match app.engine.update_settings(|s| {
+                        s.recording = draft;
+                        s.vertical.record = vertical_record;
+                    }) {
                         Ok(()) => {
                             app.toasts.info("Configurações de gravação salvas.");
                             *keep = false;

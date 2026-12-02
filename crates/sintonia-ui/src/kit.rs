@@ -57,6 +57,22 @@ pub(crate) fn paint_chip(
     rect
 }
 
+/// Etiqueta encostada à direita em `right_center` (ex.: "9:16" num destino).
+pub(crate) fn paint_chip_right(
+    painter: &egui::Painter,
+    right_center: Pos2,
+    text: &str,
+    tone: Color32,
+) -> Rect {
+    let size = chip_size(painter, text, &theme::forte(11.0));
+    paint_chip(
+        painter,
+        pos2(right_center.x - size.x, right_center.y),
+        text,
+        tone,
+    )
+}
+
 /// Selo de estado com bolinha ("● NO AR 00:12", "● PARADA").
 pub(crate) fn status_pill(ui: &mut Ui, text: &str, tone: Color32, blink: bool) -> Response {
     let font = theme::forte(12.0);

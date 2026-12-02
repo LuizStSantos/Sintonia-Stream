@@ -21,6 +21,7 @@ pub mod settings;
 pub mod state;
 pub mod time;
 pub mod transition;
+pub mod vertical;
 
 pub use error::{CoreError, CoreResult};
 pub use format::{AUDIO_FORMAT, AudioFormat, VideoFormat};

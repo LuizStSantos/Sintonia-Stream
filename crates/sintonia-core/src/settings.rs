@@ -41,6 +41,8 @@ pub struct Settings {
     pub presets: PresetSettings,
     /// Automação: regras "quando X, faça Y".
     pub automation: crate::automation::AutomationSettings,
+    /// Saída vertical 9:16 (redes sociais).
+    pub vertical: crate::vertical::VerticalSettings,
 }
 
 /// Presets abertos/salvos recentemente.
@@ -175,6 +177,7 @@ impl Default for Settings {
             external: ExternalSettings::default(),
             presets: PresetSettings::default(),
             automation: crate::automation::AutomationSettings::default(),
+            vertical: crate::vertical::VerticalSettings::default(),
         }
     }
 }
@@ -342,6 +345,8 @@ pub struct StreamDestination {
     pub encoder: EncoderSettings,
     /// Reconectar sozinho se a conexão cair.
     pub auto_reconnect: bool,
+    /// Horizontal 16:9 ou vertical 9:16 (a saída vertical).
+    pub format: crate::vertical::StreamFormat,
 }
 
 impl Default for StreamDestination {
@@ -358,6 +363,7 @@ impl Default for StreamDestination {
                 ..EncoderSettings::default()
             },
             auto_reconnect: true,
+            format: crate::vertical::StreamFormat::default(),
         }
     }
 }
@@ -373,6 +379,7 @@ impl fmt::Debug for StreamDestination {
             .field("stream_key", &"<oculta>")
             .field("encoder", &self.encoder)
             .field("auto_reconnect", &self.auto_reconnect)
+            .field("format", &self.format)
             .finish()
     }
 }
@@ -493,14 +500,22 @@ impl Default for EncoderSettings {
 }
 
 impl EncoderSettings {
-    /// Resolução efetiva para um formato de projeto (mantém a proporção, nunca aumenta).
+    /// Resolução efetiva para um formato (mantém a proporção, nunca aumenta).
+    /// `output_height` vale para o lado menor: "720p" é 1280×720 deitado e
+    /// 720×1280 em pé (saída vertical).
     pub fn output_size(&self, format: &VideoFormat) -> (u32, u32) {
+        let portrait = format.height > format.width;
+        let (long, short) = if portrait {
+            (format.height, format.width)
+        } else {
+            (format.width, format.height)
+        };
         match self.output_height {
-            Some(h) if h > 0 && h < format.height => {
-                let w = (f64::from(h) * f64::from(format.width) / f64::from(format.height) / 2.0)
-                    .round() as u32
-                    * 2;
-                (w.max(2), h - h % 2)
+            Some(h) if h > 0 && h < short => {
+                let l =
+                    (f64::from(h) * f64::from(long) / f64::from(short) / 2.0).round() as u32 * 2;
+                let (l, s) = (l.max(2), h - h % 2);
+                if portrait { (s, l) } else { (l, s) }
             }
             _ => (format.width, format.height),
         }
@@ -508,7 +523,8 @@ impl EncoderSettings {
 
     /// Descrição curta, ex.: `1080p30 · H.264 6.000 kbps · AAC 160 kbps`.
     pub fn describe(&self, format: &VideoFormat) -> String {
-        let (_, h) = self.output_size(format);
+        let (w, h) = self.output_size(format);
+        let h = w.min(h);
         let fps = format.fps();
         let fps = if (fps - fps.round()).abs() < 0.01 {
             format!("{}", fps.round() as u32)

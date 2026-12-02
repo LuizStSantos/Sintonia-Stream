@@ -33,6 +33,8 @@ pub struct SintoniaApp {
     pub(crate) close_confirmed: bool,
     /// Aviso de disco baixo já exibido nesta gravação.
     pub(crate) disk_warned: bool,
+    /// A vertical está mandando a prévia no tamanho inteiro (tela cheia).
+    vertical_full: bool,
     /// Contexto do egui (para pedir repintura de outras threads).
     pub(crate) egui_ctx: egui::Context,
     /// Janela de escolha de arquivos aberta fora da thread da interface.
@@ -110,6 +112,7 @@ impl SintoniaApp {
             confirm_close: false,
             close_confirmed: false,
             disk_warned: false,
+            vertical_full: false,
         }
     }
 
@@ -221,6 +224,19 @@ impl SintoniaApp {
             self.textures
                 .update_composer(ctx, self.engine.composer_frame());
         }
+        let vertical = if self.snapshot.vertical.is_some() {
+            // Tela cheia da vertical: prévia no tamanho inteiro (1080×1920).
+            let full = self.screens.full_vertical();
+            if full != self.vertical_full {
+                self.vertical_full = full;
+                self.engine.set_vertical_full_preview(full);
+            }
+            self.engine.vertical_preview()
+        } else {
+            self.vertical_full = false;
+            None
+        };
+        self.textures.update_vertical(ctx, vertical);
     }
 
     /// Avisa uma vez por gravação quando o disco fica com pouco espaço.

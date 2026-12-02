@@ -49,6 +49,12 @@
    O **MultiCorder** usa o mesmo caminho com saídas "por entrada"
    (`Mixer::add_input_sink`): no mesmo relógio, cada uma recebe o quadro cru da
    entrada e o áudio dela antes do volume.
+   A **saída vertical 9:16** é mais uma saída do mixer (com as camadas de overlay
+   escolhidas para ela): o `VerticalBus` (`sintonia-engine/src/engine/vertical.rs`)
+   só enfileira o `ProgramTick`; a thread `sintonia-vertical` desenha o quadro em pé
+   (`sintonia_mixer::vertical::render`: Recorte, Fundo desfocado, Fundo da marca ou
+   Esticar) e o entrega aos destinos 9:16, à gravação "… vertical" e à prévia da UI.
+   Atrasada, repete o último quadro em pé — o áudio nunca perde pedaço.
 4. **UI** (`sintonia-ui`): a cada repintura lê um `EngineSnapshot` e envia texturas
    à GPU só quando o número de sequência do quadro muda.
 
@@ -66,6 +72,8 @@
 | `sintonia-dados` | busca as fontes de dados (HTTP/arquivo) e avança linhas | roda na UI |
 | `sintonia-automation` | também vigia as regras de automação: horários (com fuso, pela base IANA), entrada no Output, vídeo que terminou, transmissão/gravação | executa ações demoradas |
 | `sintonia-regra` (por disparo) | executa os passos de uma regra, com as esperas | trava a vigia ou a UI |
+| `sintonia-vertical` | desenha a saída vertical 9:16 e a entrega aos destinos 9:16, à gravação vertical e à prévia | roda no mixer ou na UI |
+| `sintonia-vertical-fundo` | decodifica a arte do "Fundo da marca" | roda na UI |
 | `sintonia-abrir-preset` / `sintonia-salvar-preset` | lê/grava o `.sintonia`; abre as entradas em paralelo (6 por vez) e as registra na ordem do arquivo | roda na UI |
 
 **Presets** (`sintonia-core::preset`, `sintonia-engine/src/engine/preset.rs`): cada

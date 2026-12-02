@@ -30,35 +30,83 @@ enum Monitor {
 const GAP: f32 = 6.0;
 /// Altura mínima reservada para a lista de entradas.
 const MIN_INPUTS_H: f32 = 210.0;
+/// Folga de cada lado do vídeo no monitor vertical.
+const VERTICAL_PAD: f32 = 8.0;
+
+/// Tamanhos da área de produção.
+struct Sizes {
+    column_w: f32,
+    video_w: f32,
+    video_h: f32,
+    /// Largura da coluna do monitor vertical (quando aparece).
+    vertical_w: Option<f32>,
+}
 
 impl SintoniaApp {
+    /// O monitor vertical aparece ao lado do Output.
+    fn show_vertical_monitor(&self) -> bool {
+        self.snapshot.vertical.as_ref().is_some_and(|v| v.monitor)
+    }
+
     /// Tamanho do vídeo dos monitores para uma área disponível.
-    fn monitor_video_size(&self, avail: egui::Vec2) -> (f32, f32, f32) {
-        let column_w = ((avail.x - CENTER_WIDTH - GAP * 2.0) / 2.0).max(240.0);
+    fn monitor_video_size(&self, avail: egui::Vec2) -> Sizes {
         let fmt = self.engine.format();
         let aspect = fmt.width as f32 / fmt.height.max(1) as f32;
-        // Ambos os monitores têm o mesmo tamanho (reservando espaço para o medidor).
-        let mut video_w = column_w - METER_W - 4.0;
-        let mut video_h = video_w / aspect;
         let max_h = (avail.y - HEADER_H - MEDIA_BAR_H - 12.0).max(80.0);
+        if !self.show_vertical_monitor() {
+            let column_w = ((avail.x - CENTER_WIDTH - GAP * 2.0) / 2.0).max(240.0);
+            // Ambos os monitores têm o mesmo tamanho (reservando espaço para o medidor).
+            let mut video_w = column_w - METER_W - 4.0;
+            let mut video_h = video_w / aspect;
+            if video_h > max_h {
+                video_h = max_h;
+                video_w = video_h * aspect;
+            }
+            return Sizes {
+                column_w,
+                video_w,
+                video_h,
+                vertical_w: None,
+            };
+        }
+        // Com o monitor vertical: a coluna dele tem a largura de um vídeo 9:16
+        // da mesma altura; Preview e Output ficam um pouco menores para caber.
+        let v = self.engine.vertical_format();
+        let v_aspect = v.width as f32 / v.height.max(1) as f32;
+        let fixed = CENTER_WIDTH + GAP * 3.0 + 2.0 * (METER_W + 4.0) + VERTICAL_PAD * 2.0;
+        let mut video_w = ((avail.x - fixed) / (2.0 + v_aspect / aspect)).max(200.0);
+        let mut video_h = video_w / aspect;
         if video_h > max_h {
             video_h = max_h;
             video_w = video_h * aspect;
         }
-        (column_w, video_w, video_h)
+        let vertical_w = video_h * v_aspect + VERTICAL_PAD * 2.0;
+        let column_w =
+            ((avail.x - CENTER_WIDTH - GAP * 3.0 - vertical_w) / 2.0).max(video_w + METER_W + 4.0);
+        Sizes {
+            column_w,
+            video_w,
+            video_h,
+            vertical_w: Some(vertical_w),
+        }
     }
 
     /// Altura do painel de produção dada a área total disponível.
     pub(crate) fn production_height(&self, avail: egui::Vec2) -> f32 {
         let usable = egui::vec2(avail.x - 12.0, (avail.y - MIN_INPUTS_H).max(200.0));
-        let (_, _, video_h) = self.monitor_video_size(usable);
+        let video_h = self.monitor_video_size(usable).video_h;
         HEADER_H + video_h + MEDIA_BAR_H + 12.0
     }
 
     pub(crate) fn production_area(&mut self, ui: &mut Ui) {
         let avail = ui.available_size();
         let gap = GAP;
-        let (column_w, video_w, video_h) = self.monitor_video_size(avail);
+        let Sizes {
+            column_w,
+            video_w,
+            video_h,
+            vertical_w,
+        } = self.monitor_video_size(avail);
 
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
@@ -73,6 +121,111 @@ impl SintoniaApp {
             ui.allocate_ui(vec2(column_w, avail.y), |ui| {
                 self.monitor(ui, Monitor::Output, column_w, video_w, video_h);
             });
+            if let Some(w) = vertical_w {
+                ui.allocate_ui(vec2(w, avail.y), |ui| {
+                    self.vertical_monitor(ui, w, video_h);
+                });
+            }
+        });
+    }
+
+    /// Monitor "Vertical 9:16": o que vai para os destinos 9:16 e a gravação vertical.
+    fn vertical_monitor(&mut self, ui: &mut Ui, width: f32, video_h: f32) {
+        let Some(status) = self.snapshot.vertical.clone() else {
+            return;
+        };
+        let busy = status.streaming > 0 || status.recording;
+        let tally = if busy {
+            color::program()
+        } else {
+            color::text_faint()
+        };
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let (header, _) = ui.allocate_exact_size(vec2(width, HEADER_H), Sense::hover());
+            tally_header(ui, header, "Vertical 9:16", "", tally);
+            let gear = Rect::from_center_size(
+                pos2(header.max.x - 18.0, header.center().y - 1.5),
+                vec2(26.0, 22.0),
+            );
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(gear));
+            if icon_button(
+                &mut child,
+                Icon::Gear,
+                "Configurações da saída vertical",
+                None,
+            )
+            .clicked()
+            {
+                self.open_vertical_window();
+            }
+
+            let (area, response) = ui.allocate_exact_size(vec2(width, video_h), Sense::click());
+            ui.painter()
+                .rect_filled(area, CornerRadius::ZERO, color::panel());
+            let video = area.shrink2(vec2(VERTICAL_PAD, 0.0));
+            paint_frame(ui, video, self.textures.vertical());
+            ui.painter().rect_stroke(
+                video,
+                CornerRadius::ZERO,
+                Stroke::new(1.0, color::border()),
+                StrokeKind::Outside,
+            );
+            let mut badges: Vec<(Icon, &str)> = Vec::new();
+            if status.streaming > 0 {
+                badges.push((Icon::Broadcast, "AO VIVO"));
+            }
+            if status.recording {
+                badges.push((Icon::Record, "REC"));
+            }
+            let painter = ui.painter_at(video);
+            let mut y = video.min.y + 6.0;
+            for (icon, text) in badges {
+                let galley = painter.layout_no_wrap(
+                    text.to_owned(),
+                    crate::theme::forte(11.0),
+                    color::on_color(),
+                );
+                let r = Rect::from_min_size(
+                    pos2(video.min.x + 6.0, y),
+                    galley.size() + vec2(24.0, 4.0),
+                );
+                painter.rect_filled(r, CornerRadius::same(4), color::program());
+                icon.paint(
+                    &painter,
+                    Rect::from_min_size(
+                        r.min + vec2(4.0, 2.0),
+                        egui::Vec2::splat(r.height() - 4.0),
+                    ),
+                    color::on_color(),
+                );
+                painter.galley(r.min + vec2(19.0, 2.0), galley, color::on_color());
+                y = r.max.y + 4.0;
+            }
+            let tip = if status.streaming > 0 {
+                format!(
+                    "{} · no ar em {} destino(s) 9:16 — duplo clique: configurações",
+                    status.summary, status.streaming
+                )
+            } else {
+                format!("{} — duplo clique: configurações", status.summary)
+            };
+            if response.on_hover_text(tip).double_clicked() {
+                self.open_vertical_window();
+            }
+
+            let (foot, _) = ui.allocate_exact_size(vec2(width, MEDIA_BAR_H), Sense::hover());
+            let painter = ui.painter_at(foot);
+            painter.rect_filled(foot, CornerRadius::ZERO, color::panel());
+            crate::widgets::paint_fit_text(
+                &painter,
+                pos2(foot.min.x + 8.0, foot.center().y),
+                egui::Align2::LEFT_CENTER,
+                status.summary.clone(),
+                egui::FontId::proportional(11.5),
+                color::text_dim(),
+                foot.width() - 16.0,
+            );
         });
     }
 

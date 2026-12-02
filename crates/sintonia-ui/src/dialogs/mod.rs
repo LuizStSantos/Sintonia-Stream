@@ -7,6 +7,7 @@ mod multicorder;
 mod recording;
 mod settings;
 mod stream;
+mod vertical;
 
 use egui::{
     Color32, ComboBox, CornerRadius, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui, pos2,
@@ -24,6 +25,7 @@ pub(crate) use multicorder::MultiCorderDialog;
 pub(crate) use recording::RecordingDialog;
 pub(crate) use settings::{SettingsDialog, SettingsPage};
 pub(crate) use stream::{StreamDialog, status_line as stream_status_line};
+pub(crate) use vertical::VerticalDialog;
 
 /// Janelas abertas (cada uma guarda um rascunho editável das configurações).
 #[derive(Default)]
@@ -36,6 +38,7 @@ pub(crate) struct Dialogs {
     pub multicorder: Option<MultiCorderDialog>,
     pub external: Option<ExternalDialog>,
     pub settings: Option<SettingsDialog>,
+    pub vertical: Option<VerticalDialog>,
     /// Janela de loudness do master.
     pub loudness: bool,
 }
@@ -50,6 +53,19 @@ impl SintoniaApp {
         self.dialogs.multicorder = None;
         self.dialogs.external = None;
         self.dialogs.settings = None;
+        // A vertical mostra o rascunho ao vivo: fechar sem salvar volta ao salvo.
+        if self.dialogs.vertical.take().is_some() {
+            let _ = self.engine.try_vertical(&self.engine.vertical());
+        }
+    }
+
+    /// Configurações → Saída vertical (9:16)… (ou a engrenagem do monitor vertical).
+    pub(crate) fn open_vertical_window(&mut self) {
+        if self.dialogs.vertical.is_some() {
+            return;
+        }
+        self.close_editing_dialogs();
+        self.dialogs.vertical = Some(VerticalDialog::new(self.engine.vertical()));
     }
 
     pub(crate) fn open_external_dialog(&mut self) {
@@ -77,7 +93,8 @@ impl SintoniaApp {
 
     pub(crate) fn open_recording_dialog(&mut self) {
         self.close_editing_dialogs();
-        self.dialogs.recording = Some(RecordingDialog::new(self.engine.settings().recording));
+        let s = self.engine.settings();
+        self.dialogs.recording = Some(RecordingDialog::new(s.recording, s.vertical.record));
     }
 
     pub(crate) fn open_settings(&mut self, page: SettingsPage) {
@@ -151,7 +168,8 @@ impl SintoniaApp {
                 || self.dialogs.recording.is_some()
                 || self.dialogs.multicorder.is_some()
                 || self.dialogs.external.is_some()
-                || self.dialogs.settings.is_some();
+                || self.dialogs.settings.is_some()
+                || self.dialogs.vertical.is_some();
             if editing {
                 self.close_editing_dialogs();
             } else {
@@ -189,6 +207,12 @@ impl SintoniaApp {
             && d.show(ctx, self)
         {
             self.dialogs.settings = Some(d);
+        }
+        if let Some(mut d) = self.dialogs.vertical.take()
+            && d.show(ctx, self)
+            && self.dialogs.vertical.is_none()
+        {
+            self.dialogs.vertical = Some(d);
         }
         if self.dialogs.loudness {
             let mut open = true;

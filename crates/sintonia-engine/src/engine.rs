@@ -34,6 +34,7 @@ use crate::source::Source;
 
 mod automation;
 mod preset;
+mod vertical;
 pub use automation::{AutomationLogEntry, AutomationStatus};
 pub use preset::{PresetEvent, PresetProgress};
 
@@ -91,6 +92,21 @@ pub struct EngineSnapshot {
     pub playlist_current: Option<usize>,
     /// Saída Externa: NDI e/ou SDI (nome, estado).
     pub external: Vec<(String, OutputInfo)>,
+    /// Saída vertical 9:16 (`None` = desligada).
+    pub vertical: Option<VerticalStatus>,
+}
+
+/// Saída vertical ligada, para a interface.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerticalStatus {
+    /// Mostrar o monitor ao lado do Output.
+    pub monitor: bool,
+    /// "Fundo desfocado · 1080×1920".
+    pub summary: String,
+    /// Destinos 9:16 no ar (ou conectando).
+    pub streaming: usize,
+    /// Gravando o arquivo vertical.
+    pub recording: bool,
 }
 
 /// Pedido de entrada ao vivo já validado, pronto para abrir.
@@ -116,7 +132,14 @@ struct InputEntry {
 
 struct ActiveOutput {
     pipeline: OutputPipeline,
-    sink: SinkId,
+    sink: SinkRef,
+}
+
+/// Onde a saída recebe os quadros: direto do mixer ou da saída vertical.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SinkRef {
+    Mixer(SinkId),
+    Vertical(u64),
 }
 
 /// Reconexão agendada de um destino que caiu.
@@ -214,6 +237,10 @@ struct Inner {
     preset: Mutex<preset::PresetState>,
     /// Automação: relógio, estado vigiado e registro.
     automation: Mutex<automation::AutomationState>,
+    /// Saída vertical 9:16 ligada.
+    vertical: Mutex<Option<vertical::VerticalBus>>,
+    /// Gravação vertical ("… vertical.mp4") junto com a gravação.
+    recording_vertical: Mutex<Option<ActiveOutput>>,
     /// Gravações sendo finalizadas e as que já ficaram prontas no disco.
     finished: Arc<Mutex<automation::FinishedRecordings>>,
     stop: AtomicBool,
@@ -335,9 +362,15 @@ impl Engine {
             external: Mutex::new(Vec::new()),
             preset: Mutex::new(preset::PresetState::default()),
             automation: Mutex::new(automation::AutomationState::default()),
+            vertical: Mutex::new(None),
+            recording_vertical: Mutex::new(None),
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
+        let vertical = inner.settings.read().vertical.clone();
+        if let Err(e) = inner.apply_vertical(&vertical) {
+            tracing::warn!("saída vertical: {e}");
+        }
 
         // Procurar dispositivos pode levar alguns segundos (drivers, NDI na rede):
         // nunca na thread da interface nem atrasando a abertura da janela.
@@ -433,19 +466,26 @@ impl Engine {
                     ExternalKind::Ndi => &after.external.ndi_overlays,
                     ExternalKind::Sdi => &after.external.sdi_overlays,
                 };
-                self.inner.mixer.set_sink_overlays(
-                    out.active.sink,
-                    sintonia_core::settings::overlay_mask(layers),
-                );
+                if let SinkRef::Mixer(id) = out.active.sink {
+                    self.inner
+                        .mixer
+                        .set_sink_overlays(id, sintonia_core::settings::overlay_mask(layers));
+                }
             }
         }
         // Gravação em andamento: as camadas escolhidas valem na hora.
         if before.recording.overlays != after.recording.overlays
             && let Some(active) = self.inner.recording.lock().as_ref()
+            && let SinkRef::Mixer(id) = active.sink
         {
             self.inner
                 .mixer
-                .set_sink_overlays(active.sink, after.recording.overlay_mask());
+                .set_sink_overlays(id, after.recording.overlay_mask());
+        }
+        if before.vertical != after.vertical
+            && let Err(e) = self.inner.apply_vertical(&after.vertical)
+        {
+            tracing::warn!("saída vertical: {e}");
         }
         if before.overlays.channels != after.overlays.channels {
             for (i, c) in after.overlays.channels.iter().enumerate() {
@@ -483,6 +523,7 @@ impl Engine {
             multicorder: self.multicorder_infos(),
             playlist_current: self.inner.playlist.lock().current,
             external: self.external_infos(),
+            vertical: self.vertical_status(),
         }
     }
 
@@ -545,7 +586,10 @@ impl Engine {
                     started.push(ExternalOut {
                         kind,
                         label,
-                        active: ActiveOutput { pipeline, sink },
+                        active: ActiveOutput {
+                            pipeline,
+                            sink: SinkRef::Mixer(sink),
+                        },
                     });
                 }
                 Err(e) => errors.push(external_error(kind, &e.to_string())),
@@ -666,7 +710,10 @@ impl Engine {
                     started.push(IsoRecording {
                         title,
                         input,
-                        active: ActiveOutput { pipeline, sink },
+                        active: ActiveOutput {
+                            pipeline,
+                            sink: SinkRef::Mixer(sink),
+                        },
                     });
                 }
                 Err(e) => errors.push(format!("{title}: {e}")),
@@ -1946,8 +1993,11 @@ impl Engine {
     /// Para a gravação (o arquivo é finalizado em segundo plano).
     pub fn stop_recording(&self) {
         let active = self.inner.recording.lock().take();
-        self.inner
-            .finish_recordings(active.into_iter().collect(), RecordingOrigin::Gravacao);
+        let vertical = self.inner.recording_vertical.lock().take();
+        self.inner.finish_recordings(
+            active.into_iter().chain(vertical).collect(),
+            RecordingOrigin::Gravacao,
+        );
         self.inner.disk.lock().low = None;
     }
 
@@ -2003,6 +2053,9 @@ impl Engine {
         self.stop_recording();
         self.stop_multicorder();
         self.stop_external();
+        let mut vertical = self.vertical();
+        vertical.enabled = false;
+        let _ = self.inner.apply_vertical(&vertical);
         if let Some(slot) = self.inner.monitor.lock().take() {
             self.inner.mixer.remove_sink(slot.sink);
         }
@@ -2141,13 +2194,25 @@ impl Inner {
         }
     }
 
+    /// Desliga a saída de onde ela recebe os quadros.
+    fn detach(&self, sink: SinkRef) {
+        match sink {
+            SinkRef::Mixer(id) => self.mixer.remove_sink(id),
+            SinkRef::Vertical(id) => {
+                if let Some(bus) = self.vertical.lock().as_ref() {
+                    bus.detach(id);
+                }
+            }
+        }
+    }
+
     /// Para a saída numa thread própria e depois chama `after` (lá mesmo).
     fn finish_then(
         &self,
         active: ActiveOutput,
         after: impl FnOnce(&OutputPipeline) + Send + 'static,
     ) {
-        self.mixer.remove_sink(active.sink);
+        self.detach(active.sink);
         let mut pipeline = active.pipeline;
         let handle = thread::Builder::new()
             .name("output-finish".into())
@@ -2193,13 +2258,25 @@ impl Inner {
             },
         };
         let detail = dest.display_url();
+        let vertical = dest.format.is_vertical();
+        if vertical {
+            self.ensure_vertical()?;
+        }
         let pipeline = OutputPipeline::start(&OutputConfig {
             target,
             encoder: dest.encoder,
-            format: self.format,
+            format: if vertical {
+                self.vertical_format()
+            } else {
+                self.format
+            },
             detail,
         })?;
-        let sink = self.mixer.add_sink(pipeline.feeder());
+        let sink = if vertical {
+            self.attach_vertical(pipeline.feeder())?
+        } else {
+            SinkRef::Mixer(self.mixer.add_sink(pipeline.feeder()))
+        };
         let previous = self
             .streams
             .lock()
@@ -2244,19 +2321,59 @@ impl Inner {
                 container: rec.container,
                 split,
             },
-            encoder: rec.encoder,
+            encoder: rec.encoder.clone(),
             format: self.format,
             detail: path.display().to_string(),
         })?;
-        let sink = self
-            .mixer
-            .add_sink_with_overlays(pipeline.feeder(), overlay_mask);
+        let sink = SinkRef::Mixer(
+            self.mixer
+                .add_sink_with_overlays(pipeline.feeder(), overlay_mask),
+        );
         let previous = recording.replace(ActiveOutput { pipeline, sink });
         drop(recording);
-        self.finish_recordings(previous.into_iter().collect(), RecordingOrigin::Gravacao);
+        // Vertical junto: "… vertical.mp4" (uma falha aqui não para a gravação).
+        let vertical = self.settings.read().vertical.clone();
+        let previous_vertical = if vertical.enabled && vertical.record {
+            match self.start_vertical_recording(&path, &rec, split) {
+                Ok(active) => self.recording_vertical.lock().replace(active),
+                Err(e) => {
+                    tracing::warn!("gravação vertical não começou: {e}");
+                    self.recording_vertical.lock().take()
+                }
+            }
+        } else {
+            self.recording_vertical.lock().take()
+        };
+        self.finish_recordings(
+            previous.into_iter().chain(previous_vertical).collect(),
+            RecordingOrigin::Gravacao,
+        );
         *self.disk.lock() = DiskState::default();
         tracing::info!(path = %path.display(), "gravação iniciada");
         Ok(path)
+    }
+
+    /// Gravação da vertical ao lado de `path`.
+    fn start_vertical_recording(
+        &self,
+        path: &Path,
+        rec: &sintonia_core::settings::RecordingSettings,
+        split: Option<Duration>,
+    ) -> EngineResult<ActiveOutput> {
+        let vpath = Inner::vertical_path(path);
+        let pipeline = OutputPipeline::start(&OutputConfig {
+            target: OutputTarget::File {
+                path: vpath.clone(),
+                container: rec.container,
+                split,
+            },
+            encoder: rec.encoder.clone(),
+            format: self.vertical_format(),
+            detail: vpath.display().to_string(),
+        })?;
+        let sink = self.attach_vertical(pipeline.feeder())?;
+        tracing::info!(path = %vpath.display(), "gravação vertical iniciada");
+        Ok(ActiveOutput { pipeline, sink })
     }
 
     /// (Re)abre a saída de áudio do PC conforme as configurações.

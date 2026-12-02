@@ -7,6 +7,7 @@ use sintonia_engine::core::automation::{
     Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TIMEZONES, TakeMode,
     TimeTrigger, Trigger, WEEKDAYS, timezone_is_valid, timezone_label,
 };
+use sintonia_engine::core::vertical::VerticalModel;
 
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, secondary_button, section};
@@ -722,7 +723,10 @@ fn action_params(
         || action.channel().is_some()
         || action.playlist().is_some()
         || action.destination().is_some()
-        || matches!(action, Action::CopiarArquivos { .. });
+        || matches!(
+            action,
+            Action::CopiarArquivos { .. } | Action::VerticalModelo { .. }
+        );
     let action_kind = action.kind_index();
     if !needs {
         return;
@@ -820,6 +824,22 @@ fn action_params(
         | Action::VoltarAoInicio { input } => {
             field_label(ui, "Entrada");
             input_combo(ui, ("acao-entrada", i), input, inputs);
+        }
+        Action::VerticalModelo { modelo } => {
+            field_label(ui, "Modelo");
+            ComboBox::from_id_salt(("acao-vertical", i))
+                .width(200.0)
+                .selected_text(modelo.label())
+                .show_ui(ui, |ui| {
+                    for m in VerticalModel::ALL {
+                        ui.selectable_value(modelo, m, m.label());
+                    }
+                });
+            ui.label(
+                RichText::new("vale na hora, mesmo no ar")
+                    .size(12.0)
+                    .color(color::text_dim()),
+            );
         }
         Action::CopiarArquivos { pasta } => {
             field_label(ui, "Pasta");

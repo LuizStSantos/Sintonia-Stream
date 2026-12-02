@@ -111,6 +111,7 @@ impl SintoniaApp {
                 (Icon::Headphones, "Áudio e loudness…", None),
                 (Icon::Broadcast, "Transmissão…", None),
                 (Icon::Record, "Gravação…", None),
+                (Icon::Portrait, "Saída vertical (9:16)…", None),
             ];
             for (i, (icon, text, shortcut)) in items.into_iter().enumerate() {
                 let mut item = MenuItem::new(text).icon(icon);
@@ -123,7 +124,8 @@ impl SintoniaApp {
                         0 => self.open_settings(SettingsPage::Geral),
                         1 => self.open_settings(SettingsPage::Audio),
                         2 => self.open_stream_dialog(),
-                        _ => self.open_recording_dialog(),
+                        3 => self.open_recording_dialog(),
+                        _ => self.open_vertical_window(),
                     }
                 }
             }
@@ -186,6 +188,22 @@ impl SintoniaApp {
                 "Tela cheia (Output em outro monitor)",
             );
             menu_toggle(ui, &mut self.screens.multiview, "MultiView");
+            let mut vertical = self.snapshot.vertical.as_ref().is_some_and(|v| v.monitor);
+            let on = self.snapshot.vertical.is_some();
+            let item = MenuItem::new("Monitor vertical (9:16)").toggle(vertical);
+            let response = ui
+                .add_enabled_ui(on, |ui| item.show(ui))
+                .inner
+                .on_disabled_hover_text("Ligue a saída vertical em Configurações → Saída vertical");
+            if response.clicked() {
+                vertical = !vertical;
+                if let Err(e) = self
+                    .engine
+                    .update_settings(|s| s.vertical.monitor = vertical)
+                {
+                    self.toasts.error(format!("Falha ao salvar: {e}"));
+                }
+            }
             ui.separator();
             menu_toggle(ui, &mut self.light_theme, "Tema claro");
             let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
@@ -318,6 +336,9 @@ impl SintoniaApp {
                 pick(ui, "Output", ScreenSource::Output);
                 pick(ui, "Preview", ScreenSource::Preview);
                 pick(ui, "MultiView", ScreenSource::MultiView);
+                if self.snapshot.vertical.is_some() {
+                    pick(ui, "Vertical 9:16", ScreenSource::Vertical);
+                }
                 let inputs: Vec<(InputId, String)> = self
                     .snapshot
                     .inputs

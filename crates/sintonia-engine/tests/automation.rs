@@ -261,3 +261,40 @@ fn rule_leaves_a_playlist_ready_without_playing_it() -> anyhow::Result<()> {
         == Some(cam)));
     Ok(())
 }
+
+#[test]
+fn stream_destinations_are_found_by_the_name_the_operator_gave() -> anyhow::Result<()> {
+    let engine = engine()?;
+    engine.update_settings(|s| s.stream.destinations[1].name = "YouTube da igreja".into())?;
+    assert_eq!(
+        engine.stream_destination_by_name(" youtube da IGREJA "),
+        Some(1)
+    );
+    assert_eq!(engine.stream_destination_by_name("Destino 3"), Some(2));
+    assert_eq!(engine.stream_destination_by_name("Twitch"), None);
+    assert_eq!(engine.stream_destination_labels()[1], "YouTube da igreja");
+    assert_eq!(engine.stream_destination_labels()[0], "Destino 1");
+
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![rule(
+            5,
+            Trigger::TransmissaoComecou,
+            vec![(
+                0.0,
+                Action::IniciarTransmissao {
+                    destination: "Twitch".into(),
+                },
+            )],
+        )],
+    })?;
+    engine.run_rule_now(5)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .automation_status()
+        .log
+        .iter()
+        .any(
+            |l| !l.ok && l.text.contains("destino \"Twitch\" não existe")
+        )));
+    Ok(())
+}

@@ -432,7 +432,9 @@ impl Default for Step {
     fn default() -> Self {
         Self {
             delay_secs: 0.0,
-            action: Action::IniciarTransmissao,
+            action: Action::IniciarTransmissao {
+                destination: String::new(),
+            },
         }
     }
 }
@@ -454,8 +456,16 @@ pub enum TakeMode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum Action {
-    IniciarTransmissao,
-    PararTransmissao,
+    /// Inicia a transmissão: um destino pelo nome ou, vazio, todos os habilitados.
+    IniciarTransmissao {
+        #[serde(default)]
+        destination: String,
+    },
+    /// Para um destino pelo nome ou, vazio, todos.
+    PararTransmissao {
+        #[serde(default)]
+        destination: String,
+    },
     IniciarGravacao,
     PararGravacao,
     IniciarMultiCorder,
@@ -536,8 +546,8 @@ impl Action {
 
     pub fn kind_index(&self) -> usize {
         match self {
-            Self::IniciarTransmissao => 0,
-            Self::PararTransmissao => 1,
+            Self::IniciarTransmissao { .. } => 0,
+            Self::PararTransmissao { .. } => 1,
             Self::IniciarGravacao => 2,
             Self::PararGravacao => 3,
             Self::IniciarMultiCorder => 4,
@@ -573,6 +583,16 @@ impl Action {
         }
     }
 
+    /// Destino de transmissão citado pela ação (vazio = todos).
+    pub fn destination(&self) -> Option<&str> {
+        match self {
+            Self::IniciarTransmissao { destination } | Self::PararTransmissao { destination } => {
+                Some(destination)
+            }
+            _ => None,
+        }
+    }
+
     /// PlayList citada pela ação (pelo nome).
     pub fn playlist(&self) -> Option<&str> {
         match self {
@@ -595,9 +615,10 @@ impl Action {
     pub fn with_kind(&self, index: usize) -> Self {
         let input = self.input().unwrap_or_default().to_owned();
         let channel = self.channel().unwrap_or(1);
+        let destination = self.destination().unwrap_or_default().to_owned();
         match index {
-            0 => Self::IniciarTransmissao,
-            1 => Self::PararTransmissao,
+            0 => Self::IniciarTransmissao { destination },
+            1 => Self::PararTransmissao { destination },
             2 => Self::IniciarGravacao,
             3 => Self::PararGravacao,
             4 => Self::IniciarMultiCorder,
@@ -630,6 +651,12 @@ impl Action {
     /// Frase curta: "Ligar overlay 1 com Terço inferior".
     pub fn describe(&self) -> String {
         match self {
+            Self::IniciarTransmissao { destination } if !destination.trim().is_empty() => {
+                format!("Iniciar transmissão: {destination}")
+            }
+            Self::PararTransmissao { destination } if !destination.trim().is_empty() => {
+                format!("Parar transmissão: {destination}")
+            }
             Self::Output { input, mode } => {
                 let how = match mode {
                     TakeMode::Corte => " (corte)".to_owned(),
@@ -828,7 +855,11 @@ mod tests {
         );
         for (i, label) in Action::KINDS.iter().enumerate() {
             assert_eq!(
-                Action::IniciarTransmissao.with_kind(i).kind_index(),
+                Action::IniciarTransmissao {
+                    destination: String::new()
+                }
+                .with_kind(i)
+                .kind_index(),
                 i,
                 "{label}"
             );

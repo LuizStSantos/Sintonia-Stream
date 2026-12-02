@@ -41,6 +41,107 @@ fn paint_button_frame(
     painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
 }
 
+/// Botão dividido: uma moldura só, duas partes clicáveis separadas por uma linha
+/// "|" (ex.: Transmitir | 2/5). Cada metade acende sozinha ao passar o mouse.
+/// Devolve as respostas da esquerda e da direita e os retângulos de cada uma.
+pub(crate) fn split_button(
+    ui: &mut Ui,
+    size: Vec2,
+    left_w: f32,
+    active: Option<Color32>,
+) -> (Response, Response, Rect, Rect) {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let left_rect = Rect::from_min_size(rect.min, vec2(left_w, size.y));
+    let right_rect = Rect::from_min_max(pos2(rect.min.x + left_w, rect.min.y), rect.max);
+    let id = ui
+        .scope_id()
+        .with(("botao-dividido", rect.min.x as i32, rect.min.y as i32));
+    let left = ui.interact(left_rect, id.with(0), Sense::click());
+    let right = ui.interact(right_rect, id.with(1), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return (left, right, left_rect, right_rect);
+    }
+    let visuals = &ui.style().visuals.widgets;
+    let radius = visuals.inactive.corner_radius;
+    let (fill, stroke) = match active {
+        Some(c) => (c, Stroke::new(1.0, c.gamma_multiply(1.4))),
+        None => (visuals.inactive.weak_bg_fill, visuals.inactive.bg_stroke),
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, radius, fill);
+    // Realce só da metade sob o mouse.
+    let hover = match active {
+        Some(c) => c.gamma_multiply(1.15),
+        None => visuals.hovered.weak_bg_fill,
+    };
+    let r = radius.nw;
+    if left.hovered() {
+        let cr = egui::CornerRadius {
+            nw: r,
+            sw: r,
+            ne: 0,
+            se: 0,
+        };
+        painter.rect_filled(left_rect, cr, hover);
+    } else if right.hovered() {
+        let cr = egui::CornerRadius {
+            nw: 0,
+            sw: 0,
+            ne: r,
+            se: r,
+        };
+        painter.rect_filled(right_rect, cr, hover);
+    }
+    // A linha "|" do meio.
+    let line = if active.is_some() {
+        color::on_color().gamma_multiply(0.45)
+    } else {
+        visuals.inactive.bg_stroke.color
+    };
+    let h = rect.height();
+    painter.vline(
+        left_rect.max.x,
+        (rect.min.y + h * 0.22)..=(rect.max.y - h * 0.22),
+        Stroke::new(1.0, line),
+    );
+    painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
+    (left, right, left_rect, right_rect)
+}
+
+/// Ícone + texto centralizados num retângulo (conteúdo dos botões).
+pub(crate) fn paint_icon_text(
+    ui: &Ui,
+    rect: Rect,
+    icon: Option<Icon>,
+    text: &str,
+    font: egui::FontId,
+    fg: Color32,
+) {
+    let painter = ui.painter_at(rect);
+    let galley = painter.layout_no_wrap(text.to_owned(), font, fg);
+    let icon_size = (rect.height() * 0.45).clamp(10.0, 16.0);
+    let gap = if text.is_empty() || icon.is_none() {
+        0.0
+    } else {
+        7.0
+    };
+    let icon_w = if icon.is_some() { icon_size } else { 0.0 };
+    let total = icon_w + gap + galley.size().x;
+    let x0 = rect.center().x - total / 2.0;
+    if let Some(icon) = icon {
+        let r = Rect::from_center_size(
+            pos2(x0 + icon_size / 2.0, rect.center().y),
+            Vec2::splat(icon_size),
+        );
+        icon.paint(&painter, r, fg);
+    }
+    painter.galley(
+        pos2(x0 + icon_w + gap, rect.center().y - galley.size().y / 2.0),
+        galley,
+        fg,
+    );
+}
+
 /// Botão de tamanho fixo com ícone vetorial opcional e texto, no estilo de switcher.
 /// `active` pinta o botão com a cor de destaque (ex.: vermelho = no ar).
 pub(crate) fn labeled_button(

@@ -22,6 +22,7 @@ mod dialogs;
 mod icons;
 mod kit;
 mod menu;
+mod mockups;
 mod overlay;
 mod panels;
 mod picker;

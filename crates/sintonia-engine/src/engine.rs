@@ -1732,9 +1732,10 @@ impl Engine {
         let mut errors: Vec<String> = candidates
             .into_iter()
             .filter_map(|i| {
-                self.start_stream_destination(i)
-                    .err()
-                    .map(|e| format!("Destino {}: {e}", i + 1))
+                self.start_stream_destination(i).err().map(|e| {
+                    let label = settings.stream.destinations[i].label(i);
+                    format!("{label}: {e}")
+                })
             })
             .collect();
         if settings.recording.start_with_stream
@@ -1748,6 +1749,34 @@ impl Engine {
         } else {
             Err(EngineError::Multiple(errors.join("\n")))
         }
+    }
+
+    /// Destino pelo nome dado pelo operador ou "Destino N" (sem diferenciar
+    /// maiúsculas e espaços nas pontas).
+    pub fn stream_destination_by_name(&self, name: &str) -> Option<usize> {
+        let wanted = name.trim().to_lowercase();
+        self.inner
+            .settings
+            .read()
+            .stream
+            .destinations
+            .iter()
+            .enumerate()
+            .find(|(i, d)| d.label(*i).trim().to_lowercase() == wanted)
+            .map(|(i, _)| i)
+    }
+
+    /// Nomes de todos os destinos ("YouTube da igreja", "Destino 2"...).
+    pub fn stream_destination_labels(&self) -> Vec<String> {
+        self.inner
+            .settings
+            .read()
+            .stream
+            .destinations
+            .iter()
+            .enumerate()
+            .map(|(i, d)| d.label(i))
+            .collect()
     }
 
     /// Inicia um destino específico (0..STREAM_DESTINATIONS).

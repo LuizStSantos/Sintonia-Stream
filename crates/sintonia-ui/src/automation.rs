@@ -249,6 +249,7 @@ impl SintoniaApp {
             .map(|i| i.title.clone())
             .collect();
         let playlists = self.engine.playlist().lists;
+        let destinations = self.engine.stream_destination_labels();
         let selected = self.automation.selected;
         let mut delete = false;
         let mut test = None;
@@ -289,7 +290,7 @@ impl SintoniaApp {
                     ui.add_space(12.0);
                     section(ui, "FAÇA (EM ORDEM)");
                     ui.add_space(4.0);
-                    steps_editor(ui, &mut rule.steps, &inputs, &playlists);
+                    steps_editor(ui, &mut rule.steps, &inputs, &playlists, &destinations);
                 });
             if *rule != before {
                 changed = true;
@@ -561,7 +562,13 @@ fn time_editor(ui: &mut Ui, t: &mut TimeTrigger, rule_id: u32) {
         });
 }
 
-fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String], playlists: &[String]) {
+fn steps_editor(
+    ui: &mut Ui,
+    steps: &mut Vec<Step>,
+    inputs: &[String],
+    playlists: &[String],
+    destinations: &[String],
+) {
     let n = steps.len();
     let mut remove = None;
     let mut swap = None;
@@ -610,7 +617,7 @@ fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String], playlists
                     }
                 });
             });
-            action_params(ui, &mut step.action, inputs, playlists, i);
+            action_params(ui, &mut step.action, inputs, playlists, destinations, i);
         });
         ui.add_space(6.0);
     }
@@ -639,10 +646,13 @@ fn action_params(
     action: &mut Action,
     inputs: &[String],
     playlists: &[String],
+    destinations: &[String],
     i: usize,
 ) {
-    let needs =
-        action.input().is_some() || action.channel().is_some() || action.playlist().is_some();
+    let needs = action.input().is_some()
+        || action.channel().is_some()
+        || action.playlist().is_some()
+        || action.destination().is_some();
     let action_kind = action.kind_index();
     if !needs {
         return;
@@ -683,6 +693,26 @@ fn action_params(
                         TakeMode::Botao(4),
                     ] {
                         ui.selectable_value(mode, m, label(m));
+                    }
+                });
+        }
+        Action::IniciarTransmissao { destination } | Action::PararTransmissao { destination } => {
+            field_label(ui, "Destino");
+            let missing = !destination.is_empty() && !destinations.iter().any(|d| d == destination);
+            let text = if destination.is_empty() {
+                RichText::new("todos os habilitados")
+            } else if missing {
+                RichText::new(format!("{destination} (não existe)")).color(color::warning())
+            } else {
+                RichText::new(destination.as_str())
+            };
+            ComboBox::from_id_salt(("acao-destino", i))
+                .width(240.0)
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(destination, String::new(), "todos os habilitados");
+                    for d in destinations {
+                        ui.selectable_value(destination, d.clone(), d);
                     }
                 });
         }

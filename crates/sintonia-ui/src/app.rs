@@ -242,41 +242,82 @@ impl SintoniaApp {
     fn handle_close_request(&mut self, ctx: &egui::Context) {
         let live = self.snapshot.recording.state.is_active()
             || self.snapshot.streams.iter().any(|s| s.state.is_active());
-        let wants = self.engine.settings().interface.confirm_close_when_live;
-        if ctx.input(|i| i.viewport().close_requested()) && live && wants && !self.close_confirmed {
+        let interface = self.engine.settings().interface;
+        let wants = interface.confirm_close || (live && interface.confirm_close_when_live);
+        if ctx.input(|i| i.viewport().close_requested()) && wants && !self.close_confirmed {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.confirm_close = true;
         }
         if !self.confirm_close {
             return;
         }
+        let mut answer = None;
         egui::Modal::new(egui::Id::unique("confirmar-fechar")).show(ctx, |ui| {
-            ui.set_width(380.0);
-            ui.label(RichText::new("Encerrar com saídas no ar?").font(theme::titulo(17.0)));
-            ui.add_space(4.0);
-            ui.label("A transmissão e/ou a gravação serão finalizadas antes de fechar.");
-            ui.add_space(10.0);
+            ui.set_width(400.0);
+            ui.label(
+                RichText::new("Fechar o Sintonia Stream?")
+                    .font(theme::titulo(17.0))
+                    .color(color::text()),
+            );
+            ui.add_space(6.0);
+            if live {
+                ui.label(
+                    RichText::new(
+                        "Há transmissão e/ou gravação no ar: elas serão encerradas e os \
+                         arquivos finalizados antes de fechar.",
+                    )
+                    .color(color::warning()),
+                );
+            } else {
+                ui.label(
+                    RichText::new("As entradas abertas serão fechadas.").color(color::text_dim()),
+                );
+            }
+            if let Some(name) = self.preset_label() {
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Mudanças não salvas no preset \"{name}\" se perdem (Ctrl+S salva)."
+                    ))
+                    .size(12.0)
+                    .color(color::text_faint()),
+                );
+            }
+            ui.add_space(12.0);
             ui.horizontal(|ui| {
-                if ui.button("Continuar no ar").clicked() {
-                    self.confirm_close = false;
-                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .add(
-                            egui::Button::new(
-                                RichText::new("Encerrar e fechar").color(color::on_color()),
-                            )
-                            .fill(color::program()),
-                        )
-                        .clicked()
+                    let label = if live { "Encerrar e fechar" } else { "Fechar" };
+                    if crate::widgets::labeled_button(
+                        ui,
+                        Some(crate::icons::Icon::Close),
+                        label,
+                        egui::vec2(170.0, 32.0),
+                        Some(color::program()),
+                        true,
+                    )
+                    .clicked()
                     {
-                        self.confirm_close = false;
-                        self.close_confirmed = true;
-                        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        answer = Some(true);
+                    }
+                    let keep = if live { "Continuar no ar" } else { "Cancelar" };
+                    if crate::dialogs::secondary_button(ui, keep).clicked() {
+                        answer = Some(false);
                     }
                 });
             });
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                answer = Some(false);
+            }
         });
+        match answer {
+            Some(true) => {
+                self.confirm_close = false;
+                self.close_confirmed = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Some(false) => self.confirm_close = false,
+            None => {}
+        }
     }
 
     fn missing_plugins_banner(&self, ui: &mut egui::Ui) {
@@ -369,6 +410,7 @@ impl eframe::App for SintoniaApp {
         self.playlist_window(&ctx);
         self.screen_windows(&ctx);
         self.automation_window(&ctx);
+        crate::mockups::mockup_window(&ctx);
         self.show_dialogs(&ctx);
         self.preset_frame(&ctx);
         self.handle_close_request(&ctx);

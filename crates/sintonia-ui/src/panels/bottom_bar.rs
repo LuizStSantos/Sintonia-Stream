@@ -609,7 +609,7 @@ impl SintoniaApp {
                 continue;
             };
             let (dot, line) = crate::dialogs::stream_status_line(info);
-            let name = if !dest.is_configured() {
+            let service = if !dest.is_configured() {
                 "não configurado".to_owned()
             } else {
                 match (dest.service.default_url(), dest.protocol) {
@@ -617,6 +617,11 @@ impl SintoniaApp {
                     (None, StreamProtocol::Srt) => "SRT (servidor próprio)".to_owned(),
                     (None, StreamProtocol::Rtmp) => "RTMP (servidor próprio)".to_owned(),
                 }
+            };
+            let name = if dest.name.trim().is_empty() {
+                service
+            } else {
+                format!("{} — {service}", dest.name.trim())
             };
             let (rect, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 46.0), Sense::hover());
@@ -677,7 +682,7 @@ impl SintoniaApp {
             .clicked()
                 && let Err(e) = self.engine.toggle_stream_destination(i)
             {
-                self.toasts.error(format!("Destino {}: {e}", i + 1));
+                self.toasts.error(format!("{}: {e}", dest.label(i)));
             }
             let _ = painter.rect_stroke(
                 rect,

@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 829 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 851 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 103 arquivos
+- Rust: 104 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -121,7 +121,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `examples/desenhar_modelo.rs` | Desenha os modelos de exemplo em PNG (para conferir o visual sem abrir o app). | `main` |
-| `src/data.rs` | Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON. | `fetch` · `google_sheets_csv_url` · `parse_csv` · `parse_rss` · `parse_json` |
+| `src/data.rs` | Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON. | `fetch` · `google_sheets_csv_url` · `google_sheets_gviz_url` · `parse_csv` · `parse_csv_with` · `parse_rss` |
 | `src/fonts.rs` | Fontes embutidas (as mesmas da interface do Sintonia). | `Fonts` · `get` · `font` |
 | `src/hub.rs` | Atualiza as fontes de dados numa thread própria (nunca na UI) e guarda os | `DataHub` · `start` · `set_sources` · `refresh` · `version` · `status` |
 | `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |
@@ -150,6 +150,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/kit.rs` | Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de | `card` · `paint_chip` · `status_pill` · `video_thumb` · `progress` · `empty_state` |
 | `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `toggle` · `shortcut` |
+| `src/mockups.rs` | Modelos visuais para o operador aprovar antes de virar interface de | `mockup_window` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
 | `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, caixa, imagem e | `ComposerState` · `select_model` · `composer_window` |
 | `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |
@@ -171,7 +172,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
 | `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `error` · `show` |
-| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `labeled_button` · `switcher_button` · `icon_button` · `indicator` · `icon_label` · `fit_text` |
+| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` · `icon_button` · `indicator` |
 
 ## `apps/sintonia-stream/` — Sintonia Stream — ponto de entrada do aplicativo.
 

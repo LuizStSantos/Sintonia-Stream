@@ -159,10 +159,16 @@ impl StreamDialog {
                 theme::forte(12.0),
                 color::text(),
             );
-            let name = if dest.is_configured() {
+            // Nome dado pelo operador e, depois, o serviço.
+            let service = if dest.is_configured() {
                 service_name(dest.service, dest.protocol)
             } else {
-                "Não configurado"
+                "não configurado"
+            };
+            let name = if dest.name.trim().is_empty() {
+                service.to_owned()
+            } else {
+                format!("{} · {service}", dest.name.trim())
             };
             let mut name_right = rect.max.x - 26.0;
             if !dest.enabled {
@@ -222,7 +228,7 @@ impl StreamDialog {
 
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("Destino {}", idx + 1))
+                RichText::new(dest.label(idx))
                     .font(theme::titulo(16.0))
                     .color(color::text()),
             );
@@ -237,6 +243,18 @@ impl StreamDialog {
             .spacing([14.0, 10.0])
             .min_col_width(130.0)
             .show(ui, |ui| {
+                field_label(ui, "Nome");
+                ui.add(
+                    egui::TextEdit::singleline(&mut dest.name)
+                        .desired_width(field_w)
+                        .char_limit(40)
+                        .hint_text(format!(
+                            "ex.: YouTube da igreja (vazio: Destino {})",
+                            idx + 1
+                        )),
+                );
+                ui.end_row();
+
                 field_label(ui, "Serviço");
                 ui.horizontal(|ui| {
                     let before = dest.service;

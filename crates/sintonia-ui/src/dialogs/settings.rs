@@ -246,8 +246,13 @@ impl SettingsDialog {
         );
         crate::widgets::checkbox(
             ui,
+            &mut self.interface.confirm_close,
+            "Perguntar antes de fechar o programa",
+        );
+        crate::widgets::checkbox(
+            ui,
             &mut self.interface.confirm_close_when_live,
-            "Pedir confirmação ao fechar com transmissão ou gravação no ar",
+            "Perguntar sempre que houver transmissão ou gravação no ar",
         );
     }
 

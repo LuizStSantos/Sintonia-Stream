@@ -345,14 +345,36 @@ impl Engine {
             (ch, ch + 1)
         };
         match action {
-            Action::IniciarTransmissao => {
+            Action::IniciarTransmissao { destination } if !destination.trim().is_empty() => {
+                let i = self
+                    .stream_destination_by_name(destination)
+                    .ok_or_else(|| format!("destino \"{destination}\" não existe"))?;
+                let busy = self
+                    .stream_infos()
+                    .get(i)
+                    .is_some_and(|s| s.state.is_active());
+                if busy {
+                    return Ok(format!("{destination} já estava no ar"));
+                }
+                self.start_stream_destination(i)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!("transmissão iniciada em {destination}"))
+            }
+            Action::IniciarTransmissao { .. } => {
                 if self.is_streaming() {
                     return Ok("a transmissão já estava no ar".into());
                 }
                 self.start_streaming().map_err(|e| e.to_string())?;
                 Ok("transmissão iniciada".into())
             }
-            Action::PararTransmissao => {
+            Action::PararTransmissao { destination } if !destination.trim().is_empty() => {
+                let i = self
+                    .stream_destination_by_name(destination)
+                    .ok_or_else(|| format!("destino \"{destination}\" não existe"))?;
+                self.stop_stream_destination(i);
+                Ok(format!("transmissão parada em {destination}"))
+            }
+            Action::PararTransmissao { .. } => {
                 self.stop_streaming();
                 Ok("transmissão parada".into())
             }

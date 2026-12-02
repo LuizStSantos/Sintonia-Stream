@@ -80,7 +80,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar
   no ar. Cada campo `{nome}` pode vir de uma **Fonte de dados** (Google Sheets/CSV,
   RSS/Atom, JSON): o título mostra a **linha selecionada**, que se troca com ◀ ▶ ou
-  avança sozinha a cada N segundos. O **Composer** (botão ao lado do Overlay, na barra
+  avança sozinha a cada N segundos. Planilha do Google: cole o link de compartilhamento
+  (a planilha precisa estar como "qualquer pessoa com o link"). Se a primeira linha já
+  for dado (sem cabeçalho), as colunas viram **A, B, C…** — dá para forçar em
+  *Primeira linha*. O Composer tem um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra
   de baixo) desenha os modelos: camadas de texto, caixa, imagem e relógio, posição em %
   da tela, fontes do Sintonia, letreiro rolando e animações de entrada/saída (fade,
   deslizar, wipe, escala). Ctrl/Shift + clique escolhe várias camadas; **Agrupar**
@@ -92,7 +95,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   com horário de verão automático) em dias da semana ou numa data só; quando uma
   **entrada entra/sai do Output**; quando um **vídeo termina**; quando a transmissão ou a
   gravação começa/para. *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
-  transmissão, gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
+  transmissão (todos os destinos ou um escolhido pelo nome), gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
   voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
   PlayList toca quando você quiser), parar, próximo; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
@@ -137,8 +140,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   mixer; dispositivo em Configurações → Áudio).
 - **Transmitir** — até **5 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
   atalhos para YouTube, Twitch e Facebook, qualidade própria por destino e
-  **reconexão automática**. Botão dividido como no vMix: liga/desliga tudo, e a
-  seta abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
+  **reconexão automática**. Cada destino pode ter um **nome** ("YouTube da igreja")
+  que aparece na lista e na automação. Botão dividido como no vMix: liga/desliga
+  tudo, e a seta abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
   Quick Sync, VideoToolbox, Media Foundation, VA-API).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
   (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar

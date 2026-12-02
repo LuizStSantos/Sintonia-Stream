@@ -80,6 +80,8 @@ pub struct InterfaceSettings {
     pub audio_mixer_collapsed: bool,
     /// Pedir confirmação ao fechar com transmissão/gravação ativa.
     pub confirm_close_when_live: bool,
+    /// Perguntar sempre antes de fechar o programa.
+    pub confirm_close: bool,
 }
 
 impl Default for InterfaceSettings {
@@ -89,6 +91,7 @@ impl Default for InterfaceSettings {
             show_audio_mixer: true,
             audio_mixer_collapsed: false,
             confirm_close_when_live: true,
+            confirm_close: true,
         }
     }
 }
@@ -327,6 +330,8 @@ impl StreamProtocol {
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StreamDestination {
+    /// Nome dado pelo operador ("YouTube da igreja", "Facebook do pastor").
+    pub name: String,
     pub enabled: bool,
     pub service: StreamService,
     pub protocol: StreamProtocol,
@@ -342,6 +347,7 @@ pub struct StreamDestination {
 impl Default for StreamDestination {
     fn default() -> Self {
         Self {
+            name: String::new(),
             enabled: false,
             service: StreamService::Custom,
             protocol: StreamProtocol::Rtmp,
@@ -359,6 +365,7 @@ impl Default for StreamDestination {
 impl fmt::Debug for StreamDestination {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("StreamDestination")
+            .field("name", &self.name)
             .field("enabled", &self.enabled)
             .field("service", &self.service)
             .field("protocol", &self.protocol)
@@ -407,6 +414,16 @@ impl StreamDestination {
     /// Verdadeiro se há informação suficiente para transmitir.
     pub fn is_configured(&self) -> bool {
         !self.url.trim().is_empty()
+    }
+
+    /// Nome para mostrar: o que o operador deu ou "Destino N" (`index` começa em 0).
+    pub fn label(&self, index: usize) -> String {
+        let name = self.name.trim();
+        if name.is_empty() {
+            format!("Destino {}", index + 1)
+        } else {
+            name.to_owned()
+        }
     }
 }
 

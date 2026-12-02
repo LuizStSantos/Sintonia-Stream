@@ -255,7 +255,15 @@ impl Engine {
         mixer.set_loudness(settings.audio.loudness_config());
 
         let mut required: Vec<&str> = sintonia_media::REQUIRED_ELEMENTS.to_vec();
-        required.extend(["appsrc", "h264parse", "aacparse", "flvmux", "mp4mux"]);
+        // splitmuxsink: gravação dividida em partes.
+        required.extend([
+            "appsrc",
+            "h264parse",
+            "aacparse",
+            "flvmux",
+            "mp4mux",
+            "splitmuxsink",
+        ]);
         let video_encoders = sintonia_output::available_video_encoders();
         let diagnostics = Diagnostics {
             gstreamer_version: sintonia_media::gstreamer_version(),

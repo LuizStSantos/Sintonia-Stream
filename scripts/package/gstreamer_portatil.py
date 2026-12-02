@@ -27,6 +27,8 @@ PLUGINS = [
     "coreelements", "app", "playback", "typefindfunctions", "pbtypes", "autodetect",
     "videoconvertscale", "videorate", "imagefreeze", "deinterlace",
     "interlace",
+    # fotos com outra proporção (bordas transparentes) e gravação dividida em partes
+    "videobox", "multifile",
     "audioconvert", "audioresample", "audiorate", "volume",
     # contêineres e parsers
     "isomp4", "matroska", "flv", "avi", "asf", "mpegtsdemux", "mpegtsmux", "mpegpsdemux",

@@ -66,7 +66,8 @@ pub fn write_test_clip(
     run_to_eos(&pipeline)
 }
 
-/// Gera uma imagem PNG com o padrão `pattern` do `videotestsrc` (ex.: "ball", "smpte").
+/// Gera uma imagem com o padrão `pattern` do `videotestsrc` (ex.: "ball", "smpte"):
+/// JPEG se a extensão for `.jpg`/`.jpeg` (qualquer caixa), senão PNG.
 pub fn write_test_image(path: &Path, width: u32, height: u32, pattern: &str) -> MediaResult<()> {
     crate::init()?;
     let pipeline = gst::Pipeline::new();
@@ -82,7 +83,11 @@ pub fn write_test_image(path: &Path, width: u32, height: u32, pattern: &str) -> 
             .build(),
     );
     let convert = make("videoconvert")?;
-    let enc = make("pngenc")?;
+    let jpeg = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"));
+    let enc = make(if jpeg { "jpegenc" } else { "pngenc" })?;
     let sink = make("filesink")?;
     sink.set_property("location", path.to_string_lossy().as_ref());
     pipeline.add_many([&src, &caps, &convert, &enc, &sink])?;

@@ -32,6 +32,8 @@ pub const REQUIRED_ELEMENTS: &[&str] = &[
     "videoscale",
     "videorate",
     "imagefreeze",
+    // Fotos com outra proporção: bordas transparentes.
+    "videobox",
     "capsfilter",
     "audioconvert",
     "audioresample",

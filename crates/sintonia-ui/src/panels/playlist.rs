@@ -471,8 +471,10 @@ impl SintoniaApp {
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if items.is_empty() {
-                        kit::empty_state(
+                        // No meio da caixa (altura da lista menos as margens).
+                        kit::empty_state_in(
                             ui,
+                            LIST_H - 14.0,
                             Icon::Film,
                             "A PlayList está vazia",
                             "Clique no + de uma entrada à esquerda (ou dê duplo clique nela).",

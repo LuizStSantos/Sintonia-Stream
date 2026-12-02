@@ -147,8 +147,16 @@ pub(crate) fn progress(painter: &egui::Painter, rect: Rect, fraction: f32, tone:
 
 /// Estado vazio: ícone grande, título e dica, centralizados.
 pub(crate) fn empty_state(ui: &mut Ui, icon: Icon, title: &str, hint: &str) {
+    empty_state_in(ui, 0.0, icon, title, hint);
+}
+
+/// Altura do estado vazio (ícone, título e uma linha de dica).
+const EMPTY_STATE_H: f32 = 80.0;
+
+/// Estado vazio no meio de uma área de altura `height` (0 = só a margem de cima).
+pub(crate) fn empty_state_in(ui: &mut Ui, height: f32, icon: Icon, title: &str, hint: &str) {
     ui.vertical_centered(|ui| {
-        ui.add_space(18.0);
+        ui.add_space(((height - EMPTY_STATE_H) / 2.0).max(18.0));
         let (r, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
         icon.paint(ui.painter(), r, color::text_faint());
         ui.add_space(8.0);

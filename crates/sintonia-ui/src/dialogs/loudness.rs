@@ -7,8 +7,9 @@ use sintonia_engine::core::time::format_hms;
 
 use super::{loudness_color, paint_loudness_bar};
 use crate::app::SintoniaApp;
+use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::{fixed_text, paint_vertical_meter};
+use crate::widgets::{fixed_text, labeled_button, paint_vertical_meter};
 
 fn reading(ui: &mut Ui, label: &str, value: String, c: egui::Color32) {
     ui.horizontal(|ui| {
@@ -233,37 +234,60 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
         });
         ui.add_space(4.0);
         ui.horizontal(|ui| {
+            // Tamanho fixo e texto curto: o estado vai na cor (um texto mais longo,
+            // como "Normalizar: desligado", alargava a janela além da barra de título).
             let w = (ui.available_width() - 12.0) / 3.0;
             let muted = mixer.master_muted;
-            let mute_btn = egui::Button::new(if muted { "Mudo (ligado)" } else { "Mudo" })
-                .min_size(vec2(w, 30.0));
-            let mute_btn = if muted {
-                mute_btn.fill(color::program())
+            if labeled_button(
+                ui,
+                Some(if muted {
+                    Icon::SpeakerMute
+                } else {
+                    Icon::Speaker
+                }),
+                "Mudo",
+                vec2(w, 30.0),
+                muted.then(color::program),
+                true,
+            )
+            .on_hover_text(if muted {
+                "Master silenciado — clique para ligar"
             } else {
-                mute_btn
-            };
-            if ui.add(mute_btn).clicked() {
+                "Silenciar o master"
+            })
+            .clicked()
+            {
                 app.engine.set_master_muted(!muted);
             }
-            if ui
-                .add(egui::Button::new("Zerar medição").min_size(vec2(w, 30.0)))
-                .clicked()
+            if labeled_button(
+                ui,
+                Some(Icon::Refresh),
+                "Zerar medição",
+                vec2(w, 30.0),
+                None,
+                true,
+            )
+            .on_hover_text("Recomeça a medição integrada (I), LRA e pico")
+            .clicked()
             {
                 app.engine.reset_loudness();
             }
             let on = config.mode.normalizes();
-            let label = if on {
-                "Normalizar: ligado"
+            if labeled_button(
+                ui,
+                None,
+                "Normalizar",
+                vec2(w, 30.0),
+                on.then(color::preview),
+                true,
+            )
+            .on_hover_text(if on {
+                "Normalização automática ligada (com limitador de pico) — clique para só medir"
             } else {
-                "Normalizar: desligado"
-            };
-            let btn = egui::Button::new(label).min_size(vec2(w, 30.0));
-            let btn = if on {
-                btn.fill(color::preview().gamma_multiply(0.35))
-            } else {
-                btn
-            };
-            if ui.add(btn).clicked() {
+                "Normalização automática desligada (só mede) — clique para ligar"
+            })
+            .clicked()
+            {
                 let mode = if on {
                     LoudnessMode::Measure
                 } else {

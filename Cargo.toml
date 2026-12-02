@@ -35,6 +35,8 @@ gst-audio = { package = "gstreamer-audio", version = "0.25", features = ["v1_20"
 
 # Interface
 eframe = { version = "0.37", default-features = false, features = [
+    # Ctrl+C / Ctrl+V / Ctrl+X nos campos de texto (área de transferência do sistema).
+    "clipboard",
     "default_fonts",
     "glow",
     "wayland",

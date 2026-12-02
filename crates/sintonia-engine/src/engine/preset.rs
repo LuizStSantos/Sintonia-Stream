@@ -113,6 +113,7 @@ impl Engine {
                         muted: info.muted,
                         follow_video: info.audio_follow_video,
                         audio_from: e.audio_from.and_then(index_of),
+                        collapsed: e.collapsed,
                     }
                 })
                 .collect();
@@ -483,6 +484,10 @@ impl Engine {
         let video = match video {
             None => None,
             Some(PresetVideo::Barras) => Some(VideoChoice::ColorBars),
+            Some(PresetVideo::Tela { monitor, cursor }) => Some(VideoChoice::Screen {
+                monitor: *monitor,
+                cursor: *cursor,
+            }),
             Some(PresetVideo::Stream { url }) => Some(VideoChoice::Url(url.clone())),
             Some(PresetVideo::Ndi { name, address }) => Some(VideoChoice::NdiSource {
                 name: name.clone(),
@@ -535,6 +540,7 @@ impl Engine {
         let _ = self.set_volume(id, input.volume);
         let _ = self.set_muted(id, input.muted);
         let _ = self.set_audio_follow_video(id, input.follow_video);
+        self.set_input_collapsed(id, input.collapsed);
         if let PresetSource::Titulo {
             texts, bindings, ..
         } = &input.source

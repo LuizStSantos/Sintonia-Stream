@@ -28,11 +28,12 @@ pub(crate) enum AddTab {
     Stream,
     Audio,
     Titulo,
+    Tela,
     Gerador,
 }
 
 impl AddTab {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Arquivo,
         Self::Camera,
         Self::Blackmagic,
@@ -40,6 +41,7 @@ impl AddTab {
         Self::Stream,
         Self::Audio,
         Self::Titulo,
+        Self::Tela,
         Self::Gerador,
     ];
 
@@ -52,6 +54,7 @@ impl AddTab {
             Self::Stream => "Stream / URL",
             Self::Audio => "Microfone / Áudio",
             Self::Titulo => "Título",
+            Self::Tela => "Tela do computador",
             Self::Gerador => "Gerador",
         }
     }
@@ -65,6 +68,7 @@ impl AddTab {
             Self::Stream => "SRT, RTMP, RTSP, HLS, HTTP e UDP",
             Self::Audio => "entrada P2, microfone USB, placa de som, ASIO",
             Self::Titulo => "terço inferior, relógio, letreiro… feitos no Composer",
+            Self::Tela => "um monitor inteiro (slides, navegador, programas)",
             Self::Gerador => "barras de cor e tom de teste",
         }
     }
@@ -78,6 +82,7 @@ impl AddTab {
             Self::Stream => kind_icon(InputKind::Stream),
             Self::Audio => kind_icon(InputKind::AudioDevice),
             Self::Titulo => kind_icon(InputKind::Title),
+            Self::Tela => kind_icon(InputKind::Screen),
             Self::Gerador => kind_icon(InputKind::Generator),
         }
     }
@@ -88,7 +93,7 @@ impl AddTab {
             Self::Blackmagic => Some(DeviceCategory::Blackmagic),
             Self::Ndi => Some(DeviceCategory::Ndi),
             Self::Audio => Some(DeviceCategory::Audio),
-            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo => None,
+            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo | Self::Tela => None,
         }
     }
 
@@ -112,7 +117,7 @@ impl AddTab {
                 "Nenhum dispositivo de áudio encontrado. Conecte o microfone (P2 ou USB) ou \
                  a interface de áudio."
             }
-            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo => "",
+            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo | Self::Tela => "",
         }
     }
 }
@@ -131,6 +136,9 @@ pub(crate) struct AddInputDialog {
     title: String,
     audio: AudioChoice,
     generator: Generator,
+    /// Tela do computador: monitor (a partir de 0) e se mostra o ponteiro.
+    screen_monitor: u32,
+    screen_cursor: bool,
     devices: Vec<CaptureDevice>,
     refreshed: Option<Instant>,
     /// Endereço do stream (aba Stream / URL).
@@ -152,6 +160,8 @@ impl AddInputDialog {
             title: String::new(),
             audio: AudioChoice::None,
             generator: Generator::BarsAndTone,
+            screen_monitor: 0,
+            screen_cursor: true,
             devices: Vec::new(),
             refreshed: None,
             url: String::new(),
@@ -251,6 +261,14 @@ impl AddInputDialog {
                 } else {
                     AudioChoice::Tone
                 },
+                title,
+            },
+            AddTab::Tela => CaptureRequest {
+                video: Some(VideoChoice::Screen {
+                    monitor: self.screen_monitor,
+                    cursor: self.screen_cursor,
+                }),
+                audio: AudioChoice::None,
                 title,
             },
             AddTab::Audio => CaptureRequest {
@@ -434,6 +452,61 @@ impl AddInputDialog {
                 self.title_row(ui, "Gerador");
             }
             AddTab::Stream => self.stream_tab(ui, app),
+            AddTab::Tela => {
+                ui.label(
+                    RichText::new(
+                        "Mostra um monitor do computador inteiro: apresentação, navegador, \
+                         planilha ou outro programa. Para não ver o Sintonia dentro dele, \
+                         capture um monitor onde o programa não esteja.",
+                    )
+                    .color(color::text_dim()),
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_sized(
+                        vec2(70.0, 24.0),
+                        egui::Label::new(RichText::new("Monitor").color(color::text_dim())),
+                    );
+                    for m in 0..4u32 {
+                        let on = self.screen_monitor == m;
+                        if crate::widgets::labeled_button(
+                            ui,
+                            Some(Icon::Monitor),
+                            &(m + 1).to_string(),
+                            vec2(64.0, 30.0),
+                            on.then(color::info),
+                            true,
+                        )
+                        .clicked()
+                        {
+                            self.screen_monitor = m;
+                        }
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(76.0);
+                    crate::widgets::checkbox(
+                        ui,
+                        &mut self.screen_cursor,
+                        "Mostrar o ponteiro do mouse",
+                    );
+                });
+                if !cfg!(target_os = "windows") && !cfg!(target_os = "macos") {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(
+                            "No Linux (X11) a captura pega a área de trabalho inteira, com todos os \
+                             monitores.",
+                        )
+                        .small()
+                        .color(color::text_faint()),
+                    );
+                }
+                ui.add_space(14.0);
+                let default = format!("Tela {}", self.screen_monitor + 1);
+                self.title_row(ui, &default);
+            }
             AddTab::Titulo => self.title_tab(ui, app, keep),
             AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi | AddTab::Audio => {
                 // NDI: a descoberta pode demorar ou "dormir"; ao abrir a aba sem

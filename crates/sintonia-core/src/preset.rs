@@ -203,6 +203,8 @@ pub struct PresetInput {
     pub follow_video: bool,
     /// Usa o áudio da entrada nesta posição (câmera + microfone).
     pub audio_from: Option<usize>,
+    /// Caixa recolhida na lista.
+    pub collapsed: bool,
 }
 
 impl Default for PresetInput {
@@ -215,6 +217,7 @@ impl Default for PresetInput {
             muted: false,
             follow_video: true,
             audio_from: None,
+            collapsed: false,
         }
     }
 }
@@ -270,6 +273,12 @@ pub enum PresetVideo {
     Ndi {
         name: String,
         address: String,
+    },
+    /// Tela do computador.
+    Tela {
+        monitor: u32,
+        #[serde(default)]
+        cursor: bool,
     },
 }
 

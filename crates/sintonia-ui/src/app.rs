@@ -410,6 +410,7 @@ impl eframe::App for SintoniaApp {
         self.playlist_window(&ctx);
         self.screen_windows(&ctx);
         self.automation_window(&ctx);
+        self.drag_ghost(&ctx);
         crate::mockups::mockup_window(&ctx);
         self.show_dialogs(&ctx);
         self.preset_frame(&ctx);

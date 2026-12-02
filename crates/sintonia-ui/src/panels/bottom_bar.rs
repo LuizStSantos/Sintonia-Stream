@@ -33,6 +33,14 @@ fn state_text(info: &OutputInfo) -> String {
     }
 }
 
+/// Botão da barra que não coube e foi para o "Mais".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hidden {
+    External,
+    MultiCorder,
+    PlayList,
+}
+
 impl SintoniaApp {
     /// Barra inferior no modelo do vMix: Adicionar Entrada; engrenagem + botão
     /// para Gravar, Externa, Transmitir, MultiCorder e PlayList; Composer,
@@ -44,8 +52,9 @@ impl SintoniaApp {
         let full = ui.max_rect();
 
         // Direita: ícones (sempre clicáveis, mesmo com os controles travados).
-        // Composer + Overlay (112 cada) + 4 ícones, com 4 px entre eles.
-        let right_w = 2.0 * 112.0 + ICON_W * 4.0 + 5.0 * 4.0;
+        // Composer (104) + Overlay (108) + Mixer (84) + MultiView (104) + 2 ícones,
+        // com 4 px entre eles.
+        let right_w = 104.0 + 108.0 + 84.0 + 104.0 + ICON_W * 2.0 + 5.0 * 4.0;
         let right = Rect::from_min_max(pos2(full.max.x - right_w, full.min.y), full.max);
         let mut rui = ui.new_child(
             egui::UiBuilder::new()
@@ -72,7 +81,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::Plus),
             "Adicionar Entrada",
-            vec2(172.0, H),
+            vec2(162.0, H),
             None,
             true,
         )
@@ -84,25 +93,110 @@ impl SintoniaApp {
         {
             self.open_add_input();
         }
-        ui.add_space(14.0);
+        ui.add_space(10.0);
         self.record_button(ui, GEAR_W, H);
-        ui.add_space(14.0);
-        // Botões só aparecem se couberem inteiros (o Transmitir sempre).
+        ui.add_space(10.0);
+        // Botões só aparecem se couberem inteiros (o Transmitir sempre); os que
+        // não cabem vão para o botão "Mais" (telas menores).
+        const MORE_W: f32 = 84.0;
         let fits = |ui: &Ui, w: f32| ui.available_width() >= w + 8.0;
         let stream_w = GEAR_W + 150.0 + 54.0 + 8.0;
-        if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w) {
+        let mut hidden: Vec<Hidden> = Vec::new();
+        if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w + MORE_W) {
             self.external_button(ui, GEAR_W, H);
-            ui.add_space(14.0);
+            ui.add_space(10.0);
+        } else {
+            hidden.push(Hidden::External);
         }
         self.stream_button(ui, GEAR_W, H);
-        ui.add_space(14.0);
-        if fits(ui, GEAR_W + 124.0) {
+        ui.add_space(10.0);
+        // Se o PlayList não couber, sobra espaço para o "Mais".
+        let rest = GEAR_W + 124.0 + 10.0 + GEAR_W + 110.0;
+        let all_fit = hidden.is_empty() && fits(ui, rest);
+        if all_fit || fits(ui, GEAR_W + 124.0 + MORE_W) {
             self.multicorder_button(ui, GEAR_W, H);
-            ui.add_space(14.0);
+            ui.add_space(10.0);
+        } else {
+            hidden.push(Hidden::MultiCorder);
         }
-        if fits(ui, GEAR_W + 110.0) {
+        if hidden.is_empty() && fits(ui, GEAR_W + 110.0) {
             self.playlist_button(ui, GEAR_W, H);
+        } else {
+            hidden.push(Hidden::PlayList);
         }
+        if !hidden.is_empty() {
+            self.more_button(ui, &hidden, vec2(MORE_W, H));
+        }
+    }
+
+    /// "Mais": os botões que não couberam na barra (telas menores).
+    fn more_button(&mut self, ui: &mut Ui, hidden: &[Hidden], size: egui::Vec2) {
+        // Estado copiado antes: o menu muda `self` ao clicar.
+        let state = (
+            !self.snapshot.external.is_empty(),
+            !self.snapshot.multicorder.is_empty(),
+            self.snapshot.playlist_current.is_some(),
+        );
+        let running = move |h: Hidden| match h {
+            Hidden::External => state.0,
+            Hidden::MultiCorder => state.1,
+            Hidden::PlayList => state.2,
+        };
+        let any = hidden.iter().any(|h| running(*h));
+        let resp = labeled_button(
+            ui,
+            Some(Icon::More),
+            "Mais",
+            size,
+            any.then(color::program),
+            true,
+        )
+        .on_hover_text("Externa, MultiCorder e PlayList (não couberam nesta largura de tela)");
+        egui::Popup::menu(&resp)
+            .align(egui::RectAlign::TOP_START)
+            .show(|ui| {
+                crate::menu::menu_spacing(ui);
+                for h in hidden {
+                    let on = running(*h);
+                    let (name, icon) = match h {
+                        Hidden::External => ("Externa (NDI/SDI)", Icon::Broadcast),
+                        Hidden::MultiCorder => ("MultiCorder", Icon::Record),
+                        Hidden::PlayList => ("PlayList", Icon::Play),
+                    };
+                    let action = if on { "Parar" } else { "Iniciar" };
+                    if crate::menu::MenuItem::new(&format!("{action} {name}"))
+                        .icon(icon)
+                        .show(ui)
+                        .clicked()
+                    {
+                        ui.close();
+                        let result = match h {
+                            Hidden::External => self.engine.toggle_external().map(|_| ()),
+                            Hidden::MultiCorder => self.engine.toggle_multicorder().map(|_| ()),
+                            Hidden::PlayList => {
+                                self.engine.toggle_playlist();
+                                Ok(())
+                            }
+                        };
+                        if let Err(e) = result {
+                            self.toasts.error(format!("{name}: {e}"));
+                        }
+                    }
+                    if crate::menu::MenuItem::new(&format!("Configurar {name}…"))
+                        .icon(Icon::Gear)
+                        .show(ui)
+                        .clicked()
+                    {
+                        ui.close();
+                        match h {
+                            Hidden::External => self.open_external_dialog(),
+                            Hidden::MultiCorder => self.open_multicorder_dialog(),
+                            Hidden::PlayList => self.playlist_open = true,
+                        }
+                    }
+                    ui.separator();
+                }
+            });
     }
 
     /// Engrenagem + Externa (NDI e SDI).
@@ -280,18 +374,32 @@ impl SintoniaApp {
             self.take_photo();
         }
         let mv_fill = self.screens.multiview.then(color::info);
-        if labeled_button(ui, Some(Icon::Grid), "", size, mv_fill, true)
-            .on_hover_text("MultiView: Preview, Output e todas as entradas numa janela")
-            .clicked()
+        if labeled_button(
+            ui,
+            Some(Icon::Grid),
+            "MultiView",
+            vec2(104.0, size.y),
+            mv_fill,
+            true,
+        )
+        .on_hover_text("MultiView: Preview, Output e todas as entradas numa janela")
+        .clicked()
         {
             self.screens.multiview = !self.screens.multiview;
         }
         let mixer_fill = self
             .show_audio_mixer
             .then_some(color::preview().gamma_multiply(0.7));
-        if labeled_button(ui, Some(Icon::Meters), "", size, mixer_fill, true)
-            .on_hover_text("Mostrar/ocultar o mixer de áudio")
-            .clicked()
+        if labeled_button(
+            ui,
+            Some(Icon::Faders),
+            "Mixer",
+            vec2(84.0, size.y),
+            mixer_fill,
+            true,
+        )
+        .on_hover_text("Mostrar/ocultar o mixer de áudio")
+        .clicked()
         {
             self.show_audio_mixer = !self.show_audio_mixer;
         }
@@ -316,7 +424,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::Layers),
             &label,
-            vec2(112.0, size.y),
+            vec2(108.0, size.y),
             fill,
             true,
         )
@@ -330,7 +438,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::TextT),
             "Composer",
-            vec2(112.0, size.y),
+            vec2(104.0, size.y),
             composer_fill,
             true,
         )

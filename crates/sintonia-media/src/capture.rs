@@ -44,6 +44,11 @@ pub enum LiveVideo {
         name: String,
         address: String,
     },
+    /// Tela do computador (monitor a partir de 0), com ou sem o ponteiro.
+    Screen {
+        monitor: u32,
+        cursor: bool,
+    },
 }
 
 impl LiveVideo {
@@ -263,6 +268,7 @@ impl CaptureInput {
             device: self.device.clone(),
             audio_from: None,
             audio_users: Vec::new(),
+            collapsed: false,
         }
     }
 }
@@ -322,6 +328,10 @@ fn build(
                     *s.state.lock() = PlaybackState::Error(e.to_string());
                 }
             });
+        }
+        Some(LiveVideo::Screen { monitor, cursor }) => {
+            let last = screen_source(pipeline, *monitor, *cursor)?;
+            branches.attach_video(pipeline, &src_pad(&last)?)?;
         }
         Some(LiveVideo::ColorBars) => {
             let src = make("videotestsrc")?;
@@ -393,6 +403,53 @@ fn build(
         }
     }
     Ok(())
+}
+
+/// Fonte da tela do computador, por sistema. Devolve o último elemento (vídeo cru
+/// na memória do sistema).
+fn screen_source(
+    pipeline: &gst::Pipeline,
+    monitor: u32,
+    cursor: bool,
+) -> MediaResult<gst::Element> {
+    let set_if = |e: &gst::Element, name: &str, value: gst::glib::Value| {
+        if e.has_property(name) {
+            e.set_property_from_value(name, &value);
+        }
+    };
+    if cfg!(target_os = "windows") {
+        // Captura por Direct3D 11 (Desktop Duplication): rápida, em tela cheia.
+        let src = make("d3d11screencapturesrc")?;
+        src.set_property("monitor-index", i32::try_from(monitor).unwrap_or(0));
+        set_if(&src, "show-cursor", cursor.into());
+        let download = make("d3d11download")?;
+        pipeline.add_many([&src, &download])?;
+        src.link(&download)?;
+        Ok(download)
+    } else if cfg!(target_os = "macos") {
+        let src = make("avfvideosrc")?;
+        src.set_property("capture-screen", true);
+        set_if(&src, "capture-screen-cursor", cursor.into());
+        set_if(
+            &src,
+            "device-index",
+            i32::try_from(monitor).unwrap_or(0).into(),
+        );
+        pipeline.add(&src)?;
+        Ok(src)
+    } else {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("DISPLAY").is_none() {
+            return Err(MediaError::Gst(
+                "captura de tela no Wayland ainda não é suportada; use uma sessão X11".into(),
+            ));
+        }
+        // X11: a tela inteira (todos os monitores lado a lado).
+        let src = make("ximagesrc")?;
+        src.set_property("use-damage", false);
+        set_if(&src, "show-pointer", cursor.into());
+        pipeline.add(&src)?;
+        Ok(src)
+    }
 }
 
 /// Qual porta da placa Blackmagic um elemento usa. A lista de dispositivos do

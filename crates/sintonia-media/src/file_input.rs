@@ -347,6 +347,7 @@ impl FileInput {
             device: None,
             audio_from: None,
             audio_users: Vec::new(),
+            collapsed: false,
         }
     }
 }

@@ -234,3 +234,29 @@ fn missing_vt_is_reported_and_the_rest_opens() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+#[test]
+fn dragging_an_input_over_another_takes_its_number() -> anyhow::Result<()> {
+    let engine = Engine::new(settings(), None)?;
+    let bars = |t: &str| {
+        engine.add_capture_input(&CaptureRequest {
+            video: Some(VideoChoice::ColorBars),
+            audio: AudioChoice::None,
+            title: Some(t.into()),
+        })
+    };
+    let (cam, vt, logo) = (bars("Câmera")?, bars("VT")?, bars("Logo")?);
+    let order = || -> Vec<String> { engine.inputs().into_iter().map(|i| i.title).collect() };
+    // VT (2) arrastado para cima da Câmera (1): o VT vira o 1.
+    engine.move_input(vt, 0);
+    assert_eq!(order(), vec!["VT", "Câmera", "Logo"]);
+    assert_eq!(engine.input_by_number(1), Some(vt));
+    // Para o fim.
+    engine.move_input(vt, 2);
+    assert_eq!(order(), vec!["Câmera", "Logo", "VT"]);
+    engine.move_input(cam, 99);
+    assert_eq!(order(), vec!["Logo", "VT", "Câmera"]);
+    assert_eq!(engine.input_by_number(3), Some(cam));
+    let _ = logo;
+    Ok(())
+}

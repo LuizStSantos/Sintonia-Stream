@@ -82,6 +82,8 @@ pub enum VideoChoice {
     /// Fonte NDI digitada pelo nome ("MÁQUINA (Fonte)") e/ou endereço IP:porta,
     /// para quando ela não aparece na lista.
     NdiSource { name: String, address: String },
+    /// Tela do computador: `monitor` começa em 0; `cursor` mostra o ponteiro.
+    Screen { monitor: u32, cursor: bool },
 }
 
 /// Protocolos aceitos como entrada de stream.

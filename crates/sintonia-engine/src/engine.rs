@@ -109,6 +109,8 @@ struct InputEntry {
     audio_from: Option<InputId>,
     /// De onde a entrada veio, para salvar no preset.
     origin: PresetSource,
+    /// Caixa recolhida na lista.
+    collapsed: bool,
 }
 
 struct ActiveOutput {
@@ -989,6 +991,7 @@ impl Engine {
                 texts: BTreeMap::new(),
                 bindings: BTreeMap::new(),
             },
+            collapsed: false,
         });
         id
     }
@@ -1099,6 +1102,7 @@ impl Engine {
             origin: PresetSource::Arquivo {
                 path: path.to_owned(),
             },
+            collapsed: false,
         });
         id
     }
@@ -1235,6 +1239,20 @@ impl Engine {
                 names.push("Barras de cor".into());
                 video_recipe = Some(PresetVideo::Barras);
                 (InputKind::Generator, Some(LiveVideo::ColorBars))
+            }
+            Some(VideoChoice::Screen { monitor, cursor }) => {
+                names.push(format!("Tela {}", monitor + 1));
+                video_recipe = Some(PresetVideo::Tela {
+                    monitor: *monitor,
+                    cursor: *cursor,
+                });
+                (
+                    InputKind::Screen,
+                    Some(LiveVideo::Screen {
+                        monitor: *monitor,
+                        cursor: *cursor,
+                    }),
+                )
             }
             Some(VideoChoice::Url(url)) => {
                 sintonia_core::capture::validate_stream_url(url)
@@ -1380,6 +1398,7 @@ impl Engine {
             auto_pause: false,
             audio_from: None,
             origin: prepared.recipe.clone(),
+            collapsed: false,
         });
         if let Some(from) = prepared.audio_from
             && let Err(e) = self.set_audio_source(id, Some(from))
@@ -1494,9 +1513,35 @@ impl Engine {
                     .filter(|u| u.audio_from == Some(info.id))
                     .map(|u| u.input.id())
                     .collect();
+                info.collapsed = e.collapsed;
                 info
             })
             .collect()
+    }
+
+    /// Recolhe (ou abre) a caixa da entrada na lista.
+    pub fn set_input_collapsed(&self, id: InputId, collapsed: bool) {
+        if let Some(e) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+        {
+            e.collapsed = collapsed;
+        }
+    }
+
+    /// Move a entrada `id` para a posição `to` (0 = a primeira): ela fica com
+    /// aquele número e as outras andam uma casa (arrastar uma caixa sobre outra).
+    pub fn move_input(&self, id: InputId, to: usize) {
+        let mut inputs = self.inner.inputs.write();
+        let Some(from) = inputs.iter().position(|e| e.input.id() == id) else {
+            return;
+        };
+        let entry = inputs.remove(from);
+        let to = to.min(inputs.len());
+        inputs.insert(to, entry);
     }
 
     /// Id da entrada número `number` (1 = primeira).

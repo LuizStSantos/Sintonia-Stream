@@ -190,17 +190,200 @@ impl SintoniaApp {
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = vec2(BOX_GAP, BOX_GAP);
                         for info in &inputs {
-                            self.input_box(ui, info, box_w);
+                            if info.collapsed {
+                                self.collapsed_box(ui, info, box_w);
+                            } else {
+                                self.input_box(ui, info, box_w);
+                            }
                         }
                     });
                 });
         });
     }
 
+    /// Destino de arrastar: soltar outra entrada aqui a põe neste número (como
+    /// no vMix). Marca a caixa enquanto uma entrada passa por cima.
+    fn drop_target(&mut self, ui: &Ui, rect: Rect, target: &egui::Response, info: &InputInfo) {
+        let dragging = egui::DragAndDrop::payload::<InputId>(ui.ctx()).map(|p| *p);
+        if let Some(from) = dragging
+            && from != info.id
+            && target.contains_pointer()
+        {
+            let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::unique("arrastar-entrada"),
+            ));
+            painter.rect_stroke(
+                rect.expand(3.0),
+                CornerRadius::same(4),
+                Stroke::new(2.5, color::accent()),
+                StrokeKind::Outside,
+            );
+            painter.rect_filled(
+                Rect::from_min_size(rect.min - vec2(5.0, 0.0), vec2(3.0, rect.height())),
+                CornerRadius::same(2),
+                color::accent(),
+            );
+        }
+        if let Some(from) = target.dnd_release_payload::<InputId>()
+            && *from != info.id
+        {
+            self.engine.move_input(*from, info.number.saturating_sub(1));
+        }
+    }
+
+    /// Enquanto arrasta: o nome da entrada acompanha o mouse.
+    pub(crate) fn drag_ghost(&self, ctx: &egui::Context) {
+        let Some(id) = egui::DragAndDrop::payload::<InputId>(ctx).map(|p| *p) else {
+            return;
+        };
+        let Some(pos) = ctx.pointer_latest_pos() else {
+            return;
+        };
+        let label = self.input_label(Some(id));
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            egui::Id::unique("arrastar-fantasma"),
+        ));
+        let galley = painter.layout_no_wrap(
+            format!("Mover: {label}"),
+            crate::theme::forte(13.0),
+            color::on_color(),
+        );
+        let r = Rect::from_min_size(pos + vec2(14.0, 10.0), galley.size() + vec2(16.0, 10.0));
+        painter.rect_filled(r, CornerRadius::same(6), color::accent());
+        painter.galley(r.min + vec2(8.0, 5.0), galley, color::on_color());
+        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+
+    /// Caixa recolhida (botão direito no título): estreita, só número, nome e áudio.
+    fn collapsed_box(&mut self, ui: &mut Ui, info: &InputInfo, box_w: f32) {
+        let w = (box_w * 0.42).max(88.0);
+        let size = vec2(w, box_height(box_w));
+        let (rect, target) = ui.allocate_exact_size(size, Sense::hover());
+        let mixer = &self.snapshot.mixer;
+        let tally = if mixer.program == Some(info.id) {
+            Some(color::program())
+        } else if mixer.preview == Some(info.id) {
+            Some(color::preview())
+        } else {
+            None
+        };
+        let painter = ui.painter_at(rect.expand(2.0));
+        painter.rect_filled(rect, CornerRadius::same(2), color::panel());
+        let header = Rect::from_min_size(rect.min, vec2(w, HEADER_H));
+        let header_response = ui.interact(
+            header,
+            ui.scope_id().with(("header", info.id.raw())),
+            Sense::click(),
+        );
+        painter.rect_filled(
+            header,
+            CornerRadius::ZERO,
+            tally.unwrap_or(color::panel_2()),
+        );
+        let fg = if tally.is_some() {
+            color::on_color()
+        } else {
+            color::text()
+        };
+        painter.text(
+            pos2(header.min.x + 8.0, header.center().y),
+            Align2::LEFT_CENTER,
+            info.number.to_string(),
+            crate::theme::forte(13.0),
+            fg,
+        );
+        let kind_icon = crate::icons::kind_icon(info.kind);
+        kind_icon.paint(
+            &painter,
+            Rect::from_center_size(
+                pos2(header.max.x - 13.0, header.center().y),
+                egui::Vec2::splat(14.0),
+            ),
+            fg,
+        );
+        if header_response
+            .on_hover_text("Botão direito: abrir a caixa")
+            .secondary_clicked()
+        {
+            self.engine.set_input_collapsed(info.id, false);
+        }
+        // Corpo: clique = Preview; arrastar = mudar de lugar.
+        let body = Rect::from_min_max(pos2(rect.min.x, header.max.y), rect.max);
+        let response = ui.interact(
+            body,
+            ui.scope_id().with(("thumb", info.id.raw())),
+            Sense::click_and_drag(),
+        );
+        response.dnd_set_drag_payload(info.id);
+        kind_icon.paint(
+            &painter,
+            Rect::from_center_size(
+                pos2(body.center().x, body.min.y + body.height() * 0.32),
+                egui::Vec2::splat(30.0),
+            ),
+            color::text_dim(),
+        );
+        let title = crate::widgets::fit_text(
+            &painter,
+            info.title.clone(),
+            FontId::proportional(12.0),
+            color::text(),
+            w - 10.0,
+        );
+        painter.galley(
+            pos2(
+                body.center().x - title.size().x / 2.0,
+                body.min.y + body.height() * 0.55,
+            ),
+            title,
+            color::text(),
+        );
+        if response.clicked() {
+            self.engine.set_preview(Some(info.id));
+        }
+        response
+            .on_hover_text(format!(
+                "{} (recolhida)\nClique: Preview • Arrastar: mudar de lugar • Botão direito no \
+                 título: abrir",
+                info.title
+            ))
+            .context_menu(|ui| self.input_context_menu(ui, info));
+        // Botão de áudio embaixo (o que mais se usa em entradas recolhidas).
+        let btn = Rect::from_min_size(
+            pos2(rect.min.x + PAD, rect.max.y - PAD - ROW_H),
+            vec2(w - 2.0 * PAD, ROW_H),
+        );
+        let id = ui.scope_id().with(("recolhida", info.id.raw()));
+        let (face, look) = if !info.has_audio {
+            (Face::TextOrIcon("Áudio", Icon::Speaker), Look::Disabled)
+        } else if info.muted {
+            (
+                Face::TextOrIcon("Mudo", Icon::SpeakerMute),
+                Look::On(color::program()),
+            )
+        } else {
+            (
+                Face::TextOrIcon("Áudio", Icon::Speaker),
+                Look::On(color::preview()),
+            )
+        };
+        if tile_button(ui, btn, id, face, look).clicked() && info.has_audio {
+            let _ = self.engine.set_muted(info.id, !info.muted);
+        }
+        let border = match tally {
+            Some(c) => Stroke::new(2.0, c),
+            None => Stroke::new(1.0, color::border()),
+        };
+        painter.rect_stroke(rect, CornerRadius::same(2), border, StrokeKind::Outside);
+        self.drop_target(ui, rect, &target, info);
+    }
+
     fn input_box(&mut self, ui: &mut Ui, info: &InputInfo, box_w: f32) {
         let thumb_h = box_w * 9.0 / 16.0;
         let size = vec2(box_w, box_height(box_w));
-        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, target) = ui.allocate_exact_size(size, Sense::hover());
         let mixer = &self.snapshot.mixer;
         let on_program = mixer.program == Some(info.id);
         let on_preview = mixer.preview == Some(info.id);
@@ -222,11 +405,14 @@ impl SintoniaApp {
             ui.scope_id().with(("header", info.id.raw())),
             Sense::click(),
         );
-        if header_response
-            .on_hover_text("Duplo clique para renomear")
-            .double_clicked()
-        {
+        let header_response =
+            header_response.on_hover_text("Duplo clique: renomear • Botão direito: recolher");
+        if header_response.double_clicked() {
             self.renaming = Some((info.id, info.title.clone()));
+        }
+        // Como no vMix: botão direito no título recolhe a caixa.
+        if header_response.secondary_clicked() {
+            self.engine.set_input_collapsed(info.id, true);
         }
         painter.rect_filled(
             header,
@@ -279,11 +465,13 @@ impl SintoniaApp {
 
         // ---- miniatura
         let thumb = Rect::from_min_size(pos2(rect.min.x, header.max.y), vec2(box_w, thumb_h));
+        // Clique = Preview; arrastar a imagem sobre outra entrada = trocar de lugar.
         let response = ui.interact(
             thumb,
             ui.scope_id().with(("thumb", info.id.raw())),
-            Sense::click(),
+            Sense::click_and_drag(),
         );
+        response.dnd_set_drag_payload(info.id);
         // Só áudio (arquivo de música, microfone, tom): ícone no lugar da imagem.
         let audio_only = matches!(info.kind, InputKind::Audio | InputKind::AudioDevice)
             || (info.kind == InputKind::Generator && info.has_audio && !info.has_video);
@@ -334,11 +522,13 @@ impl SintoniaApp {
             None => String::new(),
         };
         let gestures = if info.kind == InputKind::Title {
-            "Clique: Preview • Duplo clique: Editor de título • Botão direito: opções"
+            "Clique: Preview • Duplo clique: Editor de título • Arrastar: mudar de lugar • \
+             Botão direito: opções"
         } else if info.kind.is_live() {
-            "Clique: Preview • Botão direito: opções"
+            "Clique: Preview • Arrastar: mudar de lugar • Botão direito: opções"
         } else {
-            "Clique: Preview • Duplo clique: Play/Pause • Botão direito: opções"
+            "Clique: Preview • Duplo clique: Play/Pause • Arrastar: mudar de lugar • Botão \
+             direito: opções"
         };
         response
             .on_hover_text(format!("{origin}{audio_note}\n{gestures}"))
@@ -360,6 +550,7 @@ impl SintoniaApp {
             None => Stroke::new(1.0, color::border()),
         };
         painter.rect_stroke(rect, CornerRadius::same(2), border, StrokeKind::Outside);
+        self.drop_target(ui, rect, &target, info);
     }
 
     /// Fileira de cima: Fechar | Quick Play | Cut | Loop.
@@ -785,6 +976,15 @@ impl SintoniaApp {
         if MenuItem::new("Renomear…").show(ui).clicked() {
             ui.close();
             self.renaming = Some((info.id, info.title.clone()));
+        }
+        let label = if info.collapsed {
+            "Abrir a caixa"
+        } else {
+            "Recolher a caixa"
+        };
+        if MenuItem::new(label).show(ui).clicked() {
+            ui.close();
+            self.engine.set_input_collapsed(info.id, !info.collapsed);
         }
         if MenuItem::new("Fechar entrada")
             .icon(Icon::Close)

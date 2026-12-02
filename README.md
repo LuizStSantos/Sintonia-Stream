@@ -44,6 +44,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     aparecem na tela nem na lista de entradas;
   - **Microfone / Áudio**: entrada P2, microfone USB, placa de som (WASAPI, Core Audio,
     PulseAudio/PipeWire) e interfaces **ASIO**;
+  - **Tela do computador**: um monitor inteiro (Windows: monitor 1–4; macOS: tela
+    principal ou outra; Linux X11: a área de trabalho inteira), com ou sem o ponteiro;
   - **Gerador**: barras de cor e tom de 1 kHz para testes.
 
   A lista acompanha o que é plugado/desplugado. A câmera pode usar o **áudio de outro
@@ -55,6 +57,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   transição, não corta nem abaixa o som. O botão **Áudio N** na caixa da câmera
   silencia/liga esse áudio. Se o sinal cair, a entrada mostra o aviso e reconecta sozinha.
   Qualquer entrada pode ser **renomeada** (duplo clique no nome ou botão direito → *Renomear*).
+  Para mudar a ordem, **arraste a imagem da entrada** sobre outra: ela fica com aquele
+  número e as outras andam (como no vMix). **Botão direito no título** recolhe a caixa
+  (fica estreita, só com nome e áudio — bom para microfones e músicas); de novo, abre.
 - **Preview / Output** — clique numa entrada para mandá-la ao **Preview** (verde);
   **Quick Play** faz a transição para o **Output** (vermelho) e os dois trocam de
   lugar, como num switcher profissional.

@@ -33,6 +33,8 @@ pub enum InputKind {
     Stream,
     /// Título (modelo do Composer) com texto editável e fontes de dados.
     Title,
+    /// Tela do computador (um monitor inteiro).
+    Screen,
 }
 
 impl InputKind {
@@ -48,6 +50,7 @@ impl InputKind {
             Self::Generator => "Gerador",
             Self::Stream => "Stream",
             Self::Title => "Título",
+            Self::Screen => "Tela",
         }
     }
 
@@ -62,6 +65,7 @@ impl InputKind {
                 | Self::Generator
                 | Self::Stream
                 | Self::Title
+                | Self::Screen
         )
     }
 
@@ -112,6 +116,8 @@ pub struct InputInfo {
     pub audio_from: Option<InputId>,
     /// Entradas que usam o áudio desta (ex.: as câmeras deste microfone).
     pub audio_users: Vec<InputId>,
+    /// Caixa recolhida na lista (botão direito no título, como no vMix).
+    pub collapsed: bool,
 }
 
 /// Estado de uma saída (stream ou gravação).

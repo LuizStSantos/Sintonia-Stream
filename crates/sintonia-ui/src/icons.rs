@@ -49,7 +49,8 @@ pub(crate) enum Icon {
     Photo,
     Lock,
     LockOpen,
-    Meters,
+    /// Faders de mesa de som (mixer de áudio).
+    Faders,
     Speaker,
     SpeakerMute,
     Monitor,
@@ -83,6 +84,7 @@ pub(crate) fn kind_icon(kind: sintonia_engine::core::state::InputKind) -> Icon {
         K::Generator => Icon::ColorBars,
         K::Stream => Icon::Broadcast,
         K::Title => Icon::TextT,
+        K::Screen => Icon::Monitor,
     }
 }
 
@@ -630,13 +632,15 @@ impl Icon {
                 }
                 painter.add(Shape::line(pts, stroke));
             }
-            Self::Meters => {
-                for (i, h) in [0.4f32, 0.62, 0.84].iter().enumerate() {
-                    let x = 0.1 + i as f32 * 0.29;
+            Self::Faders => {
+                // Três trilhos com botões em alturas diferentes.
+                for (i, knob) in [0.62f32, 0.3, 0.5].iter().enumerate() {
+                    let x = 0.2 + i as f32 * 0.3;
+                    painter.line_segment([p(x, 0.1), p(x, 0.9)], Stroke::new(w * 0.7, color));
                     painter.rect_filled(
-                        Rect::from_min_max(p(x, 0.92 - h), p(x + 0.22, 0.92)),
-                        CornerRadius::ZERO,
-                        color.gamma_multiply(0.55 + 0.15 * i as f32),
+                        Rect::from_center_size(p(x, *knob), vec2(s * 0.24, s * 0.14)),
+                        CornerRadius::same(1),
+                        color,
                     );
                 }
             }

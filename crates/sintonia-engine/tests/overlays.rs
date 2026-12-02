@@ -113,6 +113,7 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
         kind: DataSourceKind::Csv {
             url: String::new(),
             text: "nome,cargo\nAna Ribeiro,Secretária\nCarlos Mendes,Economista\n".into(),
+            header: Default::default(),
         },
         refresh_secs: 0,
         auto_next_secs: 0,

@@ -503,11 +503,41 @@ pub fn fill_fields(text: &str, values: &HashMap<String, String>) -> String {
 #[serde(tag = "tipo", rename_all = "snake_case")]
 pub enum DataSourceKind {
     /// CSV por endereço público (inclui link do Google Sheets) ou colado.
-    Csv { url: String, text: String },
+    Csv {
+        url: String,
+        text: String,
+        /// A primeira linha é o cabeçalho (nomes das colunas)?
+        #[serde(default)]
+        header: CsvHeader,
+    },
     /// Feed RSS ou Atom.
     Rss { url: String },
     /// JSON por HTTP; `pointer` (JSON Pointer) escolhe a lista de registros.
     Json { url: String, pointer: String },
+}
+
+/// A primeira linha do CSV: nomes das colunas ou já um registro.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CsvHeader {
+    /// Descobre sozinho: se a primeira linha tem números/percentuais, é dado.
+    #[default]
+    Auto,
+    /// A primeira linha tem os nomes das colunas.
+    Sim,
+    /// A primeira linha já é dado: as colunas se chamam A, B, C...
+    Nao,
+}
+
+impl CsvHeader {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Sim, Self::Nao];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Descobrir sozinho",
+            Self::Sim => "É o cabeçalho (nomes das colunas)",
+            Self::Nao => "Já é dado (colunas A, B, C…)",
+        }
+    }
 }
 
 impl DataSourceKind {

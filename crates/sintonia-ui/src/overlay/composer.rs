@@ -483,6 +483,25 @@ impl SintoniaApp {
                     add = Some(kind);
                 }
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // Atalho: planilhas, feeds e APIs que preenchem os campos {nome}.
+                let open = self.overlay.sources_open;
+                if labeled_button(
+                    ui,
+                    Some(Icon::Database),
+                    "Fontes de dados",
+                    vec2(150.0, 28.0),
+                    open.then(color::info),
+                    true,
+                )
+                .on_hover_text(
+                    "Planilha (Google Sheets/CSV), RSS ou JSON que preenchem os campos {…}",
+                )
+                .clicked()
+                {
+                    self.overlay.sources_open = !open;
+                }
+            });
         });
         if let Some(kind) = add {
             let id = model.next_layer_id();

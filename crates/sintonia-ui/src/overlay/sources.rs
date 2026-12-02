@@ -26,6 +26,7 @@ fn kind_options() -> [DataSourceKind; 3] {
         DataSourceKind::Csv {
             url: String::new(),
             text: String::new(),
+            header: Default::default(),
         },
         DataSourceKind::Rss { url: String::new() },
         DataSourceKind::Json {
@@ -256,8 +257,8 @@ impl SintoniaApp {
                                         | DataSourceKind::Json { url, .. } => url.clone(),
                                     };
                                     src.kind = match kind {
-                                        DataSourceKind::Csv { text, .. } => {
-                                            DataSourceKind::Csv { url, text }
+                                        DataSourceKind::Csv { text, header, .. } => {
+                                            DataSourceKind::Csv { url, text, header }
                                         }
                                         DataSourceKind::Rss { .. } => DataSourceKind::Rss { url },
                                         DataSourceKind::Json { pointer, .. } => {
@@ -296,6 +297,18 @@ impl SintoniaApp {
                                 .hint_text("ex.: /data/items (vazio = raiz)")
                                 .font(egui::TextStyle::Monospace),
                         );
+                        ui.end_row();
+                    }
+                    if let DataSourceKind::Csv { header, .. } = &mut src.kind {
+                        field_label(ui, "Primeira linha");
+                        ComboBox::from_id_salt("fonte-cabecalho")
+                            .width(260.0)
+                            .selected_text(header.label())
+                            .show_ui(ui, |ui| {
+                                for h in sintonia_engine::core::overlay::CsvHeader::ALL {
+                                    ui.selectable_value(header, h, h.label());
+                                }
+                            });
                         ui.end_row();
                     }
                     if let DataSourceKind::Csv { text, .. } = &mut src.kind {

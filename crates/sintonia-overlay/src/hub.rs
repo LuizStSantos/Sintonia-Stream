@@ -272,6 +272,7 @@ mod tests {
             kind: DataSourceKind::Csv {
                 url: String::new(),
                 text: "nome,cargo\nAna,Secretária\n".into(),
+                header: Default::default(),
             },
             refresh_secs: 0,
             auto_next_secs: 0,
@@ -302,6 +303,7 @@ mod tests {
             kind: DataSourceKind::Csv {
                 url: String::new(),
                 text: "titulo\nUm\nDois\nTres\n".into(),
+                header: Default::default(),
             },
             refresh_secs: 0,
             auto_next_secs: 1,

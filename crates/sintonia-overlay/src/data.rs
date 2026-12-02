@@ -12,7 +12,9 @@ use std::time::Duration;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use serde_json::Value;
-use sintonia_core::overlay::{DataSourceKind, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS, Records};
+use sintonia_core::overlay::{
+    CsvHeader, DataSourceKind, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS, Records,
+};
 
 /// Maior resposta aceita (5 MB).
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
@@ -21,12 +23,24 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// Busca e interpreta uma fonte. Bloqueia: chame fora da thread da UI.
 pub fn fetch(kind: &DataSourceKind) -> Result<Records, String> {
     match kind {
-        DataSourceKind::Csv { url, text } => {
+        DataSourceKind::Csv { url, text, header } => {
             if !text.trim().is_empty() {
-                return parse_csv(text);
+                return parse_csv_with(text, *header);
             }
-            let url = google_sheets_csv_url(url).unwrap_or_else(|| url.trim().to_owned());
-            parse_csv(&read_address(&url)?)
+            match google_sheets_csv_url(url) {
+                // Google Sheets: o "export" redireciona para outro servidor; se
+                // falhar, a consulta "gviz" devolve o CSV direto.
+                Some(export) => {
+                    let text = match read_address(&export) {
+                        Ok(t) => t,
+                        Err(first) => google_sheets_gviz_url(url)
+                            .map_or(Err(first.clone()), |g| read_address(&g))
+                            .map_err(|_| first)?,
+                    };
+                    parse_csv_with(&text, *header)
+                }
+                None => parse_csv_with(&read_address(url.trim())?, *header),
+            }
         }
         DataSourceKind::Rss { url } => parse_rss(&read_address(url.trim())?),
         DataSourceKind::Json { url, pointer } => parse_json(&read_address(url.trim())?, pointer),
@@ -149,8 +163,53 @@ fn finish(columns: Vec<String>, rows: Vec<Vec<String>>) -> Records {
     }
 }
 
-/// CSV com cabeçalho na primeira linha. Detecta `;` (Excel em português) ou `,`.
+/// Consulta "gviz" do Google Sheets (CSV sem redirecionamento), do mesmo link.
+pub fn google_sheets_gviz_url(url: &str) -> Option<String> {
+    let export = google_sheets_csv_url(url)?;
+    let (base, query) = export.split_once("/export?")?;
+    let gid = query.split("gid=").nth(1).unwrap_or("0");
+    Some(format!("{base}/gviz/tq?tqx=out:csv&gid={gid}"))
+}
+
+/// Nome de coluna como na planilha: A, B, ..., Z, AA, AB...
+fn column_letter(mut i: usize) -> String {
+    let mut s = Vec::new();
+    loop {
+        s.push(b'A' + (i % 26) as u8);
+        if i < 26 {
+            break;
+        }
+        i = i / 26 - 1;
+    }
+    s.reverse();
+    String::from_utf8(s).unwrap_or_default()
+}
+
+/// A célula parece um dado (número, preço, percentual, só símbolos como ▲)?
+fn looks_like_data(cell: &str) -> bool {
+    let c = cell.trim();
+    if c.is_empty() {
+        return false;
+    }
+    if !c.chars().any(char::is_alphanumeric) {
+        return true; // "▲", "▼", "—"
+    }
+    let digits: String = c
+        .trim_start_matches("R$")
+        .chars()
+        .filter(|ch| !matches!(ch, ' ' | '%' | '+' | '-' | '.' | ','))
+        .collect();
+    !digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit())
+}
+
+/// CSV com cabeçalho na primeira linha (descobre sozinho se é cabeçalho).
 pub fn parse_csv(text: &str) -> Result<Records, String> {
+    parse_csv_with(text, CsvHeader::Auto)
+}
+
+/// CSV; `header` diz se a primeira linha tem os nomes das colunas. Detecta `;`
+/// (Excel em português), tabulação ou `,`.
+pub fn parse_csv_with(text: &str, header: CsvHeader) -> Result<Records, String> {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().unwrap_or("");
     if first.trim().is_empty() {
@@ -169,19 +228,27 @@ pub fn parse_csv(text: &str) -> Result<Records, String> {
     let mut reader = csv::ReaderBuilder::new()
         .delimiter(delimiter)
         .flexible(true)
-        .has_headers(true)
+        .has_headers(false)
         .from_reader(text.as_bytes());
-    let columns: Vec<String> = reader
-        .headers()
-        .map_err(|_| "cabeçalho do CSV inválido".to_owned())?
-        .iter()
-        .map(str::to_owned)
-        .collect();
-    let mut rows = Vec::new();
-    for rec in reader.records().take(MAX_RECORDS * 2) {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for rec in reader.records().take(MAX_RECORDS * 2 + 1) {
         let rec = rec.map_err(|_| "CSV inválido".to_owned())?;
         rows.push(rec.iter().map(str::to_owned).collect());
     }
+    if rows.is_empty() {
+        return Err("o CSV está vazio".into());
+    }
+    let has_header = match header {
+        CsvHeader::Sim => true,
+        CsvHeader::Nao => false,
+        CsvHeader::Auto => !rows[0].iter().any(|c| looks_like_data(c)),
+    };
+    let columns: Vec<String> = if has_header {
+        rows.remove(0)
+    } else {
+        let n = rows.iter().map(Vec::len).max().unwrap_or(0);
+        (0..n).map(column_letter).collect()
+    };
     Ok(finish(columns, rows))
 }
 
@@ -439,6 +506,34 @@ mod tests {
     }
 
     #[test]
+    fn sheet_without_header_row_gets_letter_columns() {
+        // Cotações: a primeira linha já é dado.
+        let text = "\"Boi\",\"382,88\",\"▲\",\"+0,08%\"\n\"Soja\",\"136,53\",\"▼\",\"-0,65%\"\n";
+        let r = parse_csv(text).expect("csv");
+        assert_eq!(r.columns, vec!["A", "B", "C", "D"]);
+        assert_eq!(r.rows.len(), 2);
+        assert_eq!(r.value(0, "A"), Some("Boi"));
+        assert_eq!(r.value(1, "D"), Some("-0,65%"));
+        // Forçando: a primeira linha vira cabeçalho.
+        let r = parse_csv_with(text, CsvHeader::Sim).expect("csv");
+        assert_eq!(r.columns[0], "Boi");
+        assert_eq!(r.rows.len(), 1);
+        // Com cabeçalho de verdade, descobre sozinho.
+        let r = parse_csv("produto,preço\nBoi,\"382,88\"\n").expect("csv");
+        assert_eq!(r.columns, vec!["produto", "preço"]);
+        assert_eq!(column_letter(26), "AA");
+        assert_eq!(
+            google_sheets_gviz_url("https://docs.google.com/spreadsheets/d/AbC/edit#gid=7")
+                .as_deref(),
+            Some("https://docs.google.com/spreadsheets/d/AbC/gviz/tq?tqx=out:csv&gid=7")
+        );
+        assert_eq!(
+            google_sheets_csv_url("https://docs.google.com/spreadsheets/d/1jW44jS5vA").as_deref(),
+            Some("https://docs.google.com/spreadsheets/d/1jW44jS5vA/export?format=csv&gid=0")
+        );
+    }
+
+    #[test]
     fn google_sheets_link_becomes_csv_export() {
         assert_eq!(
             google_sheets_csv_url("https://docs.google.com/spreadsheets/d/AbC-12_x/edit#gid=345")
@@ -503,6 +598,7 @@ mod tests {
         let r = fetch(&DataSourceKind::Csv {
             url: file.to_string_lossy().into_owned(),
             text: String::new(),
+            header: CsvHeader::Auto,
         })
         .expect("csv local");
         assert_eq!(r.value(0, "cidade"), Some("Campinas"));

@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 713 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 722 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 

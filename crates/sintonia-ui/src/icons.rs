@@ -61,6 +61,12 @@ pub(crate) enum Icon {
     Database,
     ChevronLeft,
     ChevronRight,
+    /// Duplicar (dois quadrados).
+    Copy,
+    /// Agrupar (elo de corrente).
+    Link,
+    /// Desagrupar (elo partido).
+    Unlink,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -531,6 +537,45 @@ impl Icon {
                 }
                 painter.line_segment([p(0.16, 0.22), p(0.16, 0.78)], stroke);
                 painter.line_segment([p(0.84, 0.22), p(0.84, 0.78)], stroke);
+            }
+            Self::Copy => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.32, 0.12), p(0.88, 0.68)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.add(Shape::line(
+                    vec![
+                        p(0.24, 0.32),
+                        p(0.12, 0.32),
+                        p(0.12, 0.88),
+                        p(0.68, 0.88),
+                        p(0.68, 0.76),
+                    ],
+                    stroke,
+                ));
+            }
+            Self::Link | Self::Unlink => {
+                // Dois elos ovais inclinados; desagrupar separa os dois.
+                let gap = if self == Self::Unlink { 0.08 } else { 0.0 };
+                for (cx, cy) in [(0.36 - gap, 0.64 + gap), (0.64 + gap, 0.36 - gap)] {
+                    let c = p(cx, cy);
+                    let pts: Vec<Pos2> = (0..=24)
+                        .map(|i| {
+                            let a = i as f32 / 24.0 * TAU;
+                            let (x, y) = (a.cos() * s * 0.2, a.sin() * s * 0.11);
+                            // Gira 45° para ficar na diagonal.
+                            let r = std::f32::consts::FRAC_1_SQRT_2;
+                            c + vec2((x - y) * r, -(x + y) * r)
+                        })
+                        .collect();
+                    painter.add(Shape::line(pts, stroke));
+                }
+                if self == Self::Unlink {
+                    painter.line_segment([p(0.18, 0.18), p(0.3, 0.3)], stroke);
+                    painter.line_segment([p(0.7, 0.7), p(0.82, 0.82)], stroke);
+                }
             }
             Self::ChevronLeft | Self::ChevronRight => {
                 let pts = if self == Self::ChevronLeft {

@@ -45,7 +45,8 @@ relativos a `crates/sintonia-ui/src/`.
 | Camadas de overlay (efeito, duração, tempo no ar, o que está no ar) | `overlay/channels.rs` → `channels_window` | `OverlayChannelConfig` (`sintonia-core/src/overlay.rs`); tempo no ar: `overlay_tick` em `sintonia-engine/src/engine.rs` |
 | Adicionar Entrada → Título | `dialogs/add_input.rs` → `title_tab`, `add_title` | `Engine::add_title_input` |
 | Editor de título (texto, Ao vivo, campo ligado a fonte, ◀ ▶ linhas) | `overlay/editor.rs` → `title_editor_window`, `binding_combos` | `Engine::title_fields`, `set_title_text`, `set_title_binding`, `data_next_row` |
-| Composer (modelos: camadas, tela com arrastar, inspetor) | `overlay/composer.rs` → `composer_window`, `composer_center`, `composer_inspector` | desenho da tela: `Engine::composer_render` → `StillRenderer` |
+| Composer (modelos: camadas, tela com arrastar, inspetor) | `overlay/composer.rs` → `composer_window`, `composer_center`, `composer_inspector` | desenho da tela: `Engine::composer_render` → `StillRenderer`; botão na barra de baixo: `panels/bottom_bar.rs` → `bottom_icons` |
+| Composer: seleção múltipla, agrupar, duplicar, atalhos, Expandir | `overlay/composer.rs` → `ComposerState::pick`, `composer_apply` (`SelectionAction`) | regras puras: `OverlayModel::{group_layers, ungroup_layers, duplicate_layers, move_layers, remove_layers}` em `sintonia-core/src/overlay.rs` |
 | Fontes de dados (CSV/Google Sheets, RSS, JSON; linha selecionada, avançar sozinho) | `overlay/sources.rs` → `sources_window`, `source_detail` | `sintonia-overlay/src/hub.rs` (`DataHub`), leitura em `data.rs` |
 
 ## Aparência

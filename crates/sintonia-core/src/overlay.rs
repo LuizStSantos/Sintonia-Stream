@@ -213,6 +213,8 @@ pub struct OverlayLayer {
     pub anim_out: Animation,
     pub anim_ms: u32,
     pub delay_ms: u32,
+    /// Grupo (camadas do mesmo grupo são escolhidas e arrastadas juntas).
+    pub group: Option<u32>,
 }
 
 impl Default for OverlayLayer {
@@ -245,6 +247,7 @@ impl Default for OverlayLayer {
             anim_out: Animation::Fade,
             anim_ms: 400,
             delay_ms: 0,
+            group: None,
         }
     }
 }
@@ -348,6 +351,104 @@ impl OverlayModel {
     /// Próximo id livre para uma camada.
     pub fn next_layer_id(&self) -> u32 {
         self.layers.iter().map(|l| l.id).max().unwrap_or(0) + 1
+    }
+
+    /// A camada e, se ela estiver num grupo, todas as do grupo.
+    pub fn group_members(&self, id: u32) -> Vec<u32> {
+        let group = self
+            .layers
+            .iter()
+            .find(|l| l.id == id)
+            .and_then(|l| l.group);
+        match group {
+            Some(g) => self
+                .layers
+                .iter()
+                .filter(|l| l.group == Some(g))
+                .map(|l| l.id)
+                .collect(),
+            None => vec![id],
+        }
+    }
+
+    /// Junta as camadas num grupo novo (precisa de duas ou mais). Retorna o grupo.
+    pub fn group_layers(&mut self, ids: &[u32]) -> Option<u32> {
+        if ids.len() < 2 {
+            return None;
+        }
+        let g = self
+            .layers
+            .iter()
+            .filter_map(|l| l.group)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        for l in self.layers.iter_mut().filter(|l| ids.contains(&l.id)) {
+            l.group = Some(g);
+        }
+        Some(g)
+    }
+
+    /// Tira as camadas dos grupos delas.
+    pub fn ungroup_layers(&mut self, ids: &[u32]) {
+        for l in self.layers.iter_mut().filter(|l| ids.contains(&l.id)) {
+            l.group = None;
+        }
+    }
+
+    /// Duplica as camadas (um pouco deslocadas, por cima das outras). Cópias de um
+    /// grupo viram um grupo novo. Retorna os ids das cópias.
+    pub fn duplicate_layers(&mut self, ids: &[u32]) -> Vec<u32> {
+        let first = self.next_layer_id();
+        let mut next_group = self
+            .layers
+            .iter()
+            .filter_map(|l| l.group)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let mut group_map: Vec<(u32, u32)> = Vec::new();
+        let originals: Vec<OverlayLayer> = self
+            .layers
+            .iter()
+            .filter(|l| ids.contains(&l.id))
+            .cloned()
+            .collect();
+        let mut new_ids = Vec::new();
+        for (id, mut copy) in (first..).zip(originals) {
+            copy.id = id;
+            if !copy.name.ends_with("(cópia)") {
+                copy.name = format!("{} (cópia)", copy.name);
+            }
+            copy.x += 2.0;
+            copy.y += 2.0;
+            copy.group = copy.group.map(|g| {
+                if let Some((_, n)) = group_map.iter().find(|(old, _)| *old == g) {
+                    *n
+                } else {
+                    let n = next_group;
+                    next_group += 1;
+                    group_map.push((g, n));
+                    n
+                }
+            });
+            new_ids.push(copy.id);
+            self.layers.push(copy);
+        }
+        new_ids
+    }
+
+    /// Move as camadas `dx`/`dy` (em % da tela).
+    pub fn move_layers(&mut self, ids: &[u32], dx: f32, dy: f32) {
+        for l in self.layers.iter_mut().filter(|l| ids.contains(&l.id)) {
+            l.x = (l.x + dx).clamp(-50.0, 150.0);
+            l.y = (l.y + dy).clamp(-50.0, 150.0);
+        }
+    }
+
+    /// Apaga as camadas.
+    pub fn remove_layers(&mut self, ids: &[u32]) {
+        self.layers.retain(|l| !ids.contains(&l.id));
     }
 }
 
@@ -679,6 +780,35 @@ mod tests {
     fn old_settings_get_channel_defaults() {
         let s: OverlaySettings = toml::from_str("models = []").expect("toml");
         assert_eq!(s.channels[3], OverlayChannelConfig::default());
+    }
+
+    #[test]
+    fn duplicate_group_and_move_layers() {
+        let mut m = example_lower_third();
+        // Agrupa a faixa e o fundo; escolher um escolhe os dois.
+        let g = m.group_layers(&[1, 2]).expect("grupo");
+        assert_eq!(m.group_members(1), vec![1, 2]);
+        assert_eq!(m.group_members(3), vec![3]);
+        assert!(
+            m.group_layers(&[3]).is_none(),
+            "uma camada só não vira grupo"
+        );
+        // Duplicar o grupo: cópias num grupo novo, deslocadas e com nomes próprios.
+        let copies = m.duplicate_layers(&[1, 2]);
+        assert_eq!(copies, vec![5, 6]);
+        let c = m.layers.iter().find(|l| l.id == 5).expect("cópia");
+        assert_eq!(c.name, "Faixa vermelha (cópia)");
+        assert_eq!(c.x, 8.0);
+        assert!(c.group.is_some() && c.group != Some(g));
+        assert_eq!(m.group_members(5), vec![5, 6]);
+        // Mover o grupo e desagrupar.
+        m.move_layers(&[1, 2], 1.0, -1.0);
+        assert_eq!(m.layers[0].x, 7.0);
+        assert_eq!(m.layers[1].y, 69.0);
+        m.ungroup_layers(&[1, 2]);
+        assert_eq!(m.group_members(1), vec![1]);
+        m.remove_layers(&copies);
+        assert_eq!(m.layers.len(), 4);
     }
 
     #[test]

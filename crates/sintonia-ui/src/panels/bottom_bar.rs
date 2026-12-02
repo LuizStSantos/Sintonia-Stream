@@ -35,8 +35,8 @@ fn state_text(info: &OutputInfo) -> String {
 
 impl SintoniaApp {
     /// Barra inferior no modelo do vMix: Adicionar Entrada; engrenagem + botão
-    /// para Gravar, Externa, Transmitir, MultiCorder e PlayList; Overlay e os
-    /// ícones (mixer, multiview, foto do Output, cadeado) à direita.
+    /// para Gravar, Externa, Transmitir, MultiCorder e PlayList; Composer,
+    /// Overlay e os ícones (mixer, multiview, foto do Output, cadeado) à direita.
     pub(crate) fn bottom_bar(&mut self, ui: &mut Ui) {
         const H: f32 = 32.0;
         const GEAR_W: f32 = 32.0;
@@ -44,7 +44,8 @@ impl SintoniaApp {
         let full = ui.max_rect();
 
         // Direita: ícones (sempre clicáveis, mesmo com os controles travados).
-        let right_w = 92.0 + ICON_W * 4.0 + 4.0 * 4.0;
+        // Composer + Overlay (112 cada) + 4 ícones, com 4 px entre eles.
+        let right_w = 2.0 * 112.0 + ICON_W * 4.0 + 5.0 * 4.0;
         let right = Rect::from_min_max(pos2(full.max.x - right_w, full.min.y), full.max);
         let mut rui = ui.new_child(
             egui::UiBuilder::new()
@@ -225,7 +226,8 @@ impl SintoniaApp {
         }
     }
 
-    /// Overlay, mixer de áudio, multiview, foto do Output e cadeado (direita → esquerda).
+    /// Composer, Overlay, mixer de áudio, multiview, foto do Output e cadeado
+    /// (desenhados da direita para a esquerda).
     fn bottom_icons(&mut self, ui: &mut Ui, size: egui::Vec2) {
         let lock_fill = self.locked.then_some(color::accent());
         let lock_icon = if self.locked {
@@ -296,6 +298,24 @@ impl SintoniaApp {
         .clicked()
         {
             self.overlay.channels_open = !self.overlay.channels_open;
+        }
+        let composer_fill = self.overlay.composer_open.then(color::info);
+        if labeled_button(
+            ui,
+            Some(Icon::TextT),
+            "Composer",
+            vec2(112.0, size.y),
+            composer_fill,
+            true,
+        )
+        .on_hover_text("Composer: desenhar os modelos de título (camadas de texto, imagem e forma)")
+        .clicked()
+        {
+            if self.overlay.composer_open {
+                self.overlay.composer_open = false;
+            } else {
+                self.open_composer(None);
+            }
         }
     }
 

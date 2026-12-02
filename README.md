@@ -54,9 +54,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar
   no ar. Cada campo `{nome}` pode vir de uma **Fonte de dados** (Google Sheets/CSV,
   RSS/Atom, JSON): o título mostra a **linha selecionada**, que se troca com ◀ ▶ ou
-  avança sozinha a cada N segundos. O **Composer** (menu Overlay) desenha os modelos:
-  camadas de texto, caixa, imagem e relógio, posição em % da tela, fontes do Sintonia,
-  letreiro rolando e animações de entrada/saída (fade, deslizar, wipe, escala).
+  avança sozinha a cada N segundos. O **Composer** (botão ao lado do Overlay, na barra
+  de baixo) desenha os modelos: camadas de texto, caixa, imagem e relógio, posição em %
+  da tela, fontes do Sintonia, letreiro rolando e animações de entrada/saída (fade,
+  deslizar, wipe, escala). Ctrl/Shift + clique escolhe várias camadas; **Agrupar**
+  (Ctrl+G) junta camadas para escolher e arrastar juntas, **Desagrupar** (Ctrl+Shift+G)
+  separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as setas fazem o ajuste fino
+  (Shift: passo maior). **Expandir** põe o Composer na tela toda.
 - **Externa (NDI e SDI)** — o Output sem compressão para outros equipamentos, pelo
   botão **Externa** (engrenagem: o que liga). **NDI** na rede local com o nome que
   você escolher (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime) e

@@ -19,7 +19,7 @@ use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, icon_button};
+use crate::widgets::{checkbox, icon_button, labeled_button};
 
 const LIST_W: f32 = 200.0;
 const INSPECTOR_W: f32 = 360.0;
@@ -56,34 +56,98 @@ impl Tab {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Drag {
-    layer: u32,
+    /// Camadas arrastadas e onde estavam (x, y, largura, altura).
+    layers: Vec<(u32, [f32; 4])>,
     resize: bool,
     start: Pos2,
-    orig: [f32; 4],
 }
 
 /// Estado da janela do Composer.
 #[derive(Debug, Default)]
 pub(crate) struct ComposerState {
     model: Option<u32>,
+    /// Camada principal (a que o inspetor mostra).
     layer: Option<u32>,
+    /// Todas as camadas escolhidas (Ctrl/Shift soma; um grupo vem inteiro).
+    selection: Vec<u32>,
     tab: Tab,
     /// Último desenho pedido (só pede de novo quando o modelo muda).
     sent: Option<u64>,
     drag: Option<Drag>,
     confirm_delete: bool,
+    /// Janela ocupando a tela toda do programa.
+    expanded: bool,
 }
 
 impl ComposerState {
     pub(crate) fn select_model(&mut self, id: Option<u32>) {
         self.model = id;
         self.layer = None;
+        self.selection.clear();
         self.sent = None;
         self.drag = None;
         self.confirm_delete = false;
     }
+
+    /// Só esta camada escolhida.
+    fn select_only(&mut self, id: u32) {
+        self.layer = Some(id);
+        self.selection = vec![id];
+    }
+
+    /// Escolhe a camada e o grupo dela. `add` (Ctrl/Shift) soma à seleção ou,
+    /// se já estava, tira.
+    fn pick(&mut self, model: &OverlayModel, id: Option<u32>, add: bool) {
+        let Some(id) = id else {
+            if !add {
+                self.layer = None;
+                self.selection.clear();
+            }
+            return;
+        };
+        let members = model.group_members(id);
+        if add {
+            if members.iter().all(|m| self.selection.contains(m)) {
+                self.selection.retain(|s| !members.contains(s));
+                if self.layer.is_some_and(|l| members.contains(&l)) {
+                    self.layer = self.selection.last().copied();
+                }
+                return;
+            }
+            for m in members {
+                if !self.selection.contains(&m) {
+                    self.selection.push(m);
+                }
+            }
+        } else {
+            self.selection = members;
+        }
+        self.layer = Some(id);
+    }
+
+    /// Esquece camadas que não existem mais.
+    fn prune(&mut self, model: &OverlayModel) {
+        self.selection
+            .retain(|id| model.layers.iter().any(|l| l.id == *id));
+        if self
+            .layer
+            .is_some_and(|id| !model.layers.iter().any(|l| l.id == id))
+        {
+            self.layer = self.selection.last().copied();
+        }
+    }
+}
+
+/// Ação sobre as camadas escolhidas (botões e atalhos).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum SelectionAction {
+    Duplicate,
+    Group,
+    Ungroup,
+    Delete,
+    Nudge(f32, f32),
 }
 
 enum LayerAction {
@@ -91,7 +155,6 @@ enum LayerAction {
     ToggleVisible(usize),
     Up(usize),
     Down(usize),
-    Delete(usize),
 }
 
 fn kind_icon(kind: LayerKind) -> Icon {
@@ -156,22 +219,58 @@ impl SintoniaApp {
             self.overlay.composer.select_model(first);
         }
 
+        // Atalhos (fora de campos de texto): Ctrl+D, Ctrl+G, Ctrl+Shift+G, Delete, setas.
+        if !ctx.egui_wants_keyboard_input()
+            && let Some(action) = ctx.input_mut(|i| {
+                let step = if i.modifiers.shift { 2.0 } else { 0.5 };
+                if i.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::G,
+                ) {
+                    Some(SelectionAction::Ungroup)
+                } else if i.consume_key(egui::Modifiers::COMMAND, egui::Key::G) {
+                    Some(SelectionAction::Group)
+                } else if i.consume_key(egui::Modifiers::COMMAND, egui::Key::D) {
+                    Some(SelectionAction::Duplicate)
+                } else if i.key_pressed(egui::Key::Delete) {
+                    Some(SelectionAction::Delete)
+                } else if i.key_pressed(egui::Key::ArrowLeft) {
+                    Some(SelectionAction::Nudge(-step, 0.0))
+                } else if i.key_pressed(egui::Key::ArrowRight) {
+                    Some(SelectionAction::Nudge(step, 0.0))
+                } else if i.key_pressed(egui::Key::ArrowUp) {
+                    Some(SelectionAction::Nudge(0.0, -step))
+                } else if i.key_pressed(egui::Key::ArrowDown) {
+                    Some(SelectionAction::Nudge(0.0, step))
+                } else {
+                    None
+                }
+            })
+        {
+            self.composer_apply(&mut draft, action);
+        }
+
         let mut open = true;
         let mut save = false;
-        egui::Window::new(
-            RichText::new("Composer")
-                .font(theme::titulo(16.0))
-                .color(color::text()),
-        )
-        .id(egui::Id::unique("janela-composer"))
-        .default_size([1260.0, 720.0])
-        .min_size([1000.0, 580.0])
-        .pivot(Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
-        .resizable(true)
-        .collapsible(false)
-        .open(&mut open)
-        .show(ctx, |ui| {
+        let title = RichText::new("Composer")
+            .font(theme::titulo(16.0))
+            .color(color::text());
+        let window = if self.overlay.composer.expanded {
+            // Ocupa a tela toda do programa (como maximizar).
+            egui::Window::new(title)
+                .id(egui::Id::unique("janela-composer-expandida"))
+                .fixed_rect(ctx.content_rect().shrink(8.0))
+                .resizable(false)
+        } else {
+            egui::Window::new(title)
+                .id(egui::Id::unique("janela-composer"))
+                .default_size([1260.0, 720.0])
+                .min_size([1000.0, 580.0])
+                .pivot(Align2::CENTER_CENTER)
+                .default_pos(ctx.content_rect().center())
+                .resizable(true)
+        };
+        window.collapsible(false).open(&mut open).show(ctx, |ui| {
             let h = ui.available_height().max(500.0);
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(vec2(LIST_W, h), Layout::top_down(Align::Min), |ui| {
@@ -306,7 +405,7 @@ impl SintoniaApp {
             if ui
                 .add_enabled(
                     current.is_some(),
-                    egui::Button::new("Duplicar").min_size(vec2(w, 28.0)),
+                    egui::Button::new("Duplicar modelo").min_size(vec2(w, 28.0)),
                 )
                 .clicked()
                 && let Some(m) = current.and_then(|id| draft.model(id)).cloned()
@@ -341,13 +440,35 @@ impl SintoniaApp {
         };
         ui.horizontal(|ui| {
             field_label(ui, "Nome");
-            ui.add(egui::TextEdit::singleline(&mut model.name).desired_width(220.0));
-            field_label(ui, "Grupo");
+            ui.add(egui::TextEdit::singleline(&mut model.name).desired_width(200.0));
+            field_label(ui, "Categoria");
             ui.add(
                 egui::TextEdit::singleline(&mut model.group)
-                    .desired_width(120.0)
+                    .desired_width(110.0)
                     .hint_text("ex.: Jornalismo"),
             );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let expanded = self.overlay.composer.expanded;
+                let (icon, text, tip) = if expanded {
+                    (
+                        Icon::PanelCollapse,
+                        "Restaurar",
+                        "Volta o Composer ao tamanho de janela",
+                    )
+                } else {
+                    (
+                        Icon::PanelExpand,
+                        "Expandir",
+                        "Composer na tela toda do programa",
+                    )
+                };
+                if labeled_button(ui, Some(icon), text, vec2(118.0, 28.0), None, true)
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    self.overlay.composer.expanded = !expanded;
+                }
+            });
         });
         ui.add_space(6.0);
         let mut add = None;
@@ -366,7 +487,7 @@ impl SintoniaApp {
         if let Some(kind) = add {
             let id = model.next_layer_id();
             model.layers.push(OverlayLayer::new(id, kind));
-            self.overlay.composer.layer = Some(id);
+            self.overlay.composer.select_only(id);
             self.overlay.composer.tab = if kind == LayerKind::Box {
                 Tab::Style
             } else {
@@ -407,31 +528,51 @@ impl SintoniaApp {
                 ),
             )
         };
-        let selected = self.overlay.composer.layer;
+        let sel = self.overlay.composer.selection.clone();
+        let single = (sel.len() == 1).then(|| sel[0]);
+        let additive = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         for l in model.layers.iter().filter(|l| l.visible) {
             let r = to_screen(l);
-            if Some(l.id) == selected {
-                painter.rect_stroke(
-                    r,
-                    CornerRadius::ZERO,
-                    Stroke::new(1.5, color::program()),
-                    StrokeKind::Outside,
-                );
-                painter.rect_filled(
-                    Rect::from_center_size(r.max, egui::Vec2::splat(HANDLE)),
-                    CornerRadius::same(2),
-                    color::program(),
-                );
+            let (w, c) = if sel.contains(&l.id) {
+                (1.5, color::program())
             } else {
+                (1.0, color::guide())
+            };
+            painter.rect_stroke(
+                r,
+                CornerRadius::ZERO,
+                Stroke::new(w, c),
+                StrokeKind::Outside,
+            );
+        }
+        // Mais de uma camada: caixa em volta de todas (o grupo).
+        if sel.len() > 1 {
+            let bounds = model
+                .layers
+                .iter()
+                .filter(|l| l.visible && sel.contains(&l.id))
+                .map(to_screen)
+                .reduce(|a, b| a.union(b));
+            if let Some(b) = bounds {
                 painter.rect_stroke(
-                    r,
-                    CornerRadius::ZERO,
-                    Stroke::new(1.0, color::guide()),
+                    b.expand(5.0),
+                    CornerRadius::same(3),
+                    Stroke::new(1.0, color::program().gamma_multiply(0.7)),
                     StrokeKind::Outside,
                 );
             }
         }
-        // Clique seleciona; arrastar move; o quadradinho do canto redimensiona.
+        if let Some(id) = single
+            && let Some(l) = model.layers.iter().find(|l| l.id == id && l.visible)
+        {
+            painter.rect_filled(
+                Rect::from_center_size(to_screen(l).max, egui::Vec2::splat(HANDLE)),
+                CornerRadius::same(2),
+                color::program(),
+            );
+        }
+        // Clique escolhe (Ctrl/Shift soma); arrastar move tudo o que está
+        // escolhido; o quadradinho do canto (uma camada só) muda o tamanho.
         let hit = |layers: &[OverlayLayer], p: Pos2| {
             layers
                 .iter()
@@ -443,42 +584,50 @@ impl SintoniaApp {
         if response.drag_started()
             && let Some(p) = response.interact_pointer_pos()
         {
-            let on_handle = selected
+            let on_handle = single
                 .and_then(|id| model.layers.iter().find(|l| l.id == id))
                 .is_some_and(|l| {
                     Rect::from_center_size(to_screen(l).max, egui::Vec2::splat(HANDLE + 6.0))
                         .contains(p)
                 });
-            let target = if on_handle {
-                selected
-            } else {
-                hit(&model.layers, p)
-            };
-            if let Some(id) = target
-                && let Some(l) = model.layers.iter().find(|l| l.id == id)
-            {
-                self.overlay.composer.layer = Some(id);
+            if !on_handle {
+                let target = hit(&model.layers, p);
+                let already = target.is_some_and(|id| sel.contains(&id));
+                if !already || additive {
+                    self.overlay.composer.pick(model, target, additive);
+                }
+            }
+            let ids = self.overlay.composer.selection.clone();
+            let layers: Vec<(u32, [f32; 4])> = model
+                .layers
+                .iter()
+                .filter(|l| ids.contains(&l.id))
+                .map(|l| (l.id, [l.x, l.y, l.width, l.height]))
+                .collect();
+            if !layers.is_empty() {
                 self.overlay.composer.drag = Some(Drag {
-                    layer: id,
+                    layers,
                     resize: on_handle,
                     start: p,
-                    orig: [l.x, l.y, l.width, l.height],
                 });
             }
         }
-        if let Some(d) = self.overlay.composer.drag
+        if let Some(d) = self.overlay.composer.drag.clone()
             && let Some(p) = response.interact_pointer_pos()
-            && let Some(l) = model.layers.iter_mut().find(|l| l.id == d.layer)
         {
             let dx = (p.x - d.start.x) / canvas.width() * 100.0;
             let dy = (p.y - d.start.y) / canvas.height() * 100.0;
             let round = |v: f32| (v * 10.0).round() / 10.0;
-            if d.resize {
-                l.width = round((d.orig[2] + dx).max(1.0));
-                l.height = round((d.orig[3] + dy).max(1.0));
-            } else {
-                l.x = round((d.orig[0] + dx).clamp(-50.0, 150.0));
-                l.y = round((d.orig[1] + dy).clamp(-50.0, 150.0));
+            for (id, orig) in &d.layers {
+                if let Some(l) = model.layers.iter_mut().find(|l| l.id == *id) {
+                    if d.resize {
+                        l.width = round((orig[2] + dx).max(1.0));
+                        l.height = round((orig[3] + dy).max(1.0));
+                    } else {
+                        l.x = round((orig[0] + dx).clamp(-50.0, 150.0));
+                        l.y = round((orig[1] + dy).clamp(-50.0, 150.0));
+                    }
+                }
             }
         }
         if response.drag_stopped() {
@@ -487,26 +636,77 @@ impl SintoniaApp {
         if response.clicked()
             && let Some(p) = response.interact_pointer_pos()
         {
-            self.overlay.composer.layer = hit(&model.layers, p);
+            self.overlay
+                .composer
+                .pick(model, hit(&model.layers, p), additive);
         }
-        response
-            .on_hover_text("Clique para escolher uma camada • arraste para mover • canto: tamanho");
+        response.on_hover_text(
+            "Clique: escolher (Ctrl/Shift soma) • arrastar: mover • canto: tamanho • \
+             setas: ajuste fino • Ctrl+D duplica • Ctrl+G agrupa • Delete apaga",
+        );
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Use {campo} nos textos (ex.: {nome}): o texto de cada título feito com este modelo é editado no Editor de título.")
-                    .size(11.5)
-                    .color(color::text_dim()),
-            );
+            // Botão primeiro (direita), o texto ocupa o que sobra e corta com "…".
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if self.overlay.dirty { "Salvar" } else { "Salvo" };
+                let label = if self.overlay.dirty {
+                    "Salvar"
+                } else {
+                    "Salvo"
+                };
                 if primary_button(ui, label).clicked() {
                     save = true;
                 }
+                ui.add_space(8.0);
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(
+                                "Use {campo} nos textos (ex.: {nome}): o texto de cada título \
+                                 feito com este modelo se edita no Editor de título.",
+                            )
+                            .size(11.5)
+                            .color(color::text_dim()),
+                        )
+                        .truncate(),
+                    );
+                });
             });
         });
         save
+    }
+
+    /// Duplicar, agrupar, desagrupar, excluir ou empurrar as camadas escolhidas.
+    fn composer_apply(&mut self, draft: &mut OverlaySettings, action: SelectionAction) {
+        let Some(id) = self.overlay.composer.model else {
+            return;
+        };
+        let Some(model) = draft.models.iter_mut().find(|m| m.id == id) else {
+            return;
+        };
+        let state = &mut self.overlay.composer;
+        state.prune(model);
+        let sel = state.selection.clone();
+        if sel.is_empty() {
+            return;
+        }
+        match action {
+            SelectionAction::Duplicate => {
+                let copies = model.duplicate_layers(&sel);
+                state.layer = copies.last().copied();
+                state.selection = copies;
+            }
+            SelectionAction::Group => {
+                model.group_layers(&sel);
+            }
+            SelectionAction::Ungroup => model.ungroup_layers(&sel),
+            SelectionAction::Delete => {
+                model.remove_layers(&sel);
+                state.selection.clear();
+                state.layer = None;
+            }
+            SelectionAction::Nudge(dx, dy) => model.move_layers(&sel, dx, dy),
+        }
     }
 
     /// Direita: lista de camadas e o inspetor da camada escolhida.
@@ -516,24 +716,104 @@ impl SintoniaApp {
         };
         section(ui, "CAMADAS (A DE CIMA APARECE NA FRENTE)");
         ui.add_space(4.0);
+        // Ações sobre a seleção (uma ou várias camadas).
+        let sel = self.overlay.composer.selection.clone();
+        let groups: Vec<Option<u32>> = model
+            .layers
+            .iter()
+            .filter(|l| sel.contains(&l.id))
+            .map(|l| l.group)
+            .collect();
+        let one_group =
+            groups.first().copied().flatten().is_some() && groups.iter().all(|g| *g == groups[0]);
+        let mut sel_action = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if labeled_button(
+                ui,
+                Some(Icon::Copy),
+                "Duplicar",
+                vec2(104.0, 28.0),
+                None,
+                !sel.is_empty(),
+            )
+            .on_hover_text("Cria uma cópia das camadas escolhidas (Ctrl+D)")
+            .clicked()
+            {
+                sel_action = Some(SelectionAction::Duplicate);
+            }
+            if one_group {
+                if labeled_button(
+                    ui,
+                    Some(Icon::Unlink),
+                    "Desagrupar",
+                    vec2(118.0, 28.0),
+                    None,
+                    true,
+                )
+                .on_hover_text(
+                    "Separa o grupo: cada camada volta a ser escolhida sozinha (Ctrl+Shift+G)",
+                )
+                .clicked()
+                {
+                    sel_action = Some(SelectionAction::Ungroup);
+                }
+            } else if labeled_button(
+                ui,
+                Some(Icon::Link),
+                "Agrupar",
+                vec2(118.0, 28.0),
+                None,
+                sel.len() >= 2,
+            )
+            .on_hover_text(
+                "Junta as camadas escolhidas num grupo: clicar numa escolhe todas e elas se \
+                 arrastam juntas (Ctrl+G). Escolha várias com Ctrl ou Shift.",
+            )
+            .clicked()
+            {
+                sel_action = Some(SelectionAction::Group);
+            }
+            if labeled_button(
+                ui,
+                Some(Icon::Trash),
+                "Excluir",
+                vec2(96.0, 28.0),
+                None,
+                !sel.is_empty(),
+            )
+            .on_hover_text("Apaga as camadas escolhidas (Delete)")
+            .clicked()
+            {
+                sel_action = Some(SelectionAction::Delete);
+            }
+        });
+        ui.add_space(4.0);
         let mut action = None;
+        let additive = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let n = model.layers.len();
+        let primary = self.overlay.composer.layer;
         ScrollArea::vertical()
             .id_salt("composer-camadas")
-            .max_height(170.0)
+            // Expandido sobra altura: a lista mostra mais camadas.
+            .max_height((ui.available_height() * 0.4).max(170.0))
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 for (idx, l) in model.layers.iter().enumerate().rev() {
-                    let selected = self.overlay.composer.layer == Some(l.id);
+                    let selected = sel.contains(&l.id);
+                    let is_primary = primary == Some(l.id) && sel.len() == 1;
                     ui.horizontal(|ui| {
-                        let name_w = ui.available_width() - if selected { 118.0 } else { 36.0 };
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let icons = if is_primary { 3.0 } else { 1.0 };
+                        let name_w = ui.available_width() - icons * 30.0;
+                        let detail = l.group.map(|g| format!("grupo {g}")).unwrap_or_default();
                         let row = ui.allocate_ui(vec2(name_w.max(60.0), 28.0), |ui| {
                             super::list_row(
                                 ui,
                                 selected,
                                 Some(kind_icon(l.kind)),
                                 &l.name,
-                                "",
+                                &detail,
                                 !l.visible,
                             )
                         });
@@ -548,7 +828,7 @@ impl SintoniaApp {
                         if icon_button(ui, Icon::Eye, "Mostrar/ocultar", eye).clicked() {
                             action = Some(LayerAction::ToggleVisible(idx));
                         }
-                        if selected {
+                        if is_primary {
                             if icon_button(ui, Icon::ChevronUp, "Para a frente", None).clicked()
                                 && idx + 1 < n
                             {
@@ -559,15 +839,12 @@ impl SintoniaApp {
                             {
                                 action = Some(LayerAction::Down(idx));
                             }
-                            if icon_button(ui, Icon::Trash, "Excluir camada", None).clicked() {
-                                action = Some(LayerAction::Delete(idx));
-                            }
                         }
                     });
                 }
             });
         match action {
-            Some(LayerAction::Select(id)) => self.overlay.composer.layer = Some(id),
+            Some(LayerAction::Select(id)) => self.overlay.composer.pick(model, Some(id), additive),
             Some(LayerAction::ToggleVisible(i)) => {
                 if let Some(l) = model.layers.get_mut(i) {
                     l.visible = !l.visible;
@@ -575,11 +852,25 @@ impl SintoniaApp {
             }
             Some(LayerAction::Up(i)) => model.layers.swap(i, i + 1),
             Some(LayerAction::Down(i)) => model.layers.swap(i, i - 1),
-            Some(LayerAction::Delete(i)) => {
-                model.layers.remove(i);
-                self.overlay.composer.layer = None;
-            }
             None => {}
+        }
+        if let Some(a) = sel_action {
+            self.composer_apply(draft, a);
+        }
+        let Some(model) = self.composer_model_mut(draft) else {
+            return;
+        };
+        if sel.len() > 1 {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "{} camadas escolhidas: arraste na tela para mover todas. O inspetor \
+                     mostra a última clicada.",
+                    sel.len()
+                ))
+                .size(11.5)
+                .color(color::text_dim()),
+            );
         }
         ui.add_space(6.0);
         ui.separator();
@@ -908,7 +1199,7 @@ fn animation_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
     ui.label(
         RichText::new(
             "O atraso escalona a entrada das camadas (ex.: o fundo entra e o nome vem 150 ms depois). \
-             Para ver a animação, use o painel Overlay.",
+             Para ver a animação, ponha o título numa camada (botões 1–4 da caixa dele).",
         )
         .size(11.5)
         .color(color::text_dim()),

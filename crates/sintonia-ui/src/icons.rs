@@ -45,12 +45,9 @@ pub(crate) enum Icon {
     Ndi,
     ColorBars,
     Refresh,
-    Grid,
     Photo,
     Lock,
     LockOpen,
-    /// Faders de mesa de som (mixer de áudio).
-    Faders,
     Speaker,
     SpeakerMute,
     Monitor,
@@ -587,15 +584,6 @@ impl Icon {
                 };
                 painter.add(Shape::line(pts, Stroke::new(w * 1.2, color)));
             }
-            Self::Grid => {
-                for (x, y) in [(0.12, 0.12), (0.54, 0.12), (0.12, 0.54), (0.54, 0.54)] {
-                    painter.rect_filled(
-                        Rect::from_min_max(p(x, y), p(x + 0.34, y + 0.34)),
-                        CornerRadius::same(1),
-                        color,
-                    );
-                }
-            }
             Self::Photo => {
                 painter.add(Shape::closed_line(
                     vec![
@@ -631,18 +619,6 @@ impl Icon {
                     pts.insert(0, p(0.3, 0.48));
                 }
                 painter.add(Shape::line(pts, stroke));
-            }
-            Self::Faders => {
-                // Três trilhos com botões em alturas diferentes.
-                for (i, knob) in [0.62f32, 0.3, 0.5].iter().enumerate() {
-                    let x = 0.2 + i as f32 * 0.3;
-                    painter.line_segment([p(x, 0.1), p(x, 0.9)], Stroke::new(w * 0.7, color));
-                    painter.rect_filled(
-                        Rect::from_center_size(p(x, *knob), vec2(s * 0.24, s * 0.14)),
-                        CornerRadius::same(1),
-                        color,
-                    );
-                }
             }
             Self::Activity => {
                 painter.add(Shape::line(

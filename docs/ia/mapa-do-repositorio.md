@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 870 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 854 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 104 arquivos
+- Rust: 103 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -150,7 +150,6 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/kit.rs` | Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de | `card` · `paint_chip` · `status_pill` · `video_thumb` · `progress` · `empty_state` |
 | `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `toggle` · `shortcut` |
-| `src/mockups.rs` | Modelos visuais para o operador aprovar antes de virar interface de | `mockup_window` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
 | `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, caixa, imagem e | `ComposerState` · `select_model` · `composer_window` |
 | `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |

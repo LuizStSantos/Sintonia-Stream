@@ -137,11 +137,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Tela cheia e MultiView** — o botão **Tela cheia** (no alto, à direita) manda o
   **Output**, o **Preview**, o **MultiView** ou uma entrada para outro monitor,
   projetor ou TV (seta: o que mostrar e em qual monitor; "numa janela" + duplo clique
-  também põe em tela cheia; Esc sai). O ícone de grade da barra inferior abre o
-  **MultiView**: Preview e Output grandes e todas as entradas com tally.
+  também põe em tela cheia; Esc sai). **Exibir → MultiView** abre Preview e Output
+  grandes e todas as entradas com tally.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
-  coluna fina. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
+  coluna fina e escondido/mostrado em **Exibir → Mixer de áudio**. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
   ao sair (auto play / auto pause).
 - **Loudness do master** (ITU-R BS.1770) — padrões **EBU R128** (−23 LUFS),
   **ATSC A/85** (−24 LKFS), **Streaming** (−16 LUFS) ou personalizado; mede M/S/I,
@@ -151,8 +151,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Transmitir** — até **5 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
   atalhos para YouTube, Twitch e Facebook, qualidade própria por destino e
   **reconexão automática**. Cada destino pode ter um **nome** ("YouTube da igreja")
-  que aparece na lista e na automação. Botão dividido como no vMix: liga/desliga
-  tudo, e a seta abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
+  que aparece na lista e na automação. Um botão só, dividido por uma linha:
+  **Transmitir | ⌃ 2/5** — a esquerda liga/desliga tudo; a direita mostra quantos
+  destinos estão no ar e abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
   Quick Sync, VideoToolbox, Media Foundation, VA-API).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
   (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar

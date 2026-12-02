@@ -12,7 +12,7 @@ use crate::app::SintoniaApp;
 use crate::dialogs::status_dot;
 use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::{fixed_text, labeled_button, paint_fit_text};
+use crate::widgets::{fixed_text, labeled_button, paint_fit_text, paint_icon_text, split_button};
 
 fn output_fill(info: &OutputInfo) -> Option<egui::Color32> {
     match info.state {
@@ -33,6 +33,10 @@ fn state_text(info: &OutputInfo) -> String {
     }
 }
 
+/// Botão Transmitir inteiro e a parte da esquerda (o resto é o contador).
+const STREAM_W: f32 = 214.0;
+const STREAM_LEFT_W: f32 = 152.0;
+
 /// Botão da barra que não coube e foi para o "Mais".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hidden {
@@ -44,7 +48,8 @@ enum Hidden {
 impl SintoniaApp {
     /// Barra inferior no modelo do vMix: Adicionar Entrada; engrenagem + botão
     /// para Gravar, Externa, Transmitir, MultiCorder e PlayList; Composer,
-    /// Overlay e os ícones (mixer, multiview, foto do Output, cadeado) à direita.
+    /// Overlay e os ícones (foto do Output, cadeado) à direita. Mixer de áudio e
+    /// MultiView ficam no menu Exibir.
     pub(crate) fn bottom_bar(&mut self, ui: &mut Ui) {
         const H: f32 = 32.0;
         const GEAR_W: f32 = 32.0;
@@ -52,9 +57,8 @@ impl SintoniaApp {
         let full = ui.max_rect();
 
         // Direita: ícones (sempre clicáveis, mesmo com os controles travados).
-        // Composer (104) + Overlay (108) + Mixer (84) + MultiView (104) + 2 ícones,
-        // com 4 px entre eles.
-        let right_w = 104.0 + 108.0 + 84.0 + 104.0 + ICON_W * 2.0 + 5.0 * 4.0;
+        // Composer (104) + Overlay (108) + 2 ícones, com 4 px entre eles.
+        let right_w = 104.0 + 108.0 + ICON_W * 2.0 + 4.0 * 4.0;
         let right = Rect::from_min_max(pos2(full.max.x - right_w, full.min.y), full.max);
         let mut rui = ui.new_child(
             egui::UiBuilder::new()
@@ -100,7 +104,7 @@ impl SintoniaApp {
         // não cabem vão para o botão "Mais" (telas menores).
         const MORE_W: f32 = 84.0;
         let fits = |ui: &Ui, w: f32| ui.available_width() >= w + 8.0;
-        let stream_w = GEAR_W + 150.0 + 54.0 + 8.0;
+        let stream_w = GEAR_W + STREAM_W + 8.0;
         let mut hidden: Vec<Hidden> = Vec::new();
         if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w + MORE_W) {
             self.external_button(ui, GEAR_W, H);
@@ -373,36 +377,6 @@ impl SintoniaApp {
         {
             self.take_photo();
         }
-        let mv_fill = self.screens.multiview.then(color::info);
-        if labeled_button(
-            ui,
-            Some(Icon::Grid),
-            "MultiView",
-            vec2(104.0, size.y),
-            mv_fill,
-            true,
-        )
-        .on_hover_text("MultiView: Preview, Output e todas as entradas numa janela")
-        .clicked()
-        {
-            self.screens.multiview = !self.screens.multiview;
-        }
-        let mixer_fill = self
-            .show_audio_mixer
-            .then_some(color::preview().gamma_multiply(0.7));
-        if labeled_button(
-            ui,
-            Some(Icon::Faders),
-            "Mixer",
-            vec2(84.0, size.y),
-            mixer_fill,
-            true,
-        )
-        .on_hover_text("Mostrar/ocultar o mixer de áudio")
-        .clicked()
-        {
-            self.show_audio_mixer = !self.show_audio_mixer;
-        }
         let on_air = self
             .snapshot
             .mixer
@@ -638,7 +612,9 @@ impl SintoniaApp {
         }
     }
 
-    /// Engrenagem + Transmitir (liga/desliga tudo) + seta com a lista de destinos.
+    /// Engrenagem + [ Transmitir | ⌃ 2/5 ]: um botão só, dividido por uma linha.
+    /// A esquerda liga/desliga todos os destinos habilitados; a direita (com o
+    /// contador de destinos no ar) abre a lista de destinos.
     fn stream_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
         if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
             .on_hover_text("Configurações de transmissão")
@@ -667,26 +643,32 @@ impl SintoniaApp {
         } else {
             None
         };
-        ui.spacing_mut().item_spacing.x = 0.0;
-        let main = labeled_button(
+        let (main, caret, left, right) = split_button(ui, vec2(STREAM_W, h), STREAM_LEFT_W, fill);
+        let fg = if !ui.is_enabled() {
+            color::text_faint()
+        } else if fill.is_some() {
+            color::on_color()
+        } else {
+            color::text()
+        };
+        paint_icon_text(
             ui,
+            left,
             Some(Icon::Broadcast),
             &label,
-            vec2(150.0, h),
-            fill,
-            true,
-        )
-        .on_hover_text("Liga/desliga todos os destinos habilitados");
-        let caret = labeled_button(
+            theme::forte(13.0),
+            fg,
+        );
+        paint_icon_text(
             ui,
+            right,
             Some(Icon::ChevronUp),
             &format!("{running}/{}", streams.len()),
-            vec2(54.0, h),
-            fill.map(|c| c.gamma_multiply(0.85)),
-            true,
-        )
-        .on_hover_text("Destinos de transmissão");
-        ui.spacing_mut().item_spacing.x = 4.0;
+            theme::forte(13.0),
+            fg,
+        );
+        let main = main.on_hover_text("Liga/desliga todos os destinos habilitados");
+        let caret = caret.on_hover_text("Destinos de transmissão (no ar / total)");
         if main.clicked() {
             match self.engine.toggle_streaming() {
                 Ok(()) => {}

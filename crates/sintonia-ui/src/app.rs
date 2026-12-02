@@ -411,7 +411,6 @@ impl eframe::App for SintoniaApp {
         self.screen_windows(&ctx);
         self.automation_window(&ctx);
         self.drag_ghost(&ctx);
-        crate::mockups::mockup_window(&ctx);
         self.show_dialogs(&ctx);
         self.preset_frame(&ctx);
         self.handle_close_request(&ctx);

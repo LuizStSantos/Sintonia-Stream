@@ -30,7 +30,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   A lista acompanha o que é plugado/desplugado. A câmera pode usar o **áudio de outro
   dispositivo** (ex.: webcam + microfone P2) ou de uma **entrada de áudio** já
   adicionada (botão direito na câmera → *Áudio desta entrada*): o som passa a seguir
-  o vídeo da câmera. Se o sinal cair, a entrada mostra o aviso e reconecta sozinha.
+  o vídeo da câmera. **Várias câmeras podem usar o mesmo áudio** (ex.: 3 câmeras e 1
+  microfone): o som fica num canal só (o do microfone, no mixer) e continua no ar
+  enquanto qualquer uma delas estiver no Output — trocar de câmera, por corte ou
+  transição, não corta nem abaixa o som. O botão **Áudio N** na caixa da câmera
+  silencia/liga esse áudio. Se o sinal cair, a entrada mostra o aviso e reconecta sozinha.
   Qualquer entrada pode ser **renomeada** (duplo clique no nome ou botão direito → *Renomear*).
 - **Preview / Output** — clique numa entrada para mandá-la ao **Preview** (verde);
   **Quick Play** faz a transição para o **Output** (vermelho) e os dois trocam de

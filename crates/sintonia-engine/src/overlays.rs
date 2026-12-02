@@ -126,7 +126,7 @@ impl TitleEntry {
             levels: [0.0, 0.0],
             device: Some(format!("Modelo: {}", self.input.model().name)),
             audio_from: None,
-            audio_used_by: None,
+            audio_users: Vec::new(),
         }
     }
 

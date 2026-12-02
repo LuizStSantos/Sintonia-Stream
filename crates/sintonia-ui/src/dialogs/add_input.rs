@@ -756,9 +756,7 @@ impl AddInputDialog {
             .snapshot
             .inputs
             .iter()
-            .filter(|i| {
-                i.has_audio && !i.has_video && i.audio_from.is_none() && i.audio_used_by.is_none()
-            })
+            .filter(|i| i.has_audio && !i.has_video && i.audio_from.is_none())
             .map(|i| (i.id, format!("Entrada {} · {}", i.number, i.title)))
             .collect();
         let label = |choice: &AudioChoice| -> String {

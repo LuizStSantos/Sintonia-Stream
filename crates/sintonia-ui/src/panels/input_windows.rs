@@ -15,15 +15,23 @@ impl SintoniaApp {
         self.snapshot
             .inputs
             .iter()
-            .filter(|o| {
-                o.id != info.id
-                    && o.has_audio
-                    && !o.has_video
-                    && o.audio_from.is_none()
-                    && o.audio_used_by.is_none_or(|u| u == info.id)
-            })
+            .filter(|o| o.id != info.id && o.has_audio && !o.has_video && o.audio_from.is_none())
             .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
             .collect()
+    }
+
+    /// "1, 3 e 4": números das entradas, para textos.
+    pub(crate) fn input_numbers(&self, ids: &[InputId]) -> String {
+        let numbers: Vec<String> = ids
+            .iter()
+            .filter_map(|id| self.snapshot.inputs.iter().find(|i| i.id == *id))
+            .map(|i| i.number.to_string())
+            .collect();
+        match numbers.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} e {last}", rest.join(", ")),
+            Some((last, _)) => last.clone(),
+            None => String::new(),
+        }
     }
 
     pub(crate) fn input_windows(&mut self, ctx: &egui::Context) {
@@ -84,7 +92,7 @@ impl SintoniaApp {
                     info.kind,
                     InputKind::Camera | InputKind::Blackmagic | InputKind::Ndi
                 );
-            if video_like {
+            if video_like && info.audio_users.is_empty() {
                 ui.add_space(4.0);
                 field_label(ui, "Áudio desta entrada");
                 let candidates = self.audio_candidates(&info);
@@ -113,7 +121,7 @@ impl SintoniaApp {
                 }
             }
             ui.add_space(4.0);
-            if info.has_audio && info.audio_used_by.is_none() {
+            if info.has_audio && info.audio_from.is_none() && info.audio_users.is_empty() {
                 let mut follow = info.audio_follow_video;
                 if checkbox(ui, &mut follow, "Áudio automático (só toca no ar)").changed() {
                     let _ = self.engine.set_audio_follow_video(id, follow);
@@ -125,7 +133,7 @@ impl SintoniaApp {
                     let _ = self.engine.set_looping(id, looping);
                 }
             }
-            if info.has_audio && info.audio_used_by.is_none() {
+            if info.has_audio && info.audio_from.is_none() {
                 ui.add_space(4.0);
                 field_label(ui, "Volume");
                 let mut vol = info.volume * 100.0;
@@ -136,11 +144,15 @@ impl SintoniaApp {
                     let _ = self.engine.set_volume(id, vol / 100.0);
                 }
             }
-            if let Some(user) = info.audio_used_by.and_then(|u| self.input_title(u)) {
+            if !info.audio_users.is_empty() {
                 ui.label(
-                    RichText::new(format!("O som desta entrada sai pela entrada {user}."))
-                        .color(color::text_dim())
-                        .size(12.0),
+                    RichText::new(format!(
+                        "Áudio usado pelas entradas {}: toca enquanto qualquer uma delas \
+                         está no Output, e trocar entre elas não corta o som.",
+                        self.input_numbers(&info.audio_users)
+                    ))
+                    .color(color::text_dim())
+                    .size(12.0),
                 );
             }
             ui.add_space(8.0);

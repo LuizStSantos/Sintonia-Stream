@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 722 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 724 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -149,7 +149,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/overlay/sources.rs` | Janela "Fontes de dados": CSV/Google Sheets, RSS/Atom e JSON que preenchem | `sources_window` |
 | `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
 | `src/panels/bottom_bar.rs` | Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com | `bottom_bar` · `status_bar` · `collect_photo` |
-| `src/panels/input_windows.rs` | Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria). | `audio_candidates` · `input_windows` |
+| `src/panels/input_windows.rs` | Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria). | `audio_candidates` · `input_numbers` · `input_windows` |
 | `src/panels/inputs.rs` | Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras | `inputs_area` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |

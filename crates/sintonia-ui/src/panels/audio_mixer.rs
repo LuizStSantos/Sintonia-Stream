@@ -2,6 +2,7 @@
 //! Pode ser minimizado para uma coluna fina só com o master.
 
 use egui::{RichText, ScrollArea, Sense, Ui, vec2};
+use sintonia_engine::core::InputId;
 use sintonia_engine::core::audio::linear_to_db;
 use sintonia_engine::core::loudness::format_db;
 
@@ -40,13 +41,22 @@ fn fader(ui: &mut Ui, volume: f32, height: f32) -> Option<f32> {
     r.changed().then_some(v)
 }
 
+/// Botão "A" do canal: áudio automático próprio ou o de quem usa este áudio.
+#[derive(Clone, Copy)]
+enum Follow<'a> {
+    /// Liga/desliga pelo próprio canal.
+    Own(bool),
+    /// Usado por outras entradas (números delas): segue sempre o vídeo delas.
+    Users(&'a str),
+}
+
 fn strip(
     ui: &mut Ui,
     title: &str,
     levels: [f32; 2],
     volume: f32,
     muted: bool,
-    follow: bool,
+    follow: Follow<'_>,
     highlight: Option<egui::Color32>,
 ) -> StripActions {
     let mut actions = StripActions {
@@ -78,17 +88,24 @@ fn strip(
                 actions.toggle_mute = true;
             }
             let a = egui::Button::new(RichText::new("A").size(11.0)).min_size(vec2(26.0, 18.0));
-            let a = if follow {
-                a.fill(color::preview().gamma_multiply(0.8))
-            } else {
+            let a = if matches!(follow, Follow::Own(false)) {
                 a
+            } else {
+                a.fill(color::preview().gamma_multiply(0.8))
             };
-            if ui
-                .add(a)
-                .on_hover_text("Áudio automático: só toca quando a entrada está no Output")
-                .clicked()
-            {
-                actions.toggle_follow = true;
+            if let Follow::Users(users) = follow {
+                ui.add(a).on_hover_text(format!(
+                    "Segue as entradas {users}: toca enquanto qualquer uma delas está no \
+                     Output (trocar entre elas não corta o som)"
+                ));
+            } else {
+                if ui
+                    .add(a)
+                    .on_hover_text("Áudio automático: só toca quando a entrada está no Output")
+                    .clicked()
+                {
+                    actions.toggle_follow = true;
+                }
             }
         });
     });
@@ -188,26 +205,40 @@ impl SintoniaApp {
                     ui.add_space(2.0);
                     let mixer = self.snapshot.mixer.clone();
                     let inputs = self.snapshot.inputs.clone();
-                    // O áudio usado por outra entrada (microfone de uma câmera) aparece
-                    // no canal dela, não num canal próprio.
+                    // Câmera com o áudio de outra entrada não tem canal: o som dela
+                    // está no canal do microfone, que segue todas as câmeras dele.
                     for info in inputs
                         .iter()
-                        .filter(|i| i.has_audio && i.audio_used_by.is_none())
+                        .filter(|i| i.has_audio && i.audio_from.is_none())
                     {
-                        let highlight = if mixer.program == Some(info.id) {
+                        let is = |id: Option<InputId>| {
+                            id.is_some_and(|id| id == info.id || info.audio_users.contains(&id))
+                        };
+                        let highlight = if is(mixer.program) {
                             Some(color::program())
-                        } else if mixer.preview == Some(info.id) {
+                        } else if is(mixer.preview) {
                             Some(color::preview())
                         } else {
                             None
                         };
+                        let users = info
+                            .audio_users
+                            .iter()
+                            .filter_map(|u| inputs.iter().find(|i| i.id == *u))
+                            .map(|i| i.number.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ");
                         let a = strip(
                             ui,
                             &format!("{} {}", info.number, info.title),
                             info.levels,
                             info.volume,
                             info.muted,
-                            info.audio_follow_video,
+                            if users.is_empty() {
+                                Follow::Own(info.audio_follow_video)
+                            } else {
+                                Follow::Users(&users)
+                            },
                             highlight,
                         );
                         if let Some(v) = a.volume {

@@ -110,8 +110,8 @@ pub struct InputInfo {
     pub device: Option<String>,
     /// Esta entrada usa o áudio de outra entrada (ex.: câmera + microfone).
     pub audio_from: Option<InputId>,
-    /// O áudio desta entrada está sendo usado por outra entrada.
-    pub audio_used_by: Option<InputId>,
+    /// Entradas que usam o áudio desta (ex.: as câmeras deste microfone).
+    pub audio_users: Vec<InputId>,
 }
 
 /// Estado de uma saída (stream ou gravação).

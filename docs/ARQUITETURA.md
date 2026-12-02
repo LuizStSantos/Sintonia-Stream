@@ -29,9 +29,12 @@
    vira F32 48 kHz estéreo e entra num `AudioRing` (colchão anti-jitter de 60 ms).
    Os dispositivos são descobertos por um `DeviceMonitor` sempre ligado
    (`DeviceWatcher`), que acompanha o que é plugado e as fontes NDI da rede.
-   Uma entrada pode usar o áudio de outra (câmera + microfone): a engine registra
-   no mixer o vídeo da câmera com o `AudioRing` do microfone, e o microfone é
-   marcado como `routed` para não ser somado duas vezes.
+   Uma entrada pode usar o áudio de outra (câmera + microfone), e várias câmeras
+   podem usar o mesmo: a engine registra o vínculo no mixer
+   (`Mixer::set_audio_link`). O áudio sai uma vez só, no canal do microfone, com
+   peso = soma do "no ar" das câmeras dele (limitada a 1); numa transição entre
+   duas delas, uma sai enquanto a outra entra e o som não cai. O áudio próprio da
+   câmera é descartado, e o MultiCorder dela grava o áudio vinculado.
    **Títulos** (`sintonia-overlay::TitleInput`) são entradas sem GStreamer: uma
    thread desenha o modelo do Composer (tiny-skia + ab_glyph) no `FrameSlot` só
    quando algo muda (texto, relógio, letreiro, animação de entrada/saída).

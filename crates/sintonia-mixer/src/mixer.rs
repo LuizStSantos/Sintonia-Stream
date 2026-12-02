@@ -190,6 +190,9 @@ struct State {
     /// Saídas de uma entrada só (MultiCorder): quadro e áudio crus dela.
     input_sinks: Vec<(SinkId, InputId, Arc<dyn ProgramSink>)>,
     next_sink_id: SinkId,
+    /// Entradas que usam o áudio de outra (câmera → microfone). Várias podem
+    /// usar o mesmo áudio.
+    audio_links: HashMap<InputId, InputId>,
 }
 
 struct Shared {
@@ -282,6 +285,7 @@ impl Mixer {
                 sinks: Vec::new(),
                 input_sinks: Vec::new(),
                 next_sink_id: 1,
+                audio_links: HashMap::new(),
             }),
             preview_out: FrameSlot::new(),
             program_out: FrameSlot::new(),
@@ -320,10 +324,31 @@ impl Mixer {
         self.shared.state.lock().sources.insert(id, handle);
     }
 
+    /// A entrada `id` passa a usar o áudio da entrada `from` (`None`: o próprio).
+    ///
+    /// Várias entradas podem usar o mesmo áudio (3 câmeras e 1 microfone): ele
+    /// sai uma vez só, com o volume, o mudo e o medidor de `from`, e fica no ar
+    /// enquanto qualquer uma delas (ou a própria `from`) estiver no ar. Trocar
+    /// entre essas câmeras, por corte ou transição, não corta nem abaixa o som.
+    /// O áudio próprio de `id` (se tiver) deixa de sair.
+    pub fn set_audio_link(&self, id: InputId, from: Option<InputId>) {
+        let mut st = self.shared.state.lock();
+        match from {
+            Some(from) if from != id => {
+                st.audio_links.insert(id, from);
+            }
+            _ => {
+                st.audio_links.remove(&id);
+            }
+        }
+    }
+
     /// Remove uma fonte. Se ela estiver no Preview/Program, eles ficam vazios.
     pub fn remove_source(&self, id: InputId) {
         let mut st = self.shared.state.lock();
         st.sources.remove(&id);
+        st.audio_links
+            .retain(|user, from| *user != id && *from != id);
         for ch in &mut st.overlays {
             if ch.input == Some(id) {
                 ch.input = None;
@@ -696,6 +721,8 @@ struct FramePlan {
     )>,
     /// Peso de cada fonte no áudio "segue o vídeo".
     audio_weights: Vec<(InputId, SourceHandle, f32)>,
+    /// Quem usa o áudio de quem (câmera → microfone).
+    audio_links: Vec<(InputId, InputId)>,
     /// Camadas de overlay no Output (de baixo para cima): camada, quadro, efeito e ponto dele.
     overlays: Vec<(usize, Arc<FrameSlot>, TransitionKind, f32)>,
     /// Camadas só no Preview.
@@ -801,6 +828,28 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
             // Entrada numa camada de overlay também está no ar (áudio segue o vídeo).
             (*id, src.clone(), on_air.max(overlay_level(id)))
         })
+        .collect::<Vec<_>>();
+    // Áudio compartilhado: no ar o tanto que as entradas que o usam estão. Na
+    // troca entre duas câmeras com o mesmo microfone, uma sai enquanto a outra
+    // entra e a soma fica em 1: o som não cai.
+    let base: HashMap<InputId, f32> = audio_weights.iter().map(|(id, _, w)| (*id, *w)).collect();
+    let audio_weights = audio_weights
+        .into_iter()
+        .map(|(id, src, own)| {
+            let users: f32 = st
+                .audio_links
+                .iter()
+                .filter(|(_, from)| **from == id)
+                .filter_map(|(user, _)| base.get(user))
+                .sum();
+            (id, src, (own + users).min(1.0))
+        })
+        .collect();
+    let audio_links = st
+        .audio_links
+        .iter()
+        .filter(|(user, from)| st.sources.contains_key(user) && st.sources.contains_key(from))
+        .map(|(user, from)| (*user, *from))
         .collect();
 
     FramePlan {
@@ -808,6 +857,7 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         program: get(st.program),
         transition,
         audio_weights,
+        audio_links,
         overlays,
         preview_overlays,
         ftb_level: st.ftb_level,
@@ -850,17 +900,30 @@ impl AudioMixState {
         let mut master = vec![0.0f32; frames * channels];
         self.scratch.resize(frames * channels, 0.0);
 
+        let linked_to = |id: &InputId| {
+            plan.audio_links
+                .iter()
+                .find(|(user, _)| user == id)
+                .map(|(_, from)| *from)
+        };
+        // Áudio cru guardado para o MultiCorder: da própria entrada gravada ou
+        // do áudio que ela usa (a câmera grava com o microfone dela).
+        let wants_raw = |id: &InputId| {
+            plan.input_sinks
+                .iter()
+                .any(|(i, _, _)| i == id || linked_to(i) == Some(*id))
+        };
         let mut seen = Vec::with_capacity(plan.audio_weights.len());
         for (id, src, on_air) in &plan.audio_weights {
-            // Áudio usado por outra entrada (ex.: microfone de uma câmera): entra
-            // pela entrada que o usa, nunca sozinho (senão sairia em dobro).
-            if src.controls.is_routed() {
+            src.audio.lock().pull(&mut self.scratch);
+            // Entrada que usa o áudio de outra: o próprio (se tiver) é descartado;
+            // o som dela sai pelo canal do áudio que usa, uma vez só.
+            if linked_to(id).is_some() {
                 continue;
             }
             seen.push(*id);
-            src.audio.lock().pull(&mut self.scratch);
             // Cópia crua (antes do volume) para quem grava esta entrada sozinha.
-            if plan.input_sinks.iter().any(|(i, _, _)| i == id) {
+            if wants_raw(id) {
                 let raw = self.raw.entry(*id).or_default();
                 raw.clear();
                 raw.extend_from_slice(&self.scratch);
@@ -873,9 +936,11 @@ impl AudioMixState {
             }
             controls.meter.update(peak_levels(&self.scratch));
 
+            // Áudio usado por outras entradas segue sempre o vídeo delas.
+            let shared = plan.audio_links.iter().any(|(_, from)| from == id);
             let target = if controls.is_muted() {
                 0.0
-            } else if controls.follows_video() {
+            } else if controls.follows_video() || shared {
                 *on_air
             } else {
                 1.0
@@ -899,6 +964,14 @@ impl AudioMixState {
             }
         }
         self.last_gain.retain(|id, _| seen.contains(id));
+        // MultiCorder de uma câmera com áudio de outra entrada: grava esse áudio.
+        for (user, from) in &plan.audio_links {
+            if plan.input_sinks.iter().any(|(i, _, _)| i == user)
+                && let Some(raw) = self.raw.get(from).cloned()
+            {
+                self.raw.insert(*user, raw);
+            }
+        }
 
         // Loudness: normalização sobre o programa, antes do fader do master.
         self.loudness.set_config(plan.loudness);
@@ -1013,9 +1086,10 @@ fn render_loop(shared: &Shared) {
 
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
-        audio
-            .raw
-            .retain(|id, _| plan.input_sinks.iter().any(|(i, _, _)| i == id));
+        audio.raw.retain(|id, _| {
+            plan.input_sinks.iter().any(|(i, _, _)| i == id)
+                || plan.audio_links.iter().any(|(_, from)| from == id)
+        });
         for raw in audio.raw.values_mut() {
             raw.clear();
         }
@@ -1268,20 +1342,16 @@ mod tests {
     fn camera_uses_audio_routed_from_microphone() {
         let m = Mixer::start(FMT).expect("mixer");
         let (cam, mic) = (InputId::from_raw(1), InputId::from_raw(2));
-        // Microfone: áudio sempre no master por conta própria...
+        // Microfone sempre ligado por conta própria...
         let mic_src = source(BLUE);
         mic_src.controls.set_follow_video(false);
         mic_src.audio.lock().push(&vec![0.25; 48_000]);
-        // ...mas foi ligado à câmera: o áudio passa a seguir o vídeo da câmera.
-        mic_src.controls.set_routed(true);
+        // ...e a câmera tem um áudio próprio que não deve sair.
         let cam_src = source(RED);
-        let linked = SourceHandle {
-            video: Arc::clone(&cam_src.video),
-            audio: mic_src.audio.clone(),
-            controls: Arc::clone(&cam_src.controls),
-        };
+        cam_src.audio.lock().push(&vec![0.5; 48_000]);
         m.add_source(mic, mic_src);
-        m.add_source(cam, linked);
+        m.add_source(cam, cam_src);
+        m.set_audio_link(cam, Some(mic));
         m.set_preview(Some(cam));
         m.cut();
 
@@ -1291,11 +1361,83 @@ mod tests {
         m.remove_sink(id);
         let ticks = sink.0.lock();
         let last = ticks.last().expect("ticks");
-        // Uma vez só (0.25), não em dobro (0.5).
+        // Só o microfone, uma vez (0.25): nem em dobro nem o áudio da câmera.
         assert!(
             last.audio.iter().all(|s| (*s - 0.25).abs() < 1e-6),
             "{:?}",
             &last.audio[..4]
+        );
+    }
+
+    #[test]
+    fn cameras_sharing_one_microphone_keep_audio_on_when_switching() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam1, cam2, mic, other) = (
+            InputId::from_raw(1),
+            InputId::from_raw(2),
+            InputId::from_raw(3),
+            InputId::from_raw(4),
+        );
+        let mic_src = source(BLUE);
+        // Microfone "ao vivo": áudio chegando sem parar (a fila guarda só 0,5 s).
+        let feeding = Arc::new(AtomicBool::new(true));
+        let feeder = {
+            let audio = mic_src.audio.clone();
+            let feeding = Arc::clone(&feeding);
+            thread::spawn(move || {
+                while feeding.load(Ordering::Relaxed) {
+                    audio.lock().push(&[0.25; 960]);
+                    thread::sleep(Duration::from_millis(7));
+                }
+            })
+        };
+        m.add_source(mic, mic_src);
+        m.add_source(cam1, source(RED));
+        m.add_source(cam2, source(RED));
+        m.add_source(other, source(BLUE));
+        m.set_audio_link(cam1, Some(mic));
+        m.set_audio_link(cam2, Some(mic));
+        m.set_preview(Some(cam1));
+        m.cut();
+
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        // Espera o microfone soar (a fila enche antes de tocar).
+        assert!(wait_until(|| sink.0.lock().last().is_some_and(|t| (t
+            .audio[0]
+            - 0.25)
+            .abs()
+            < 1e-4)));
+        // Fade câmera 1 → câmera 2: o som do microfone não pode cair no meio.
+        m.set_preview(Some(cam2));
+        sink.0.lock().clear();
+        m.transition(TransitionConfig::new(TransitionKind::Fade, 200));
+        assert!(wait_until(|| sink.0.lock().len() >= 40));
+        {
+            let ticks = sink.0.lock();
+            for t in ticks.iter() {
+                assert!(
+                    t.audio.iter().all(|s| (*s - 0.25).abs() < 1e-4),
+                    "o áudio caiu no quadro {}: {:?}",
+                    t.index,
+                    &t.audio[..2]
+                );
+            }
+        }
+        // Corte para uma entrada sem esse microfone: aí o som sai.
+        m.set_preview(Some(other));
+        m.cut();
+        sink.0.lock().clear();
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        feeding.store(false, Ordering::Relaxed);
+        let _ = feeder.join();
+        let ticks = sink.0.lock();
+        let last = ticks.last().expect("ticks");
+        assert!(
+            last.audio.iter().all(|s| s.abs() < 1e-6),
+            "{:?}",
+            &last.audio[..2]
         );
     }
 

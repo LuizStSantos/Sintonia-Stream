@@ -67,7 +67,7 @@ fn camera_uses_microphone_audio_only_when_on_air() -> anyhow::Result<()> {
     // Liga o microfone à câmera: o áudio passa a seguir o vídeo da câmera.
     engine.set_audio_source(cam, Some(mic))?;
     assert_eq!(info(cam).audio_from, Some(mic));
-    assert_eq!(info(mic).audio_used_by, Some(cam));
+    assert_eq!(info(mic).audio_users, vec![cam]);
     assert!(info(cam).has_audio);
     // Câmera fora do ar → silêncio.
     assert!(wait_until(Duration::from_secs(3), || master_peak(&engine) < 0.001));
@@ -86,18 +86,27 @@ fn camera_uses_microphone_audio_only_when_on_air() -> anyhow::Result<()> {
         engine.set_audio_source(cam, Some(cam)),
         Err(EngineError::InvalidCapture(_))
     ));
+    // O microfone já é usado: não pode usar o áudio de outra entrada.
+    assert!(matches!(
+        engine.set_audio_source(mic, Some(cam)),
+        Err(EngineError::InvalidCapture(_))
+    ));
+
+    // Duas câmeras com o mesmo microfone: trocar entre elas não corta o som.
     let other = engine.add_capture_input(&CaptureRequest {
         video: Some(VideoChoice::ColorBars),
         audio: AudioChoice::None,
-        title: None,
+        title: Some("Câmera 2".into()),
     })?;
-    assert!(
-        matches!(
-            engine.set_audio_source(other, Some(mic)),
-            Err(EngineError::InvalidCapture(_))
-        ),
-        "o mesmo microfone não pode servir duas câmeras"
-    );
+    engine.set_audio_source(other, Some(mic))?;
+    assert_eq!(info(mic).audio_users, vec![cam, other]);
+    engine.set_preview(Some(other));
+    engine.cut();
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(master_peak(&engine) > 0.05, "o som caiu na troca de câmera");
+    }
+    assert!(master_peak(&engine) < 0.15, "áudio dobrado");
 
     // Remover o microfone desfaz o vínculo.
     engine.remove_input(mic);

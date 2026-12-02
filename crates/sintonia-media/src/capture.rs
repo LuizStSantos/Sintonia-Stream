@@ -254,7 +254,7 @@ impl CaptureInput {
             levels: controls.meter.levels(),
             device: self.device.clone(),
             audio_from: None,
-            audio_used_by: None,
+            audio_users: Vec::new(),
         }
     }
 }

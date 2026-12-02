@@ -496,26 +496,45 @@ impl SintoniaApp {
         let used = OVERLAY_CHANNELS as f32 * (LAYER_W + GAP);
         let audio_w = (row.width() - used - fixed).max(SMALL_W);
         let audio_rect = next(audio_w);
-        if let Some(user) = info.audio_used_by {
-            let to = self
-                .snapshot
-                .inputs
-                .iter()
-                .find(|i| i.id == user)
-                .map(|i| i.number)
-                .unwrap_or_default();
-            let label = format!("→ {to}");
-            tile_button(
+        if let Some(source) = info
+            .audio_from
+            .and_then(|from| self.snapshot.inputs.iter().find(|i| i.id == from))
+            .cloned()
+        {
+            // Câmera com o áudio de outra entrada: o botão liga/silencia esse áudio
+            // (o mesmo para todas as câmeras que o usam).
+            let label = format!("Áudio {}", source.number);
+            let look = if source.muted {
+                Look::On(color::program())
+            } else {
+                Look::On(color::preview())
+            };
+            let others = source.audio_users.len().saturating_sub(1);
+            let shared = if others > 0 {
+                format!(" (o mesmo de mais {others} entrada(s))")
+            } else {
+                String::new()
+            };
+            let action = if source.muted {
+                "silenciado — clique para ligar"
+            } else {
+                "ligado — clique para silenciar"
+            };
+            if tile_button(
                 ui,
                 audio_rect,
                 id.with("audio"),
                 Face::Text(&label, &label),
-                Look::Disabled,
+                look,
             )
             .on_hover_text(format!(
-                "O som desta entrada sai pela entrada {}",
-                self.input_title(user).unwrap_or_default()
-            ));
+                "Usa o áudio da entrada {} · {}{shared}: {action}",
+                source.number, source.title
+            ))
+            .clicked()
+            {
+                let _ = self.engine.set_muted(source.id, !source.muted);
+            }
         } else if !info.has_audio {
             tile_button(
                 ui,
@@ -537,6 +556,15 @@ impl SintoniaApp {
                     Face::TextOrIcon("Áudio", Icon::Speaker),
                     Look::On(color::preview()),
                     "Áudio ligado — clique para silenciar",
+                )
+            };
+            let tip = if info.audio_users.is_empty() {
+                tip.to_owned()
+            } else {
+                format!(
+                    "{tip}\nUsado pelas entradas {}: toca enquanto qualquer uma delas está \
+                     no Output",
+                    self.input_numbers(&info.audio_users)
                 )
             };
             if tile_button(ui, audio_rect, id.with("audio"), face, look)
@@ -718,7 +746,7 @@ impl SintoniaApp {
                 let _ = self.engine.set_looping(info.id, looping);
             }
         }
-        if info.has_audio && info.audio_used_by.is_none() {
+        if info.has_audio && info.audio_from.is_none() && info.audio_users.is_empty() {
             let mut follow = info.audio_follow_video;
             if menu_toggle(ui, &mut follow, "Áudio automático (segue o vídeo)").changed() {
                 let _ = self.engine.set_audio_follow_video(info.id, follow);
@@ -732,9 +760,15 @@ impl SintoniaApp {
         {
             self.audio_source_menu(ui, info);
         }
-        if let Some(user) = info.audio_used_by.and_then(|id| self.input_title(id)) {
+        if !info.audio_users.is_empty() {
             ui.separator();
-            menu_header(ui, &format!("Áudio usado por {user}"));
+            menu_header(
+                ui,
+                &format!(
+                    "Áudio usado pelas entradas {}",
+                    self.input_numbers(&info.audio_users)
+                ),
+            );
         }
         ui.separator();
         if !info.kind.is_live()
@@ -771,15 +805,13 @@ impl SintoniaApp {
             .inputs
             .iter()
             // Só entradas de áudio (microfone, música, tom): é o som que a câmera "pega".
-            .filter(|o| {
-                o.id != info.id
-                    && o.has_audio
-                    && !o.has_video
-                    && o.audio_from.is_none()
-                    && o.audio_used_by.is_none_or(|u| u == info.id)
-            })
+            .filter(|o| o.id != info.id && o.has_audio && !o.has_video && o.audio_from.is_none())
             .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
             .collect();
+        // Quem dá o áudio para outras entradas não pode usar o de outra.
+        if !info.audio_users.is_empty() {
+            return;
+        }
         ui.separator();
         menu_header(ui, "Áudio desta entrada");
         if MenuItem::new("Próprio")

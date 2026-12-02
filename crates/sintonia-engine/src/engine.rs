@@ -20,7 +20,7 @@ use sintonia_core::{InputId, TransitionConfig, VideoFormat, VideoFrame};
 use sintonia_media::{
     CaptureInput, DeviceHandle, DeviceWatcher, FileInput, LiveAudio, LiveSpec, LiveVideo,
 };
-use sintonia_mixer::{Mixer, MixerEvent, SinkId, SourceHandle};
+use sintonia_mixer::{Mixer, MixerEvent, SinkId};
 use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
@@ -1188,59 +1188,37 @@ impl Engine {
 
     /// Faz a entrada `id` usar o áudio da entrada `from` (ou o próprio, com `None`).
     ///
-    /// O áudio de `from` passa a seguir o vídeo de `id` (volume, mudo e medidor
-    /// ficam no canal de `id`) e deixa de sair sozinho no master.
+    /// Várias entradas podem usar o mesmo áudio (ex.: 3 câmeras e 1 microfone):
+    /// ele sai uma vez só, no canal de `from` (volume, mudo e medidor dele), e
+    /// fica no ar enquanto qualquer uma delas estiver no ar — trocar entre essas
+    /// câmeras não corta o som.
     pub fn set_audio_source(&self, id: InputId, from: Option<InputId>) -> EngineResult<()> {
         if from == Some(id) {
             return Err(EngineError::InvalidCapture(
                 "uma entrada não pode usar o próprio áudio".into(),
             ));
         }
-        let mut inputs = self.inner.inputs.write();
-        let index_of =
-            |inputs: &[InputEntry], id: InputId| inputs.iter().position(|e| e.input.id() == id);
-        let target = index_of(&inputs, id).ok_or(EngineError::InputNotFound(id))?;
-        if let Some(from) = from {
-            let src = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
-            if let Some(user) = inputs
-                .iter()
-                .find(|e| e.audio_from == Some(from) && e.input.id() != id)
-            {
-                return Err(EngineError::InvalidCapture(format!(
-                    "esse áudio já está ligado a outra entrada ({})",
-                    user.input.info(0).title
-                )));
-            }
-            if inputs[src].audio_from.is_some() {
-                return Err(EngineError::InvalidCapture(
-                    "essa entrada já usa o áudio de outra".into(),
-                ));
-            }
-        }
-        // Desfaz o vínculo anterior.
-        if let Some(old) = inputs[target].audio_from.take()
-            && let Some(i) = index_of(&inputs, old)
         {
-            inputs[i].input.source_handle().controls.set_routed(false);
-        }
-        let own = inputs[target].input.source_handle();
-        let handle = match from {
-            None => own,
-            Some(from) => {
-                let i = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
-                let src = inputs[i].input.source_handle();
-                src.controls.set_routed(true);
-                src.audio.lock().clear();
-                inputs[target].audio_from = Some(from);
-                SourceHandle {
-                    video: own.video,
-                    audio: src.audio,
-                    controls: own.controls,
+            let mut inputs = self.inner.inputs.write();
+            let index_of =
+                |inputs: &[InputEntry], id: InputId| inputs.iter().position(|e| e.input.id() == id);
+            let target = index_of(&inputs, id).ok_or(EngineError::InputNotFound(id))?;
+            if let Some(from) = from {
+                let src = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
+                if inputs[src].audio_from.is_some() {
+                    return Err(EngineError::InvalidCapture(
+                        "essa entrada já usa o áudio de outra".into(),
+                    ));
+                }
+                if inputs.iter().any(|e| e.audio_from == Some(id)) {
+                    return Err(EngineError::InvalidCapture(
+                        "outras entradas usam o áudio desta; tire o vínculo delas antes".into(),
+                    ));
                 }
             }
-        };
-        handle.audio.lock().clear();
-        self.inner.mixer.add_source(id, handle);
+            inputs[target].audio_from = from;
+        }
+        self.inner.mixer.set_audio_link(id, from);
         Ok(())
     }
 
@@ -1248,24 +1226,16 @@ impl Engine {
     pub fn remove_input(&self, id: InputId) {
         // Quem usava o áudio desta entrada volta ao próprio; e se ela usava o
         // áudio de outra, a outra volta a soar sozinha.
-        let (users, source): (Vec<InputId>, Option<InputId>) = {
-            let inputs = self.inner.inputs.read();
-            let users = inputs
-                .iter()
-                .filter(|e| e.audio_from == Some(id))
-                .map(|e| e.input.id())
-                .collect();
-            let source = inputs
-                .iter()
-                .find(|e| e.input.id() == id)
-                .and_then(|e| e.audio_from);
-            (users, source)
-        };
+        let users: Vec<InputId> = self
+            .inner
+            .inputs
+            .read()
+            .iter()
+            .filter(|e| e.audio_from == Some(id))
+            .map(|e| e.input.id())
+            .collect();
         for user in users {
             let _ = self.set_audio_source(user, None);
-        }
-        if source.is_some() {
-            let _ = self.set_audio_source(id, None);
         }
         // MultiCorder dessa entrada para; itens dela saem da PlayList.
         let isos: Vec<IsoRecording> = {
@@ -1309,10 +1279,11 @@ impl Engine {
                     info.audio_from = Some(from);
                     info.has_audio = true;
                 }
-                info.audio_used_by = inputs
+                info.audio_users = inputs
                     .iter()
-                    .find(|u| u.audio_from == Some(info.id))
-                    .map(|u| u.input.id());
+                    .filter(|u| u.audio_from == Some(info.id))
+                    .map(|u| u.input.id())
+                    .collect();
                 info
             })
             .collect()

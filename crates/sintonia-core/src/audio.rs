@@ -190,9 +190,6 @@ pub struct AudioControls {
     pub follow_video: AtomicBool,
     /// Nível medido (pós-volume) para os medidores da interface.
     pub meter: LevelMeter,
-    /// O áudio desta fonte é usado por outra entrada (ex.: microfone de uma
-    /// câmera): o mixer não o soma por conta própria, para não duplicar.
-    pub routed: AtomicBool,
 }
 
 impl Default for AudioControls {
@@ -202,7 +199,6 @@ impl Default for AudioControls {
             muted: AtomicBool::new(false),
             follow_video: AtomicBool::new(true),
             meter: LevelMeter::default(),
-            routed: AtomicBool::new(false),
         }
     }
 }
@@ -218,14 +214,6 @@ impl AudioControls {
 
     pub fn set_muted(&self, muted: bool) {
         self.muted.store(muted, Ordering::Relaxed);
-    }
-
-    pub fn is_routed(&self) -> bool {
-        self.routed.load(Ordering::Relaxed)
-    }
-
-    pub fn set_routed(&self, routed: bool) {
-        self.routed.store(routed, Ordering::Relaxed);
     }
 
     pub fn follows_video(&self) -> bool {

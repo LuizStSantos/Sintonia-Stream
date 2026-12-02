@@ -346,7 +346,7 @@ impl FileInput {
             levels: controls.meter.levels(),
             device: None,
             audio_from: None,
-            audio_used_by: None,
+            audio_users: Vec::new(),
         }
     }
 }

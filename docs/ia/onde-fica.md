@@ -70,7 +70,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Lista de dispositivos (DeviceMonitor, duplicatas entre APIs) | `crates/sintonia-media/src/devices.rs` |
 | Ramos comuns de vídeo/áudio das entradas (RGBA, miniatura, áudio 48 kHz) | `crates/sintonia-media/src/branch.rs` |
 | Arquivo ou ao vivo atrás de uma interface só | `crates/sintonia-engine/src/source.rs` (`Source`) |
-| Câmera usando o áudio de outra entrada | `Engine::set_audio_source` + `AudioControls::routed` (`sintonia-core/src/audio.rs`) |
+| Câmera(s) usando o áudio de outra entrada (várias câmeras, um microfone, sem corte na troca) | `Engine::set_audio_source` → `Mixer::set_audio_link`; soma dos pesos em `plan_frame` (`audio_links`) e mistura em `AudioMixState::mix` (`sintonia-mixer/src/mixer.rs`); botão **Áudio N** na caixa: `panels/inputs.rs` |
 | Preview/Program, transições, FTB, mix de áudio | `crates/sintonia-mixer/src/mixer.rs` |
 | Camadas de overlay 1–4 (Output e só Preview, efeito por camada) | `crates/sintonia-mixer/src/mixer.rs` (`OverlayChannel`, `overlay_in/out/toggle`) |
 | Títulos como entradas (modelo + textos + fontes, animação ao entrar/sair) | `crates/sintonia-engine/src/overlays.rs` (`TitleEntry`); desenho: `crates/sintonia-overlay/src/title.rs` (`TitleInput`) |

@@ -6,7 +6,10 @@
 //!   (câmeras USB/virtuais, Blackmagic, NDI, microfones, gerador), áudio de uma
 //!   entrada usado por outra (câmera + microfone);
 //! - **mixer** (`sintonia-mixer`): Preview/Program, transições, T-bar, FTB;
-//! - **saídas** (`sintonia-output`): até 3 destinos de Stream e a Gravação;
+//! - **saídas** (`sintonia-output`): até 5 destinos de Stream e a Gravação;
+//! - **overlays e títulos** (`sintonia-overlay`): qualquer entrada nas 4 camadas de
+//!   overlay (efeito e tempo no ar por camada); títulos feitos com os modelos do
+//!   Composer são entradas, com texto editável e fontes de dados;
 //! - **automação**: auto play ao entrar no Program e auto pause ao sair (como no vMix).
 //!
 //! Todas as operações são thread-safe (`&self`) e rápidas; operações lentas
@@ -14,10 +17,12 @@
 
 mod engine;
 mod error;
+mod overlays;
 mod source;
 
 pub use engine::{Diagnostics, Engine, EngineSnapshot, MonitorInfo, free_space};
 pub use error::{EngineError, EngineResult};
+pub use overlays::TitleFields;
 
 // Reexporta os tipos de domínio para que a UI dependa só da engine + core.
 pub use sintonia_core as core;

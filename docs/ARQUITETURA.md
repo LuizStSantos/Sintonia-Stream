@@ -14,6 +14,8 @@
           (1 pipeline GStreamer por entrada)              (thread em tempo real)     (1 pipeline por saída)
                          │  SourceHandle                     ▲            │ ProgramTick          │
                          └─────── vídeo RGBA + áudio f32 ────┘            └──────────────────────┘
+                 sintonia-overlay ── títulos (modelos do Composer) desenhados em RGBA com
+                 (sem GStreamer/egui)  transparência, como mais uma entrada; fontes de dados
                                                      tudo usa os tipos de sintonia-core
 ```
 
@@ -30,10 +32,15 @@
    Uma entrada pode usar o áudio de outra (câmera + microfone): a engine registra
    no mixer o vídeo da câmera com o `AudioRing` do microfone, e o microfone é
    marcado como `routed` para não ser somado duas vezes.
+   **Títulos** (`sintonia-overlay::TitleInput`) são entradas sem GStreamer: uma
+   thread desenha o modelo do Composer (tiny-skia + ab_glyph) no `FrameSlot` só
+   quando algo muda (texto, relógio, letreiro, animação de entrada/saída).
 2. **Mixer** (`sintonia-mixer::Mixer`): a cada 1/fps segundos (relógio ideal, sem
    deriva) pega o quadro mais recente de cada fonte, compõe Preview e Program
-   (transição, FTB), mistura o áudio (áudio segue o vídeo, rampas anti-estalo) e
-   publica Preview/Program para a UI.
+   (transição, **camadas de overlay 1–4** por cima com o efeito de cada uma, FTB),
+   mistura o áudio (áudio segue o vídeo, rampas anti-estalo) e publica
+   Preview/Program para a UI. Overlays marcados só no Preview vão para o Output ao
+   fim da próxima transição (como no vMix).
 3. **Saídas** (`sintonia-output`): cada `ProgramTick` (quadro + áudio do mesmo
    intervalo, com PTS exato) é empurrado em `appsrc` → encoders → mux → destino.
 4. **UI** (`sintonia-ui`): a cada repintura lê um `EngineSnapshot` e envia texturas
@@ -49,6 +56,8 @@
 | `input-bus-N` / `output-bus` | EOS, loop, erros, estado | — |
 | `sintonia-automation` | auto play/pause (eventos do mixer) | — |
 | `output-finish` | finaliza gravações (EOS) em segundo plano | — |
+| `sintonia-titulo` (por título) | desenha o modelo quando muda | bloqueia o mixer |
+| `sintonia-dados` | busca as fontes de dados (HTTP/arquivo) e avança linhas | roda na UI |
 
 ## Decisões
 

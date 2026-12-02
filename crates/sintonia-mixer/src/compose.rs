@@ -50,6 +50,102 @@ fn rebuild(template: &VideoFrame, data: Vec<u8>) -> VideoFrame {
         .unwrap_or_else(|_| VideoFrame::black(template.width(), template.height()))
 }
 
+/// Sobrepõe `top` (RGBA com alfa, não pré-multiplicado) em `base` com
+/// intensidade `level` (0–1): camadas de overlay por cima do Program.
+pub fn overlay(base: &VideoFrame, top: &VideoFrame, level: f32) -> VideoFrame {
+    let level = (level.clamp(0.0, 1.0) * 256.0) as u32;
+    let mut out = base.data().to_vec();
+    if !base.same_size(top) || level == 0 {
+        return rebuild(base, out);
+    }
+    let rb = row_bytes(base);
+    out.par_chunks_mut(rb)
+        .zip(top.data().par_chunks(rb))
+        .for_each(|(o, t)| {
+            for (o, t) in o.chunks_exact_mut(4).zip(t.chunks_exact(4)) {
+                blend_px(o, t, level);
+            }
+        });
+    rebuild(base, out)
+}
+
+/// Mistura um pixel `t` (RGBA com alfa) sobre `o` com intensidade `level` (0–256).
+#[inline]
+fn blend_px(o: &mut [u8], t: &[u8], level: u32) {
+    let a = (u32::from(t[3]) * level) >> 8;
+    if a == 0 {
+        return;
+    }
+    if a >= 255 {
+        o[..3].copy_from_slice(&t[..3]);
+        o[3] = 255;
+        return;
+    }
+    let ia = 255 - a;
+    for c in 0..3 {
+        o[c] = ((u32::from(t[c]) * a + u32::from(o[c]) * ia + 127) / 255) as u8;
+    }
+    o[3] = (a + u32::from(o[3]) * ia / 255).min(255) as u8;
+}
+
+/// Camada de overlay entrando/saindo com o efeito `kind` no ponto `level`
+/// (0 = fora, 1 = inteira): Fade, Wipe (revela da esquerda), Slide (entra pela
+/// direita) ou Zoom (cresce do centro). Cut é o mesmo que Fade sem meio-termo.
+pub fn overlay_effect(
+    base: &VideoFrame,
+    top: &VideoFrame,
+    kind: TransitionKind,
+    level: f32,
+) -> VideoFrame {
+    if matches!(kind, TransitionKind::Cut | TransitionKind::Fade) || level >= 1.0 {
+        return overlay(base, top, level);
+    }
+    let mut out = base.data().to_vec();
+    if !base.same_size(top) || level <= 0.0 {
+        return rebuild(base, out);
+    }
+    let t = ease_in_out(level);
+    let (w, h) = (base.width() as usize, base.height() as usize);
+    let rb = row_bytes(base);
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    let src = top.data();
+    out.par_chunks_mut(rb).enumerate().for_each(|(y, row)| {
+        let sy = if kind == TransitionKind::Zoom {
+            let v = cy + (y as f32 + 0.5 - cy) / t;
+            if v < 0.0 || v >= h as f32 {
+                return;
+            }
+            v as usize
+        } else {
+            y
+        };
+        let src_row = &src[sy * rb..(sy + 1) * rb];
+        let (x0, x1) = match kind {
+            TransitionKind::Wipe => (0, ((w as f32 * t).round() as usize).min(w)),
+            TransitionKind::Slide => (((1.0 - t) * w as f32).round() as usize, w),
+            _ => (0, w),
+        };
+        let offset = if kind == TransitionKind::Slide { x0 } else { 0 };
+        for x in x0.min(w)..x1 {
+            let sx = if kind == TransitionKind::Zoom {
+                let v = cx + (x as f32 + 0.5 - cx) / t;
+                if v < 0.0 || v >= w as f32 {
+                    continue;
+                }
+                v as usize
+            } else {
+                x - offset
+            };
+            blend_px(
+                &mut row[x * 4..x * 4 + 4],
+                &src_row[sx * 4..sx * 4 + 4],
+                256,
+            );
+        }
+    });
+    rebuild(base, out)
+}
+
 /// Dissolve cruzado: `a * (1 - t) + b * t`.
 pub fn blend(a: &VideoFrame, b: &VideoFrame, t: f32) -> VideoFrame {
     let w = (t.clamp(0.0, 1.0) * 256.0) as u16;
@@ -162,6 +258,60 @@ mod tests {
         for kind in TransitionKind::ALL {
             assert!(Arc::ptr_eq(&compose(kind, &a, &b, 0.0), &a));
             assert!(Arc::ptr_eq(&compose(kind, &a, &b, 1.0), &b));
+        }
+    }
+
+    #[test]
+    fn overlay_respects_alpha_and_level() {
+        let base = VideoFrame::solid(4, 2, BLUE);
+        // Metade transparente, metade opaca.
+        let mut data = Vec::new();
+        for i in 0..8 {
+            data.extend_from_slice(if i % 2 == 0 { &[255, 0, 0, 0] } else { &RED });
+        }
+        let top = VideoFrame::new(4, 2, data).expect("quadro");
+        let out = overlay(&base, &top, 1.0);
+        assert_eq!(out.pixel(0, 0), Some(BLUE));
+        assert_eq!(out.pixel(1, 0), Some(RED));
+        // Meio fade: metade de cada cor.
+        let half = overlay(&base, &top, 0.5);
+        let [r, _, b, a] = half.pixel(1, 0).expect("pixel");
+        assert!(
+            (126..=129).contains(&r) && (126..=129).contains(&b),
+            "{r} {b}"
+        );
+        assert_eq!(a, 255);
+        // Tamanhos diferentes: fica a base.
+        let other = VideoFrame::solid(2, 2, RED);
+        assert_eq!(overlay(&base, &other, 1.0).pixel(0, 0), Some(BLUE));
+    }
+
+    #[test]
+    fn overlay_effects_reveal_part_of_the_layer() {
+        let base = VideoFrame::solid(16, 8, BLUE);
+        let top = VideoFrame::solid(16, 8, RED);
+        // Wipe pela metade: esquerda com a camada, direita sem.
+        let wipe = overlay_effect(&base, &top, TransitionKind::Wipe, 0.5);
+        assert_eq!(wipe.pixel(1, 4), Some(RED));
+        assert_eq!(wipe.pixel(14, 4), Some(BLUE));
+        // Slide pela metade: entra pela direita.
+        let slide = overlay_effect(&base, &top, TransitionKind::Slide, 0.5);
+        assert_eq!(slide.pixel(1, 4), Some(BLUE));
+        assert_eq!(slide.pixel(14, 4), Some(RED));
+        // Zoom pela metade: centro coberto, cantos não.
+        let zoom = overlay_effect(&base, &top, TransitionKind::Zoom, 0.5);
+        assert_eq!(zoom.pixel(8, 4), Some(RED));
+        assert_eq!(zoom.pixel(0, 0), Some(BLUE));
+        // Inteira em qualquer efeito.
+        for kind in TransitionKind::ALL {
+            assert_eq!(
+                overlay_effect(&base, &top, kind, 1.0).pixel(0, 0),
+                Some(RED)
+            );
+            assert_eq!(
+                overlay_effect(&base, &top, kind, 0.0).pixel(0, 0),
+                Some(BLUE)
+            );
         }
     }
 

@@ -20,6 +20,7 @@ mod app;
 mod dialogs;
 mod icons;
 mod menu;
+mod overlay;
 mod panels;
 mod picker;
 mod platform;

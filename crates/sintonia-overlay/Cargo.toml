@@ -1,0 +1,26 @@
+[package]
+name = "sintonia-overlay"
+description = "Overlays do Sintonia Stream: renderização dos modelos do Composer e fontes de dados"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sintonia-core.workspace = true
+ab_glyph.workspace = true
+chrono.workspace = true
+crossbeam-channel.workspace = true
+csv.workspace = true
+image = { workspace = true, features = ["jpeg"] }
+parking_lot.workspace = true
+quick-xml.workspace = true
+serde_json.workspace = true
+tiny-skia.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+
+[lints]
+workspace = true

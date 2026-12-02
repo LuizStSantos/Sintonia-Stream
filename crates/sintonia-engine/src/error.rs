@@ -42,6 +42,12 @@ pub enum EngineError {
     #[error("{0}")]
     InvalidCapture(String),
 
+    #[error("modelo de título {0} não encontrado (foi apagado no Composer?)")]
+    ModelNotFound(u32),
+
+    #[error("não foi possível criar o título: {0}")]
+    Title(#[source] std::io::Error),
+
     #[error("{0}")]
     Multiple(String),
 }

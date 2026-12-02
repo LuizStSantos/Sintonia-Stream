@@ -1,0 +1,702 @@
+//! Overlays (grafismos): modelos do Composer, camadas, animações, campos e
+//! fontes de dados — os mesmos parâmetros do composer do NoAr.
+//!
+//! Posições e tamanhos ficam em **% do quadro** (independentes da resolução);
+//! tamanhos de fonte e raios em **% da altura**. Um modelo é desenhado pela crate
+//! `sintonia-overlay` e entra numa das [`OVERLAY_CHANNELS`] camadas por cima do Output.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Camadas de overlay por cima do Output (1 fica embaixo, 4 por cima).
+pub const OVERLAY_CHANNELS: usize = 4;
+/// Limites das fontes de dados (iguais aos do NoAr).
+pub const MAX_RECORDS: usize = 200;
+pub const MAX_COLUMNS: usize = 64;
+pub const MAX_VALUE_CHARS: usize = 1000;
+
+/// Cor RGBA (0–255), sem pré-multiplicar.
+pub type Rgba = [u8; 4];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerKind {
+    #[default]
+    Text,
+    Image,
+    /// Retângulo, retângulo arredondado ou elipse.
+    Box,
+    Clock,
+}
+
+impl LayerKind {
+    pub const ALL: [Self; 4] = [Self::Text, Self::Image, Self::Box, Self::Clock];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Text => "Texto",
+            Self::Image => "Imagem",
+            Self::Box => "Caixa",
+            Self::Clock => "Relógio",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    #[default]
+    Rectangle,
+    Rounded,
+    Ellipse,
+}
+
+impl Shape {
+    pub const ALL: [Self; 3] = [Self::Rectangle, Self::Rounded, Self::Ellipse];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Rectangle => "Retângulo",
+            Self::Rounded => "Arredondado",
+            Self::Ellipse => "Elipse",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+impl TextAlign {
+    pub const ALL: [Self; 3] = [Self::Left, Self::Center, Self::Right];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Left => "Esquerda",
+            Self::Center => "Centro",
+            Self::Right => "Direita",
+        }
+    }
+}
+
+/// Fonte do texto (as mesmas da interface do Sintonia, embutidas no app).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum FontFamily {
+    #[default]
+    Sans,
+    Grotesk,
+    Mono,
+}
+
+impl FontFamily {
+    pub const ALL: [Self; 3] = [Self::Sans, Self::Grotesk, Self::Mono];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Sans => "IBM Plex Sans",
+            Self::Grotesk => "Space Grotesk",
+            Self::Mono => "IBM Plex Mono",
+        }
+    }
+}
+
+/// Animação de entrada/saída de uma camada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Animation {
+    None,
+    #[default]
+    Fade,
+    SlideLeft,
+    SlideRight,
+    SlideUp,
+    SlideDown,
+    Wipe,
+    Scale,
+}
+
+impl Animation {
+    pub const ALL: [Self; 8] = [
+        Self::None,
+        Self::Fade,
+        Self::SlideLeft,
+        Self::SlideRight,
+        Self::SlideUp,
+        Self::SlideDown,
+        Self::Wipe,
+        Self::Scale,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::None => "Nenhuma",
+            Self::Fade => "Fade",
+            Self::SlideLeft => "Deslizar da esquerda",
+            Self::SlideRight => "Deslizar da direita",
+            Self::SlideUp => "Deslizar de baixo",
+            Self::SlideDown => "Deslizar de cima",
+            Self::Wipe => "Wipe",
+            Self::Scale => "Escala",
+        }
+    }
+}
+
+/// Texto rolante (letreiro).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ScrollDirection {
+    #[default]
+    Static,
+    /// Da direita para a esquerda (o mais comum).
+    RightToLeft,
+    LeftToRight,
+}
+
+impl ScrollDirection {
+    pub const ALL: [Self; 3] = [Self::Static, Self::RightToLeft, Self::LeftToRight];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Static => "Estático",
+            Self::RightToLeft => "Direita → esquerda",
+            Self::LeftToRight => "Esquerda → direita",
+        }
+    }
+}
+
+/// Uma camada de um modelo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayLayer {
+    pub id: u32,
+    pub name: String,
+    pub kind: LayerKind,
+    pub visible: bool,
+    /// Posição e tamanho em % do quadro (0–100).
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// 0–1.
+    pub opacity: f32,
+    /// Texto (pode ter campos `{nome}`).
+    pub text: String,
+    pub font: FontFamily,
+    /// Tamanho da fonte em % da altura do quadro.
+    pub font_size: f32,
+    pub bold: bool,
+    pub color: Rgba,
+    pub align: TextAlign,
+    /// Preenchimento (caixa, ou fundo do texto).
+    pub fill: Option<Rgba>,
+    pub shape: Shape,
+    /// Raio dos cantos (% da altura do quadro).
+    pub radius: f32,
+    /// Imagem (PNG/JPG) para camadas de imagem; pode ser um campo `{logo}`.
+    pub image: Option<PathBuf>,
+    /// Formato do relógio (`%H:%M`, `%H:%M:%S`, `%d/%m/%Y`...).
+    pub clock_format: String,
+    pub scroll: ScrollDirection,
+    /// Velocidade da rolagem em pixels de saída por segundo.
+    pub scroll_speed: f32,
+    /// Espaço entre repetições da rolagem (pixels de saída).
+    pub scroll_gap: f32,
+    pub anim_in: Animation,
+    pub anim_out: Animation,
+    pub anim_ms: u32,
+    pub delay_ms: u32,
+}
+
+impl Default for OverlayLayer {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: "Camada".into(),
+            kind: LayerKind::Text,
+            visible: true,
+            x: 10.0,
+            y: 70.0,
+            width: 40.0,
+            height: 10.0,
+            opacity: 1.0,
+            text: "Texto".into(),
+            font: FontFamily::Sans,
+            font_size: 4.0,
+            bold: false,
+            color: [0xF0, 0xF1, 0xF3, 0xFF],
+            align: TextAlign::Left,
+            fill: None,
+            shape: Shape::Rectangle,
+            radius: 0.0,
+            image: None,
+            clock_format: "%H:%M".into(),
+            scroll: ScrollDirection::Static,
+            scroll_speed: 80.0,
+            scroll_gap: 80.0,
+            anim_in: Animation::Fade,
+            anim_out: Animation::Fade,
+            anim_ms: 400,
+            delay_ms: 0,
+        }
+    }
+}
+
+impl OverlayLayer {
+    /// Camada nova de um tipo, com valores razoáveis.
+    pub fn new(id: u32, kind: LayerKind) -> Self {
+        let base = Self {
+            id,
+            kind,
+            ..Self::default()
+        };
+        match kind {
+            LayerKind::Text => Self {
+                name: format!("Texto {id}"),
+                ..base
+            },
+            LayerKind::Image => Self {
+                name: format!("Imagem {id}"),
+                text: String::new(),
+                x: 80.0,
+                y: 6.0,
+                width: 12.0,
+                height: 12.0,
+                ..base
+            },
+            LayerKind::Box => Self {
+                name: format!("Caixa {id}"),
+                text: String::new(),
+                fill: Some([0xE4, 0x37, 0x2B, 0xFF]),
+                ..base
+            },
+            LayerKind::Clock => Self {
+                name: format!("Relógio {id}"),
+                text: String::new(),
+                x: 4.0,
+                y: 5.0,
+                width: 12.0,
+                height: 6.0,
+                font: FontFamily::Mono,
+                fill: Some([0x14, 0x16, 0x1A, 0xCC]),
+                align: TextAlign::Center,
+                ..base
+            },
+        }
+    }
+}
+
+/// Liga um campo `{nome}` de uma entrada de título a uma coluna de uma fonte de
+/// dados. O valor vem da **linha selecionada** da fonte (como no vMix), que o
+/// operador troca no gerenciador de fontes (◀ ▶ ou avanço automático).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct FieldBinding {
+    pub source: u32,
+    pub column: String,
+}
+
+/// Um modelo do Composer (o "desenho" de um título). Vira uma entrada do tipo
+/// Título em "Adicionar entrada"; o texto de cada entrada é editado no Editor de título.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayModel {
+    pub id: u32,
+    pub name: String,
+    pub group: String,
+    pub layers: Vec<OverlayLayer>,
+}
+
+impl Default for OverlayModel {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: "Novo modelo".into(),
+            group: String::new(),
+            layers: Vec::new(),
+        }
+    }
+}
+
+impl OverlayModel {
+    /// Campos `{nome}` usados nos textos e imagens, sem repetir, na ordem.
+    pub fn fields(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for layer in &self.layers {
+            let mut texts = vec![layer.text.as_str()];
+            if let Some(img) = layer.image.as_ref().and_then(|p| p.to_str()) {
+                texts.push(img);
+            }
+            for t in texts {
+                for f in fields_in(t) {
+                    if !out.contains(&f) {
+                        out.push(f);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Próximo id livre para uma camada.
+    pub fn next_layer_id(&self) -> u32 {
+        self.layers.iter().map(|l| l.id).max().unwrap_or(0) + 1
+    }
+}
+
+/// Campos `{nome}` de um texto (letras, números, `_` e `-`).
+pub fn fields_in(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('}') else { break };
+        let name = &after[..end];
+        if !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+            && !out.iter().any(|f: &String| f == name)
+        {
+            out.push(name.to_owned());
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Troca `{campo}` pelos valores; campos sem valor ficam vazios.
+pub fn fill_fields(text: &str, values: &HashMap<String, String>) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('}') {
+            Some(end) if fields_in(&rest[start..start + end + 2]).len() == 1 => {
+                let name = &after[..end];
+                if let Some(v) = values.get(name) {
+                    out.push_str(v);
+                }
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Tipo e endereço de uma fonte de dados.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum DataSourceKind {
+    /// CSV por endereço público (inclui link do Google Sheets) ou colado.
+    Csv { url: String, text: String },
+    /// Feed RSS ou Atom.
+    Rss { url: String },
+    /// JSON por HTTP; `pointer` (JSON Pointer) escolhe a lista de registros.
+    Json { url: String, pointer: String },
+}
+
+impl DataSourceKind {
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Csv { .. } => "CSV / Google Sheets",
+            Self::Rss { .. } => "RSS / Atom",
+            Self::Json { .. } => "JSON (HTTP)",
+        }
+    }
+
+    pub const fn short(&self) -> &'static str {
+        match self {
+            Self::Csv { .. } => "CSV",
+            Self::Rss { .. } => "RSS",
+            Self::Json { .. } => "JSON",
+        }
+    }
+}
+
+/// Uma fonte de dados configurada.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DataSourceConfig {
+    pub id: u32,
+    pub name: String,
+    pub kind: DataSourceKind,
+    /// Atualizar a cada N segundos (0 = só manualmente).
+    pub refresh_secs: u32,
+    /// Ir para a próxima linha sozinho a cada N segundos (0 = desligado).
+    #[serde(default)]
+    pub auto_next_secs: u32,
+}
+
+/// Registros de uma fonte: colunas e linhas (todas com as mesmas colunas).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Records {
+    pub columns: Vec<String>,
+    pub rows: Vec<Vec<String>>,
+}
+
+impl Records {
+    /// Valor de uma coluna num registro.
+    pub fn value(&self, record: usize, column: &str) -> Option<&str> {
+        let c = self.columns.iter().position(|n| n == column)?;
+        self.rows.get(record)?.get(c).map(String::as_str)
+    }
+}
+
+/// Estado de uma fonte de dados para a interface.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DataSourceStatus {
+    pub records: std::sync::Arc<Records>,
+    /// Linha selecionada (é dela que os títulos ligados tiram o texto).
+    pub selected_row: usize,
+    /// Há quantos segundos foi a última atualização com sucesso.
+    pub updated_ago_secs: Option<u64>,
+    pub error: Option<String>,
+    /// Buscando agora.
+    pub loading: bool,
+}
+
+/// Valores dos campos de um título: os ligados a uma fonte vêm da linha
+/// selecionada dela; os outros, do que o operador digitou.
+pub fn title_values(
+    fields: &[String],
+    typed: &BTreeMap<String, String>,
+    bindings: &BTreeMap<String, FieldBinding>,
+    records: impl Fn(u32) -> Option<(std::sync::Arc<Records>, usize)>,
+) -> HashMap<String, String> {
+    fields
+        .iter()
+        .map(|field| {
+            let bound = bindings.get(field).and_then(|b| {
+                let (r, row) = records(b.source)?;
+                r.value(row, &b.column).map(str::to_owned)
+            });
+            let value = bound
+                .or_else(|| typed.get(field).cloned())
+                .unwrap_or_default();
+            (field.clone(), value)
+        })
+        .collect()
+}
+
+/// Efeito de uma camada de overlay ao entrar (e, ao contrário, ao sair).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlayChannelConfig {
+    pub effect: crate::TransitionKind,
+    /// Duração do efeito (ms).
+    pub effect_ms: u32,
+    /// Tempo no ar antes de sair sozinha (s; 0 = até tirar).
+    pub duration_secs: u32,
+}
+
+impl Default for OverlayChannelConfig {
+    fn default() -> Self {
+        Self {
+            effect: crate::TransitionKind::Fade,
+            effect_ms: 500,
+            duration_secs: 0,
+        }
+    }
+}
+
+impl OverlayChannelConfig {
+    pub fn transition(&self) -> crate::TransitionConfig {
+        crate::TransitionConfig::new(self.effect, self.effect_ms)
+    }
+}
+
+/// Modelos e fontes salvos nas configurações.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlaySettings {
+    /// Configuração das camadas de overlay 1 a 4.
+    pub channels: [OverlayChannelConfig; OVERLAY_CHANNELS],
+    pub models: Vec<OverlayModel>,
+    pub sources: Vec<DataSourceConfig>,
+}
+
+impl Default for OverlaySettings {
+    /// Começa com dois exemplos (terço inferior e relógio), que podem ser apagados.
+    fn default() -> Self {
+        Self {
+            channels: [OverlayChannelConfig::default(); OVERLAY_CHANNELS],
+            models: vec![example_lower_third(), example_clock()],
+            sources: Vec::new(),
+        }
+    }
+}
+
+impl OverlaySettings {
+    pub fn next_model_id(&self) -> u32 {
+        self.models.iter().map(|m| m.id).max().unwrap_or(0) + 1
+    }
+
+    pub fn next_source_id(&self) -> u32 {
+        self.sources.iter().map(|s| s.id).max().unwrap_or(0) + 1
+    }
+
+    pub fn model(&self, id: u32) -> Option<&OverlayModel> {
+        self.models.iter().find(|m| m.id == id)
+    }
+}
+
+fn example_lower_third() -> OverlayModel {
+    let bar = OverlayLayer {
+        name: "Faixa vermelha".into(),
+        x: 6.0,
+        y: 70.0,
+        width: 1.0,
+        height: 15.0,
+        anim_in: Animation::SlideLeft,
+        ..OverlayLayer::new(1, LayerKind::Box)
+    };
+    let panel = OverlayLayer {
+        name: "Fundo".into(),
+        x: 7.0,
+        y: 70.0,
+        width: 42.0,
+        height: 15.0,
+        fill: Some([0xF0, 0xF1, 0xF3, 0xF5]),
+        anim_in: Animation::SlideLeft,
+        ..OverlayLayer::new(2, LayerKind::Box)
+    };
+    let name = OverlayLayer {
+        name: "Nome".into(),
+        text: "{nome}".into(),
+        x: 8.5,
+        y: 71.5,
+        width: 39.0,
+        height: 7.0,
+        font_size: 5.0,
+        bold: true,
+        color: [0x14, 0x16, 0x1A, 0xFF],
+        delay_ms: 150,
+        ..OverlayLayer::new(3, LayerKind::Text)
+    };
+    let role = OverlayLayer {
+        name: "Cargo".into(),
+        text: "{cargo}".into(),
+        x: 8.5,
+        y: 78.0,
+        width: 39.0,
+        height: 5.5,
+        font_size: 3.2,
+        color: [0x46, 0x4B, 0x54, 0xFF],
+        delay_ms: 250,
+        ..OverlayLayer::new(4, LayerKind::Text)
+    };
+    OverlayModel {
+        id: 1,
+        name: "Terço inferior".into(),
+        group: "Exemplos".into(),
+        layers: vec![bar, panel, name, role],
+    }
+}
+
+fn example_clock() -> OverlayModel {
+    OverlayModel {
+        id: 2,
+        name: "Relógio".into(),
+        group: "Exemplos".into(),
+        layers: vec![OverlayLayer {
+            name: "Hora".into(),
+            font_size: 3.6,
+            ..OverlayLayer::new(1, LayerKind::Clock)
+        }],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_and_fills_fields() {
+        assert_eq!(
+            fields_in("{nome} · {cargo} e {nome}"),
+            vec!["nome", "cargo"]
+        );
+        assert!(fields_in("sem campos {").is_empty());
+        assert!(fields_in("{ com espaço }").is_empty());
+        let mut v = HashMap::new();
+        v.insert("nome".to_owned(), "Ana".to_owned());
+        assert_eq!(fill_fields("{nome} · {cargo}", &v), "Ana · ");
+        assert_eq!(fill_fields("chave {sem fim", &v), "chave {sem fim");
+        assert_eq!(fill_fields("{ nada }", &v), "{ nada }");
+    }
+
+    #[test]
+    fn example_models_have_fields() {
+        let s = OverlaySettings::default();
+        let lower = s.model(1).expect("terço inferior");
+        assert_eq!(lower.fields(), vec!["nome", "cargo"]);
+        assert_eq!(lower.next_layer_id(), 5);
+        assert_eq!(s.next_model_id(), 3);
+    }
+
+    #[test]
+    fn title_values_from_selected_row_or_typed() {
+        let model = example_lower_third();
+        let fields = model.fields();
+        let mut bindings = BTreeMap::new();
+        bindings.insert(
+            "nome".to_owned(),
+            FieldBinding {
+                source: 9,
+                column: "nome".into(),
+            },
+        );
+        let recs = std::sync::Arc::new(Records {
+            columns: vec!["nome".into()],
+            rows: vec![vec!["Ana".into()], vec!["Carlos".into()]],
+        });
+        let lookup = |id: u32| (id == 9).then(|| (std::sync::Arc::clone(&recs), 1));
+        let mut typed = BTreeMap::new();
+        typed.insert("nome".to_owned(), "ignorado".to_owned());
+        typed.insert("cargo".to_owned(), "Economista".to_owned());
+        let v = title_values(&fields, &typed, &bindings, lookup);
+        assert_eq!(v.get("nome").map(String::as_str), Some("Carlos"));
+        assert_eq!(v.get("cargo").map(String::as_str), Some("Economista"));
+        // Fonte sem dados: cai no que foi digitado.
+        let v = title_values(&fields, &typed, &bindings, |_| None);
+        assert_eq!(v.get("nome").map(String::as_str), Some("ignorado"));
+    }
+
+    #[test]
+    fn old_settings_get_channel_defaults() {
+        let s: OverlaySettings = toml::from_str("models = []").expect("toml");
+        assert_eq!(s.channels[3], OverlayChannelConfig::default());
+    }
+
+    #[test]
+    fn records_lookup() {
+        let r = Records {
+            columns: vec!["nome".into(), "cargo".into()],
+            rows: vec![vec!["Ana".into(), "Secretária".into()]],
+        };
+        assert_eq!(r.value(0, "cargo"), Some("Secretária"));
+        assert_eq!(r.value(1, "cargo"), None);
+        assert_eq!(r.value(0, "x"), None);
+    }
+
+    #[test]
+    fn settings_roundtrip_toml() {
+        let s = OverlaySettings::default();
+        let text = toml::to_string(&s).expect("toml");
+        let back: OverlaySettings = toml::from_str(&text).expect("volta");
+        assert_eq!(s, back);
+    }
+}

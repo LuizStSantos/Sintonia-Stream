@@ -27,17 +27,19 @@ pub(crate) enum AddTab {
     Ndi,
     Stream,
     Audio,
+    Titulo,
     Gerador,
 }
 
 impl AddTab {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Arquivo,
         Self::Camera,
         Self::Blackmagic,
         Self::Ndi,
         Self::Stream,
         Self::Audio,
+        Self::Titulo,
         Self::Gerador,
     ];
 
@@ -49,6 +51,7 @@ impl AddTab {
             Self::Ndi => "NDI",
             Self::Stream => "Stream / URL",
             Self::Audio => "Microfone / Áudio",
+            Self::Titulo => "Título",
             Self::Gerador => "Gerador",
         }
     }
@@ -61,6 +64,7 @@ impl AddTab {
             Self::Ndi => "fontes NDI na rede local",
             Self::Stream => "SRT, RTMP, RTSP, HLS, HTTP e UDP",
             Self::Audio => "entrada P2, microfone USB, placa de som, ASIO",
+            Self::Titulo => "terço inferior, relógio, letreiro… feitos no Composer",
             Self::Gerador => "barras de cor e tom de teste",
         }
     }
@@ -73,6 +77,7 @@ impl AddTab {
             Self::Ndi => kind_icon(InputKind::Ndi),
             Self::Stream => kind_icon(InputKind::Stream),
             Self::Audio => kind_icon(InputKind::AudioDevice),
+            Self::Titulo => kind_icon(InputKind::Title),
             Self::Gerador => kind_icon(InputKind::Generator),
         }
     }
@@ -83,7 +88,7 @@ impl AddTab {
             Self::Blackmagic => Some(DeviceCategory::Blackmagic),
             Self::Ndi => Some(DeviceCategory::Ndi),
             Self::Audio => Some(DeviceCategory::Audio),
-            Self::Arquivo | Self::Gerador | Self::Stream => None,
+            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo => None,
         }
     }
 
@@ -107,7 +112,7 @@ impl AddTab {
                 "Nenhum dispositivo de áudio encontrado. Conecte o microfone (P2 ou USB) ou \
                  a interface de áudio."
             }
-            Self::Arquivo | Self::Gerador | Self::Stream => "",
+            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo => "",
         }
     }
 }
@@ -135,6 +140,8 @@ pub(crate) struct AddInputDialog {
     ndi_addr: String,
     /// A descoberta NDI já foi reiniciada ao abrir a aba (uma vez por janela).
     ndi_kicked: bool,
+    /// Modelo do Composer escolhido na aba Título.
+    title_model: Option<u32>,
 }
 
 /// Exemplos da aba Stream / URL: (rótulo, endereço).
@@ -164,6 +171,7 @@ impl AddInputDialog {
             ndi_name: String::new(),
             ndi_addr: String::new(),
             ndi_kicked: false,
+            title_model: None,
         }
     }
 
@@ -248,7 +256,7 @@ impl AddInputDialog {
     fn request(&self) -> Option<CaptureRequest> {
         let title = Some(self.title.trim().to_owned()).filter(|t| !t.is_empty());
         let request = match self.tab {
-            AddTab::Arquivo => return None,
+            AddTab::Arquivo | AddTab::Titulo => return None,
             AddTab::Gerador => CaptureRequest {
                 video: (self.generator != Generator::Tone).then_some(VideoChoice::ColorBars),
                 audio: if self.generator == Generator::Bars {
@@ -439,6 +447,7 @@ impl AddInputDialog {
                 self.title_row(ui, "Gerador");
             }
             AddTab::Stream => self.stream_tab(ui, app),
+            AddTab::Titulo => self.title_tab(ui, app, keep),
             AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi | AddTab::Audio => {
                 // NDI: a descoberta pode demorar ou "dormir"; ao abrir a aba sem
                 // nenhuma fonte, procura de novo uma vez.
@@ -809,6 +818,76 @@ impl AddInputDialog {
         });
     }
 
+    /// Aba Título: os modelos do Composer (cada título é uma entrada).
+    fn title_tab(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
+        let models = app.engine.overlay_settings().models;
+        if self
+            .title_model
+            .is_none_or(|id| !models.iter().any(|m| m.id == id))
+        {
+            self.title_model = models.first().map(|m| m.id);
+        }
+        ui.label(
+            RichText::new(
+                "Escolha o modelo. O texto de cada título se edita no Editor de título \
+                 (botão direito na entrada) e pode vir de uma fonte de dados.",
+            )
+            .color(color::text_dim()),
+        );
+        ui.add_space(10.0);
+        egui::ScrollArea::vertical()
+            .id_salt("modelos-titulo")
+            .max_height((ui.available_height() - 60.0).max(120.0))
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if models.is_empty() {
+                    ui.label(
+                        RichText::new("Nenhum modelo: crie um no Composer.")
+                            .color(color::text_dim()),
+                    );
+                }
+                for m in &models {
+                    let selected = self.title_model == Some(m.id);
+                    let row = crate::overlay::list_row(
+                        ui,
+                        selected,
+                        Some(Icon::TextT),
+                        &m.name,
+                        &m.group,
+                        false,
+                    );
+                    if row.clicked() {
+                        self.title_model = Some(m.id);
+                    }
+                    if row.double_clicked() {
+                        self.add_title(app, keep);
+                    }
+                }
+            });
+        ui.add_space(8.0);
+        if ui
+            .button("Abrir o Composer (criar ou editar modelos)…")
+            .clicked()
+        {
+            *keep = false;
+            let model = self.title_model;
+            app.open_composer(model);
+        }
+    }
+
+    fn add_title(&mut self, app: &mut SintoniaApp, keep: &mut bool) {
+        let Some(model) = self.title_model else {
+            return;
+        };
+        match app.engine.add_title_input(model) {
+            Ok(id) => {
+                *keep = false;
+                app.open_title_editor(id);
+            }
+            Err(e) => app.toasts.error(format!("Título: {e}")),
+        }
+    }
+
     fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
         ui.horizontal(|ui| {
             let pending = app.engine.capture_pending();
@@ -817,11 +896,27 @@ impl AddInputDialog {
             } else {
                 match self.tab {
                     AddTab::Arquivo => "Atalho: Ctrl+O abre a escolha de arquivos.".to_owned(),
+                    AddTab::Titulo => {
+                        "Depois coloque o título numa camada pelos botões 1–4 da caixa dele."
+                            .to_owned()
+                    }
                     _ => "A entrada aparece na lista assim que o sinal chegar.".to_owned(),
                 }
             };
             ui.label(RichText::new(hint).color(color::text_dim()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.tab == AddTab::Titulo {
+                    let add = ui.add_enabled_ui(self.title_model.is_some(), |ui| {
+                        primary_button(ui, "Adicionar")
+                    });
+                    if add.inner.clicked() {
+                        self.add_title(app, keep);
+                    }
+                    if secondary_button(ui, "Cancelar").clicked() {
+                        *keep = false;
+                    }
+                    return;
+                }
                 let request = self.request();
                 let add =
                     ui.add_enabled_ui(request.is_some(), |ui| primary_button(ui, "Adicionar"));

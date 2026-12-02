@@ -101,9 +101,12 @@ fn image_input_shows_frame() -> anyhow::Result<()> {
         .video
         .latest()
         .is_some()));
-    // Imagem quadrada em projeto 16:9 → barras laterais pretas (letterbox).
+    // Imagem quadrada em projeto 16:9 → barras laterais transparentes, para o
+    // PNG poder ir para uma camada de overlay sem tarja preta.
     let frame = handle.video.latest().expect("quadro");
-    assert_eq!(frame.pixel(2, 90), Some([0, 0, 0, 255]));
+    assert_eq!(frame.pixel(2, 90), Some([0, 0, 0, 0]));
+    let mut middle = (0..frame.height()).filter_map(|y| frame.pixel(frame.width() / 2, y));
+    assert!(middle.any(|p| p[3] > 0), "a imagem deve aparecer no meio");
     drop(input);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

@@ -32,6 +32,19 @@ impl Picker {
         });
     }
 
+    /// Escolha de uma imagem (camadas de imagem do Composer).
+    pub(crate) fn pick_image(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, || {
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title("Escolher imagem")
+                .add_filter("Imagem", &["png", "jpg", "jpeg"])
+                .add_filter("Todos os arquivos", &["*"]);
+            pollster::block_on(dialog.pick_file())
+                .map(|f| vec![f.path().to_path_buf()])
+                .unwrap_or_default()
+        });
+    }
+
     /// Escolha de uma pasta.
     pub(crate) fn pick_folder(&mut self, ctx: &egui::Context, title: &str, start: &Path) {
         let title = title.to_owned();

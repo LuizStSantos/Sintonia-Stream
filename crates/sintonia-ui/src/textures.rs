@@ -17,6 +17,10 @@ pub(crate) struct TextureCache {
     preview: Option<FrameTexture>,
     program: Option<FrameTexture>,
     thumbs: HashMap<InputId, FrameTexture>,
+    /// Janelas de monitor das entradas (quadro em tamanho cheio).
+    monitors: HashMap<InputId, FrameTexture>,
+    /// Desenho do Composer (com transparência).
+    composer: Option<FrameTexture>,
 }
 
 fn upload(
@@ -24,6 +28,16 @@ fn upload(
     slot: &mut Option<FrameTexture>,
     name: &str,
     frame: Option<(u64, Arc<VideoFrame>)>,
+) {
+    upload_with(ctx, slot, name, frame, false);
+}
+
+fn upload_with(
+    ctx: &egui::Context,
+    slot: &mut Option<FrameTexture>,
+    name: &str,
+    frame: Option<(u64, Arc<VideoFrame>)>,
+    straight_alpha: bool,
 ) {
     let Some((seq, frame)) = frame else {
         *slot = None;
@@ -33,8 +47,13 @@ fn upload(
         return;
     }
     let size = [frame.width() as usize, frame.height() as usize];
-    // Os quadros são opacos: RGBA "pré-multiplicado" == RGBA comum (sem conversão).
-    let image = ColorImage::from_rgba_premultiplied(size, frame.data());
+    // Quadros de vídeo são opacos (ou transparentes com cor zero): RGBA
+    // "pré-multiplicado" == RGBA comum, sem conversão. Grafismos têm meio-alfa.
+    let image = if straight_alpha {
+        ColorImage::from_rgba_unmultiplied(size, frame.data())
+    } else {
+        ColorImage::from_rgba_premultiplied(size, frame.data())
+    };
     match slot {
         Some(t) => {
             t.handle.set(image, TextureOptions::LINEAR);
@@ -79,9 +98,45 @@ impl TextureCache {
         }
     }
 
-    /// Remove miniaturas de entradas que não existem mais.
+    pub(crate) fn update_monitor(
+        &mut self,
+        ctx: &egui::Context,
+        id: InputId,
+        f: Option<(u64, Arc<VideoFrame>)>,
+    ) {
+        let mut slot = self.monitors.remove(&id);
+        upload(ctx, &mut slot, &format!("monitor-{}", id.raw()), f);
+        if let Some(t) = slot {
+            self.monitors.insert(id, t);
+        }
+    }
+
+    pub(crate) fn update_composer(
+        &mut self,
+        ctx: &egui::Context,
+        f: Option<(u64, Arc<VideoFrame>)>,
+    ) {
+        if f.is_some() {
+            upload_with(ctx, &mut self.composer, "composer", f, true);
+        }
+    }
+
+    /// Remove miniaturas e monitores de entradas que não existem mais.
     pub(crate) fn retain_thumbs(&mut self, alive: &[InputId]) {
         self.thumbs.retain(|id, _| alive.contains(id));
+    }
+
+    /// Libera as janelas de monitor fechadas.
+    pub(crate) fn retain_monitors(&mut self, open: &[InputId]) {
+        self.monitors.retain(|id, _| open.contains(id));
+    }
+
+    pub(crate) fn monitor(&self, id: InputId) -> Option<&TextureHandle> {
+        self.monitors.get(&id).map(|t| &t.handle)
+    }
+
+    pub(crate) fn composer(&self) -> Option<&TextureHandle> {
+        self.composer.as_ref().map(|t| &t.handle)
     }
 
     pub(crate) fn preview(&self) -> Option<&TextureHandle> {

@@ -43,6 +43,13 @@ pub struct SintoniaApp {
     pub(crate) locked: bool,
     /// Foto do Output sendo salva em segundo plano.
     pub(crate) photo_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
+    /// Entradas com janela de monitor aberta.
+    pub(crate) input_monitors: Vec<InputId>,
+    /// Propriedades da entrada abertas (id, nome em edição) e onde abrir a janela.
+    pub(crate) input_props: Option<(InputId, String)>,
+    pub(crate) input_props_pos: Option<egui::Pos2>,
+    /// Painel Overlay, Composer e Fontes de dados.
+    pub(crate) overlay: crate::overlay::OverlayUi,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -63,6 +70,10 @@ impl SintoniaApp {
             renaming: None,
             locked: false,
             photo_rx: None,
+            input_monitors: Vec::new(),
+            input_props: None,
+            input_props_pos: None,
+            overlay: crate::overlay::OverlayUi::default(),
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -176,6 +187,15 @@ impl SintoniaApp {
                 .update_thumb(ctx, *id, self.engine.input_thumbnail(*id));
         }
         self.textures.retain_thumbs(&ids);
+        for id in &self.input_monitors {
+            self.textures
+                .update_monitor(ctx, *id, self.engine.input_frame(*id));
+        }
+        self.textures.retain_monitors(&self.input_monitors);
+        if self.overlay.composer_open {
+            self.textures
+                .update_composer(ctx, self.engine.composer_frame());
+        }
     }
 
     /// Avisa uma vez por gravação quando o disco fica com pouco espaço.
@@ -318,6 +338,8 @@ impl eframe::App for SintoniaApp {
                 self.inputs_area(ui);
             });
 
+        self.input_windows(&ctx);
+        self.overlay_windows(&ctx);
         self.show_dialogs(&ctx);
         self.handle_close_request(&ctx);
         self.disk_warning();

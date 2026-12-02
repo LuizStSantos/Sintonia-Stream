@@ -25,6 +25,7 @@ sintonia-media = { path = "crates/sintonia-media" }
 sintonia-output = { path = "crates/sintonia-output" }
 sintonia-engine = { path = "crates/sintonia-engine" }
 sintonia-ui = { path = "crates/sintonia-ui" }
+sintonia-overlay = { path = "crates/sintonia-overlay" }
 
 # GStreamer (bindings oficiais). v1_20 = versão mínima suportada do runtime.
 gst = { package = "gstreamer", version = "0.25", features = ["v1_20"] }
@@ -44,6 +45,14 @@ rfd = "0.18"
 pollster = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+
+# Overlays (grafismos do Composer e fontes de dados)
+ab_glyph = "0.2"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+csv = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+quick-xml = "0.41"
+ureq = "3"
 
 # Infra
 anyhow = "1"

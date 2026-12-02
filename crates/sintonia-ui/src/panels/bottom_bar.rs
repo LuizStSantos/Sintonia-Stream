@@ -160,8 +160,36 @@ impl SintoniaApp {
         {
             self.show_audio_mixer = !self.show_audio_mixer;
         }
-        labeled_button(ui, None, "Overlay", vec2(92.0, size.y), None, false)
-            .on_hover_text("Em breve: overlays do Composer em 4 camadas");
+        let on_air = self
+            .snapshot
+            .mixer
+            .overlays
+            .iter()
+            .filter(|o| o.is_busy())
+            .count();
+        let label = if on_air > 0 {
+            format!("Overlay · {on_air}")
+        } else {
+            "Overlay".to_owned()
+        };
+        let fill = if on_air > 0 {
+            Some(color::program())
+        } else {
+            self.overlay.channels_open.then(color::info)
+        };
+        if labeled_button(
+            ui,
+            Some(Icon::Layers),
+            &label,
+            vec2(112.0, size.y),
+            fill,
+            true,
+        )
+        .on_hover_text("Camadas de overlay 1–4: efeito, duração, tempo no ar e o que está no ar")
+        .clicked()
+        {
+            self.overlay.channels_open = !self.overlay.channels_open;
+        }
     }
 
     /// Linha de status embaixo de tudo: formato, FPS, render, CPU, perdidos e loudness.

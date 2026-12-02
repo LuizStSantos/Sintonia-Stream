@@ -1,6 +1,6 @@
 //! Implementação da engine.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 use parking_lot::{Mutex, RwLock};
 use sintonia_core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
+};
+use sintonia_core::overlay::{
+    DataSourceStatus, FieldBinding, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
 };
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
 use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
@@ -21,6 +24,7 @@ use sintonia_mixer::{Mixer, MixerEvent, SinkId, SourceHandle};
 use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
+use crate::overlays::{Overlays, Pending, TitleEntry, TitleFields};
 use crate::source::Source;
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
@@ -178,6 +182,7 @@ struct Inner {
     /// Entradas ao vivo abrindo em segundo plano e as que já abriram.
     capture_pending: std::sync::atomic::AtomicUsize,
     capture_opened: Mutex<Vec<(PreparedCapture, sintonia_media::MediaResult<CaptureInput>)>>,
+    overlays: Overlays,
     stop: AtomicBool,
 }
 
@@ -234,6 +239,11 @@ impl Engine {
         }
 
         let events = mixer.events();
+        for (i, c) in settings.overlays.channels.iter().enumerate() {
+            mixer.set_overlay_effect(i, c.transition());
+        }
+        let overlays = Overlays::new(format);
+        overlays.data.set_sources(settings.overlays.sources.clone());
         let inner = Arc::new(Inner {
             format,
             settings: RwLock::new(settings),
@@ -256,6 +266,7 @@ impl Engine {
             device_handles: Mutex::new(HashMap::new()),
             capture_pending: std::sync::atomic::AtomicUsize::new(0),
             capture_opened: Mutex::new(Vec::new()),
+            overlays,
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
@@ -337,6 +348,20 @@ impl Engine {
             (before, s.clone())
         };
         self.inner.mixer.set_loudness(after.audio.loudness_config());
+        if before.overlays.sources != after.overlays.sources {
+            self.inner
+                .overlays
+                .data
+                .set_sources(after.overlays.sources.clone());
+        }
+        if before.overlays.channels != after.overlays.channels {
+            for (i, c) in after.overlays.channels.iter().enumerate() {
+                self.inner.mixer.set_overlay_effect(i, c.transition());
+            }
+        }
+        if before.overlays.models != after.overlays.models {
+            self.inner.update_title_models(&after.overlays.models);
+        }
         let (old_m, new_m) = (&before.audio.monitor, &after.audio.monitor);
         if old_m.enabled != new_m.enabled || old_m.device != new_m.device {
             self.inner.restart_monitor();
@@ -353,6 +378,7 @@ impl Engine {
 
     /// Estado completo para a interface.
     pub fn snapshot(&self) -> EngineSnapshot {
+        self.inner.overlay_tick();
         EngineSnapshot {
             inputs: self.inputs(),
             mixer: self.inner.mixer.status(),
@@ -362,6 +388,159 @@ impl Engine {
             disk_low: self.inner.disk.lock().low,
             cpu_percent: self.inner.cpu.lock().value,
         }
+    }
+
+    // ------------------------------------------------------------ overlays
+
+    /// Modelos do Composer e fontes de dados.
+    pub fn overlay_settings(&self) -> OverlaySettings {
+        self.inner.settings.read().overlays.clone()
+    }
+
+    /// Salva modelos e fontes (as fontes novas ou alteradas são buscadas).
+    pub fn save_overlay_settings(&self, overlays: OverlaySettings) -> EngineResult<()> {
+        self.update_settings(|s| s.overlays = overlays)
+    }
+
+    // ---- camadas de overlay (como no vMix)
+
+    /// Botão 1–4 da entrada (clique esquerdo): entra na camada do Output com o
+    /// efeito dela; se já está, sai (títulos fazem a animação de saída antes).
+    pub fn overlay_toggle_input(&self, channel: usize, id: InputId) {
+        let on_air = self
+            .inner
+            .mixer
+            .overlays()
+            .get(channel)
+            .is_some_and(|o| o.input == Some(id) && !o.leaving);
+        if on_air {
+            self.inner.overlay_out(channel);
+        } else {
+            self.inner.mixer.overlay_in(channel, id);
+        }
+    }
+
+    /// Botão 1–4 da entrada (clique direito): só no Preview; entra no Output
+    /// na próxima transição.
+    pub fn overlay_preview_toggle(&self, channel: usize, id: InputId) {
+        self.inner.mixer.overlay_preview_toggle(channel, id);
+    }
+
+    /// Tira a camada `channel` (0 a 3) do ar.
+    pub fn overlay_out(&self, channel: usize) {
+        self.inner.overlay_out(channel);
+    }
+
+    /// Tira todas as camadas do ar.
+    pub fn overlay_out_all(&self) {
+        for ch in 0..OVERLAY_CHANNELS {
+            self.inner.overlay_out(ch);
+        }
+    }
+
+    // ---- títulos
+
+    /// Adiciona uma entrada de Título com o modelo `model_id` do Composer.
+    pub fn add_title_input(&self, model_id: u32) -> EngineResult<InputId> {
+        let model = self
+            .overlay_settings()
+            .model(model_id)
+            .cloned()
+            .ok_or(EngineError::ModelNotFound(model_id))?;
+        let entry = TitleEntry::new(self.inner.format, model, &self.inner.overlays.data)
+            .map_err(EngineError::Title)?;
+        let id = entry.id();
+        self.inner.mixer.add_source(id, entry.source_handle());
+        self.inner.inputs.write().push(InputEntry {
+            input: Source::Title(Box::new(entry)),
+            // "Play" de um título é a animação de entrada ao ir para o Output.
+            auto_play: true,
+            auto_pause: false,
+            audio_from: None,
+        });
+        Ok(id)
+    }
+
+    /// Campos, textos e ligações de um título (para o Editor de título).
+    pub fn title_fields(&self, id: InputId) -> Option<TitleFields> {
+        let inputs = self.inner.inputs.read();
+        let entry = inputs.iter().find(|e| e.input.id() == id)?;
+        Some(entry.input.as_title()?.fields(&self.inner.overlays.data))
+    }
+
+    /// Troca o texto digitado dos campos de um título (aparece na hora).
+    pub fn set_title_text(&self, id: InputId, typed: BTreeMap<String, String>) {
+        let data = &self.inner.overlays.data;
+        if let Some(t) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .and_then(|e| e.input.as_title_mut())
+        {
+            t.set_typed(typed, data);
+        }
+    }
+
+    /// Liga (ou desliga, com `None`) um campo do título a uma coluna de fonte de dados.
+    pub fn set_title_binding(&self, id: InputId, field: &str, binding: Option<FieldBinding>) {
+        let data = &self.inner.overlays.data;
+        if let Some(t) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .and_then(|e| e.input.as_title_mut())
+        {
+            t.set_binding(field, binding, data);
+        }
+    }
+
+    // ---- fontes de dados
+
+    /// Próxima linha da fonte (os títulos ligados a ela trocam na hora).
+    pub fn data_next_row(&self, source: u32) {
+        self.inner.overlays.data.next_row(source);
+        self.inner.refresh_titles();
+    }
+
+    pub fn data_prev_row(&self, source: u32) {
+        self.inner.overlays.data.prev_row(source);
+        self.inner.refresh_titles();
+    }
+
+    pub fn data_select_row(&self, source: u32, row: usize) {
+        self.inner.overlays.data.select_row(source, row);
+        self.inner.refresh_titles();
+    }
+
+    /// Pede o desenho de um modelo para a tela do Composer.
+    pub fn composer_render(&self, model: OverlayModel, values: HashMap<String, String>) {
+        self.inner.overlays.composer_render(model, values);
+    }
+
+    /// Último desenho do Composer.
+    pub fn composer_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.inner
+            .overlays
+            .composer_slot()
+            .and_then(|s| s.latest_with_seq())
+    }
+
+    /// Muda quando os registros ou o estado de alguma fonte de dados mudam.
+    pub fn data_version(&self) -> u64 {
+        self.inner.overlays.data.version()
+    }
+
+    pub fn data_status(&self, id: u32) -> Option<DataSourceStatus> {
+        self.inner.overlays.data.status(id)
+    }
+
+    /// Busca a fonte de dados agora.
+    pub fn refresh_data_source(&self, id: u32) {
+        self.inner.overlays.data.refresh(id);
     }
 
     // ------------------------------------------------------------ entradas
@@ -769,6 +948,13 @@ impl Engine {
     /// Miniatura de uma entrada (com número de sequência).
     pub fn input_thumbnail(&self, id: InputId) -> Option<(u64, Arc<VideoFrame>)> {
         self.with_input(id, Source::thumbnail).ok().flatten()
+    }
+
+    /// Quadro atual de uma entrada em tamanho cheio (janela de monitor da entrada).
+    pub fn input_frame(&self, id: InputId) -> Option<(u64, Arc<VideoFrame>)> {
+        self.with_input(id, |s| s.source_handle().video.latest_with_seq())
+            .ok()
+            .flatten()
     }
 
     fn with_input<R>(&self, id: InputId, f: impl FnOnce(&Source) -> R) -> EngineResult<R> {
@@ -1383,6 +1569,7 @@ impl Inner {
 
     /// Rotina periódica: reconexão automática e espaço em disco.
     fn supervise(&self) {
+        self.overlay_tick();
         let settings = self.settings.read().clone();
         let now = Instant::now();
         self.cpu.lock().sample(now);
@@ -1468,6 +1655,126 @@ impl Inner {
                 {
                     entry.input.pause();
                 }
+            }
+            // Título entrando numa camada de overlay: animação de entrada.
+            MixerEvent::OverlayStarted { input, .. } => {
+                if let Some(t) = find(Some(input)).and_then(|e| e.input.as_title()) {
+                    t.input().play_in();
+                }
+            }
+        }
+    }
+
+    /// Recalcula o texto de todos os títulos (fonte de dados mudou).
+    fn refresh_titles(&self) {
+        let data = &self.overlays.data;
+        for e in self.inputs.read().iter() {
+            if let Some(t) = e.input.as_title() {
+                t.refresh(data);
+            }
+        }
+    }
+
+    /// Modelos alterados no Composer: os títulos feitos com eles mudam junto.
+    fn update_title_models(&self, models: &[OverlayModel]) {
+        let data = &self.overlays.data;
+        for e in self.inputs.write().iter_mut() {
+            if let Some(t) = e.input.as_title_mut()
+                && let Some(m) = models.iter().find(|m| m.id == t.model_id())
+            {
+                t.update_model(m.clone(), data);
+            }
+        }
+    }
+
+    /// Tira a camada do ar. Título com animação de saída: anima primeiro e só
+    /// então a camada sai (com o efeito dela).
+    fn overlay_out(&self, channel: usize) {
+        let Some(input) = self.mixer.overlays().get(channel).and_then(|o| o.input) else {
+            return;
+        };
+        let already = self
+            .overlays
+            .pending
+            .lock()
+            .iter()
+            .any(|(_, p)| matches!(p, Pending::Out { channel: c, .. } if *c == channel));
+        if already {
+            return;
+        }
+        let out = {
+            let inputs = self.inputs.read();
+            inputs
+                .iter()
+                .find(|e| e.input.id() == input)
+                .and_then(|e| e.input.as_title())
+                .map(|t| {
+                    let d = t.input().out_duration();
+                    if !d.is_zero() {
+                        t.input().play_out();
+                    }
+                    d
+                })
+        };
+        match out {
+            Some(d) if !d.is_zero() => self.overlays.schedule(d, Pending::Out { channel, input }),
+            Some(_) => {
+                self.mixer.overlay_out(channel);
+                self.schedule_show(channel, input);
+            }
+            None => self.mixer.overlay_out(channel),
+        }
+    }
+
+    /// Depois do efeito de saída da camada, o título volta a aparecer parado.
+    fn schedule_show(&self, channel: usize, input: InputId) {
+        let effect = self
+            .settings
+            .read()
+            .overlays
+            .channels
+            .get(channel)
+            .map_or(Duration::ZERO, |c| {
+                Duration::from_millis(u64::from(c.effect_ms))
+            });
+        self.overlays
+            .schedule(effect + Duration::from_millis(100), Pending::Show { input });
+    }
+
+    /// Rotina dos overlays (a cada quadro da UI e no supervisor): fontes de
+    /// dados → títulos, saídas adiadas e tempo no ar de cada camada.
+    fn overlay_tick(&self) {
+        if self.overlays.data_changed() {
+            self.refresh_titles();
+        }
+        for action in self.overlays.due() {
+            match action {
+                Pending::Out { channel, input } => {
+                    if self.mixer.overlays().get(channel).and_then(|o| o.input) == Some(input) {
+                        self.mixer.overlay_out(channel);
+                    }
+                    self.schedule_show(channel, input);
+                }
+                Pending::Show { input } => {
+                    let on_air = self
+                        .mixer
+                        .overlays()
+                        .iter()
+                        .any(|o| o.input == Some(input) && !o.leaving);
+                    if !on_air
+                        && let Some(e) = self.inputs.read().iter().find(|e| e.input.id() == input)
+                        && let Some(t) = e.input.as_title()
+                    {
+                        t.input().show();
+                    }
+                }
+            }
+        }
+        let channels = self.settings.read().overlays.channels;
+        for (ch, o) in self.mixer.overlays().iter().enumerate() {
+            let limit = channels.get(ch).map_or(0, |c| c.duration_secs);
+            if limit > 0 && o.input.is_some() && !o.leaving && o.on_air_secs >= u64::from(limit) {
+                self.overlay_out(ch);
             }
         }
     }

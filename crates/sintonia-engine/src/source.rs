@@ -8,12 +8,16 @@ use sintonia_core::{InputId, VideoFrame};
 use sintonia_media::{CaptureInput, FileInput};
 use sintonia_mixer::SourceHandle;
 
+use crate::overlays::TitleEntry;
+
 /// Uma entrada da produção: arquivo (vídeo, imagem, áudio) ou fonte ao vivo
 /// (câmera, Blackmagic, NDI, microfone, gerador). Fontes ao vivo estão sempre
-/// rodando: play, pause, seek e loop não se aplicam a elas.
+/// rodando: play, pause, seek e loop não se aplicam a elas. Títulos (modelos do
+/// Composer) também: o "play" deles é a animação de entrada.
 pub(crate) enum Source {
     File(FileInput),
     Live(CaptureInput),
+    Title(Box<TitleEntry>),
 }
 
 impl Source {
@@ -21,6 +25,7 @@ impl Source {
         match self {
             Self::File(f) => f.id(),
             Self::Live(l) => l.id(),
+            Self::Title(t) => t.id(),
         }
     }
 
@@ -28,6 +33,7 @@ impl Source {
         match self {
             Self::File(f) => f.set_title(title),
             Self::Live(l) => l.set_title(title),
+            Self::Title(t) => t.set_title(title),
         }
     }
 
@@ -35,6 +41,7 @@ impl Source {
         match self {
             Self::File(f) => f.source_handle(),
             Self::Live(l) => l.source_handle(),
+            Self::Title(t) => t.source_handle(),
         }
     }
 
@@ -42,6 +49,7 @@ impl Source {
         match self {
             Self::File(f) => f.thumbnail(),
             Self::Live(l) => l.thumbnail(),
+            Self::Title(t) => t.thumbnail(),
         }
     }
 
@@ -49,12 +57,29 @@ impl Source {
         match self {
             Self::File(f) => f.info(number),
             Self::Live(l) => l.info(number),
+            Self::Title(t) => t.info(number),
         }
     }
 
     pub fn play(&self) {
-        if let Self::File(f) = self {
-            f.play();
+        match self {
+            Self::File(f) => f.play(),
+            Self::Title(t) => t.input().play_in(),
+            Self::Live(_) => {}
+        }
+    }
+
+    pub fn as_title(&self) -> Option<&TitleEntry> {
+        match self {
+            Self::Title(t) => Some(t),
+            _ => None,
+        }
+    }
+
+    pub fn as_title_mut(&mut self) -> Option<&mut TitleEntry> {
+        match self {
+            Self::Title(t) => Some(t),
+            _ => None,
         }
     }
 

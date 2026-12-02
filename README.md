@@ -38,6 +38,25 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Transições** (coluna no modelo do vMix) — Quick Play e Cut, 4 botões com seta ▾
   para escolher o efeito (Cut, Fade, Wipe, Slide, Zoom) e a duração, **FTB** (Fade To
   Black) e a **T-bar** embaixo para transição manual.
+- **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
+  Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
+  ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e
+  **engrenagem** (propriedades: nome, áudio de outra entrada, áudio automático,
+  loop, volume).
+- **Overlays** (como no vMix) — **qualquer entrada** vai por cima do Output numa das
+  **4 camadas** pelos botões **1–4** da caixa dela: clique coloca/tira do Output;
+  **botão direito** mostra só no **Preview** e ela entra no Output na próxima
+  transição. O botão **Overlay** da barra inferior configura cada camada: **efeito**
+  (Cut, Fade, Wipe, Slide, Zoom), duração do efeito e **tempo no ar** (sai sozinha).
+  A camada 1 fica embaixo e a 4 por cima; PNG com transparência funciona como logo.
+- **Títulos** — *Adicionar Entrada → Título* cria uma entrada a partir de um modelo
+  do **Composer** (terço inferior, relógio, letreiro…). O texto se edita no **Editor
+  de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar
+  no ar. Cada campo `{nome}` pode vir de uma **Fonte de dados** (Google Sheets/CSV,
+  RSS/Atom, JSON): o título mostra a **linha selecionada**, que se troca com ◀ ▶ ou
+  avança sozinha a cada N segundos. O **Composer** (menu Overlay) desenha os modelos:
+  camadas de texto, caixa, imagem e relógio, posição em % da tela, fontes do Sintonia,
+  letreiro rolando e animações de entrada/saída (fade, deslizar, wipe, escala).
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
   coluna fina. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam

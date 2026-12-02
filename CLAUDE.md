@@ -14,6 +14,7 @@ a interface, mensagens e documentação em português do Brasil**.
 | `crates/sintonia-mixer` | Preview/Program, transições, T-bar, FTB, mix de áudio. Sem GStreamer. | `mixer-producao` |
 | `crates/sintonia-media` | Entradas: arquivos e ao vivo (câmeras, Blackmagic, NDI, microfones, gerador); um pipeline GStreamer por entrada. | `entradas-gstreamer` |
 | `crates/sintonia-output` | Saídas: stream RTMP/SRT e gravação; encoders. | `saidas-streaming` |
+| `crates/sintonia-overlay` | Títulos (modelos do Composer) e fontes de dados. Sem GStreamer/egui. | `mixer-producao` |
 | `crates/sintonia-engine` | Fachada thread-safe usada pela UI; automação. | `arquiteto-sintonia-stream` |
 | `crates/sintonia-ui` | Interface egui (tema, ícones vetoriais, painéis, diálogos). | `design-sintonia` |
 | `apps/sintonia-stream` | Executável (CLI, logs, janela). | `arquiteto-sintonia-stream` |

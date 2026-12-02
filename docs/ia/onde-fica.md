@@ -10,16 +10,18 @@ relativos a `crates/sintonia-ui/src/`.
 | Na tela | Arquivo e função | Lógica por trás |
 |---|---|---|
 | Montagem de tudo (ordem dos painéis, repintura, atalhos) | `app.rs` → `SintoniaApp::ui` | `Engine::snapshot` a cada quadro |
-| Barra superior: marca, menus Arquivo/Configurações/Exibir/Ajuda, AO VIVO/REC | `panels/menu_bar.rs` → `menu_bar`, `menus`, `on_air_indicators` | itens de menu: `menu.rs` (`MenuItem`, `menu_toggle`) |
+| Barra superior: marca, menus Arquivo/Configurações/Overlay/Exibir/Ajuda, AO VIVO/REC | `panels/menu_bar.rs` → `menu_bar`, `menus`, `on_air_indicators` | itens de menu: `menu.rs` (`MenuItem`, `menu_toggle`) |
 | Monitores Preview e Output (cabeçalho com tally, imagem, medidor) | `panels/production.rs` → `production_area`, `monitor` | `widgets.rs` → `tally_header`, `paint_frame` |
 | Barra de mídia (voltar, play, loop, progresso, tempo) | `panels/production.rs` → `media_bar` | `widgets.rs` → `seek_bar`, `time_label`; `Engine::seek/toggle_play` |
 | Coluna de transições (modelo do vMix): Quick Play, Cut, 1–4 com seta ▾ (efeito e duração), FTB, T-bar | `panels/production.rs` → `transition_panel`, `transition_row` | `Engine::quick_play`, `Engine::transition_slot`; mixer: `sintonia-mixer/src/mixer.rs` (`transition`, `cut`, `set_tbar`, `toggle_fade_to_black`); efeitos em `sintonia-mixer/src/compose.rs` |
-| Caixas das entradas (número, nome, miniatura, botões) | `panels/inputs.rs` → `inputs_area`, `input_box`, `thumb_overlays` | `Engine::inputs`, `Engine::input_thumbnail` |
+| Caixas das entradas (número, nome, miniatura, 2 fileiras de botões) | `panels/inputs.rs` → `inputs_area`, `input_box`, `action_row` (Fechar/Quick Play/Cut/Loop), `layer_row` (1–4/Áudio/monitor/engrenagem), `tile_button` | `Engine::inputs`, `Engine::input_thumbnail` |
+| Botões 1–4 da entrada (overlay: clique = Output, botão direito = só Preview) | `panels/inputs.rs` → `layer_row` | `Engine::overlay_toggle_input`, `Engine::overlay_preview_toggle`; mixer: `overlay_toggle`, `overlay_preview_toggle`, efeitos em `compose::overlay_effect` |
+| Propriedades da entrada (engrenagem) e janela de monitor da entrada | `panels/input_windows.rs` → `input_props_window`, `input_monitor_windows` | `Engine::input_frame` (quadro cheio do monitor) |
 | Menu do botão direito na entrada (Preview, Cut, loop, áudio, renomear, fechar) | `panels/inputs.rs` → `input_context_menu`, `audio_source_menu` | `Engine::set_audio_source`, `Engine::rename_input` |
 | Renomear entrada (duplo clique no nome) | `dialogs/mod.rs` → `rename_dialog` | `Engine::rename_input` |
 | Mixer de áudio (Master + canais, minimizado) | `panels/audio_mixer.rs` → `audio_mixer`, `master_strip`, `audio_mixer_collapsed` | mistura: `sintonia-mixer/src/mixer.rs` (`AudioMixState::mix`) |
 | Barra inferior (modelo do vMix): Adicionar Entrada, ⚙ + Gravar, ⚙ + Transmitir, em breve | `panels/bottom_bar.rs` → `bottom_bar`, `record_button`, `stream_button` | `Engine::toggle_recording`, `Engine::toggle_streaming` |
-| Ícones da direita: Overlay, mixer, multiview, foto do Output, cadeado | `panels/bottom_bar.rs` → `bottom_icons`, `take_photo` | cadeado: `SintoniaApp::locked` (desliga produção, entradas e atalhos) |
+| Ícones da direita: Overlay, mixer, multiview, foto do Output, cadeado | `panels/bottom_bar.rs` → `bottom_icons`, `take_photo` | cadeado: `SintoniaApp::locked` (desliga produção, entradas e atalhos); Overlay abre a janela Camadas de overlay |
 | Linha de status (formato, FPS, render, CPU, perdidos, loudness) | `panels/bottom_bar.rs` → `status_bar` | CPU: `CpuSampler` em `sintonia-engine/src/engine.rs` |
 | Menu de destinos do Transmitir (seta ▴) | `panels/bottom_bar.rs` → `destinations_menu` | `Engine::toggle_stream_destination` |
 | Avisos no canto (toasts) | `toasts.rs` | — |
@@ -29,13 +31,18 @@ relativos a `crates/sintonia-ui/src/`.
 
 | Janela | Arquivo | Observação |
 |---|---|---|
-| Adicionar Entrada (Arquivo, Câmera, Blackmagic, NDI, Stream / URL, Microfone, Gerador) | `dialogs/add_input.rs` (`stream_tab`, `ndi_manual`) | abre em segundo plano: `Engine::request_capture_input`; Atualizar: `Engine::refresh_devices` |
+| Adicionar Entrada (Arquivo, Câmera, Blackmagic, NDI, Stream / URL, Microfone, Título, Gerador) | `dialogs/add_input.rs` (`stream_tab`, `ndi_manual`) | abre em segundo plano: `Engine::request_capture_input`; Atualizar: `Engine::refresh_devices` |
 | Transmissão (5 destinos) | `dialogs/stream.rs` | destinos: `sintonia-core/src/settings.rs` (`StreamDestination`, `STREAM_DESTINATIONS`) |
 | Gravação | `dialogs/recording.rs` | nome do arquivo: `RecordingSettings::render_file_name` |
 | Configurações (Geral, Vídeo, Áudio, Transições, Saídas, Atalhos, Diagnóstico, Sobre) | `dialogs/settings.rs` | uma função `page_*` por página |
 | Loudness do Master | `dialogs/loudness.rs` | medição: `sintonia-mixer/src/loudness.rs` |
 | Só uma janela de edição por vez, Esc fecha | `dialogs/mod.rs` → `close_editing_dialogs`, `show_dialogs` | — |
 | Escolher arquivos/pastas sem travar a tela | `picker.rs` (`Picker`) | o diálogo do sistema roda fora da thread da UI |
+| Camadas de overlay (efeito, duração, tempo no ar, o que está no ar) | `overlay/channels.rs` → `channels_window` | `OverlayChannelConfig` (`sintonia-core/src/overlay.rs`); tempo no ar: `overlay_tick` em `sintonia-engine/src/engine.rs` |
+| Adicionar Entrada → Título | `dialogs/add_input.rs` → `title_tab`, `add_title` | `Engine::add_title_input` |
+| Editor de título (texto, Ao vivo, campo ligado a fonte, ◀ ▶ linhas) | `overlay/editor.rs` → `title_editor_window`, `binding_combos` | `Engine::title_fields`, `set_title_text`, `set_title_binding`, `data_next_row` |
+| Composer (modelos: camadas, tela com arrastar, inspetor) | `overlay/composer.rs` → `composer_window`, `composer_center`, `composer_inspector` | desenho da tela: `Engine::composer_render` → `StillRenderer` |
+| Fontes de dados (CSV/Google Sheets, RSS, JSON; linha selecionada, avançar sozinho) | `overlay/sources.rs` → `sources_window`, `source_detail` | `sintonia-overlay/src/hub.rs` (`DataHub`), leitura em `data.rs` |
 
 ## Aparência
 
@@ -59,6 +66,10 @@ relativos a `crates/sintonia-ui/src/`.
 | Arquivo ou ao vivo atrás de uma interface só | `crates/sintonia-engine/src/source.rs` (`Source`) |
 | Câmera usando o áudio de outra entrada | `Engine::set_audio_source` + `AudioControls::routed` (`sintonia-core/src/audio.rs`) |
 | Preview/Program, transições, FTB, mix de áudio | `crates/sintonia-mixer/src/mixer.rs` |
+| Camadas de overlay 1–4 (Output e só Preview, efeito por camada) | `crates/sintonia-mixer/src/mixer.rs` (`OverlayChannel`, `overlay_in/out/toggle`) |
+| Títulos como entradas (modelo + textos + fontes, animação ao entrar/sair) | `crates/sintonia-engine/src/overlays.rs` (`TitleEntry`); desenho: `crates/sintonia-overlay/src/title.rs` (`TitleInput`) |
+| Desenho dos modelos (texto, caixa, imagem, relógio, letreiro, animações) | `crates/sintonia-overlay/src/render.rs` (`Renderer`) |
+| Modelos, campos `{nome}`, fontes e camadas salvos | `crates/sintonia-core/src/overlay.rs` (`OverlaySettings`) |
 | Loudness (BS.1770, normalização, limitador) | `crates/sintonia-mixer/src/loudness.rs`; padrões em `sintonia-core/src/loudness.rs` |
 | Transmissão RTMP/SRT e gravação (encoders, mux, reconexão) | `crates/sintonia-output/src/pipeline.rs`, `encoder.rs`; supervisão em `Engine::supervise` |
 | Ouvir no computador (fones/caixas) | `crates/sintonia-output/src/monitor.rs` |

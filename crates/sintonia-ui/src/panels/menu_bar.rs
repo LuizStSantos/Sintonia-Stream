@@ -120,6 +120,52 @@ impl SintoniaApp {
                 }
             }
         });
+        ui.menu_button("Overlay", |ui| {
+            menu_spacing(ui);
+            if MenuItem::new("Camadas de overlay…")
+                .icon(Icon::Layers)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.overlay.channels_open = true;
+            }
+            if MenuItem::new("Adicionar título…")
+                .icon(Icon::Plus)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.dialogs.last_add_tab = Some(crate::dialogs::AddTab::Titulo);
+                self.open_add_input();
+            }
+            if MenuItem::new("Composer (modelos)…")
+                .icon(Icon::TextT)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_composer(None);
+            }
+            if MenuItem::new("Fontes de dados…")
+                .icon(Icon::Database)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_sources();
+            }
+            ui.separator();
+            let busy = self.snapshot.mixer.overlays.iter().any(|o| o.is_busy());
+            if MenuItem::new("Tirar todos os overlays do ar")
+                .show(ui)
+                .clicked()
+                && busy
+            {
+                ui.close();
+                self.engine.overlay_out_all();
+            }
+        });
         ui.menu_button("Exibir", |ui| {
             menu_spacing(ui);
             menu_toggle(ui, &mut self.show_audio_mixer, "Mixer de áudio");

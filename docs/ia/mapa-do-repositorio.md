@@ -14,13 +14,13 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 408 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 599 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 70 arquivos
+- Rust: 87 arquivos
 - Markdown: 19 arquivos
-- TOML: 13 arquivos
+- TOML: 14 arquivos
 - Shell: 8 arquivos
 - Outro: 7 arquivos
 - YAML: 5 arquivos
@@ -41,6 +41,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
+| `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `Shape` · `TextAlign` · `FontFamily` · `Animation` |
 | `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` · `StreamService` |
 | `src/state.rs` | Snapshots de estado consumidos pela interface. | `InputKind` · `PlaybackState` · `InputInfo` · `OutputState` · `OutputInfo` · `TransitionStatus` |
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
@@ -55,9 +56,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/engine.rs` | Implementação da engine. | `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `Engine` · `new` · `format` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
+| `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
+| `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `any_input_on_overlay_preview_then_output_with_channel_effect` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
 
@@ -84,7 +87,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
-| `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `blend` · `wipe` · `slide` · `zoom` |
+| `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `overlay` · `overlay_effect` · `blend` · `wipe` |
 | `src/lib.rs` | Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix. |  |
 | `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
 | `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `format` · `events` |
@@ -103,6 +106,20 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `start` · `feeder` |
 | `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` · `split_recording_creates_parts_and_scales` |
 
+## `crates/sintonia-overlay/` — Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `examples/desenhar_modelo.rs` | Desenha os modelos de exemplo em PNG (para conferir o visual sem abrir o app). | `main` |
+| `src/data.rs` | Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON. | `fetch` · `google_sheets_csv_url` · `parse_csv` · `parse_rss` · `parse_json` |
+| `src/fonts.rs` | Fontes embutidas (as mesmas da interface do Sintonia). | `Fonts` · `get` · `font` |
+| `src/hub.rs` | Atualiza as fontes de dados numa thread própria (nunca na UI) e guarda os | `DataHub` · `start` · `set_sources` · `refresh` · `version` · `status` |
+| `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |
+| `src/render.rs` | Desenho de um modelo do Composer num quadro RGBA transparente. | `Phase` · `Renderer` · `in_duration` · `out_duration` · `has_motion` · `clock_key` |
+| `src/still.rs` | Prévia de um modelo (parado, já todo na tela) desenhada fora da thread da UI. | `StillRenderer` · `start` · `request` · `slot` |
+| `src/title.rs` | Entrada de título: um modelo do Composer desenhado numa thread própria, | `TitleInput` · `start` · `slot` · `thumbnail` · `model` · `values` |
+
 ## `crates/sintonia-ui/` — Interface gráfica do Sintonia Stream, inspirada no layout clássico de
 
 | Arquivo | O que tem | Principais itens |
@@ -120,16 +137,22 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/icons.rs` | Ícones vetoriais desenhados com o `Painter` do egui. | `Icon` · `kind_icon` · `paint` |
 | `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `toggle` · `shortcut` |
+| `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): efeito, duração do | `channels_window` |
+| `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, caixa, imagem e | `ComposerState` · `select_model` · `composer_window` |
+| `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |
+| `src/overlay/mod.rs` | Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões | `OverlayUi` · `list_row` · `to_color32` · `from_color32` · `overlay_windows` · `open_title_editor` |
+| `src/overlay/sources.rs` | Janela "Fontes de dados": CSV/Google Sheets, RSS/Atom e JSON que preenchem | `sources_window` |
 | `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
 | `src/panels/bottom_bar.rs` | Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com | `bottom_bar` · `status_bar` · `collect_photo` |
-| `src/panels/inputs.rs` | Lista de entradas (caixas com miniatura, tally e botões rápidos). | `inputs_area` · `input_title` |
+| `src/panels/input_windows.rs` | Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria). | `audio_candidates` · `input_windows` |
+| `src/panels/inputs.rs` | Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras | `inputs_area` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |
 | `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
-| `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_folder` · `take` |
+| `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_folder` · `take` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
 | `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
-| `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `retain_thumbs` · `preview` |
+| `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
 | `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `error` · `show` |
 | `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `labeled_button` · `switcher_button` · `icon_button` · `indicator` · `icon_label` · `fit_text` |

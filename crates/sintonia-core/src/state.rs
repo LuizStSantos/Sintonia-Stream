@@ -31,6 +31,8 @@ pub enum InputKind {
     Generator,
     /// Stream da rede: SRT, RTMP, RTSP, HLS, HTTP, UDP.
     Stream,
+    /// Título (modelo do Composer) com texto editável e fontes de dados.
+    Title,
 }
 
 impl InputKind {
@@ -45,6 +47,7 @@ impl InputKind {
             Self::AudioDevice => "Microfone",
             Self::Generator => "Gerador",
             Self::Stream => "Stream",
+            Self::Title => "Título",
         }
     }
 
@@ -58,6 +61,7 @@ impl InputKind {
                 | Self::AudioDevice
                 | Self::Generator
                 | Self::Stream
+                | Self::Title
         )
     }
 
@@ -195,4 +199,28 @@ pub struct MixerStatus {
     /// Loudness medido no master (BS.1770).
     pub loudness: LoudnessStatus,
     pub stats: MixerStats,
+    /// As camadas de overlay por cima do Output (1 a 4).
+    pub overlays: [OverlayLayerStatus; crate::overlay::OVERLAY_CHANNELS],
+}
+
+/// Uma camada de overlay vista pelo mixer.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct OverlayLayerStatus {
+    /// Entrada no Output nesta camada (entrando, no ar ou saindo).
+    pub input: Option<InputId>,
+    /// 0 = fora do ar, 1 = no ar (passa pelos valores durante o efeito).
+    pub level: f32,
+    /// Saindo do ar (efeito de saída em curso).
+    pub leaving: bool,
+    /// Entrada só no Preview nesta camada (entra no Output na próxima transição).
+    pub preview: Option<InputId>,
+    /// Há quanto tempo está no ar (s).
+    pub on_air_secs: u64,
+}
+
+impl OverlayLayerStatus {
+    /// A camada tem algo no Output (no ar ou entrando/saindo).
+    pub fn is_busy(&self) -> bool {
+        self.input.is_some()
+    }
 }

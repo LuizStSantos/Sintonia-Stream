@@ -1,10 +1,12 @@
-//! Lista de entradas (caixas com miniatura, tally e botões rápidos).
+//! Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras
+//! de botões: Fechar/Quick Play/Cut/Loop e camadas 1–4/Áudio/Monitor/Propriedades).
 
 use egui::{
-    Align, Align2, Color32, CornerRadius, FontId, Layout, Rect, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, Ui, pos2, vec2,
+    Align2, Color32, CornerRadius, FontId, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind,
+    Ui, pos2, vec2,
 };
 use sintonia_engine::core::InputId;
+use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
 use sintonia_engine::core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_engine::core::time::format_hms;
 
@@ -12,17 +14,113 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::menu::{MenuItem, menu_header, menu_spacing, menu_toggle};
 use crate::theme::color;
-use crate::widgets::{icon_button, paint_frame, paint_horizontal_meter};
+use crate::widgets::{paint_frame, paint_horizontal_meter};
 
 /// Largura padrão da caixa de entrada; encolhe até `MIN_BOX_W` para caber sem rolar.
-const BOX_W: f32 = 214.0;
-const MIN_BOX_W: f32 = 172.0;
+const BOX_W: f32 = 230.0;
+const MIN_BOX_W: f32 = 190.0;
 const BOX_GAP: f32 = 6.0;
-const HEADER_H: f32 = 20.0;
-const BUTTONS_H: f32 = 24.0;
+const HEADER_H: f32 = 22.0;
+/// Altura de cada fileira de botões, espaço entre eles e margem da caixa.
+const ROW_H: f32 = 22.0;
+const GAP: f32 = 2.0;
+const PAD: f32 = 3.0;
+const LAYER_W: f32 = 22.0;
+const SMALL_W: f32 = 24.0;
 
 fn box_height(w: f32) -> f32 {
-    HEADER_H + w * 9.0 / 16.0 + BUTTONS_H + 4.0
+    HEADER_H + w * 9.0 / 16.0 + PAD + ROW_H + GAP + ROW_H + PAD
+}
+
+/// Aparência de um botão da caixa.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Look {
+    Normal,
+    /// Ligado: preenchido com a cor.
+    On(Color32),
+    /// Sem efeito para esta entrada (ex.: Loop numa câmera).
+    Disabled,
+}
+
+/// O que aparece no botão: texto (com versão curta se não couber) ou ícone.
+#[derive(Debug, Clone, Copy)]
+enum Face<'a> {
+    Text(&'a str, &'a str),
+    Icon(Icon),
+    /// Texto se couber; senão o ícone.
+    TextOrIcon(&'a str, Icon),
+}
+
+/// Botão compacto desenhado na caixa (texto sempre cabe: troca pela versão curta).
+fn tile_button(
+    ui: &mut Ui,
+    rect: Rect,
+    id: egui::Id,
+    face: Face<'_>,
+    look: Look,
+) -> egui::Response {
+    let sense = if look == Look::Disabled {
+        Sense::hover()
+    } else {
+        Sense::click()
+    };
+    let response = ui.interact(rect, id, sense);
+    let hovered = response.hovered() && look != Look::Disabled;
+    let (fill, stroke, fg) = match look {
+        Look::On(c) => (
+            if hovered { c.gamma_multiply(0.85) } else { c },
+            c,
+            color::on_color(),
+        ),
+        Look::Disabled => (color::button(), color::border(), color::text_faint()),
+        Look::Normal => (
+            if hovered {
+                color::button_hover()
+            } else {
+                color::button()
+            },
+            color::border(),
+            color::text(),
+        ),
+    };
+    let painter = ui.painter_at(rect.expand(1.0));
+    painter.rect(
+        rect,
+        CornerRadius::same(3),
+        fill,
+        Stroke::new(1.0, stroke),
+        StrokeKind::Inside,
+    );
+    let font = FontId::proportional(11.5);
+    let avail = rect.width() - 6.0;
+    let fits = |t: &str| {
+        painter
+            .layout_no_wrap(t.to_owned(), font.clone(), fg)
+            .size()
+            .x
+            <= avail
+    };
+    let icon_rect = Rect::from_center_size(rect.center(), egui::Vec2::splat(13.0));
+    match face {
+        Face::Text(full, short) => {
+            let text = if fits(full) { full } else { short };
+            crate::widgets::paint_fit_text(
+                &painter,
+                rect.center(),
+                Align2::CENTER_CENTER,
+                text,
+                font,
+                fg,
+                avail,
+            );
+        }
+        Face::TextOrIcon(text, icon) if fits(text) => {
+            painter.text(rect.center(), Align2::CENTER_CENTER, text, font, fg);
+            let _ = icon;
+        }
+        Face::TextOrIcon(_, icon) | Face::Icon(icon) => icon.paint(&painter, icon_rect, fg),
+    }
+    response
 }
 
 /// Maior largura de caixa (entre `MIN_BOX_W` e `BOX_W`) em que todas as entradas
@@ -221,7 +319,11 @@ impl SintoniaApp {
             self.engine.set_preview(Some(info.id));
         }
         if response.double_clicked() {
-            let _ = self.engine.toggle_play(info.id);
+            if info.kind == InputKind::Title {
+                self.open_title_editor(info.id);
+            } else {
+                let _ = self.engine.toggle_play(info.id);
+            }
         }
         let origin = match &info.device {
             Some(device) => format!("{} — {device}", info.kind.label()),
@@ -231,7 +333,9 @@ impl SintoniaApp {
             Some(t) => format!("\nÁudio de: {t}"),
             None => String::new(),
         };
-        let gestures = if info.kind.is_live() {
+        let gestures = if info.kind == InputKind::Title {
+            "Clique: Preview • Duplo clique: Editor de título • Botão direito: opções"
+        } else if info.kind.is_live() {
             "Clique: Preview • Botão direito: opções"
         } else {
             "Clique: Preview • Duplo clique: Play/Pause • Botão direito: opções"
@@ -240,91 +344,15 @@ impl SintoniaApp {
             .on_hover_text(format!("{origin}{audio_note}\n{gestures}"))
             .context_menu(|ui| self.input_context_menu(ui, info));
 
-        // ---- botões rápidos
-        let buttons = Rect::from_min_max(
-            pos2(rect.min.x + 3.0, thumb.max.y + 3.0),
-            pos2(rect.max.x - 3.0, rect.max.y - 2.0),
+        // ---- duas fileiras de botões (modelo do vMix)
+        let id = ui.scope_id().with(("botoes", info.id.raw()));
+        let row1 = Rect::from_min_size(
+            pos2(rect.min.x + PAD, thumb.max.y + PAD),
+            vec2(box_w - 2.0 * PAD, ROW_H),
         );
-        let mut child = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(buttons)
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        // Nada dos botões pode vazar para a caixa vizinha.
-        child.set_clip_rect(buttons.intersect(ui.clip_rect()));
-        // Os botões cabem certinho na largura padrão; menor que ela, "Quick Play" vira "QP".
-        let compact = box_w < BOX_W;
-        {
-            let ui = &mut child;
-            ui.spacing_mut().item_spacing.x = 2.0;
-            ui.spacing_mut().button_padding = vec2(4.0, 1.0);
-            let small = |text: &str| RichText::new(text).size(11.5);
-            if icon_button(ui, Icon::Close, "Fechar entrada", None).clicked() {
-                self.engine.remove_input(info.id);
-            }
-            let (qp, qp_w) = if compact {
-                ("QP", 28.0)
-            } else {
-                ("Quick Play", 66.0)
-            };
-            let cut_w = if compact { 30.0 } else { 34.0 };
-            let toggle_w = if compact { 22.0 } else { 24.0 };
-            if ui
-                .add(egui::Button::new(small(qp)).min_size(vec2(qp_w, 20.0)))
-                .on_hover_text("Quick Play: transição desta entrada para o Output")
-                .clicked()
-            {
-                self.engine.quick_play_input(info.id);
-            }
-            if ui
-                .add(egui::Button::new(small("Cut")).min_size(vec2(cut_w, 20.0)))
-                .on_hover_text("Corta esta entrada direto para o Output")
-                .clicked()
-            {
-                self.engine.cut_input(info.id);
-            }
-            let toggle = |ui: &mut Ui, text: &str, on: bool, fill: Color32, tip: &str| {
-                let mut b = egui::Button::new(small(text)).min_size(vec2(toggle_w, 20.0));
-                if on {
-                    b = b.fill(fill);
-                }
-                ui.add(b).on_hover_text(tip).clicked()
-            };
-            if info.kind.has_timeline()
-                && icon_button(
-                    ui,
-                    Icon::Loop,
-                    "Repetir (loop)",
-                    info.looping.then(color::accent),
-                )
-                .clicked()
-            {
-                let _ = self.engine.set_looping(info.id, !info.looping);
-            }
-            if let Some(user) = info.audio_used_by {
-                // O som desta entrada sai pelo canal de outra: M/A ficam lá.
-                let text = format!("áudio → {}", self.input_title(user).unwrap_or_default());
-                ui.add(
-                    egui::Label::new(RichText::new(text).size(11.0).color(color::text_dim()))
-                        .truncate(),
-                );
-            } else if info.has_audio {
-                if toggle(ui, "M", info.muted, color::program(), "Silenciar (mute)") {
-                    let _ = self.engine.set_muted(info.id, !info.muted);
-                }
-                if toggle(
-                    ui,
-                    "A",
-                    info.audio_follow_video,
-                    color::preview().gamma_multiply(0.8),
-                    "Áudio automático: só toca quando a entrada está no Output",
-                ) {
-                    let _ = self
-                        .engine
-                        .set_audio_follow_video(info.id, !info.audio_follow_video);
-                }
-            }
-        }
+        let row2 = row1.translate(vec2(0.0, ROW_H + GAP));
+        self.action_row(ui, row1, id, info);
+        self.layer_row(ui, row2, id, info);
 
         // ---- moldura com tally
         let border = match tally {
@@ -332,6 +360,237 @@ impl SintoniaApp {
             None => Stroke::new(1.0, color::border()),
         };
         painter.rect_stroke(rect, CornerRadius::same(2), border, StrokeKind::Outside);
+    }
+
+    /// Fileira de cima: Fechar | Quick Play | Cut | Loop.
+    fn action_row(&mut self, ui: &mut Ui, row: Rect, id: egui::Id, info: &InputInfo) {
+        // "Quick Play" é o texto mais longo: ganha mais espaço que os outros.
+        const WEIGHTS: [f32; 4] = [1.0, 1.5, 0.8, 0.9];
+        let unit = (row.width() - 3.0 * GAP) / WEIGHTS.iter().sum::<f32>();
+        let cell = |i: usize| {
+            let x: f32 = WEIGHTS[..i].iter().map(|w| w * unit + GAP).sum();
+            Rect::from_min_size(
+                row.min + vec2(x, 0.0),
+                vec2(WEIGHTS[i] * unit, row.height()),
+            )
+        };
+        if tile_button(
+            ui,
+            cell(0),
+            id.with(0),
+            Face::Text("Fechar", "X"),
+            Look::Normal,
+        )
+        .on_hover_text("Fechar esta entrada")
+        .clicked()
+        {
+            self.engine.remove_input(info.id);
+        }
+        if tile_button(
+            ui,
+            cell(1),
+            id.with(1),
+            Face::Text("Quick Play", "QP"),
+            Look::Normal,
+        )
+        .on_hover_text("Quick Play: transição desta entrada para o Output")
+        .clicked()
+        {
+            self.engine.quick_play_input(info.id);
+        }
+        if tile_button(
+            ui,
+            cell(2),
+            id.with(2),
+            Face::Text("Cut", "Cut"),
+            Look::Normal,
+        )
+        .on_hover_text("Corta esta entrada direto para o Output")
+        .clicked()
+        {
+            self.engine.cut_input(info.id);
+        }
+        let loop_look = if !info.kind.has_timeline() {
+            Look::Disabled
+        } else if info.looping {
+            Look::On(color::warning())
+        } else {
+            Look::Normal
+        };
+        let loop_tip = if info.kind.has_timeline() {
+            "Repetir (loop): volta ao início quando acaba"
+        } else {
+            "Loop não se aplica a esta entrada"
+        };
+        if tile_button(
+            ui,
+            cell(3),
+            id.with(3),
+            Face::Text("Loop", "Loop"),
+            loop_look,
+        )
+        .on_hover_text(loop_tip)
+        .clicked()
+        {
+            let _ = self.engine.set_looping(info.id, !info.looping);
+        }
+    }
+
+    /// Fileira de baixo: camadas 1–4 | Áudio | Monitor | Propriedades.
+    fn layer_row(&mut self, ui: &mut Ui, row: Rect, id: egui::Id, info: &InputInfo) {
+        let mut x = row.min.x;
+        let mut next = |w: f32| {
+            let r = Rect::from_min_size(pos2(x, row.min.y), vec2(w, row.height()));
+            x += w + GAP;
+            r
+        };
+        let has_picture =
+            info.has_video || !matches!(info.kind, InputKind::Audio | InputKind::AudioDevice);
+        for ch in 0..OVERLAY_CHANNELS {
+            let r = next(LAYER_W);
+            let state = self.snapshot.mixer.overlays[ch];
+            let on_output = state.input == Some(info.id);
+            let on_preview = state.preview == Some(info.id);
+            let look = if !has_picture {
+                Look::Disabled
+            } else if on_output && !state.leaving {
+                Look::On(color::program())
+            } else if on_output {
+                Look::On(color::program().gamma_multiply(0.5))
+            } else if on_preview {
+                Look::On(color::preview())
+            } else {
+                Look::Normal
+            };
+            let label = (ch + 1).to_string();
+            let tip = if on_output {
+                format!("No ar na camada de overlay {} — clique para tirar", ch + 1)
+            } else if on_preview {
+                format!(
+                    "Na camada {} só no Preview — vai ao Output na próxima transição \
+                     (botão direito tira)",
+                    ch + 1
+                )
+            } else {
+                format!(
+                    "Camada de overlay {}: clique coloca por cima do Output · botão direito \
+                     mostra só no Preview",
+                    ch + 1
+                )
+            };
+            let resp = tile_button(
+                ui,
+                r,
+                id.with(("camada", ch)),
+                Face::Text(&label, &label),
+                look,
+            )
+            .on_hover_text(tip);
+            if resp.clicked() {
+                self.engine.overlay_toggle_input(ch, info.id);
+            } else if resp.secondary_clicked() {
+                self.engine.overlay_preview_toggle(ch, info.id);
+            }
+        }
+        let fixed = 2.0 * (SMALL_W + GAP);
+        let used = OVERLAY_CHANNELS as f32 * (LAYER_W + GAP);
+        let audio_w = (row.width() - used - fixed).max(SMALL_W);
+        let audio_rect = next(audio_w);
+        if let Some(user) = info.audio_used_by {
+            let to = self
+                .snapshot
+                .inputs
+                .iter()
+                .find(|i| i.id == user)
+                .map(|i| i.number)
+                .unwrap_or_default();
+            let label = format!("→ {to}");
+            tile_button(
+                ui,
+                audio_rect,
+                id.with("audio"),
+                Face::Text(&label, &label),
+                Look::Disabled,
+            )
+            .on_hover_text(format!(
+                "O som desta entrada sai pela entrada {}",
+                self.input_title(user).unwrap_or_default()
+            ));
+        } else if !info.has_audio {
+            tile_button(
+                ui,
+                audio_rect,
+                id.with("audio"),
+                Face::TextOrIcon("Áudio", Icon::Speaker),
+                Look::Disabled,
+            )
+            .on_hover_text("Esta entrada não tem áudio");
+        } else {
+            let (face, look, tip) = if info.muted {
+                (
+                    Face::TextOrIcon("Mudo", Icon::SpeakerMute),
+                    Look::On(color::program()),
+                    "Áudio silenciado — clique para ligar",
+                )
+            } else {
+                (
+                    Face::TextOrIcon("Áudio", Icon::Speaker),
+                    Look::On(color::preview()),
+                    "Áudio ligado — clique para silenciar",
+                )
+            };
+            if tile_button(ui, audio_rect, id.with("audio"), face, look)
+                .on_hover_text(tip)
+                .clicked()
+            {
+                let _ = self.engine.set_muted(info.id, !info.muted);
+            }
+        }
+        let monitor_open = self.input_monitors.contains(&info.id);
+        let monitor_look = if !has_picture {
+            Look::Disabled
+        } else if monitor_open {
+            Look::On(color::info())
+        } else {
+            Look::Normal
+        };
+        if tile_button(
+            ui,
+            next(SMALL_W),
+            id.with("monitor"),
+            Face::Icon(Icon::Monitor),
+            monitor_look,
+        )
+        .on_hover_text("Ver esta entrada numa janela própria")
+        .clicked()
+        {
+            if monitor_open {
+                self.input_monitors.retain(|i| *i != info.id);
+            } else {
+                self.input_monitors.push(info.id);
+            }
+        }
+        let props_open = self
+            .input_props
+            .as_ref()
+            .is_some_and(|(i, _)| *i == info.id);
+        let gear = next(SMALL_W);
+        let look = if props_open {
+            Look::On(color::info())
+        } else {
+            Look::Normal
+        };
+        if tile_button(ui, gear, id.with("props"), Face::Icon(Icon::Gear), look)
+            .on_hover_text("Propriedades da entrada")
+            .clicked()
+        {
+            self.input_props = if props_open {
+                None
+            } else {
+                self.input_props_pos = Some(gear.left_bottom() + vec2(0.0, 6.0));
+                Some((info.id, info.title.clone()))
+            };
+        }
     }
 
     fn thumb_overlays(&self, ui: &Ui, thumb: Rect, info: &InputInfo) {
@@ -422,6 +681,17 @@ impl SintoniaApp {
         if MenuItem::new("Cut para o Output").show(ui).clicked() {
             ui.close();
             self.engine.cut_input(info.id);
+        }
+        if info.kind == InputKind::Title {
+            ui.separator();
+            if MenuItem::new("Editor de título…")
+                .icon(Icon::TextT)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_title_editor(info.id);
+            }
         }
         if info.kind.has_timeline() {
             ui.separator();

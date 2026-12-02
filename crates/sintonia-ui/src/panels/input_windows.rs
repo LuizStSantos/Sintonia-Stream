@@ -1,0 +1,187 @@
+//! Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria).
+
+use egui::{ComboBox, RichText, Sense, vec2};
+use sintonia_engine::core::InputId;
+use sintonia_engine::core::state::{InputInfo, InputKind};
+
+use crate::app::SintoniaApp;
+use crate::dialogs::{field_label, secondary_button};
+use crate::theme::{self, color};
+use crate::widgets::{checkbox, paint_frame};
+
+impl SintoniaApp {
+    /// Entradas de áudio que podem dar o som para `info` (microfone, música, tom).
+    pub(crate) fn audio_candidates(&self, info: &InputInfo) -> Vec<(InputId, String)> {
+        self.snapshot
+            .inputs
+            .iter()
+            .filter(|o| {
+                o.id != info.id
+                    && o.has_audio
+                    && !o.has_video
+                    && o.audio_from.is_none()
+                    && o.audio_used_by.is_none_or(|u| u == info.id)
+            })
+            .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
+            .collect()
+    }
+
+    pub(crate) fn input_windows(&mut self, ctx: &egui::Context) {
+        self.input_props_window(ctx);
+        self.input_monitor_windows(ctx);
+    }
+
+    fn input_props_window(&mut self, ctx: &egui::Context) {
+        let Some((id, mut name)) = self.input_props.take() else {
+            return;
+        };
+        let Some(info) = self.snapshot.inputs.iter().find(|i| i.id == id).cloned() else {
+            return;
+        };
+        let mut open = true;
+        let mut close = false;
+        let mut open_editor = false;
+        let pos = self
+            .input_props_pos
+            .unwrap_or_else(|| ctx.content_rect().center());
+        egui::Window::new(
+            RichText::new(format!("Propriedades da entrada {}", info.number))
+                .font(theme::titulo(15.0))
+                .color(color::text()),
+        )
+        .id(egui::Id::unique(("propriedades-entrada", id.raw())))
+        .default_pos(pos)
+        .collapsible(false)
+        .resizable(false)
+        .fixed_size([300.0, 0.0])
+        .open(&mut open)
+        .show(ctx, |ui| {
+            if self.locked {
+                ui.disable();
+            }
+            ui.spacing_mut().item_spacing.y = 6.0;
+            if info.kind == InputKind::Title
+                && ui
+                    .add(
+                        egui::Button::new("Editor de título…")
+                            .min_size(vec2(ui.available_width(), 28.0)),
+                    )
+                    .clicked()
+            {
+                open_editor = true;
+            }
+            field_label(ui, "Nome");
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut name)
+                    .desired_width(f32::INFINITY)
+                    .char_limit(80),
+            );
+            if edit.changed() && !name.trim().is_empty() {
+                let _ = self.engine.rename_input(id, &name);
+            }
+            let video_like = info.has_video
+                || matches!(
+                    info.kind,
+                    InputKind::Camera | InputKind::Blackmagic | InputKind::Ndi
+                );
+            if video_like {
+                ui.add_space(4.0);
+                field_label(ui, "Áudio desta entrada");
+                let candidates = self.audio_candidates(&info);
+                let current = info
+                    .audio_from
+                    .and_then(|from| candidates.iter().find(|(i, _)| *i == from))
+                    .map_or_else(|| "Próprio".to_owned(), |(_, t)| format!("Entrada {t}"));
+                let mut chosen = info.audio_from;
+                ComboBox::from_id_salt(("audio-de", id.raw()))
+                    .width(ui.available_width())
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut chosen, None, "Próprio");
+                        for (cid, title) in &candidates {
+                            ui.selectable_value(
+                                &mut chosen,
+                                Some(*cid),
+                                format!("Entrada {title}"),
+                            );
+                        }
+                    });
+                if chosen != info.audio_from
+                    && let Err(e) = self.engine.set_audio_source(id, chosen)
+                {
+                    self.toasts.error(format!("Áudio: {e}"));
+                }
+            }
+            ui.add_space(4.0);
+            if info.has_audio && info.audio_used_by.is_none() {
+                let mut follow = info.audio_follow_video;
+                if checkbox(ui, &mut follow, "Áudio automático (só toca no ar)").changed() {
+                    let _ = self.engine.set_audio_follow_video(id, follow);
+                }
+            }
+            if info.kind.has_timeline() {
+                let mut looping = info.looping;
+                if checkbox(ui, &mut looping, "Repetir (loop)").changed() {
+                    let _ = self.engine.set_looping(id, looping);
+                }
+            }
+            if info.has_audio && info.audio_used_by.is_none() {
+                ui.add_space(4.0);
+                field_label(ui, "Volume");
+                let mut vol = info.volume * 100.0;
+                let slider = egui::Slider::new(&mut vol, 0.0..=200.0)
+                    .suffix(" %")
+                    .fixed_decimals(0);
+                if ui.add(slider).changed() {
+                    let _ = self.engine.set_volume(id, vol / 100.0);
+                }
+            }
+            if let Some(user) = info.audio_used_by.and_then(|u| self.input_title(u)) {
+                ui.label(
+                    RichText::new(format!("O som desta entrada sai pela entrada {user}."))
+                        .color(color::text_dim())
+                        .size(12.0),
+                );
+            }
+            ui.add_space(8.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if secondary_button(ui, "Fechar").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if open_editor {
+            self.open_title_editor(id);
+            close = true;
+        }
+        if open && !close {
+            self.input_props = Some((id, name));
+        }
+    }
+
+    fn input_monitor_windows(&mut self, ctx: &egui::Context) {
+        let alive: Vec<InputId> = self.snapshot.inputs.iter().map(|i| i.id).collect();
+        self.input_monitors.retain(|id| alive.contains(id));
+        let mut closed = Vec::new();
+        for id in self.input_monitors.clone() {
+            let title = self.input_title(id).unwrap_or_default();
+            let mut open = true;
+            egui::Window::new(RichText::new(title).font(theme::titulo(14.0)))
+                .id(egui::Id::unique(("monitor-entrada", id.raw())))
+                .default_size([480.0, 270.0])
+                .min_size([240.0, 135.0])
+                .resizable(true)
+                .collapsible(false)
+                .open(&mut open)
+                .show(ctx, |ui| {
+                    let size = ui.available_size().max(vec2(240.0, 135.0));
+                    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                    paint_frame(ui, rect, self.textures.monitor(id));
+                });
+            if !open {
+                closed.push(id);
+            }
+        }
+        self.input_monitors.retain(|id| !closed.contains(id));
+    }
+}

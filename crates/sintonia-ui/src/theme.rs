@@ -156,6 +156,14 @@ pub mod color {
     pub fn well() -> Color32 {
         Color32::from_rgb(0x0E, 0x0F, 0x12)
     }
+    /// "Vídeo de mentira" atrás do desenho do Composer (igual nos dois temas).
+    pub fn stage() -> Color32 {
+        Color32::from_rgb(0x2B, 0x33, 0x40)
+    }
+    /// Contorno das camadas não selecionadas no Composer.
+    pub fn guide() -> Color32 {
+        Color32::from_white_alpha(70)
+    }
 }
 
 /// Fonte de títulos (Space Grotesk 600), como o `.brand-title`/`h1` do site.

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{CoreError, CoreResult};
 use crate::format::VideoFormat;
 use crate::loudness::{LoudnessConfig, LoudnessMode, LoudnessStandard, LoudnessTarget};
+use crate::overlay::OverlaySettings;
 use crate::transition::{TransitionConfig, TransitionKind};
 
 /// Quantidade de destinos de transmissão simultâneos (como no vMix).
@@ -30,6 +31,8 @@ pub struct Settings {
     pub recording: RecordingSettings,
     pub audio: AudioSettings,
     pub interface: InterfaceSettings,
+    /// Modelos do Composer e fontes de dados dos overlays.
+    pub overlays: OverlaySettings,
 }
 
 /// Preferências da interface.
@@ -131,6 +134,7 @@ impl Default for Settings {
             recording: RecordingSettings::default(),
             audio: AudioSettings::default(),
             interface: InterfaceSettings::default(),
+            overlays: OverlaySettings::default(),
         }
     }
 }

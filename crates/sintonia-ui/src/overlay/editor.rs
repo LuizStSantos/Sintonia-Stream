@@ -1,0 +1,339 @@
+//! Editor de título (como o Title Editor do vMix): o texto de cada campo da
+//! entrada, "Ao vivo" (muda na hora) e a ligação de campos a fontes de dados.
+
+use std::collections::BTreeMap;
+
+use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
+use sintonia_engine::TitleFields;
+use sintonia_engine::core::InputId;
+use sintonia_engine::core::overlay::FieldBinding;
+
+use crate::app::SintoniaApp;
+use crate::dialogs::{field_label, primary_button, secondary_button, section};
+use crate::icons::Icon;
+use crate::theme::{self, color};
+use crate::widgets::{checkbox, icon_button, paint_frame};
+
+const FIELDS_W: f32 = 470.0;
+const PREVIEW_W: f32 = 320.0;
+
+/// Editor de título aberto.
+#[derive(Debug)]
+pub(crate) struct TitleEditor {
+    id: InputId,
+    /// Texto em edição (com "Ao vivo" desligado só vai para o título ao Aplicar).
+    typed: Option<BTreeMap<String, String>>,
+    live: bool,
+}
+
+impl TitleEditor {
+    pub(crate) fn new(id: InputId) -> Self {
+        Self {
+            id,
+            typed: None,
+            live: true,
+        }
+    }
+}
+
+impl SintoniaApp {
+    pub(crate) fn title_editor_window(&mut self, ctx: &egui::Context) {
+        let Some(mut editor) = self.overlay.editor.take() else {
+            return;
+        };
+        let Some(fields) = self.engine.title_fields(editor.id) else {
+            return; // a entrada foi fechada
+        };
+        let typed = editor.typed.get_or_insert_with(|| fields.typed.clone());
+        let mut typed_now = typed.clone();
+        let mut open = true;
+        let mut close = false;
+        let title = self.input_title(editor.id).unwrap_or_default();
+        egui::Window::new(
+            RichText::new(format!("Editor de título — {title}"))
+                .font(theme::titulo(16.0))
+                .color(color::text()),
+        )
+        .id(egui::Id::unique(("editor-titulo", editor.id.raw())))
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .collapsible(false)
+        .resizable(false)
+        .fixed_size([FIELDS_W + PREVIEW_W + 30.0, 0.0])
+        .open(&mut open)
+        .show(ctx, |ui| {
+            if self.locked {
+                ui.disable();
+            }
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("Modelo: {}", fields.model_name))
+                        .color(color::text_dim()),
+                );
+                if ui.button("Editar o modelo no Composer…").clicked() {
+                    self.open_composer(Some(fields.model_id));
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    checkbox(ui, &mut editor.live, "Ao vivo").on_hover_text(
+                        "Ligado: o que você digita aparece no título na hora (também no ar)",
+                    );
+                });
+            });
+            ui.add_space(8.0);
+            ui.horizontal_top(|ui| {
+                ui.allocate_ui_with_layout(
+                    vec2(FIELDS_W, 360.0),
+                    Layout::top_down(Align::Min),
+                    |ui| self.editor_fields(ui, editor.id, &fields, &mut typed_now),
+                );
+                ui.add_space(12.0);
+                ui.allocate_ui_with_layout(
+                    vec2(PREVIEW_W, 360.0),
+                    Layout::top_down(Align::Min),
+                    |ui| self.editor_preview(ui, editor.id, &fields),
+                );
+            });
+            ui.add_space(8.0);
+            ui.separator();
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new("Coloque o título no ar pelos botões 1–4 da caixa dele.")
+                        .size(12.0)
+                        .color(color::text_dim()),
+                );
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if secondary_button(ui, "Fechar").clicked() {
+                        close = true;
+                    }
+                    if !editor.live && primary_button(ui, "Aplicar").clicked() {
+                        self.engine.set_title_text(editor.id, typed_now.clone());
+                    }
+                });
+            });
+        });
+        let changed = editor.typed.as_ref() != Some(&typed_now);
+        if changed && editor.live {
+            self.engine.set_title_text(editor.id, typed_now.clone());
+        }
+        editor.typed = Some(typed_now);
+        if open && !close {
+            self.overlay.editor = Some(editor);
+        }
+    }
+
+    /// Um bloco por campo: texto (ou o valor da fonte) e a ligação a uma fonte.
+    fn editor_fields(
+        &mut self,
+        ui: &mut Ui,
+        id: InputId,
+        fields: &TitleFields,
+        typed: &mut BTreeMap<String, String>,
+    ) {
+        section(ui, "CAMPOS");
+        ui.add_space(4.0);
+        if fields.fields.is_empty() {
+            ui.label(
+                RichText::new(
+                    "Este modelo não tem campos {nome}: o texto é fixo (edite no Composer).",
+                )
+                .color(color::text_dim()),
+            );
+            return;
+        }
+        let sources: Vec<(u32, String)> = self
+            .engine
+            .overlay_settings()
+            .sources
+            .into_iter()
+            .map(|s| (s.id, s.name))
+            .collect();
+        ScrollArea::vertical()
+            .id_salt("campos-titulo")
+            .max_height(340.0)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                for field in &fields.fields {
+                    let binding = fields.bindings.get(field).cloned();
+                    egui::Frame::new()
+                        .fill(color::bg())
+                        .stroke(Stroke::new(1.0, color::border()))
+                        .corner_radius(6)
+                        .inner_margin(egui::Margin::same(8))
+                        .show(ui, |ui| {
+                            ui.set_width(FIELDS_W - 30.0);
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(format!("{{{field}}}")).monospace().strong(),
+                                );
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    self.binding_combos(ui, id, field, binding.as_ref(), &sources);
+                                });
+                            });
+                            match &binding {
+                                Some(_) => {
+                                    let mut shown =
+                                        fields.values.get(field).cloned().unwrap_or_default();
+                                    ui.add_enabled(
+                                        false,
+                                        egui::TextEdit::singleline(&mut shown)
+                                            .desired_width(f32::INFINITY),
+                                    );
+                                }
+                                None => {
+                                    let text = typed.entry(field.clone()).or_default();
+                                    ui.add(
+                                        egui::TextEdit::singleline(text)
+                                            .desired_width(f32::INFINITY)
+                                            .char_limit(1000),
+                                    );
+                                }
+                            }
+                        });
+                    ui.add_space(4.0);
+                }
+            });
+    }
+
+    /// "Digitado" ou "Fonte: X" + coluna.
+    fn binding_combos(
+        &mut self,
+        ui: &mut Ui,
+        id: InputId,
+        field: &str,
+        binding: Option<&FieldBinding>,
+        sources: &[(u32, String)],
+    ) {
+        // Coluna (direita para a esquerda: aparece depois da fonte).
+        if let Some(b) = binding {
+            let columns = self
+                .engine
+                .data_status(b.source)
+                .map(|s| s.records.columns.clone())
+                .unwrap_or_default();
+            let mut column = b.column.clone();
+            ComboBox::from_id_salt(("coluna-campo", field))
+                .width(120.0)
+                .selected_text(if column.is_empty() {
+                    "coluna".to_owned()
+                } else {
+                    column.clone()
+                })
+                .show_ui(ui, |ui| {
+                    if columns.is_empty() {
+                        ui.label(RichText::new("sem dados ainda").color(color::text_dim()));
+                    }
+                    for c in &columns {
+                        ui.selectable_value(&mut column, c.clone(), c);
+                    }
+                });
+            if column != b.column {
+                self.engine.set_title_binding(
+                    id,
+                    field,
+                    Some(FieldBinding {
+                        source: b.source,
+                        column,
+                    }),
+                );
+            }
+        }
+        let mut source = binding.map(|b| b.source);
+        let label = source
+            .and_then(|s| sources.iter().find(|(i, _)| *i == s))
+            .map_or("Digitado".to_owned(), |(_, n)| format!("Fonte: {n}"));
+        ComboBox::from_id_salt(("fonte-campo", field))
+            .width(150.0)
+            .selected_text(label)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut source, None, "Digitado");
+                for (sid, name) in sources {
+                    ui.selectable_value(&mut source, Some(*sid), format!("Fonte: {name}"));
+                }
+            });
+        if source != binding.map(|b| b.source) {
+            let new = source.map(|s| {
+                // Coluna com o mesmo nome do campo, se a fonte tiver.
+                let columns = self
+                    .engine
+                    .data_status(s)
+                    .map(|st| st.records.columns.clone())
+                    .unwrap_or_default();
+                let column = columns
+                    .iter()
+                    .find(|c| c.eq_ignore_ascii_case(field))
+                    .or_else(|| columns.first())
+                    .cloned()
+                    .unwrap_or_else(|| field.to_owned());
+                FieldBinding { source: s, column }
+            });
+            self.engine.set_title_binding(id, field, new);
+        }
+        if sources.is_empty() && binding.is_none() {
+            ui.label(
+                RichText::new("sem fontes")
+                    .size(11.0)
+                    .color(color::text_faint()),
+            );
+        }
+    }
+
+    /// Miniatura do título e as linhas das fontes ligadas.
+    fn editor_preview(&mut self, ui: &mut Ui, id: InputId, fields: &TitleFields) {
+        section(ui, "PRÉVIA");
+        ui.add_space(4.0);
+        let (rect, _) =
+            ui.allocate_exact_size(vec2(PREVIEW_W, PREVIEW_W * 9.0 / 16.0), Sense::hover());
+        paint_frame(ui, rect, self.textures.thumb(id));
+        ui.add_space(10.0);
+        let mut used: Vec<u32> = fields.bindings.values().map(|b| b.source).collect();
+        used.sort_unstable();
+        used.dedup();
+        if used.is_empty() {
+            ui.label(
+                RichText::new(
+                    "Ligue um campo a uma fonte de dados (planilha, RSS, JSON) para trocar o texto \
+                     linha a linha.",
+                )
+                .size(12.0)
+                .color(color::text_dim()),
+            );
+            if ui.button("Fontes de dados…").clicked() {
+                self.open_sources();
+            }
+            return;
+        }
+        let names: Vec<(u32, String)> = self
+            .engine
+            .overlay_settings()
+            .sources
+            .into_iter()
+            .map(|s| (s.id, s.name))
+            .collect();
+        for src in used {
+            let name = names
+                .iter()
+                .find(|(i, _)| *i == src)
+                .map_or("fonte apagada", |(_, n)| n.as_str())
+                .to_owned();
+            let status = self.engine.data_status(src);
+            let total = status.as_ref().map_or(0, |s| s.records.rows.len());
+            let row = status.as_ref().map_or(0, |s| s.selected_row);
+            field_label(ui, &format!("Fonte {name}"));
+            ui.horizontal(|ui| {
+                if icon_button(ui, Icon::ChevronLeft, "Linha anterior", None).clicked() {
+                    self.engine.data_prev_row(src);
+                }
+                let text = if total == 0 {
+                    "sem linhas".to_owned()
+                } else {
+                    format!("linha {} de {total}", row + 1)
+                };
+                ui.label(RichText::new(text).monospace());
+                if icon_button(ui, Icon::ChevronRight, "Próxima linha", None).clicked() {
+                    self.engine.data_next_row(src);
+                }
+            });
+        }
+    }
+}

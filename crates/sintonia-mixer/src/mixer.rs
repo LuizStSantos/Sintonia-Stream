@@ -11,7 +11,8 @@ use crossbeam_channel::{Receiver, Sender};
 use parking_lot::Mutex;
 use sintonia_core::audio::{LevelMeter, peak_levels};
 use sintonia_core::loudness::{LoudnessConfig, LoudnessMode, LoudnessStatus};
-use sintonia_core::state::{MixerStats, MixerStatus, TransitionStatus};
+use sintonia_core::overlay::OVERLAY_CHANNELS;
+use sintonia_core::state::{MixerStats, MixerStatus, OverlayLayerStatus, TransitionStatus};
 use sintonia_core::{
     AUDIO_FORMAT, FrameSlot, InputId, TransitionConfig, TransitionKind, VideoFormat, VideoFrame,
 };
@@ -43,6 +44,8 @@ pub enum MixerEvent {
         previous: Option<InputId>,
         current: Option<InputId>,
     },
+    /// Uma entrada entrou numa camada de overlay do Output (títulos animam a entrada).
+    OverlayStarted { channel: usize, input: InputId },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -79,8 +82,96 @@ impl ActiveTransition {
     }
 }
 
+/// Uma camada de overlay (como no vMix): a entrada no Output, com o efeito da
+/// camada, e a entrada só no Preview (clique direito no botão 1–4).
+#[derive(Debug, Clone)]
+struct OverlayChannel {
+    input: Option<InputId>,
+    on: bool,
+    level: f32,
+    effect: TransitionConfig,
+    since: Instant,
+    preview: Option<InputId>,
+}
+
+impl Default for OverlayChannel {
+    fn default() -> Self {
+        Self {
+            input: None,
+            on: false,
+            level: 0.0,
+            effect: TransitionConfig::new(TransitionKind::Fade, 500),
+            since: Instant::now(),
+            preview: None,
+        }
+    }
+}
+
+impl OverlayChannel {
+    fn status(&self) -> OverlayLayerStatus {
+        OverlayLayerStatus {
+            input: self.input,
+            level: self.level,
+            leaving: self.input.is_some() && !self.on,
+            preview: self.preview,
+            on_air_secs: if self.input.is_some() {
+                self.since.elapsed().as_secs()
+            } else {
+                0
+            },
+        }
+    }
+
+    fn instant(&self) -> bool {
+        self.effect.kind == TransitionKind::Cut || self.effect.duration_ms == 0
+    }
+
+    /// Avança o efeito; ao terminar de sair a camada fica vazia.
+    fn step(&mut self, frame: Duration) {
+        let step = if self.instant() {
+            1.0
+        } else {
+            frame.as_secs_f32() / self.effect.duration().as_secs_f32()
+        };
+        self.level = if self.on {
+            (self.level + step).min(1.0)
+        } else {
+            (self.level - step).max(0.0)
+        };
+        if !self.on && self.level <= 0.0 {
+            self.input = None;
+        }
+    }
+
+    /// Coloca `id` no ar (troca o que houver). Retorna `false` se já estava.
+    fn bring_in(&mut self, id: InputId) -> bool {
+        if self.input == Some(id) && self.on {
+            return false;
+        }
+        if self.input != Some(id) {
+            self.level = 0.0;
+            self.since = Instant::now();
+        }
+        self.input = Some(id);
+        self.on = true;
+        if self.preview == Some(id) {
+            self.preview = None;
+        }
+        true
+    }
+
+    fn take_out(&mut self) {
+        self.on = false;
+        if self.instant() {
+            self.input = None;
+            self.level = 0.0;
+        }
+    }
+}
+
 struct State {
     sources: HashMap<InputId, SourceHandle>,
+    overlays: [OverlayChannel; OVERLAY_CHANNELS],
     preview: Option<InputId>,
     program: Option<InputId>,
     transition: Option<ActiveTransition>,
@@ -124,6 +215,17 @@ impl Shared {
             previous,
             current: state.program,
         });
+        // Overlays que estavam só no Preview vão para o Output com a transição.
+        for (i, ch) in state.overlays.iter_mut().enumerate() {
+            if let Some(id) = ch.preview.take()
+                && ch.bring_in(id)
+            {
+                self.emit(MixerEvent::OverlayStarted {
+                    channel: i,
+                    input: id,
+                });
+            }
+        }
     }
 }
 
@@ -156,6 +258,7 @@ impl Mixer {
             format,
             state: Mutex::new(State {
                 sources: HashMap::new(),
+                overlays: Default::default(),
                 preview: None,
                 program: None,
                 transition: None,
@@ -214,6 +317,16 @@ impl Mixer {
     pub fn remove_source(&self, id: InputId) {
         let mut st = self.shared.state.lock();
         st.sources.remove(&id);
+        for ch in &mut st.overlays {
+            if ch.input == Some(id) {
+                ch.input = None;
+                ch.on = false;
+                ch.level = 0.0;
+            }
+            if ch.preview == Some(id) {
+                ch.preview = None;
+            }
+        }
         if st.preview == Some(id) {
             st.preview = None;
         }
@@ -387,6 +500,78 @@ impl Mixer {
         self.shared.state.lock().master_volume = volume.clamp(0.0, 2.0);
     }
 
+    // --------------------------------------------------------------- overlays
+
+    /// Efeito da camada `channel` (0 a 3): usado ao entrar e, ao contrário, ao sair.
+    pub fn set_overlay_effect(&self, channel: usize, effect: TransitionConfig) {
+        if let Some(ch) = self.shared.state.lock().overlays.get_mut(channel) {
+            ch.effect = effect;
+        }
+    }
+
+    /// Coloca a entrada `id` na camada `channel` do Output (troca o que houver).
+    pub fn overlay_in(&self, channel: usize, id: InputId) {
+        let mut st = self.shared.state.lock();
+        if !st.sources.contains_key(&id) {
+            return;
+        }
+        if let Some(ch) = st.overlays.get_mut(channel)
+            && ch.bring_in(id)
+        {
+            self.shared
+                .emit(MixerEvent::OverlayStarted { channel, input: id });
+        }
+    }
+
+    /// Tira a camada do ar com o efeito ao contrário.
+    pub fn overlay_out(&self, channel: usize) {
+        if let Some(ch) = self.shared.state.lock().overlays.get_mut(channel) {
+            ch.take_out();
+        }
+    }
+
+    /// Botão 1–4 (clique esquerdo): entra no Output ou, se já está, sai.
+    pub fn overlay_toggle(&self, channel: usize, id: InputId) {
+        let on_air = self
+            .shared
+            .state
+            .lock()
+            .overlays
+            .get(channel)
+            .is_some_and(|ch| ch.input == Some(id) && ch.on);
+        if on_air {
+            self.overlay_out(channel);
+        } else {
+            self.overlay_in(channel, id);
+        }
+    }
+
+    /// Botão 1–4 (clique direito): mostra a entrada nesta camada só no Preview
+    /// (ou tira de lá). Entra no Output na próxima transição.
+    pub fn overlay_preview_toggle(&self, channel: usize, id: InputId) {
+        let mut st = self.shared.state.lock();
+        if !st.sources.contains_key(&id) {
+            return;
+        }
+        if let Some(ch) = st.overlays.get_mut(channel) {
+            ch.preview = if ch.preview == Some(id) {
+                None
+            } else {
+                Some(id)
+            };
+        }
+    }
+
+    /// Estado das camadas de overlay.
+    pub fn overlays(&self) -> [OverlayLayerStatus; OVERLAY_CHANNELS] {
+        self.shared
+            .state
+            .lock()
+            .overlays
+            .each_ref()
+            .map(OverlayChannel::status)
+    }
+
     // ----------------------------------------------------------------- saídas
 
     /// Registra uma saída que passará a receber cada quadro do Program.
@@ -433,6 +618,7 @@ impl Mixer {
             master_muted: st.master_muted,
             loudness: *self.shared.loudness_status.lock(),
             stats: *self.shared.stats.lock(),
+            overlays: st.overlays.each_ref().map(OverlayChannel::status),
         }
     }
 
@@ -468,6 +654,10 @@ struct FramePlan {
     )>,
     /// Peso de cada fonte no áudio "segue o vídeo".
     audio_weights: Vec<(InputId, SourceHandle, f32)>,
+    /// Camadas de overlay no Output (de baixo para cima): quadro, efeito e ponto dele.
+    overlays: Vec<(Arc<FrameSlot>, TransitionKind, f32)>,
+    /// Camadas só no Preview.
+    preview_overlays: Vec<Arc<FrameSlot>>,
     ftb_level: f32,
     master_volume: f32,
     master_muted: bool,
@@ -499,6 +689,41 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         (st.ftb_level - step).max(0.0)
     };
 
+    // Efeitos das camadas de overlay (entrada removida → camada vazia).
+    let st = &mut *st;
+    for ch in &mut st.overlays {
+        if ch.input.is_some_and(|id| !st.sources.contains_key(&id)) {
+            ch.input = None;
+            ch.on = false;
+            ch.level = 0.0;
+        }
+        if ch.preview.is_some_and(|id| !st.sources.contains_key(&id)) {
+            ch.preview = None;
+        }
+        ch.step(frame_duration);
+    }
+    let overlays = st
+        .overlays
+        .iter()
+        .filter(|ch| ch.level > 0.0)
+        .filter_map(|ch| {
+            let slot = Arc::clone(&st.sources.get(&ch.input?)?.video);
+            Some((slot, ch.effect.kind, ch.level))
+        })
+        .collect();
+    let preview_overlays = st
+        .overlays
+        .iter()
+        .filter_map(|ch| Some(Arc::clone(&st.sources.get(&ch.preview?)?.video)))
+        .collect();
+    let overlay_level = |id: &InputId| {
+        st.overlays
+            .iter()
+            .filter(|ch| ch.input == Some(*id))
+            .map(|ch| ch.level)
+            .fold(0.0f32, f32::max)
+    };
+
     let get = |id: Option<InputId>| id.and_then(|id| st.sources.get(&id).cloned());
     let transition = st
         .transition
@@ -528,7 +753,8 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
                     }
                 }
             };
-            (*id, src.clone(), on_air)
+            // Entrada numa camada de overlay também está no ar (áudio segue o vídeo).
+            (*id, src.clone(), on_air.max(overlay_level(id)))
         })
         .collect();
 
@@ -537,6 +763,8 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         program: get(st.program),
         transition,
         audio_weights,
+        overlays,
+        preview_overlays,
         ftb_level: st.ftb_level,
         master_volume: st.master_volume,
         master_muted: st.master_muted,
@@ -685,7 +913,12 @@ fn render_loop(shared: &Shared) {
         let plan = plan_frame(shared, t0, frame_duration);
 
         // ---- vídeo
-        let preview = latest_or_black(plan.preview.as_ref(), &black);
+        let mut preview = latest_or_black(plan.preview.as_ref(), &black);
+        for slot in &plan.preview_overlays {
+            if let Some(top) = slot.latest() {
+                preview = Arc::new(compose::overlay(&preview, &top, 1.0));
+            }
+        }
         let mut program = match &plan.transition {
             Some((kind, from, to, p)) => {
                 let a = latest_or_black(from.as_ref(), &black);
@@ -694,6 +927,11 @@ fn render_loop(shared: &Shared) {
             }
             None => latest_or_black(plan.program.as_ref(), &black),
         };
+        for (slot, kind, level) in &plan.overlays {
+            if let Some(top) = slot.latest() {
+                program = Arc::new(compose::overlay_effect(&program, &top, *kind, *level));
+            }
+        }
         if plan.ftb_level > 0.0 {
             program = Arc::new(compose::darken(&program, plan.ftb_level));
         }
@@ -942,6 +1180,66 @@ mod tests {
             "{:?}",
             &last.audio[..4]
         );
+    }
+
+    #[test]
+    fn overlay_channels_go_over_program_and_leave_with_effect() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let events = m.events();
+        let (cam, logo) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(cam, source(RED));
+        m.add_source(logo, source(BLUE));
+        m.set_preview(Some(cam));
+        m.cut();
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+
+        // Botão 2 da entrada: cobre o Program; o Preview não muda.
+        m.set_overlay_effect(1, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.overlay_toggle(1, logo);
+        assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
+        assert_eq!(m.overlays()[1].input, Some(logo));
+        assert!(!m.overlays()[0].is_busy());
+        assert!(events.try_iter().any(|e| e
+            == MixerEvent::OverlayStarted {
+                channel: 1,
+                input: logo
+            }));
+
+        // De novo no mesmo botão, agora com fade: sai e esvazia a camada.
+        m.set_overlay_effect(1, TransitionConfig::new(TransitionKind::Fade, 200));
+        m.overlay_toggle(1, logo);
+        assert!(m.overlays()[1].leaving);
+        assert!(wait_until(|| !m.overlays()[1].is_busy()));
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+
+        // Remover a entrada também esvazia a camada.
+        m.set_overlay_effect(0, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.overlay_in(0, logo);
+        assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
+        m.remove_source(logo);
+        assert!(!m.overlays()[0].is_busy());
+        assert!(wait_until(|| program_pixel(&m) == Some(RED)));
+    }
+
+    #[test]
+    fn preview_overlay_goes_to_output_on_next_transition() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam, logo) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(cam, source(RED));
+        m.add_source(logo, source(BLUE));
+        m.set_preview(Some(cam));
+        let preview_pixel = || m.preview_frame().and_then(|(_, f)| f.pixel(0, 0));
+        // Clique direito no 3: só no Preview.
+        m.overlay_preview_toggle(2, logo);
+        assert!(wait_until(|| preview_pixel() == Some(BLUE)));
+        assert_ne!(program_pixel(&m), Some(BLUE));
+        assert_eq!(m.overlays()[2].preview, Some(logo));
+        // Corte: vai para o Output junto.
+        m.set_overlay_effect(2, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.cut();
+        assert!(wait_until(|| program_pixel(&m) == Some(BLUE)));
+        assert_eq!(m.overlays()[2].input, Some(logo));
+        assert_eq!(m.overlays()[2].preview, None);
     }
 
     #[test]

@@ -14,6 +14,7 @@ sintonia-core.workspace = true
 sintonia-mixer.workspace = true
 sintonia-media.workspace = true
 sintonia-output.workspace = true
+sintonia-overlay.workspace = true
 chrono.workspace = true
 crossbeam-channel.workspace = true
 fs4.workspace = true

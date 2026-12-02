@@ -116,6 +116,24 @@ impl Branches {
         let scale = make("videoscale")?;
         let caps = make("capsfilter")?;
         caps.set_property("caps", rgba_caps(w, h));
+        // Imagem menor ou com outra proporção: as bordas ficam transparentes
+        // (não pretas), para um PNG de logo poder ir para uma camada de overlay.
+        let boxed = match self.is_image.then(|| image_fit(pad, w, h)).flatten() {
+            Some(fit) => {
+                scale.set_property("add-borders", false);
+                caps.set_property("caps", rgba_caps(fit.width, fit.height));
+                let videobox = make("videobox")?;
+                videobox.set_property("left", -fit.left);
+                videobox.set_property("right", -fit.right);
+                videobox.set_property("top", -fit.top);
+                videobox.set_property("bottom", -fit.bottom);
+                videobox.set_property("border-alpha", 0.0f64);
+                let full = make("capsfilter")?;
+                full.set_property("caps", rgba_caps(w, h));
+                Some((videobox, full))
+            }
+            None => None,
+        };
         let tee = make("tee")?;
 
         // Ramo principal → mixer.
@@ -190,7 +208,11 @@ impl Branches {
         if let Some(f) = &freeze {
             head.push(f);
         }
-        head.extend([&convert, &scale, &caps, &tee]);
+        head.extend([&convert, &scale, &caps]);
+        if let Some((videobox, full)) = &boxed {
+            head.extend([videobox, full]);
+        }
+        head.push(&tee);
         let main = [&main_queue, &main_sink];
         let thumbs = [&thumb_queue, &rate, &thumb_scale, &thumb_sink];
 
@@ -247,6 +269,60 @@ impl Branches {
     }
 }
 
+/// Encaixe de uma imagem no quadro: tamanho escalado e bordas (pixels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ImageFit {
+    width: u32,
+    height: u32,
+    left: i32,
+    right: i32,
+    top: i32,
+    bottom: i32,
+}
+
+/// Calcula o encaixe da imagem do `pad` em `w`×`h` mantendo a proporção.
+/// `None` se a imagem já tem a proporção do quadro ou se as caps não dizem o tamanho.
+fn image_fit(pad: &gst::Pad, w: u32, h: u32) -> Option<ImageFit> {
+    let caps = pad.current_caps()?;
+    let info = gst_video::VideoInfo::from_caps(&caps).ok()?;
+    let par = info.par();
+    let (num, den) = (par.numer().max(1) as u64, par.denom().max(1) as u64);
+    let display_w = u64::from(info.width()) * num / den;
+    fit_inside(display_w as u32, info.height(), w, h)
+}
+
+fn fit_inside(src_w: u32, src_h: u32, w: u32, h: u32) -> Option<ImageFit> {
+    if src_w == 0 || src_h == 0 || w == 0 || h == 0 {
+        return None;
+    }
+    let (sw, sh, w64, h64) = (
+        u64::from(src_w),
+        u64::from(src_h),
+        u64::from(w),
+        u64::from(h),
+    );
+    // Mesma proporção (até 1 pixel de diferença): escala direto, sem bordas.
+    let (fw, fh) = if sw * h64 > w64 * sh {
+        (w64, (w64 * sh / sw / 2 * 2).max(2))
+    } else {
+        ((h64 * sw / sh / 2 * 2).max(2), h64)
+    };
+    if w64 - fw.min(w64) < 2 && h64 - fh.min(h64) < 2 {
+        return None;
+    }
+    let (fw, fh) = (fw as u32, fh as u32);
+    let left = ((w - fw) / 2) as i32;
+    let top = ((h - fh) / 2) as i32;
+    Some(ImageFit {
+        width: fw,
+        height: fh,
+        left,
+        right: (w - fw) as i32 - left,
+        top,
+        bottom: (h - fh) as i32 - top,
+    })
+}
+
 /// Religa um pad novo ao ramo existente (se o pad de entrada dele ficou solto).
 fn relink(pad: &gst::Pad, head: &gst::Element) -> MediaResult<()> {
     let linked = head.static_pad("sink").is_some_and(|p| p.is_linked());
@@ -263,4 +339,23 @@ pub(crate) fn link_pad(pad: &gst::Pad, element: &gst::Element) -> MediaResult<()
     pad.link(&sink_pad)
         .map(|_| ())
         .map_err(|e| MediaError::Gst(format!("falha ao ligar pads: {e:?}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_fit_keeps_aspect_with_borders() {
+        // Logo quadrado num quadro 16:9: barras dos lados.
+        let fit = fit_inside(500, 500, 1920, 1080).expect("encaixe");
+        assert_eq!((fit.width, fit.height), (1080, 1080));
+        assert_eq!((fit.left, fit.right, fit.top, fit.bottom), (420, 420, 0, 0));
+        // Imagem larga: barras em cima e embaixo.
+        let fit = fit_inside(400, 100, 1920, 1080).expect("encaixe");
+        assert_eq!((fit.width, fit.height), (1920, 480));
+        assert_eq!(fit.top + fit.bottom + 480, 1080);
+        // Mesma proporção: nada a fazer.
+        assert!(fit_inside(1280, 720, 1920, 1080).is_none());
+    }
 }

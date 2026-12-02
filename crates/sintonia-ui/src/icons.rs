@@ -50,6 +50,17 @@ pub(crate) enum Icon {
     Lock,
     LockOpen,
     Meters,
+    Speaker,
+    SpeakerMute,
+    Monitor,
+    Layers,
+    TextT,
+    Square,
+    Clock,
+    Trash,
+    Database,
+    ChevronLeft,
+    ChevronRight,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -65,6 +76,7 @@ pub(crate) fn kind_icon(kind: sintonia_engine::core::state::InputKind) -> Icon {
         K::AudioDevice => Icon::Microphone,
         K::Generator => Icon::ColorBars,
         K::Stream => Icon::Broadcast,
+        K::Title => Icon::TextT,
     }
 }
 
@@ -427,6 +439,106 @@ impl Icon {
                     color,
                     Stroke::NONE,
                 ));
+            }
+            Self::Speaker | Self::SpeakerMute => {
+                // Caixa + cone; ondas (ligado) ou X (mudo).
+                painter.add(Shape::convex_polygon(
+                    vec![
+                        p(0.1, 0.38),
+                        p(0.28, 0.38),
+                        p(0.5, 0.18),
+                        p(0.5, 0.82),
+                        p(0.28, 0.62),
+                        p(0.1, 0.62),
+                    ],
+                    color,
+                    Stroke::NONE,
+                ));
+                if self == Self::Speaker {
+                    let o = p(0.5, 0.5);
+                    painter.add(Shape::line(
+                        arc(o, s * 0.17, -PI * 0.3, PI * 0.3, 8),
+                        stroke,
+                    ));
+                    painter.add(Shape::line(
+                        arc(o, s * 0.33, -PI * 0.3, PI * 0.3, 10),
+                        stroke,
+                    ));
+                } else {
+                    painter.line_segment([p(0.62, 0.36), p(0.9, 0.64)], stroke);
+                    painter.line_segment([p(0.62, 0.64), p(0.9, 0.36)], stroke);
+                }
+            }
+            Self::Monitor => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.1, 0.16), p(0.9, 0.66)),
+                    CornerRadius::same(1),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.line_segment([p(0.5, 0.66), p(0.5, 0.82)], stroke);
+                painter.line_segment([p(0.3, 0.84), p(0.7, 0.84)], stroke);
+            }
+            Self::Layers => {
+                for (dy, filled) in [(0.18, true), (0.0, false), (-0.18, false)] {
+                    let pts = vec![
+                        p(0.5, 0.32 - dy + 0.18),
+                        p(0.9, 0.5 - dy + 0.18),
+                        p(0.5, 0.68 - dy + 0.18),
+                        p(0.1, 0.5 - dy + 0.18),
+                    ];
+                    if filled {
+                        painter.add(Shape::convex_polygon(pts, color, Stroke::NONE));
+                    } else {
+                        painter.add(Shape::closed_line(pts, stroke));
+                    }
+                }
+            }
+            Self::TextT => {
+                painter.line_segment([p(0.16, 0.2), p(0.84, 0.2)], Stroke::new(w * 1.3, color));
+                painter.line_segment([p(0.5, 0.2), p(0.5, 0.84)], Stroke::new(w * 1.3, color));
+            }
+            Self::Square => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.16, 0.16), p(0.84, 0.84)),
+                    CornerRadius::same(2),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+            }
+            Self::Clock => {
+                painter.circle_stroke(c, s * 0.38, stroke);
+                painter.line_segment([c, p(0.5, 0.28)], stroke);
+                painter.line_segment([c, p(0.66, 0.6)], stroke);
+            }
+            Self::Trash => {
+                painter.line_segment([p(0.14, 0.24), p(0.86, 0.24)], stroke);
+                painter.line_segment([p(0.4, 0.14), p(0.6, 0.14)], stroke);
+                painter.add(Shape::closed_line(
+                    vec![p(0.24, 0.3), p(0.76, 0.3), p(0.7, 0.88), p(0.3, 0.88)],
+                    stroke,
+                ));
+            }
+            Self::Database => {
+                let rx = s * 0.34;
+                for y in [0.22, 0.5, 0.78] {
+                    let r = Rect::from_center_size(p(0.5, y), vec2(rx * 2.0, s * 0.18));
+                    painter.add(egui::epaint::EllipseShape::stroke(
+                        r.center(),
+                        r.size() / 2.0,
+                        stroke,
+                    ));
+                }
+                painter.line_segment([p(0.16, 0.22), p(0.16, 0.78)], stroke);
+                painter.line_segment([p(0.84, 0.22), p(0.84, 0.78)], stroke);
+            }
+            Self::ChevronLeft | Self::ChevronRight => {
+                let pts = if self == Self::ChevronLeft {
+                    vec![p(0.62, 0.2), p(0.32, 0.5), p(0.62, 0.8)]
+                } else {
+                    vec![p(0.38, 0.2), p(0.68, 0.5), p(0.38, 0.8)]
+                };
+                painter.add(Shape::line(pts, Stroke::new(w * 1.2, color)));
             }
             Self::Grid => {
                 for (x, y) in [(0.12, 0.12), (0.54, 0.12), (0.12, 0.54), (0.54, 0.54)] {

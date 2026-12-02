@@ -1,0 +1,25 @@
+//! # sintonia-overlay
+//!
+//! Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:
+//!
+//! - [`Renderer`]: desenha um modelo do Composer (texto, caixa, imagem, relógio,
+//!   letreiro) num quadro RGBA transparente, com animações de entrada e saída;
+//! - [`TitleInput`]: entrada do tipo Título (um modelo com seus textos), que vai
+//!   para o Preview, o Output ou uma camada de overlay como qualquer entrada;
+//! - [`StillRenderer`]: desenho parado para a tela do Composer, fora da UI;
+//! - [`DataHub`]: fontes de dados (CSV/Google Sheets, RSS/Atom, JSON) com a linha
+//!   selecionada de cada uma, que preenche os campos `{nome}` dos títulos.
+//!
+//! Não depende de GStreamer nem de egui.
+
+pub mod data;
+mod fonts;
+mod hub;
+mod render;
+mod still;
+mod title;
+
+pub use hub::DataHub;
+pub use render::{Phase, Renderer, clock_text, in_duration, out_duration};
+pub use still::StillRenderer;
+pub use title::TitleInput;

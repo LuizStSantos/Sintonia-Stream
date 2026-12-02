@@ -73,12 +73,31 @@ fn main() -> ExitCode {
     );
 
     let settings_path = cli.settings.clone().or_else(Settings::default_path);
-    let settings = settings_path
+    let mut settings = settings_path
         .as_deref()
         .map(Settings::load_or_default)
         .unwrap_or_default();
     if let Some(path) = &settings_path {
         tracing::info!(path = %path.display(), "configurações");
+    }
+
+    // Preset: o pedido na linha de comando ou, se ligado, o último usado (só
+    // quando não vieram arquivos na linha de comando).
+    let preset = cli.preset.clone().or_else(|| {
+        (settings.presets.open_last_on_start && cli.inputs.is_empty())
+            .then(|| settings.presets.current.clone())
+            .flatten()
+            .filter(|p| p.exists())
+    });
+    // O formato de vídeo do preset vale já nesta abertura (mudar depois exige
+    // reiniciar o motor).
+    if let Some(project) = preset
+        .as_deref()
+        .and_then(|p| sintonia_core::preset::Preset::load(p).ok())
+        .and_then(|p| p.project)
+        && project.video.validate().is_ok()
+    {
+        settings.video = project.video;
     }
 
     let engine = match Engine::new(settings, settings_path) {
@@ -93,15 +112,7 @@ fn main() -> ExitCode {
         }
     };
 
-    // Preset: o pedido na linha de comando ou, se ligado, o último usado (só
-    // quando não vieram arquivos na linha de comando). Abre em segundo plano.
-    let last = engine.settings().presets;
-    let preset = cli.preset.clone().or_else(|| {
-        (last.open_last_on_start && cli.inputs.is_empty())
-            .then_some(last.current)
-            .flatten()
-            .filter(|p| p.exists())
-    });
+    // O resto do preset abre em segundo plano.
     if let Some(path) = preset {
         tracing::info!(path = %path.display(), "abrindo preset");
         engine.request_open_preset(&path);

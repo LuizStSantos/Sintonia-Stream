@@ -18,8 +18,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   em paralelo, com barra de progresso); o que não abrir (câmera desligada, VT que sumiu)
   é avisado e o resto entra normalmente. VTs que mudaram de pasta são procurados ao lado
   do preset (preset + VTs copiados juntos num pendrive). Marque *Abrir o último preset
-  ao iniciar* para o programa já começar pronto. O preset em uso aparece no alto; a
-  chave de transmissão nunca vai para o preset.
+  ao iniciar* para o programa já começar pronto. O preset também guarda o **projeto**
+  (formato de vídeo, transições, destinos de transmissão, gravação, MultiCorder, Externa,
+  efeitos das camadas de overlay e loudness), as **regras de automação** e todas as
+  PlayLists. A chave de transmissão nunca vai para o arquivo: ao abrir, vale a chave já
+  salva neste computador para o mesmo servidor (se faltar, ele avisa). Pastas de
+  gravação do preset só valem se existirem neste computador. O formato de vídeo do
+  preset aberto ao iniciar já vale na hora; aberto depois, vale ao reiniciar. O preset
+  em uso aparece no alto.
 - **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela ou use
   **Abrir arquivos** (`Ctrl+O`). Cada entrada mostra miniatura ao vivo, número, tempo
   restante, estado e medidor de áudio; play/pause, voltar ao início, seek e loop.
@@ -88,7 +94,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   gravação começa/para. *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
   transmissão, gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
-  voltar ao início; iniciar uma **PlayList pelo nome**, parar, próximo; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
+  voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
+  PlayList toca quando você quiser), parar, próximo; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
   1 e tirar depois de 8 s. **Testar agora** executa a regra na hora; a chave geral liga
   e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são

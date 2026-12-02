@@ -348,8 +348,8 @@ impl SintoniaApp {
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "Estas entradas não abriram (as outras estão prontas). Ligue o aparelho \
-                     ou procure o arquivo e adicione de novo; depois salve o preset.",
+                    "O resto já está pronto. Para entradas que não abriram, ligue o aparelho \
+                     ou procure o arquivo, adicione de novo e salve o preset.",
                 )
                 .color(color::text_dim()),
             );

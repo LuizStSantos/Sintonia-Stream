@@ -106,6 +106,17 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     engine.set_playlist_items(vec![PlaylistItem::new(title)]);
     engine.playlist_select(0);
 
+    // Projeto e automação também vão no preset.
+    engine.update_settings(|s| s.ftb_duration_ms = 2500)?;
+    engine.set_automation(sintonia_core::automation::AutomationSettings {
+        enabled: true,
+        rules: vec![sintonia_core::automation::AutomationRule {
+            id: 1,
+            name: "Abrir o culto".into(),
+            ..Default::default()
+        }],
+    })?;
+
     save(&engine, &path);
     assert_eq!(engine.current_preset().as_deref(), Some(path.as_path()));
     // O arquivo é legível e não carrega ids.
@@ -115,7 +126,9 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
         "{text}"
     );
 
-    // Dia seguinte: produção vazia e abre o preset.
+    // Dia seguinte: outras configurações, produção vazia e abre o preset.
+    engine.update_settings(|s| s.ftb_duration_ms = 700)?;
+    engine.set_automation(Default::default())?;
     engine.new_production();
     assert!(engine.inputs().is_empty());
     assert_eq!(engine.current_preset(), None);
@@ -129,6 +142,10 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
         other => panic!("{other:?}"),
     }
     assert!(engine.preset_progress().is_none());
+    assert_eq!(engine.settings().ftb_duration_ms, 2500);
+    let automation = engine.automation();
+    assert!(automation.enabled);
+    assert_eq!(automation.rules[0].name, "Abrir o culto");
 
     let inputs = engine.inputs();
     let titles: Vec<&str> = inputs.iter().map(|i| i.title.as_str()).collect();

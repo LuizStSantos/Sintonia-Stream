@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use sintonia_core::InputId;
 use sintonia_core::capture::{AudioChoice, CaptureDevice, CaptureRequest, VideoChoice};
 use sintonia_core::preset::{
-    Preset, PresetAudio, PresetInput, PresetPlaylist, PresetPlaylistItem, PresetSource,
-    PresetVideo, find_moved_file, preset_name,
+    Preset, PresetAudio, PresetInput, PresetPlaylist, PresetPlaylistItem, PresetProject,
+    PresetSource, PresetVideo, find_moved_file, preset_name,
 };
 use sintonia_media::{CaptureInput, FileInput};
 
@@ -149,6 +149,8 @@ impl Engine {
             program: index_of(mixer.program),
             playlists,
             playlist_selected: selected,
+            project: Some(PresetProject::from_settings(&self.inner.settings.read())),
+            automation: Some(self.automation()),
             ..Preset::default()
         };
         preset.normalize();
@@ -288,6 +290,23 @@ impl Engine {
         self.set_progress(0, total);
         self.clear_production();
 
+        // Projeto (formato, transições, saídas...) e automação do preset.
+        let mut problems = Vec::new();
+        if let Some(project) = &preset.project {
+            let mut notes = Vec::new();
+            self.update_settings(|s| notes = project.apply_to(s))?;
+            problems.extend(notes);
+            if project.video != self.inner.format {
+                problems.push(format!(
+                    "Formato do projeto: {} — vale quando o programa for reiniciado.",
+                    project.video.label()
+                ));
+            }
+        }
+        if let Some(automation) = &preset.automation {
+            self.set_automation(automation.clone())?;
+        }
+
         // Dispositivos: espera a lista (o monitor liga em segundo plano) e, se
         // faltar alguém (NDI aparece aos poucos), dá mais um tempo.
         let needs_devices = preset.inputs.iter().any(|i| uses_device(&i.source));
@@ -330,7 +349,6 @@ impl Engine {
         }
 
         // Entram na lista na ordem do arquivo.
-        let mut problems = Vec::new();
         let mut ids: Vec<Option<InputId>> = Vec::with_capacity(total);
         for (n, (input, result)) in preset.inputs.iter().zip(opened).enumerate() {
             let label = if input.title.is_empty() {

@@ -6,10 +6,15 @@
 //! estava no Preview e no Output e a PlayList. Abrir o preset recria tudo, para
 //! quem usa as mesmas câmeras e VTs todo dia.
 //!
+//! Guarda também o **projeto** (formato de vídeo, transições, destinos de
+//! transmissão, gravação, MultiCorder, Externa, efeitos das camadas de overlay e
+//! loudness) e as **regras de automação**: abrir o preset deixa a produção do
+//! jeito que estava.
+//!
 //! O arquivo é TOML legível (extensão `.sintonia`). Entradas se referem umas às
 //! outras pela posição na lista (`audio_from`, itens da PlayList), não por ids,
-//! que mudam a cada abertura. A chave de transmissão nunca entra aqui (fica nas
-//! configurações).
+//! que mudam a cada abertura. A chave de transmissão nunca entra aqui: ao abrir,
+//! vale a chave já salva neste computador para o mesmo servidor.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -17,8 +22,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::automation::AutomationSettings;
 use crate::error::{CoreError, CoreResult};
-use crate::overlay::FieldBinding;
+use crate::format::VideoFormat;
+use crate::loudness::{LoudnessMode, LoudnessStandard, LoudnessTarget};
+use crate::overlay::{FieldBinding, OVERLAY_CHANNELS, OverlayChannelConfig};
+use crate::settings::{
+    ExternalSettings, MultiCorderSettings, RecordingSettings, Settings, StreamSettings,
+};
 use crate::transition::TransitionConfig;
 
 /// Extensão dos arquivos de preset.
@@ -44,6 +55,122 @@ pub struct Preset {
     /// Formato antigo (uma PlayList só): lido e convertido em `playlists`.
     #[serde(skip_serializing)]
     pub playlist: PresetPlaylist,
+    /// Projeto: formato, transições, saídas... (`None` em presets antigos: abrir
+    /// não mexe nas configurações).
+    #[serde(rename = "projeto")]
+    pub project: Option<PresetProject>,
+    /// Regras de automação (`None` em presets antigos).
+    #[serde(rename = "automacao")]
+    pub automation: Option<AutomationSettings>,
+}
+
+/// O que muda de produção para produção, guardado no preset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PresetProject {
+    pub video: VideoFormat,
+    pub quick_play: TransitionConfig,
+    pub transitions: [TransitionConfig; 4],
+    pub ftb_duration_ms: u32,
+    /// Destinos de transmissão, **sem as chaves**.
+    pub stream: StreamSettings,
+    /// Quais destinos tinham chave ao salvar (para avisar se faltar aqui).
+    pub stream_had_key: Vec<bool>,
+    pub recording: RecordingSettings,
+    pub multicorder: MultiCorderSettings,
+    pub external: ExternalSettings,
+    pub overlay_channels: [OverlayChannelConfig; OVERLAY_CHANNELS],
+    pub loudness_standard: LoudnessStandard,
+    pub loudness_target: LoudnessTarget,
+    pub loudness_mode: LoudnessMode,
+}
+
+impl Default for PresetProject {
+    fn default() -> Self {
+        Self::from_settings(&Settings::default())
+    }
+}
+
+impl PresetProject {
+    /// O projeto das configurações atuais (as chaves de transmissão ficam de fora).
+    pub fn from_settings(s: &Settings) -> Self {
+        let mut stream = s.stream.clone();
+        let stream_had_key = stream
+            .destinations
+            .iter()
+            .map(|d| !d.stream_key.is_empty())
+            .collect();
+        for d in &mut stream.destinations {
+            d.stream_key.clear();
+        }
+        Self {
+            video: s.video,
+            quick_play: s.quick_play,
+            transitions: s.transitions,
+            ftb_duration_ms: s.ftb_duration_ms,
+            stream,
+            stream_had_key,
+            recording: s.recording.clone(),
+            multicorder: s.multicorder.clone(),
+            external: s.external.clone(),
+            overlay_channels: s.overlays.channels,
+            loudness_standard: s.audio.loudness_standard,
+            loudness_target: s.audio.custom_target,
+            loudness_mode: s.audio.loudness_mode,
+        }
+    }
+
+    /// Aplica o projeto em `s`. Mantém as chaves de transmissão já salvas para o
+    /// mesmo servidor e as pastas de gravação deste computador quando as do
+    /// preset não existem aqui. Devolve avisos para o operador.
+    pub fn apply_to(&self, s: &mut Settings) -> Vec<String> {
+        let mut notes = Vec::new();
+        s.video = self.video;
+        s.quick_play = self.quick_play;
+        s.transitions = self.transitions;
+        s.ftb_duration_ms = self.ftb_duration_ms;
+
+        let old = std::mem::take(&mut s.stream.destinations);
+        let mut stream = self.stream.clone();
+        for (i, d) in stream.destinations.iter_mut().enumerate() {
+            let same = |o: &&crate::settings::StreamDestination| {
+                o.url.trim() == d.url.trim() && !d.url.trim().is_empty()
+            };
+            d.stream_key = old
+                .get(i)
+                .filter(same)
+                .or_else(|| old.iter().find(same))
+                .map(|o| o.stream_key.clone())
+                .unwrap_or_default();
+            let had_key = self.stream_had_key.get(i).copied().unwrap_or(false);
+            if d.enabled && had_key && d.stream_key.is_empty() {
+                notes.push(format!(
+                    "Transmissão: o destino {} está sem a chave — digite em Configurações → \
+                     Transmissão (a chave não fica no preset).",
+                    i + 1
+                ));
+            }
+        }
+        s.stream = stream;
+        s.normalize();
+
+        let dir = s.recording.directory.clone();
+        s.recording = self.recording.clone();
+        if !self.recording.directory.exists() {
+            s.recording.directory = dir;
+        }
+        let dir = s.multicorder.directory.clone();
+        s.multicorder = self.multicorder.clone();
+        if !self.multicorder.directory.exists() {
+            s.multicorder.directory = dir;
+        }
+        s.external = self.external.clone();
+        s.overlays.channels = self.overlay_channels;
+        s.audio.loudness_standard = self.loudness_standard;
+        s.audio.custom_target = self.loudness_target;
+        s.audio.loudness_mode = self.loudness_mode;
+        notes
+    }
 }
 
 impl Default for Preset {
@@ -56,6 +183,8 @@ impl Default for Preset {
             playlists: Vec::new(),
             playlist_selected: 0,
             playlist: PresetPlaylist::default(),
+            project: None,
+            automation: None,
         }
     }
 }
@@ -424,6 +553,48 @@ duration_ms = 0
         // E não volta a gravar o campo antigo.
         let out = toml::to_string_pretty(&p).expect("toml");
         assert!(!out.contains("[playlist]"), "{out}");
+    }
+
+    #[test]
+    fn project_goes_in_the_preset_without_the_stream_key() {
+        let mut current = Settings::default();
+        current.stream.destinations[0].url = "rtmp://a.rtmp.youtube.com/live2".into();
+        current.stream.destinations[0].stream_key = "CHAVE-SECRETA".into();
+        current.stream.destinations[0].enabled = true;
+        current.stream.destinations[1].url = "rtmp://live.twitch.tv/app".into();
+        current.stream.destinations[1].stream_key = "OUTRA".into();
+        current.video = VideoFormat::new(1920, 1080, 60, 1);
+        current.ftb_duration_ms = 1500;
+        let project = PresetProject::from_settings(&current);
+        let text = toml::to_string_pretty(&Preset {
+            project: Some(project.clone()),
+            ..Preset::default()
+        })
+        .expect("toml");
+        assert!(
+            !text.contains("CHAVE-SECRETA") && !text.contains("OUTRA"),
+            "{text}"
+        );
+        assert!(text.contains("[projeto"), "{text}");
+
+        // Outro dia, outras configurações: abrir o preset volta o projeto e
+        // reaproveita a chave salva para o mesmo servidor (mesmo noutra posição).
+        let mut today = Settings::default();
+        today.stream.destinations[3].url = "rtmp://a.rtmp.youtube.com/live2".into();
+        today.stream.destinations[3].stream_key = "CHAVE-SECRETA".into();
+        let notes = project.apply_to(&mut today);
+        assert_eq!(today.video, VideoFormat::new(1920, 1080, 60, 1));
+        assert_eq!(today.ftb_duration_ms, 1500);
+        assert_eq!(today.stream.destinations[0].stream_key, "CHAVE-SECRETA");
+        assert!(today.stream.destinations[0].enabled);
+        // Twitch não estava ligado e não tinha chave aqui: fica vazio, sem aviso.
+        assert_eq!(today.stream.destinations[1].stream_key, "");
+        assert!(notes.is_empty(), "{notes:?}");
+        // Destino ligado sem chave: avisa.
+        let mut empty = Settings::default();
+        let notes = project.apply_to(&mut empty);
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].contains("destino 1"), "{notes:?}");
     }
 
     #[test]

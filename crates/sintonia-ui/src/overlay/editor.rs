@@ -3,16 +3,17 @@
 
 use std::collections::BTreeMap;
 
-use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
+use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Sense, Ui, vec2};
 use sintonia_engine::TitleFields;
 use sintonia_engine::core::InputId;
 use sintonia_engine::core::overlay::FieldBinding;
 
 use crate::app::SintoniaApp;
-use crate::dialogs::{field_label, primary_button, secondary_button, section};
+use crate::dialogs::{field_label, primary_button, secondary_button};
 use crate::icons::Icon;
+use crate::kit;
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, icon_button, paint_frame};
+use crate::widgets::icon_button;
 
 const FIELDS_W: f32 = 470.0;
 const PREVIEW_W: f32 = 320.0;
@@ -66,17 +67,60 @@ impl SintoniaApp {
                 ui.disable();
             }
             ui.horizontal(|ui| {
+                // Onde o título está agora (como a tally da caixa dele).
+                let mixer = &self.snapshot.mixer;
+                let on_air = mixer.program == Some(editor.id)
+                    || mixer.overlays.iter().any(|o| o.input == Some(editor.id));
+                let on_preview = mixer.preview == Some(editor.id)
+                    || mixer.overlays.iter().any(|o| o.preview == Some(editor.id));
+                if on_air {
+                    kit::status_pill(ui, "NO AR", color::program(), true);
+                } else if on_preview {
+                    kit::status_pill(ui, "NO PREVIEW", color::preview(), false);
+                } else {
+                    kit::status_pill(ui, "FORA DO AR", color::text_dim(), false);
+                }
+                ui.add_space(6.0);
                 ui.label(
                     RichText::new(format!("Modelo: {}", fields.model_name))
                         .color(color::text_dim()),
                 );
-                if ui.button("Editar o modelo no Composer…").clicked() {
-                    self.open_composer(Some(fields.model_id));
-                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    checkbox(ui, &mut editor.live, "Ao vivo").on_hover_text(
-                        "Ligado: o que você digita aparece no título na hora (também no ar)",
-                    );
+                    let (fill, text) = if editor.live {
+                        // Azul: "ao vivo" aqui é editar em tempo real, não "no ar" (vermelho).
+                        (Some(color::info()), "Ao vivo: ligado")
+                    } else {
+                        (None, "Ao vivo: desligado")
+                    };
+                    if crate::widgets::labeled_button(
+                        ui,
+                        Some(Icon::Broadcast),
+                        text,
+                        vec2(170.0, 30.0),
+                        fill,
+                        true,
+                    )
+                    .on_hover_text(
+                        "Ligado: o que você digita aparece no título na hora (também no ar). \
+                         Desligado: só ao clicar em Aplicar.",
+                    )
+                    .clicked()
+                    {
+                        editor.live = !editor.live;
+                    }
+                    if crate::widgets::labeled_button(
+                        ui,
+                        Some(Icon::TextT),
+                        "Editar o modelo…",
+                        vec2(150.0, 30.0),
+                        None,
+                        true,
+                    )
+                    .on_hover_text("Abre o modelo deste título no Composer")
+                    .clicked()
+                    {
+                        self.open_composer(Some(fields.model_id));
+                    }
                 });
             });
             ui.add_space(8.0);
@@ -130,7 +174,7 @@ impl SintoniaApp {
         fields: &TitleFields,
         typed: &mut BTreeMap<String, String>,
     ) {
-        section(ui, "CAMPOS");
+        kit::column_header(ui, "CAMPOS", Some(fields.fields.len()));
         ui.add_space(4.0);
         if fields.fields.is_empty() {
             ui.label(
@@ -155,11 +199,8 @@ impl SintoniaApp {
             .show(ui, |ui| {
                 for field in &fields.fields {
                     let binding = fields.bindings.get(field).cloned();
-                    egui::Frame::new()
-                        .fill(color::bg())
-                        .stroke(Stroke::new(1.0, color::border()))
-                        .corner_radius(6)
-                        .inner_margin(egui::Margin::same(8))
+                    kit::card(false)
+                        .inner_margin(egui::Margin::same(10))
                         .show(ui, |ui| {
                             ui.set_width(FIELDS_W - 30.0);
                             ui.horizontal(|ui| {
@@ -280,11 +321,22 @@ impl SintoniaApp {
 
     /// Miniatura do título e as linhas das fontes ligadas.
     fn editor_preview(&mut self, ui: &mut Ui, id: InputId, fields: &TitleFields) {
-        section(ui, "PRÉVIA");
-        ui.add_space(4.0);
+        kit::column_header(ui, "PRÉVIA", None);
+        ui.add_space(6.0);
         let (rect, _) =
             ui.allocate_exact_size(vec2(PREVIEW_W, PREVIEW_W * 9.0 / 16.0), Sense::hover());
-        paint_frame(ui, rect, self.textures.thumb(id));
+        let mixer = &self.snapshot.mixer;
+        let tally = if mixer.program == Some(id)
+            || mixer.overlays.iter().any(|o| o.input == Some(id))
+        {
+            Some(color::program())
+        } else if mixer.preview == Some(id) || mixer.overlays.iter().any(|o| o.preview == Some(id))
+        {
+            Some(color::preview())
+        } else {
+            None
+        };
+        kit::video_thumb(ui, rect, self.textures.thumb(id), tally, Icon::TextT);
         ui.add_space(10.0);
         let mut used: Vec<u32> = fields.bindings.values().map(|b| b.source).collect();
         used.sort_unstable();

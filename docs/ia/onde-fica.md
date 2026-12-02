@@ -55,6 +55,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Ícones (todos vetoriais) | `icons.rs` (`Icon`, `kind_icon`) |
 | Caixas de seleção, opções, texto que corta com "…", texto de largura fixa | `widgets.rs` (`checkbox`, `radio_value`, `fit_text`, `fixed_text`) |
 | Itens de menu (ícone, texto, atalho) | `menu.rs` |
+| Cartões, etiquetas (chips), selo de estado, miniatura com tally, barra de progresso, estado vazio | `kit.rs` (`card`, `paint_chip`, `status_pill`, `video_thumb`, `progress`, `empty_state`) |
 
 ## Recursos (fora da interface)
 

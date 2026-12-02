@@ -19,6 +19,7 @@
 mod app;
 mod dialogs;
 mod icons;
+mod kit;
 mod menu;
 mod overlay;
 mod panels;

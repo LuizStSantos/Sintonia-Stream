@@ -3,10 +3,15 @@
 
 use std::path::PathBuf;
 
-use egui::{ComboBox, Grid, RichText, ScrollArea, Ui, vec2};
+use egui::{
+    ComboBox, CornerRadius, Grid, Rect, RichText, ScrollArea, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
+};
 use sintonia_engine::core::settings::{
     MultiCorderSettings, RECORD_QUALITY_PRESETS, RecordingContainer,
 };
+use sintonia_engine::core::state::InputKind;
+use sintonia_engine::core::time::format_hms;
 
 use super::{
     advanced_quality, encoder_combo, field_label, primary_button, quality_combo, secondary_button,
@@ -14,8 +19,18 @@ use super::{
 };
 use crate::app::SintoniaApp;
 use crate::icons::{Icon, kind_icon};
+use crate::kit;
 use crate::theme::{self, color};
 use crate::widgets::{checkbox, icon_button, icon_label};
+
+/// Um cartão da grade de entradas.
+struct Card<'a> {
+    title: String,
+    subtitle: String,
+    texture: Option<&'a egui::TextureHandle>,
+    icon: Icon,
+    output: bool,
+}
 
 pub(crate) struct MultiCorderDialog {
     draft: MultiCorderSettings,
@@ -49,7 +64,7 @@ impl MultiCorderDialog {
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .fixed_size([720.0, 0.0])
+        .fixed_size([760.0, 0.0])
         .show(ctx, |ui| {
             self.body(ui, app);
             super::divider(ui);
@@ -68,44 +83,86 @@ impl MultiCorderDialog {
             )
             .color(color::text_dim()),
         );
-        ui.add_space(10.0);
-        section(ui, "ENTRADAS");
-        ui.add_space(4.0);
+        ui.add_space(12.0);
+        kit::column_header(
+            ui,
+            "ENTRADAS PARA GRAVAR",
+            Some(self.draft.inputs.len() + usize::from(self.draft.include_output)),
+        );
+        ui.add_space(6.0);
+        // Altura das linhas de cartões (até 2 visíveis; mais que isso, rola).
+        let cols = 4usize;
+        let gap = 10.0;
+        let card_w = (ui.available_width() - 12.0 - gap * (cols - 1) as f32) / cols as f32;
+        let card_h = (card_w - 12.0) * 9.0 / 16.0 + 52.0 + gap;
+        let rows = (app.snapshot.inputs.len() + 1).div_ceil(cols) as f32;
+        let height = (rows * card_h).min(2.0 * card_h + 20.0);
         ScrollArea::vertical()
             .id_salt("mc-entradas")
-            .max_height(190.0)
-            .min_scrolled_height(160.0)
+            .max_height(height)
+            .min_scrolled_height(height)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                if running {
-                    ui.disable();
-                }
-                for info in &app.snapshot.inputs {
-                    let mut on = self.draft.inputs.contains(&info.title);
+                let recording: Vec<String> = app
+                    .snapshot
+                    .multicorder
+                    .iter()
+                    .map(|(t, _)| t.clone())
+                    .collect();
+                let elapsed = app
+                    .snapshot
+                    .multicorder
+                    .iter()
+                    .find_map(|(_, i)| i.state.elapsed());
+                let w = card_w;
+                let mut cards: Vec<Card<'_>> = app
+                    .snapshot
+                    .inputs
+                    .iter()
+                    .map(|i| Card {
+                        title: i.title.clone(),
+                        subtitle: format!("{} · {}", i.number, i.kind.label()),
+                        texture: (i.has_video || i.kind == InputKind::Title)
+                            .then(|| app.textures.thumb(i.id))
+                            .flatten(),
+                        icon: kind_icon(i.kind),
+                        output: false,
+                    })
+                    .collect();
+                cards.push(Card {
+                    title: "Output".into(),
+                    subtitle: "como vai ao ar, com overlays".into(),
+                    texture: app.textures.program(),
+                    icon: Icon::Broadcast,
+                    output: true,
+                });
+                for row in cards.chunks(cols) {
                     ui.horizontal(|ui| {
-                        icon_label(ui, kind_icon(info.kind), 14.0, color::text_dim());
-                        let label = format!("{} · {}", info.number, info.title);
-                        if checkbox(ui, &mut on, &label).changed() {
-                            if on {
-                                self.draft.inputs.push(info.title.clone());
+                        ui.spacing_mut().item_spacing.x = gap;
+                        for card in row {
+                            let on = if card.output {
+                                self.draft.include_output
                             } else {
-                                self.draft.inputs.retain(|t| *t != info.title);
+                                self.draft.inputs.contains(&card.title)
+                            };
+                            let rec = running && recording.contains(&card.title);
+                            if self.input_card(ui, w, card, on, rec, elapsed) && !running {
+                                if card.output {
+                                    self.draft.include_output = !on;
+                                } else if on {
+                                    self.draft.inputs.retain(|t| *t != card.title);
+                                } else {
+                                    self.draft.inputs.push(card.title.clone());
+                                }
                             }
                         }
                     });
+                    ui.add_space(gap);
                 }
-                ui.horizontal(|ui| {
-                    icon_label(ui, Icon::Broadcast, 14.0, color::text_dim());
-                    checkbox(
-                        ui,
-                        &mut self.draft.include_output,
-                        "Output (como vai ao ar, com overlays)",
-                    );
-                });
             });
         if running {
             ui.label(
-                RichText::new("Para mudar as entradas, pare o MultiCorder.")
+                RichText::new("Gravando: para mudar as entradas, pare o MultiCorder.")
                     .size(12.0)
                     .color(color::warning()),
             );
@@ -221,11 +278,102 @@ impl MultiCorderDialog {
         }
     }
 
+    /// Cartão de uma entrada: miniatura, marca de escolhida e selo REC. Retorna
+    /// verdadeiro se foi clicado.
+    fn input_card(
+        &self,
+        ui: &mut Ui,
+        w: f32,
+        card: &Card<'_>,
+        on: bool,
+        rec: bool,
+        elapsed: Option<std::time::Duration>,
+    ) -> bool {
+        let thumb_h = (w - 12.0) * 9.0 / 16.0;
+        let (rect, resp) = ui.allocate_exact_size(vec2(w, thumb_h + 52.0), Sense::click());
+        let painter = ui.painter_at(rect.expand(2.0));
+        let fill = if resp.hovered() {
+            color::button_hover()
+        } else {
+            color::bg()
+        };
+        painter.rect_filled(rect, CornerRadius::same(kit::CARD_RADIUS), fill);
+        painter.rect_stroke(
+            rect,
+            CornerRadius::same(kit::CARD_RADIUS),
+            if on {
+                Stroke::new(1.5, color::selected())
+            } else {
+                Stroke::new(1.0, color::border())
+            },
+            StrokeKind::Inside,
+        );
+        let thumb = Rect::from_min_size(rect.min + vec2(6.0, 6.0), vec2(w - 12.0, thumb_h));
+        kit::video_thumb(ui, thumb, card.texture, None, card.icon);
+        // Marca de escolhida (canto do vídeo).
+        let mark = pos2(thumb.max.x - 13.0, thumb.min.y + 13.0);
+        if on {
+            painter.circle_filled(mark, 10.0, color::selected());
+            Icon::Check.paint(
+                &painter,
+                Rect::from_center_size(mark, vec2(12.0, 12.0)),
+                color::on_color(),
+            );
+        } else {
+            painter.circle_filled(mark, 10.0, color::well().gamma_multiply(0.8));
+            painter.circle_stroke(mark, 10.0, Stroke::new(1.5, color::text_dim()));
+        }
+        if rec {
+            let text = match elapsed {
+                Some(t) => format!("REC {}", format_hms(t)),
+                None => "REC".into(),
+            };
+            kit::paint_chip(
+                &painter,
+                pos2(thumb.min.x + 6.0, thumb.min.y + 14.0),
+                &text,
+                color::program(),
+            );
+        }
+        crate::widgets::paint_fit_text(
+            &painter,
+            pos2(rect.min.x + 10.0, thumb.max.y + 15.0),
+            egui::Align2::LEFT_CENTER,
+            card.title.clone(),
+            theme::forte(12.5),
+            color::text(),
+            w - 20.0,
+        );
+        crate::widgets::paint_fit_text(
+            &painter,
+            pos2(rect.min.x + 10.0, thumb.max.y + 33.0),
+            egui::Align2::LEFT_CENTER,
+            card.subtitle.clone(),
+            egui::FontId::proportional(11.0),
+            color::text_dim(),
+            w - 20.0,
+        );
+        resp.on_hover_text(if on {
+            "Marcada: clique para não gravar"
+        } else {
+            "Clique para gravar esta entrada"
+        })
+        .clicked()
+    }
+
     fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
         ui.horizontal(|ui| {
             let n = self.draft.inputs.len() + usize::from(self.draft.include_output);
+            let kbps = u64::from(
+                self.draft.encoder.video_bitrate_kbps + self.draft.encoder.audio_bitrate_kbps,
+            );
+            let gb_hour = kbps as f64 * 1000.0 / 8.0 * 3600.0 / 1e9 * n as f64;
+            icon_label(ui, Icon::Disk, 16.0, color::text_dim());
             ui.label(
-                RichText::new(format!("{n} gravação(ões) ao iniciar")).color(color::text_dim()),
+                RichText::new(
+                    format!("{n} arquivo(s) · cerca de {gb_hour:.1} GB por hora").replace('.', ","),
+                )
+                .color(color::text_dim()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if primary_button(ui, "Salvar").clicked() {

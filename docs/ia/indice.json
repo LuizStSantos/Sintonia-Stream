@@ -9940,48 +9940,62 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/multicorder.rs": {
-   "bytes": 9723,
+   "bytes": 15266,
    "linguagem": "Rust",
    "resumo": "Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar,",
-   "sha256": "6c8ddae04990a410342d322ea0a102706ed5c6f1ee90b1a90f03cb80f84e0fd5",
+   "sha256": "bb188d73c65b988798083ee698c5981f43464d7a38c7766f3c65e1800b42875d",
    "simbolos": [
     {
-     "linha": 20,
+     "linha": 27,
+     "nome": "Card",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 35,
      "nome": "MultiCorderDialog",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 27,
+     "linha": 42,
      "nome": "MultiCorderDialog",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 28,
+     "linha": 43,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 38,
+     "linha": 53,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 61,
+     "linha": 76,
      "nome": "body",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 224,
+     "linha": 283,
+     "nome": "input_card",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 364,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -9990,67 +10004,87 @@
    ],
    "textos": [
     {
-     "linha": 42,
+     "linha": 57,
      "texto": "MultiCorder"
     },
     {
-     "linha": 102,
-     "texto": "Output (como vai ao ar, com overlays)"
+     "linha": 89,
+     "texto": "ENTRADAS PARA GRAVAR"
     },
     {
-     "linha": 108,
-     "texto": "Para mudar as entradas, pare o MultiCorder."
+     "linha": 133,
+     "texto": "Output"
     },
     {
-     "linha": 124,
+     "linha": 134,
+     "texto": "como vai ao ar, com overlays"
+    },
+    {
+     "linha": 165,
+     "texto": "Gravando: para mudar as entradas, pare o MultiCorder."
+    },
+    {
+     "linha": 181,
      "texto": "Formato"
     },
     {
-     "linha": 138,
+     "linha": 195,
      "texto": "Qualidade"
     },
     {
-     "linha": 155,
+     "linha": 212,
      "texto": "Encoder"
     },
     {
-     "linha": 158,
+     "linha": 215,
      "texto": "Pasta"
     },
     {
-     "linha": 171,
+     "linha": 228,
      "texto": "Procurar…"
     },
     {
-     "linha": 177,
+     "linha": 234,
      "texto": "Pasta do MultiCorder"
     },
     {
-     "linha": 179,
+     "linha": 236,
      "texto": "Abrir pasta"
     },
     {
-     "linha": 186,
+     "linha": 243,
      "texto": "Dividir"
     },
     {
-     "linha": 188,
+     "linha": 245,
      "texto": "Novo arquivo a cada"
     },
     {
-     "linha": 231,
+     "linha": 328,
+     "texto": "REC {}"
+    },
+    {
+     "linha": 357,
+     "texto": "Marcada: clique para não gravar"
+    },
+    {
+     "linha": 359,
+     "texto": "Clique para gravar esta entrada"
+    },
+    {
+     "linha": 379,
      "texto": "Salvar"
     },
     {
-     "linha": 236,
+     "linha": 384,
      "texto": "MultiCorder salvo."
     },
     {
-     "linha": 239,
+     "linha": 387,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 242,
+     "linha": 390,
      "texto": "Cancelar"
     }
    ]
@@ -10983,11 +11017,90 @@
    ],
    "textos": []
   },
+  "crates/sintonia-ui/src/kit.rs": {
+   "bytes": 7209,
+   "linguagem": "Rust",
+   "resumo": "Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de",
+   "sha256": "7678377862bf5421fe5e12a5b3867263072ebe2fa17f4048d4c0d545475818cc",
+   "simbolos": [
+    {
+     "linha": 14,
+     "nome": "CARD_RADIUS",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 17,
+     "nome": "card",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 33,
+     "nome": "chip_size",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 40,
+     "nome": "paint_chip",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 61,
+     "nome": "status_pill",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 97,
+     "nome": "video_thumb",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 138,
+     "nome": "progress",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 149,
+     "nome": "empty_state",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 174,
+     "nome": "column_header",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 196,
+     "nome": "number_badge",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    }
+   ],
+   "textos": []
+  },
   "crates/sintonia-ui/src/lib.rs": {
-   "bytes": 3593,
+   "bytes": 3602,
    "linguagem": "Rust",
    "resumo": "Interface gráfica do Sintonia Stream, inspirada no layout clássico de",
-   "sha256": "9d76f6b0f77769803ea1f861ab6720bf630bad6e80c5096b9e2bd3958d92dd33",
+   "sha256": "739b245bdc3f611a6255156050ccea0b1f189063870ab4c320c03aa1a058ae53",
    "simbolos": [
     {
      "linha": 19,
@@ -11012,97 +11125,104 @@
     },
     {
      "linha": 22,
-     "nome": "menu",
+     "nome": "kit",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 23,
-     "nome": "overlay",
+     "nome": "menu",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 24,
-     "nome": "panels",
+     "nome": "overlay",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 25,
-     "nome": "picker",
+     "nome": "panels",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 26,
-     "nome": "platform",
+     "nome": "picker",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 27,
-     "nome": "screens",
+     "nome": "platform",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 28,
-     "nome": "shortcuts",
+     "nome": "screens",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 29,
-     "nome": "textures",
+     "nome": "shortcuts",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 30,
+     "nome": "textures",
+     "publico": false,
+     "teste": false,
+     "tipo": "mod"
+    },
+    {
+     "linha": 31,
      "nome": "theme",
      "publico": true,
      "teste": false,
      "tipo": "mod"
     },
     {
-     "linha": 31,
+     "linha": 32,
      "nome": "toasts",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
-     "linha": 32,
+     "linha": 33,
      "nome": "widgets",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
-     "linha": 40,
+     "linha": 41,
      "nome": "native_options",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 64,
+     "linha": 65,
      "nome": "egui_glow_config",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 72,
+     "linha": 73,
      "nome": "run",
      "publico": true,
      "teste": false,
@@ -11270,55 +11390,62 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/channels.rs": {
-   "bytes": 7160,
+   "bytes": 10982,
    "linguagem": "Rust",
-   "resumo": "Janela \"Camadas de overlay\" (a Overlay Settings do vMix): efeito, duração do",
-   "sha256": "fe5b4865f63c02048075fc95794499960aca4ffd6407d2d80caa12b7fec3379c",
+   "resumo": "Janela \"Camadas de overlay\" (a Overlay Settings do vMix): um cartão por",
+   "sha256": "0b880b7b6315e4150692522872205402d793fb4aadd6d4fc511244678f11a54a",
    "simbolos": [
     {
-     "linha": 14,
+     "linha": 19,
      "nome": "DURATIONS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 16,
+     "linha": 20,
+     "nome": "WIN_W",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 22,
      "nome": "duration_label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 24,
+     "linha": 30,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 25,
+     "linha": 31,
      "nome": "channels_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 113,
-     "nome": "channel_row",
+     "linha": 143,
+     "nome": "channel_card",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 196,
+     "linha": 270,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 200,
+     "linha": 274,
      "nome": "duration_labels",
      "publico": false,
      "teste": true,
@@ -11327,60 +11454,64 @@
    ],
    "textos": [
     {
-     "linha": 18,
+     "linha": 24,
      "texto": "Até tirar"
     },
     {
-     "linha": 30,
+     "linha": 36,
      "texto": "Camadas de overlay"
-    },
-    {
-     "linha": 50,
-     "texto": "Camada"
-    },
-    {
-     "linha": 51,
-     "texto": "Efeito"
-    },
-    {
-     "linha": 52,
-     "texto": "Duração do efeito"
-    },
-    {
-     "linha": 53,
-     "texto": "Tempo no ar"
-    },
-    {
-     "linha": 54,
-     "texto": "Agora"
-    },
-    {
-     "linha": 88,
-     "texto": "Tirar todas do ar"
     },
     {
      "linha": 94,
      "texto": "Composer…"
     },
     {
-     "linha": 97,
+     "linha": 106,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 108,
+     "linha": 119,
+     "texto": "Tirar todas do ar"
+    },
+    {
+     "linha": 137,
      "texto": "Falha ao salvar as camadas: {e}"
     },
     {
-     "linha": 150,
+     "linha": 154,
+     "texto": "NO AR {}"
+    },
+    {
+     "linha": 158,
+     "texto": "SÓ NO PREVIEW"
+    },
+    {
+     "linha": 186,
+     "texto": "Camada {}"
+    },
+    {
+     "linha": 190,
+     "texto": "Tirar"
+    },
+    {
+     "linha": 191,
+     "texto": "Tira esta camada do Output (com o efeito)"
+    },
+    {
+     "linha": 216,
+     "texto": "Nada nesta camada"
+    },
+    {
+     "linha": 231,
+     "texto": "Efeito"
+    },
+    {
+     "linha": 245,
      "texto": " ms"
     },
     {
-     "linha": 166,
-     "texto": "no ar · {}"
-    },
-    {
-     "linha": 187,
-     "texto": "Tirar"
+     "linha": 249,
+     "texto": "Tempo no ar"
     }
    ]
   },
@@ -11879,76 +12010,76 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/editor.rs": {
-   "bytes": 13085,
+   "bytes": 15301,
    "linguagem": "Rust",
    "resumo": "Editor de título (como o Title Editor do vMix): o texto de cada campo da",
-   "sha256": "c6d82245b41078982b555cbca6b660c107c2bc7ae7a84c54ba5a4768df8681b5",
+   "sha256": "710846991b433bfab859abe903d79ae15cd83c354804ff393992711dcda7728f",
    "simbolos": [
     {
-     "linha": 17,
+     "linha": 18,
      "nome": "FIELDS_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 18,
+     "linha": 19,
      "nome": "PREVIEW_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 22,
+     "linha": 23,
      "nome": "TitleEditor",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 29,
+     "linha": 30,
      "nome": "TitleEditor",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 30,
+     "linha": 31,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 39,
+     "linha": 40,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 40,
+     "linha": 41,
      "nome": "title_editor_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 126,
+     "linha": 170,
      "nome": "editor_fields",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 199,
+     "linha": 240,
      "nome": "binding_combos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 282,
+     "linha": 323,
      "nome": "editor_preview",
      "publico": false,
      "teste": false,
@@ -11957,91 +12088,107 @@
    ],
    "textos": [
     {
-     "linha": 53,
+     "linha": 54,
      "texto": "Editor de título — {title}"
     },
     {
-     "linha": 70,
+     "linha": 77,
+     "texto": "NO AR"
+    },
+    {
+     "linha": 79,
+     "texto": "NO PREVIEW"
+    },
+    {
+     "linha": 81,
+     "texto": "FORA DO AR"
+    },
+    {
+     "linha": 85,
      "texto": "Modelo: {}"
     },
     {
-     "linha": 73,
-     "texto": "Editar o modelo no Composer…"
+     "linha": 91,
+     "texto": "Ao vivo: ligado"
     },
     {
-     "linha": 77,
-     "texto": "Ao vivo"
+     "linha": 93,
+     "texto": "Ao vivo: desligado"
     },
     {
-     "linha": 78,
-     "texto": "Ligado: o que você digita aparece no título na hora (também no ar)"
+     "linha": 114,
+     "texto": "Editar o modelo…"
     },
     {
-     "linha": 101,
+     "linha": 119,
+     "texto": "Abre o modelo deste título no Composer"
+    },
+    {
+     "linha": 145,
      "texto": "Coloque o título no ar pelos botões 1–4 da caixa dele."
     },
     {
-     "linha": 106,
+     "linha": 150,
      "texto": "Fechar"
     },
     {
-     "linha": 109,
+     "linha": 153,
      "texto": "Aplicar"
     },
     {
-     "linha": 138,
+     "linha": 182,
      "texto": "Este modelo não tem campos {nome}: o texto é fixo (edite no Composer)."
     },
     {
-     "linha": 224,
+     "linha": 265,
      "texto": "sem dados ainda"
     },
     {
-     "linha": 244,
+     "linha": 285,
      "texto": "Digitado"
     },
     {
-     "linha": 244,
+     "linha": 285,
      "texto": "Fonte: {n}"
     },
     {
-     "linha": 251,
+     "linha": 292,
      "texto": "Fonte: {name}"
     },
     {
-     "linha": 274,
+     "linha": 315,
      "texto": "sem fontes"
     },
     {
-     "linha": 283,
+     "linha": 324,
      "texto": "PRÉVIA"
     },
     {
-     "linha": 301,
+     "linha": 353,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 317,
+     "linha": 369,
      "texto": "fonte apagada"
     },
     {
-     "linha": 322,
+     "linha": 374,
      "texto": "Fonte {name}"
     },
     {
-     "linha": 324,
+     "linha": 376,
      "texto": "Linha anterior"
     },
     {
-     "linha": 328,
+     "linha": 380,
      "texto": "sem linhas"
     },
     {
-     "linha": 330,
+     "linha": 382,
      "texto": "linha {} de {total}"
     },
     {
-     "linha": 333,
+     "linha": 385,
      "texto": "Próxima linha"
     }
    ]
@@ -13657,62 +13804,132 @@
    "textos": []
   },
   "crates/sintonia-ui/src/panels/playlist.rs": {
-   "bytes": 13592,
+   "bytes": 23238,
    "linguagem": "Rust",
    "resumo": "Janela PlayList (engrenagem ao lado do botão), como no vMix: entradas",
-   "sha256": "1ed9a44d578274c4da79e474f8957508e5536d82cdcde2aba44016dc39701f34",
+   "sha256": "54cccc4982e695b96552965109986d55e9673ecffa3215d9f97081760333dd46",
    "simbolos": [
     {
-     "linha": 17,
-     "nome": "COL_W",
+     "linha": 23,
+     "nome": "WIN_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 18,
+     "linha": 24,
+     "nome": "LEFT_W",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 25,
      "nome": "LIST_H",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 20,
+     "linha": 26,
+     "nome": "ROW_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 27,
+     "nome": "THUMB",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 30,
+     "nome": "item_total",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 39,
+     "nome": "time_label",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 47,
+     "nome": "transition_label",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 59,
+     "nome": "audio_only",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 63,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 21,
+     "linha": 64,
      "nome": "playlist_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 172,
+     "linha": 143,
+     "nome": "playlist_status_card",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 213,
      "nome": "playlist_available",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 196,
+     "linha": 298,
      "nome": "playlist_items",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 271,
+     "linha": 356,
+     "nome": "playlist_row",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 491,
      "nome": "playlist_item_editor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 326,
+     "linha": 550,
+     "nome": "playlist_transport",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 583,
      "nome": "playlist_pick_valid",
      "publico": true,
      "teste": false,
@@ -13721,120 +13938,140 @@
    ],
    "textos": [
     {
-     "linha": 30,
+     "linha": 43,
+     "texto": "Auto"
+    },
+    {
+     "linha": 49,
+     "texto": "Cut"
+    },
+    {
+     "linha": 73,
      "texto": "PlayList"
     },
     {
-     "linha": 59,
-     "texto": "Pôr na PlayList"
-    },
-    {
-     "linha": 86,
+     "linha": 115,
      "texto": "Repetir"
     },
     {
-     "linha": 87,
+     "linha": 116,
      "texto": "Ao acabar, recomeça do primeiro item"
     },
     {
-     "linha": 92,
+     "linha": 120,
      "texto": "Limpar overlays ao iniciar"
     },
     {
-     "linha": 95,
+     "linha": 122,
      "texto": "Modo manual"
     },
     {
-     "linha": 96,
+     "linha": 123,
      "texto": "Não avança sozinha: espera o Próximo"
     },
     {
-     "linha": 101,
+     "linha": 127,
      "texto": "Começar do item escolhido"
     },
     {
-     "linha": 108,
-     "texto": "Tocando {} de {} · próximo em {}"
+     "linha": 172,
+     "texto": "Item {} de {n} · {now}"
     },
     {
-     "linha": 114,
-     "texto": "Tocando {} de {} (manual)"
+     "linha": 189,
+     "texto": "próximo: {next}"
     },
     {
-     "linha": 116,
-     "texto": "Parada · {} item(ns)"
+     "linha": 227,
+     "texto": "Nenhuma entrada"
     },
     {
-     "linha": 126,
-     "texto": "Parar"
-    },
-    {
-     "linha": 130,
-     "texto": "Iniciar"
-    },
-    {
-     "linha": 144,
-     "texto": "Próximo"
-    },
-    {
-     "linha": 153,
-     "texto": "Anterior"
-    },
-    {
-     "linha": 173,
-     "texto": "ENTRADAS DISPONÍVEIS"
-    },
-    {
-     "linha": 208,
-     "texto": "Tirar da lista"
-    },
-    {
-     "linha": 213,
-     "texto": "Descer"
-    },
-    {
-     "linha": 219,
-     "texto": "Subir"
-    },
-    {
-     "linha": 233,
-     "texto": "Escolha uma entrada à esquerda e clique na seta (ou dê duplo clique)."
-    },
-    {
-     "linha": 241,
-     "texto": "entrada fechada"
-    },
-    {
-     "linha": 274,
-     "texto": "Clique num item da PlayList para ajustar o tempo e a transição."
+     "linha": 228,
+     "texto": "Adicione entradas para montar a PlayList."
     },
     {
      "linha": 288,
-     "texto": "Item: {title}"
+     "texto": "Pôr no fim da PlayList"
     },
     {
-     "linha": 291,
-     "texto": "Tempo no ar"
-    },
-    {
-     "linha": 299,
-     "texto": "0 = a duração do vídeo (imagem, câmera ou título: 10 s)"
-    },
-    {
-     "linha": 301,
-     "texto": "Transição"
+     "linha": 310,
+     "texto": "Tirar da lista"
     },
     {
      "linha": 315,
-     "texto": " ms"
+     "texto": "Descer"
     },
     {
-     "linha": 318,
+     "linha": 321,
+     "texto": "Subir"
+    },
+    {
+     "linha": 344,
+     "texto": "A PlayList está vazia"
+    },
+    {
+     "linha": 345,
+     "texto": "Clique no + de uma entrada à esquerda (ou dê duplo clique nela)."
+    },
+    {
+     "linha": 424,
+     "texto": "entrada fechada"
+    },
+    {
+     "linha": 458,
+     "texto": "do início"
+    },
+    {
+     "linha": 481,
+     "texto": "Clique: ajustar · duplo clique: tocar a partir daqui"
+    },
+    {
+     "linha": 497,
+     "texto": "Escolha um item da PlayList para ajustar o tempo e a transição."
+    },
+    {
+     "linha": 511,
+     "texto": "Item {}"
+    },
+    {
+     "linha": 514,
      "texto": "Do início"
     },
     {
-     "linha": 319,
+     "linha": 515,
      "texto": "Vídeo volta ao começo ao entrar (senão continua de onde parou)"
+    },
+    {
+     "linha": 523,
+     "texto": " ms"
+    },
+    {
+     "linha": 533,
+     "texto": "Transição"
+    },
+    {
+     "linha": 542,
+     "texto": "0 = a duração do vídeo (imagem, câmera ou título: 10 s)"
+    },
+    {
+     "linha": 543,
+     "texto": "Tempo no ar"
+    },
+    {
+     "linha": 556,
+     "texto": "Anterior"
+    },
+    {
+     "linha": 560,
+     "texto": "Parar"
+    },
+    {
+     "linha": 562,
+     "texto": "Iniciar"
+    },
+    {
+     "linha": 576,
+     "texto": "Próximo"
     }
    ]
   },

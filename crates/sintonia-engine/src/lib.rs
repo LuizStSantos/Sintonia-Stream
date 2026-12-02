@@ -12,7 +12,9 @@
 //!   Composer são entradas, com texto editável e fontes de dados;
 //! - **presets**: a produção inteira (entradas, propriedades, Preview/Output,
 //!   PlayList) salva num arquivo e aberta de novo em segundo plano;
-//! - **automação**: auto play ao entrar no Program e auto pause ao sair (como no vMix).
+//! - **automação**: auto play ao entrar no Program e auto pause ao sair (como no vMix)
+//!   e regras "quando X, faça Y" (horário com fuso, entrada no Output, vídeo que
+//!   terminou, transmissão/gravação → transmitir, gravar, cortar, overlays...).
 //!
 //! Todas as operações são thread-safe (`&self`) e rápidas; operações lentas
 //! (finalizar uma gravação, por exemplo) acontecem em segundo plano.
@@ -24,7 +26,8 @@ mod playlist;
 mod source;
 
 pub use engine::{
-    Diagnostics, Engine, EngineSnapshot, MonitorInfo, PresetEvent, PresetProgress, free_space,
+    AutomationLogEntry, AutomationStatus, Diagnostics, Engine, EngineSnapshot, MonitorInfo,
+    PresetEvent, PresetProgress, free_space,
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;

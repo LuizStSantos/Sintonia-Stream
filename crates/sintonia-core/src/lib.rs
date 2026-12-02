@@ -8,6 +8,7 @@
 //! plataforma sem bibliotecas nativas.
 
 pub mod audio;
+pub mod automation;
 pub mod capture;
 pub mod error;
 pub mod format;

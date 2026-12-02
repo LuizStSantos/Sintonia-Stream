@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 761 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 816 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 99 arquivos
+- Rust: 103 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -34,6 +34,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `new` |
+| `src/automation.rs` | Automação: regras "quando X, faça Y". | `AutomationSettings` · `AutomationRule` · `Trigger` · `TimeTrigger` · `Step` · `TakeMode` |
 | `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `AudioChoice` · `CaptureRequest` · `label` |
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `new` · `validate` · `fps` · `frame_duration` |
@@ -55,12 +56,14 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `Engine` · `new` · `format` |
+| `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `AutomationStatus` · `AutomationState` · `from_inner` · `automation` · `set_automation` |
 | `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
 | `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `PlaylistStatus` · `PlaylistState` · `new` · `status` |
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
+| `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `rule` · `input_on_air_turns_overlay_on_and_off` · `time_rule_fires_once_at_the_time_in_the_timezone` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
 | `tests/images.rs` | Fotos de qualquer tamanho e proporção viram entrada e overlay (exige GStreamer). | `wait_until` · `photos_with_other_aspect_ratios_open_as_input_and_overlay` |
@@ -134,6 +137,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `assets/fonts/OFL-IBMPlex.txt` |  |  |
 | `assets/fonts/OFL-SpaceGrotesk.txt` |  |  |
 | `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
+| `src/automation.rs` | Janela Automação: regras "quando X, faça Y" (horário com fuso, entrada no | `AutomationUi` · `open_automation` · `automation_window` · `automation_indicator` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |

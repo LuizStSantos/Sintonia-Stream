@@ -199,6 +199,23 @@ impl SintoniaApp {
                     .send_viewport_cmd(ViewportCommand::Fullscreen(!fullscreen));
             }
         });
+        ui.menu_button("Automação", |ui| {
+            menu_spacing(ui);
+            if MenuItem::new("Regras de automação…")
+                .icon(Icon::Clock)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_automation();
+            }
+            let mut on = self.engine.automation().enabled;
+            if menu_toggle(ui, &mut on, "Automação ligada").changed()
+                && let Err(e) = self.engine.set_automation_enabled(on)
+            {
+                self.toasts.error(format!("Falha ao salvar: {e}"));
+            }
+        });
         ui.menu_button("Ajuda", |ui| {
             menu_spacing(ui);
             if MenuItem::new("Atalhos de teclado")
@@ -331,7 +348,7 @@ impl SintoniaApp {
     }
 
     /// Formato de vídeo e luzes de AO VIVO / REC (layout da direita para a esquerda).
-    fn on_air_indicators(&self, ui: &mut Ui) {
+    fn on_air_indicators(&mut self, ui: &mut Ui) {
         let recording = self.snapshot.recording.state.is_active();
         let streaming = self.snapshot.streams.iter().any(|s| s.state.is_active());
         let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
@@ -352,6 +369,8 @@ impl SintoniaApp {
             }
         };
         indicator(ui, "REC", on_air(recording), text_color(recording));
+        ui.add_space(10.0);
+        self.automation_indicator(ui);
         ui.add_space(10.0);
         indicator(ui, "AO VIVO", on_air(streaming), text_color(streaming));
         ui.add_space(12.0);

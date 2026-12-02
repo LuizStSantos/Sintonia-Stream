@@ -17,6 +17,7 @@
 //! ```
 
 mod app;
+mod automation;
 mod dialogs;
 mod icons;
 mod kit;

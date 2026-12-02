@@ -59,6 +59,8 @@ pub struct SintoniaApp {
     pub(crate) screens: crate::screens::Screens,
     /// Presets: janelas de arquivo, confirmação e avisos.
     pub(crate) presets: crate::presets::PresetUi,
+    /// Janela Automação (regras "quando X, faça Y").
+    pub(crate) automation: crate::automation::AutomationUi,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -89,6 +91,7 @@ impl SintoniaApp {
             playlist_from_selected: false,
             screens: crate::screens::Screens::default(),
             presets: crate::presets::PresetUi::default(),
+            automation: crate::automation::AutomationUi::default(),
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -360,6 +363,7 @@ impl eframe::App for SintoniaApp {
         self.playlist_pick_valid();
         self.playlist_window(&ctx);
         self.screen_windows(&ctx);
+        self.automation_window(&ctx);
         self.show_dialogs(&ctx);
         self.preset_frame(&ctx);
         self.handle_close_request(&ctx);

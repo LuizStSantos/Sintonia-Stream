@@ -39,6 +39,8 @@ pub struct Settings {
     pub external: ExternalSettings,
     /// Presets: o último aberto/salvo e os recentes.
     pub presets: PresetSettings,
+    /// Automação: regras "quando X, faça Y".
+    pub automation: crate::automation::AutomationSettings,
 }
 
 /// Presets abertos/salvos recentemente.
@@ -169,6 +171,7 @@ impl Default for Settings {
             multicorder: MultiCorderSettings::default(),
             external: ExternalSettings::default(),
             presets: PresetSettings::default(),
+            automation: crate::automation::AutomationSettings::default(),
         }
     }
 }

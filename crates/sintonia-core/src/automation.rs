@@ -1,0 +1,835 @@
+//! Automação: regras "quando X, faça Y".
+//!
+//! Exemplos: "todo domingo às 18:55 (Brasília), iniciar a transmissão e a
+//! gravação"; "quando a Câmera 2 entrar no Output, ligar o título na camada 1 e
+//! tirar depois de 8 s"; "quando o VT de abertura terminar, cortar para a
+//! Câmera 1". Aqui ficam só os tipos e as contas de horário (com fuso e horário
+//! de verão, pela base IANA); quem vigia e executa é a engine.
+//!
+//! Entradas são citadas pelo **nome** (sobrevive a presets e a reiniciar o
+//! programa; ids mudam a cada abertura).
+
+use std::str::FromStr;
+
+use chrono::{
+    DateTime, Datelike, Duration as ChronoDuration, Local, LocalResult, NaiveDate, NaiveDateTime,
+    NaiveTime, TimeZone, Utc, Weekday,
+};
+use chrono_tz::Tz;
+use serde::{Deserialize, Serialize};
+
+/// Fusos mais usados (IANA, rótulo). `""` = o relógio do computador.
+pub const TIMEZONES: &[(&str, &str)] = &[
+    ("", "Horário do computador"),
+    ("America/Sao_Paulo", "Brasília (São Paulo, Rio, BH, Sul)"),
+    ("America/Bahia", "Salvador"),
+    ("America/Fortaleza", "Fortaleza, Recife, Natal"),
+    ("America/Belem", "Belém"),
+    ("America/Manaus", "Manaus"),
+    ("America/Cuiaba", "Cuiabá"),
+    ("America/Campo_Grande", "Campo Grande"),
+    ("America/Porto_Velho", "Porto Velho"),
+    ("America/Rio_Branco", "Rio Branco (Acre)"),
+    ("America/Noronha", "Fernando de Noronha"),
+    ("America/Argentina/Buenos_Aires", "Buenos Aires"),
+    ("America/Santiago", "Santiago"),
+    ("America/Montevideo", "Montevidéu"),
+    ("America/Asuncion", "Assunção"),
+    ("America/Bogota", "Bogotá"),
+    ("America/Lima", "Lima"),
+    ("America/Mexico_City", "Cidade do México"),
+    ("America/New_York", "Nova York, Miami"),
+    ("America/Chicago", "Chicago"),
+    ("America/Denver", "Denver"),
+    ("America/Los_Angeles", "Los Angeles"),
+    ("Europe/Lisbon", "Lisboa"),
+    ("Europe/London", "Londres"),
+    ("Europe/Madrid", "Madri"),
+    ("Europe/Paris", "Paris"),
+    ("Europe/Berlin", "Berlim"),
+    ("Europe/Rome", "Roma"),
+    ("Africa/Luanda", "Luanda"),
+    ("Africa/Maputo", "Maputo"),
+    ("Asia/Tokyo", "Tóquio"),
+    ("Australia/Sydney", "Sydney"),
+    ("UTC", "UTC"),
+];
+
+/// Rótulo curto de um fuso (o nome da lista ou o próprio IANA).
+pub fn timezone_label(tz: &str) -> String {
+    TIMEZONES
+        .iter()
+        .find(|(id, _)| *id == tz)
+        .map_or_else(|| tz.to_owned(), |(_, l)| (*l).to_owned())
+}
+
+/// O fuso existe na base IANA (ou é o do computador).
+pub fn timezone_is_valid(tz: &str) -> bool {
+    tz.trim().is_empty() || Tz::from_str(tz.trim()).is_ok()
+}
+
+/// Liga/desliga a automação e as regras.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutomationSettings {
+    /// Chave geral: desligada, nenhuma regra dispara.
+    pub enabled: bool,
+    pub rules: Vec<AutomationRule>,
+}
+
+impl AutomationSettings {
+    pub fn next_rule_id(&self) -> u32 {
+        self.rules.iter().map(|r| r.id).max().unwrap_or(0) + 1
+    }
+
+    pub fn rule(&self, id: u32) -> Option<&AutomationRule> {
+        self.rules.iter().find(|r| r.id == id)
+    }
+}
+
+/// Uma regra: quando `trigger`, faça `steps` (em ordem, com esperas).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutomationRule {
+    pub id: u32,
+    pub name: String,
+    pub enabled: bool,
+    pub trigger: Trigger,
+    pub steps: Vec<Step>,
+}
+
+impl Default for AutomationRule {
+    fn default() -> Self {
+        Self {
+            id: 0,
+            name: "Nova regra".into(),
+            enabled: true,
+            trigger: Trigger::default(),
+            steps: vec![Step::default()],
+        }
+    }
+}
+
+/// Quando a regra dispara.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum Trigger {
+    /// Num horário, num fuso, em certos dias da semana (ou numa data só).
+    Horario(TimeTrigger),
+    /// A entrada foi para o Output.
+    EntrouNoAr {
+        input: String,
+    },
+    /// A entrada saiu do Output.
+    SaiuDoAr {
+        input: String,
+    },
+    /// O vídeo/áudio da entrada chegou ao fim (sem loop).
+    VideoTerminou {
+        input: String,
+    },
+    TransmissaoComecou,
+    TransmissaoParou,
+    GravacaoComecou,
+    GravacaoParou,
+}
+
+impl Default for Trigger {
+    fn default() -> Self {
+        Self::Horario(TimeTrigger::default())
+    }
+}
+
+impl Trigger {
+    /// Todos os tipos, para a lista da interface (com o rótulo).
+    pub const KINDS: &'static [&'static str] = &[
+        "Horário",
+        "Entrada entrou no Output",
+        "Entrada saiu do Output",
+        "Vídeo terminou",
+        "Transmissão começou",
+        "Transmissão parou",
+        "Gravação começou",
+        "Gravação parou",
+    ];
+
+    /// Índice em [`Trigger::KINDS`].
+    pub fn kind_index(&self) -> usize {
+        match self {
+            Self::Horario(_) => 0,
+            Self::EntrouNoAr { .. } => 1,
+            Self::SaiuDoAr { .. } => 2,
+            Self::VideoTerminou { .. } => 3,
+            Self::TransmissaoComecou => 4,
+            Self::TransmissaoParou => 5,
+            Self::GravacaoComecou => 6,
+            Self::GravacaoParou => 7,
+        }
+    }
+
+    /// Gatilho do tipo `index`, mantendo a entrada citada quando dá.
+    pub fn with_kind(&self, index: usize) -> Self {
+        let input = self.input().unwrap_or_default().to_owned();
+        match index {
+            1 => Self::EntrouNoAr { input },
+            2 => Self::SaiuDoAr { input },
+            3 => Self::VideoTerminou { input },
+            4 => Self::TransmissaoComecou,
+            5 => Self::TransmissaoParou,
+            6 => Self::GravacaoComecou,
+            7 => Self::GravacaoParou,
+            _ => match self {
+                Self::Horario(t) => Self::Horario(t.clone()),
+                _ => Self::Horario(TimeTrigger::default()),
+            },
+        }
+    }
+
+    /// Entrada citada pelo gatilho.
+    pub fn input(&self) -> Option<&str> {
+        match self {
+            Self::EntrouNoAr { input }
+            | Self::SaiuDoAr { input }
+            | Self::VideoTerminou { input } => Some(input),
+            _ => None,
+        }
+    }
+
+    /// Frase curta: "Domingo às 18:55 (Brasília)", "Câmera 2 entrou no Output".
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Horario(t) => t.describe(),
+            Self::EntrouNoAr { input } => format!("{} entrou no Output", or_any(input)),
+            Self::SaiuDoAr { input } => format!("{} saiu do Output", or_any(input)),
+            Self::VideoTerminou { input } => format!("{} terminou", or_any(input)),
+            Self::TransmissaoComecou => "a transmissão começou".into(),
+            Self::TransmissaoParou => "a transmissão parou".into(),
+            Self::GravacaoComecou => "a gravação começou".into(),
+            Self::GravacaoParou => "a gravação parou".into(),
+        }
+    }
+}
+
+fn or_any(input: &str) -> &str {
+    if input.trim().is_empty() {
+        "(escolha a entrada)"
+    } else {
+        input
+    }
+}
+
+/// Disparo por horário.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TimeTrigger {
+    /// "HH:MM" ou "HH:MM:SS".
+    pub time: String,
+    /// IANA ("America/Sao_Paulo"); vazio = relógio do computador.
+    pub timezone: String,
+    /// Dias da semana, de segunda (0) a domingo (6).
+    pub days: [bool; 7],
+    /// "AAAA-MM-DD": só nesse dia (os dias da semana são ignorados).
+    pub date: Option<String>,
+}
+
+impl Default for TimeTrigger {
+    fn default() -> Self {
+        Self {
+            time: "19:00".into(),
+            timezone: "America/Sao_Paulo".into(),
+            days: [true; 7],
+            date: None,
+        }
+    }
+}
+
+/// Nomes curtos dos dias, de segunda a domingo.
+pub const WEEKDAYS: [&str; 7] = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+
+impl TimeTrigger {
+    /// Hora do dia lida de "HH:MM[:SS]".
+    pub fn parse_time(&self) -> Option<NaiveTime> {
+        let t = self.time.trim();
+        NaiveTime::parse_from_str(t, "%H:%M:%S")
+            .or_else(|_| NaiveTime::parse_from_str(t, "%H:%M"))
+            .ok()
+    }
+
+    pub fn parse_date(&self) -> Option<NaiveDate> {
+        self.date
+            .as_deref()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .and_then(|d| {
+                NaiveDate::parse_from_str(d, "%Y-%m-%d")
+                    .or_else(|_| NaiveDate::parse_from_str(d, "%d/%m/%Y"))
+                    .ok()
+            })
+    }
+
+    /// Problema que impede a regra de disparar (para a interface avisar).
+    pub fn problem(&self) -> Option<String> {
+        if self.parse_time().is_none() {
+            return Some("horário inválido (use HH:MM)".into());
+        }
+        if !timezone_is_valid(&self.timezone) {
+            return Some(format!("fuso desconhecido: {}", self.timezone));
+        }
+        if self.date.as_deref().is_some_and(|d| !d.trim().is_empty()) && self.parse_date().is_none()
+        {
+            return Some("data inválida (use DD/MM/AAAA)".into());
+        }
+        if self.parse_date().is_none() && !self.days.iter().any(|d| *d) {
+            return Some("escolha pelo menos um dia".into());
+        }
+        None
+    }
+
+    /// Próximo disparo depois de `now` (estritamente), em UTC.
+    pub fn next_after(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let tz = self.timezone.trim();
+        if tz.is_empty() {
+            self.next_in(&Local, now)
+        } else {
+            self.next_in(&Tz::from_str(tz).ok()?, now)
+        }
+    }
+
+    fn next_in<Z: TimeZone>(&self, zone: &Z, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let time = self.parse_time()?;
+        // Data marcada: só ela (pode estar meses à frente).
+        if let Some(date) = self.parse_date() {
+            return resolve_local(zone, date.and_time(time)).filter(|at| *at > now);
+        }
+        let today = now.with_timezone(zone).date_naive();
+        // De ontem (fusos/virada de dia) até uma semana e pouco à frente.
+        for offset in -1..=8 {
+            let date = today.checked_add_signed(ChronoDuration::days(offset))?;
+            if !self.days[date.weekday().num_days_from_monday() as usize] {
+                continue;
+            }
+            let Some(at) = resolve_local(zone, date.and_time(time)) else {
+                continue;
+            };
+            if at > now {
+                return Some(at);
+            }
+        }
+        None
+    }
+
+    /// "hoje às 19:00:00 (em 2 h 05 min)", a partir de agora; `None` se não
+    /// dispara mais (data passada) ou se há um problema.
+    pub fn describe_next_from_now(&self) -> Option<String> {
+        let now = Utc::now();
+        self.next_after(now).map(|t| describe_next(t, now))
+    }
+
+    /// Dispara no intervalo `(after, until]`?
+    pub fn fires_between(&self, after: DateTime<Utc>, until: DateTime<Utc>) -> bool {
+        self.next_after(after).is_some_and(|t| t <= until)
+    }
+
+    /// "Seg a Sex às 19:00 (Brasília)", "25/12/2026 às 20:00 (Lisboa)".
+    pub fn describe(&self) -> String {
+        let when = match self.parse_date() {
+            Some(d) => d.format("%d/%m/%Y").to_string(),
+            None => describe_days(&self.days),
+        };
+        let tz = if self.timezone.trim().is_empty() {
+            String::new()
+        } else {
+            let label = timezone_label(self.timezone.trim());
+            let short = label.split(" (").next().unwrap_or(&label).to_owned();
+            format!(" ({short})")
+        };
+        format!("{when} às {}{tz}", self.time.trim())
+    }
+}
+
+/// Horário local → UTC. Na hora que se repete (fim do horário de verão) vale a
+/// primeira; na que não existe (início), a mesma hora uma hora depois.
+fn resolve_local<Z: TimeZone>(zone: &Z, local: NaiveDateTime) -> Option<DateTime<Utc>> {
+    match zone.from_local_datetime(&local) {
+        LocalResult::Single(t) => Some(t.with_timezone(&Utc)),
+        LocalResult::Ambiguous(a, _) => Some(a.with_timezone(&Utc)),
+        LocalResult::None => match zone.from_local_datetime(&(local + ChronoDuration::hours(1))) {
+            LocalResult::Single(t) | LocalResult::Ambiguous(t, _) => Some(t.with_timezone(&Utc)),
+            LocalResult::None => None,
+        },
+    }
+}
+
+/// "Todo dia", "Seg a Sex", "Sáb e Dom", "Seg, Qua, Sex".
+pub fn describe_days(days: &[bool; 7]) -> String {
+    let on: Vec<usize> = (0..7).filter(|i| days[*i]).collect();
+    match on.as_slice() {
+        [] => "Nenhum dia".into(),
+        [0, 1, 2, 3, 4, 5, 6] => "Todo dia".into(),
+        [0, 1, 2, 3, 4] => "Seg a Sex".into(),
+        [5, 6] => "Sáb e Dom".into(),
+        [one] => weekday_name(*one).into(),
+        many => {
+            let names: Vec<&str> = many.iter().map(|i| WEEKDAYS[*i]).collect();
+            match names.split_last() {
+                Some((last, rest)) => format!("{} e {last}", rest.join(", ")),
+                None => String::new(),
+            }
+        }
+    }
+}
+
+fn weekday_name(i: usize) -> &'static str {
+    [
+        "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo",
+    ][i]
+}
+
+/// "hoje às 19:00 (em 2 h 05 min)", "sáb 07/12 às 18:55 (em 3 dias)" — no fuso
+/// do computador, para o operador.
+pub fn describe_next(next: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let local = next.with_timezone(&Local);
+    let today = now.with_timezone(&Local).date_naive();
+    let day = if local.date_naive() == today {
+        "hoje".to_owned()
+    } else if Some(local.date_naive()) == today.succ_opt() {
+        "amanhã".to_owned()
+    } else {
+        let wd = match local.weekday() {
+            Weekday::Mon => "seg",
+            Weekday::Tue => "ter",
+            Weekday::Wed => "qua",
+            Weekday::Thu => "qui",
+            Weekday::Fri => "sex",
+            Weekday::Sat => "sáb",
+            Weekday::Sun => "dom",
+        };
+        format!("{wd} {}", local.format("%d/%m"))
+    };
+    let secs = (next - now).num_seconds().max(0);
+    let left = if secs < 60 {
+        format!("{secs} s")
+    } else if secs < 3600 {
+        format!("{} min", secs / 60)
+    } else if secs < 48 * 3600 {
+        format!("{} h {:02} min", secs / 3600, (secs % 3600) / 60)
+    } else {
+        format!("{} dias", secs / 86_400)
+    };
+    format!("{day} às {} (em {left})", local.format("%H:%M:%S"))
+}
+
+/// Um passo da regra: espera `delay_secs` e faz a ação.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Step {
+    /// Espera antes desta ação (depois da anterior), em segundos.
+    pub delay_secs: f32,
+    pub action: Action,
+}
+
+impl Default for Step {
+    fn default() -> Self {
+        Self {
+            delay_secs: 0.0,
+            action: Action::IniciarTransmissao,
+        }
+    }
+}
+
+/// Como a entrada vai para o Output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TakeMode {
+    /// Corte seco.
+    Corte,
+    /// A transição do Quick Play.
+    #[default]
+    QuickPlay,
+    /// Um dos 4 botões de transição (1 a 4).
+    Botao(u8),
+}
+
+/// O que a regra faz.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum Action {
+    IniciarTransmissao,
+    PararTransmissao,
+    IniciarGravacao,
+    PararGravacao,
+    IniciarMultiCorder,
+    PararMultiCorder,
+    IniciarExterna,
+    PararExterna,
+    /// Leva a entrada ao Output.
+    Output {
+        input: String,
+        #[serde(default)]
+        mode: TakeMode,
+    },
+    /// Põe a entrada no Preview.
+    Preview {
+        input: String,
+    },
+    /// Liga a entrada na camada de overlay (1 a 4).
+    OverlayLigar {
+        channel: u8,
+        input: String,
+    },
+    /// Tira a camada de overlay (1 a 4).
+    OverlayDesligar {
+        channel: u8,
+    },
+    OverlayDesligarTodas,
+    Play {
+        input: String,
+    },
+    Pausar {
+        input: String,
+    },
+    VoltarAoInicio {
+        input: String,
+    },
+    PlayListIniciar,
+    PlayListParar,
+    PlayListProximo,
+    /// Liga/desliga o Fade To Black.
+    FadeToBlack,
+}
+
+impl Action {
+    /// Rótulos na ordem de [`Action::kind_index`].
+    pub const KINDS: &'static [&'static str] = &[
+        "Iniciar transmissão",
+        "Parar transmissão",
+        "Iniciar gravação",
+        "Parar gravação",
+        "Iniciar MultiCorder",
+        "Parar MultiCorder",
+        "Ligar Externa (NDI/SDI)",
+        "Desligar Externa",
+        "Levar entrada ao Output",
+        "Pôr entrada no Preview",
+        "Ligar overlay",
+        "Tirar overlay",
+        "Tirar todos os overlays",
+        "Play na entrada",
+        "Pausar entrada",
+        "Voltar ao início",
+        "Iniciar PlayList",
+        "Parar PlayList",
+        "Próximo da PlayList",
+        "Fade To Black",
+    ];
+
+    pub fn kind_index(&self) -> usize {
+        match self {
+            Self::IniciarTransmissao => 0,
+            Self::PararTransmissao => 1,
+            Self::IniciarGravacao => 2,
+            Self::PararGravacao => 3,
+            Self::IniciarMultiCorder => 4,
+            Self::PararMultiCorder => 5,
+            Self::IniciarExterna => 6,
+            Self::PararExterna => 7,
+            Self::Output { .. } => 8,
+            Self::Preview { .. } => 9,
+            Self::OverlayLigar { .. } => 10,
+            Self::OverlayDesligar { .. } => 11,
+            Self::OverlayDesligarTodas => 12,
+            Self::Play { .. } => 13,
+            Self::Pausar { .. } => 14,
+            Self::VoltarAoInicio { .. } => 15,
+            Self::PlayListIniciar => 16,
+            Self::PlayListParar => 17,
+            Self::PlayListProximo => 18,
+            Self::FadeToBlack => 19,
+        }
+    }
+
+    /// Entrada citada pela ação.
+    pub fn input(&self) -> Option<&str> {
+        match self {
+            Self::Output { input, .. }
+            | Self::Preview { input }
+            | Self::OverlayLigar { input, .. }
+            | Self::Play { input }
+            | Self::Pausar { input }
+            | Self::VoltarAoInicio { input } => Some(input),
+            _ => None,
+        }
+    }
+
+    /// Camada citada pela ação (1 a 4).
+    pub fn channel(&self) -> Option<u8> {
+        match self {
+            Self::OverlayLigar { channel, .. } | Self::OverlayDesligar { channel } => {
+                Some(*channel)
+            }
+            _ => None,
+        }
+    }
+
+    /// Ação do tipo `index`, mantendo entrada e camada quando dá.
+    pub fn with_kind(&self, index: usize) -> Self {
+        let input = self.input().unwrap_or_default().to_owned();
+        let channel = self.channel().unwrap_or(1);
+        match index {
+            0 => Self::IniciarTransmissao,
+            1 => Self::PararTransmissao,
+            2 => Self::IniciarGravacao,
+            3 => Self::PararGravacao,
+            4 => Self::IniciarMultiCorder,
+            5 => Self::PararMultiCorder,
+            6 => Self::IniciarExterna,
+            7 => Self::PararExterna,
+            8 => Self::Output {
+                input,
+                mode: TakeMode::default(),
+            },
+            9 => Self::Preview { input },
+            10 => Self::OverlayLigar { channel, input },
+            11 => Self::OverlayDesligar { channel },
+            12 => Self::OverlayDesligarTodas,
+            13 => Self::Play { input },
+            14 => Self::Pausar { input },
+            15 => Self::VoltarAoInicio { input },
+            16 => Self::PlayListIniciar,
+            17 => Self::PlayListParar,
+            18 => Self::PlayListProximo,
+            _ => Self::FadeToBlack,
+        }
+    }
+
+    /// Frase curta: "Ligar overlay 1 com Terço inferior".
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Output { input, mode } => {
+                let how = match mode {
+                    TakeMode::Corte => " (corte)".to_owned(),
+                    TakeMode::QuickPlay => String::new(),
+                    TakeMode::Botao(n) => format!(" (transição {n})"),
+                };
+                format!("{} no Output{how}", or_any(input))
+            }
+            Self::Preview { input } => format!("{} no Preview", or_any(input)),
+            Self::OverlayLigar { channel, input } => {
+                format!("Ligar overlay {channel} com {}", or_any(input))
+            }
+            Self::OverlayDesligar { channel } => format!("Tirar overlay {channel}"),
+            Self::Play { input } => format!("Play em {}", or_any(input)),
+            Self::Pausar { input } => format!("Pausar {}", or_any(input)),
+            Self::VoltarAoInicio { input } => format!("{} volta ao início", or_any(input)),
+            other => Self::KINDS[other.kind_index()].to_owned(),
+        }
+    }
+}
+
+impl AutomationRule {
+    /// "Seg a Sex às 19:00 (Brasília) → Iniciar transmissão, +2 ações".
+    pub fn summary(&self) -> String {
+        let first = self
+            .steps
+            .first()
+            .map(|s| s.action.describe())
+            .unwrap_or_else(|| "nada".into());
+        let more = self.steps.len().saturating_sub(1);
+        let more = if more > 0 {
+            format!(", +{more}")
+        } else {
+            String::new()
+        };
+        match &self.trigger {
+            Trigger::Horario(t) => format!("{} → {first}{more}", t.describe()),
+            other => format!("Quando {} → {first}{more}", other.describe()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utc(s: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(s)
+            .expect("data")
+            .with_timezone(&Utc)
+    }
+
+    fn at(time: &str, tz: &str) -> TimeTrigger {
+        TimeTrigger {
+            time: time.into(),
+            timezone: tz.into(),
+            ..TimeTrigger::default()
+        }
+    }
+
+    #[test]
+    fn next_time_in_brasilia_and_lisbon() {
+        // 02/12/2026 15:00 UTC = 12:00 em Brasília (UTC−3).
+        let now = utc("2026-12-02T15:00:00Z");
+        let t = at("19:00", "America/Sao_Paulo");
+        assert_eq!(t.next_after(now), Some(utc("2026-12-02T22:00:00Z")));
+        // Lisboa no inverno = UTC: 19:00 → 19:00 UTC.
+        let t = at("19:00", "Europe/Lisbon");
+        assert_eq!(t.next_after(now), Some(utc("2026-12-02T19:00:00Z")));
+        // Já passou hoje: amanhã.
+        let t = at("10:00", "America/Sao_Paulo");
+        assert_eq!(t.next_after(now), Some(utc("2026-12-03T13:00:00Z")));
+    }
+
+    #[test]
+    fn days_of_week_and_single_date() {
+        // 02/12/2026 é quarta-feira.
+        let now = utc("2026-12-02T15:00:00Z");
+        let mut t = at("18:55", "America/Sao_Paulo");
+        t.days = [false, false, false, false, false, false, true]; // só domingo
+        assert_eq!(t.next_after(now), Some(utc("2026-12-06T21:55:00Z")));
+        assert_eq!(t.describe(), "Domingo às 18:55 (Brasília)");
+        t.date = Some("25/12/2026".into());
+        assert_eq!(t.next_after(now), Some(utc("2026-12-25T21:55:00Z")));
+        assert_eq!(t.describe(), "25/12/2026 às 18:55 (Brasília)");
+        // Data que já passou: nunca mais.
+        t.date = Some("2026-12-01".into());
+        assert_eq!(t.next_after(now), None);
+    }
+
+    #[test]
+    fn daylight_saving_in_new_york() {
+        // Nova York: verão UTC−4, inverno UTC−5.
+        let t = at("20:00", "America/New_York");
+        assert_eq!(
+            t.next_after(utc("2026-07-01T12:00:00Z")),
+            Some(utc("2026-07-02T00:00:00Z"))
+        );
+        assert_eq!(
+            t.next_after(utc("2026-12-02T12:00:00Z")),
+            Some(utc("2026-12-03T01:00:00Z"))
+        );
+        // 02:30 não existe no dia que o relógio adianta (08/03/2026): vira 03:30.
+        let mut gap = at("02:30", "America/New_York");
+        gap.date = Some("2026-03-08".into());
+        assert_eq!(
+            gap.next_after(utc("2026-03-07T12:00:00Z")),
+            Some(utc("2026-03-08T07:30:00Z"))
+        );
+    }
+
+    #[test]
+    fn fires_only_once_in_the_window() {
+        let t = at("19:00:00", "UTC");
+        let before = utc("2026-12-02T18:59:59.900Z");
+        let after = utc("2026-12-02T19:00:00.050Z");
+        assert!(t.fires_between(before, after));
+        assert!(!t.fires_between(after, utc("2026-12-02T19:00:01Z")));
+        assert!(!t.fires_between(utc("2026-12-02T18:00:00Z"), before));
+    }
+
+    #[test]
+    fn problems_are_explained() {
+        assert_eq!(
+            at("25:00", "UTC").problem().as_deref(),
+            Some("horário inválido (use HH:MM)")
+        );
+        assert!(
+            at("19:00", "Marte/Olimpo")
+                .problem()
+                .unwrap_or_default()
+                .contains("fuso")
+        );
+        let mut t = at("19:00", "");
+        assert_eq!(t.problem(), None);
+        t.days = [false; 7];
+        assert_eq!(t.problem().as_deref(), Some("escolha pelo menos um dia"));
+    }
+
+    #[test]
+    fn describes_rules_for_the_operator() {
+        assert_eq!(
+            describe_days(&[true, true, true, true, true, false, false]),
+            "Seg a Sex"
+        );
+        assert_eq!(
+            describe_days(&[true, false, true, false, true, false, false]),
+            "Seg, Qua e Sex"
+        );
+        let rule = AutomationRule {
+            trigger: Trigger::EntrouNoAr {
+                input: "Câmera 2".into(),
+            },
+            steps: vec![
+                Step {
+                    delay_secs: 0.0,
+                    action: Action::OverlayLigar {
+                        channel: 1,
+                        input: "Terço inferior".into(),
+                    },
+                },
+                Step {
+                    delay_secs: 8.0,
+                    action: Action::OverlayDesligar { channel: 1 },
+                },
+            ],
+            ..AutomationRule::default()
+        };
+        assert_eq!(
+            rule.summary(),
+            "Quando Câmera 2 entrou no Output → Ligar overlay 1 com Terço inferior, +1"
+        );
+        let daily = AutomationRule::default();
+        assert_eq!(
+            daily.summary(),
+            "Todo dia às 19:00 (Brasília) → Iniciar transmissão"
+        );
+        // Trocar o tipo mantém a entrada.
+        assert_eq!(
+            rule.trigger.with_kind(3),
+            Trigger::VideoTerminou {
+                input: "Câmera 2".into()
+            }
+        );
+        assert_eq!(
+            rule.steps[0].action.with_kind(13),
+            Action::Play {
+                input: "Terço inferior".into()
+            }
+        );
+        for (i, label) in Action::KINDS.iter().enumerate() {
+            assert_eq!(
+                Action::IniciarTransmissao.with_kind(i).kind_index(),
+                i,
+                "{label}"
+            );
+        }
+        for i in 0..Trigger::KINDS.len() {
+            assert_eq!(Trigger::default().with_kind(i).kind_index(), i);
+        }
+    }
+
+    #[test]
+    fn rules_round_trip_in_toml() {
+        let settings = AutomationSettings {
+            enabled: true,
+            rules: vec![AutomationRule {
+                id: 1,
+                name: "Culto".into(),
+                trigger: Trigger::Horario(TimeTrigger::default()),
+                steps: vec![
+                    Step::default(),
+                    Step {
+                        delay_secs: 5.0,
+                        action: Action::Output {
+                            input: "Câmera 1".into(),
+                            mode: TakeMode::Botao(2),
+                        },
+                    },
+                ],
+                ..AutomationRule::default()
+            }],
+        };
+        let text = toml::to_string_pretty(&settings).expect("toml");
+        let back: AutomationSettings = toml::from_str(&text).expect("ler");
+        assert_eq!(back, settings);
+    }
+}

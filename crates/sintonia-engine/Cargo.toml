@@ -25,6 +25,7 @@ tracing.workspace = true
 [dev-dependencies]
 sintonia-core.workspace = true
 anyhow.workspace = true
+chrono-tz.workspace = true
 sintonia-media = { workspace = true, features = ["test-utils"] }
 
 [lints]

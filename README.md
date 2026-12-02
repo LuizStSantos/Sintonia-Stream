@@ -79,6 +79,19 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   (Ctrl+G) junta camadas para escolher e arrastar juntas, **Desagrupar** (Ctrl+Shift+G)
   separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as setas fazem o ajuste fino
   (Shift: passo maior). **Expandir** põe o Composer na tela toda.
+- **Automação** (menu **Automação**) — regras **"quando X, faça Y"**. *Quando*: num
+  **horário** com **fuso** (Brasília, Manaus, Lisboa, Nova York… qualquer fuso IANA,
+  com horário de verão automático) em dias da semana ou numa data só; quando uma
+  **entrada entra/sai do Output**; quando um **vídeo termina**; quando a transmissão ou a
+  gravação começa/para. *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
+  transmissão, gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
+  Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
+  voltar ao início; PlayList; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
+  transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
+  1 e tirar depois de 8 s. **Testar agora** executa a regra na hora; a chave geral liga
+  e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são
+  citadas pelo nome (valem depois de abrir um preset). O registro mostra o que disparou
+  e o que deu errado.
 - **Externa (NDI e SDI)** — o Output sem compressão para outros equipamentos, pelo
   botão **Externa** (engrenagem: o que liga). **NDI** na rede local com o nome que
   você escolher (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime) e

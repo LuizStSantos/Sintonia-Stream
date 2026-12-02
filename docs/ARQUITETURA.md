@@ -64,6 +64,8 @@
 | `output-finish` | finaliza gravações (EOS) em segundo plano | — |
 | `sintonia-titulo` (por título) | desenha o modelo quando muda | bloqueia o mixer |
 | `sintonia-dados` | busca as fontes de dados (HTTP/arquivo) e avança linhas | roda na UI |
+| `sintonia-automation` | também vigia as regras de automação: horários (com fuso, pela base IANA), entrada no Output, vídeo que terminou, transmissão/gravação | executa ações demoradas |
+| `sintonia-regra` (por disparo) | executa os passos de uma regra, com as esperas | trava a vigia ou a UI |
 | `sintonia-abrir-preset` / `sintonia-salvar-preset` | lê/grava o `.sintonia`; abre as entradas em paralelo (6 por vez) e as registra na ordem do arquivo | roda na UI |
 
 **Presets** (`sintonia-core::preset`, `sintonia-engine/src/engine/preset.rs`): cada

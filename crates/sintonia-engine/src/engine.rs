@@ -29,7 +29,9 @@ use crate::overlays::{Overlays, Pending, TitleEntry, TitleFields};
 use crate::playlist::{PlaylistItem, PlaylistOptions, PlaylistState, PlaylistStatus, item_time};
 use crate::source::Source;
 
+mod automation;
 mod preset;
+pub use automation::{AutomationLogEntry, AutomationStatus};
 pub use preset::{PresetEvent, PresetProgress};
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
@@ -205,6 +207,8 @@ struct Inner {
     external: Mutex<Vec<ExternalOut>>,
     /// Preset abrindo/salvando em segundo plano.
     preset: Mutex<preset::PresetState>,
+    /// Automação: relógio, estado vigiado e registro.
+    automation: Mutex<automation::AutomationState>,
     stop: AtomicBool,
 }
 
@@ -322,6 +326,7 @@ impl Engine {
             playlist: Mutex::new(PlaylistState::default()),
             external: Mutex::new(Vec::new()),
             preset: Mutex::new(preset::PresetState::default()),
+            automation: Mutex::new(automation::AutomationState::default()),
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
@@ -360,11 +365,12 @@ impl Engine {
                         last_supervise = Instant::now();
                     }
                     inner.playlist_tick();
-                    drop(inner);
+                    Engine::from_inner(inner).automation_tick();
                     match events.recv_timeout(Duration::from_millis(100)) {
                         Ok(event) => {
                             if let Some(inner) = weak.upgrade() {
                                 inner.handle_event(&event);
+                                Engine::from_inner(inner).automation_event(&event);
                             }
                         }
                         Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}

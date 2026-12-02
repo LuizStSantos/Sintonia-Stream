@@ -402,17 +402,40 @@ impl SintoniaApp {
             Some(t) => format!("REC {}", format_hms(t)),
             None => "Gravar".to_owned(),
         };
-        let tip = format!("Gravação: {}\n{}", state_text(&rec), rec.detail);
-        if labeled_button(
+        let button = labeled_button(
             ui,
             Some(Icon::Record),
             &rec_label,
             vec2(124.0, h),
             output_fill(&rec),
             true,
-        )
-        .on_hover_text(tip)
-        .clicked()
+        );
+        // A dica (com as camadas fora da gravação) só é montada com o mouse em cima.
+        let button = if button.hovered() {
+            let off: Vec<String> = self
+                .engine
+                .settings()
+                .recording
+                .overlays
+                .iter()
+                .enumerate()
+                .filter(|(_, on)| !**on)
+                .map(|(i, _)| (i + 1).to_string())
+                .collect();
+            let clean = if off.is_empty() {
+                String::new()
+            } else {
+                format!("\nGravação limpa: sem a(s) camada(s) {}", off.join(", "))
+            };
+            button.on_hover_text(format!(
+                "Gravação: {}\n{}{clean}",
+                state_text(&rec),
+                rec.detail
+            ))
+        } else {
+            button
+        };
+        if button.clicked()
             && let Err(e) = self.engine.toggle_recording()
         {
             self.toasts.error(format!("Gravação: {e}"));

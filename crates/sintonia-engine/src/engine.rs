@@ -373,6 +373,14 @@ impl Engine {
                 .data
                 .set_sources(after.overlays.sources.clone());
         }
+        // Gravação em andamento: as camadas escolhidas valem na hora.
+        if before.recording.overlays != after.recording.overlays
+            && let Some(active) = self.inner.recording.lock().as_ref()
+        {
+            self.inner
+                .mixer
+                .set_sink_overlays(active.sink, after.recording.overlay_mask());
+        }
         if before.overlays.channels != after.overlays.channels {
             for (i, c) in after.overlays.channels.iter().enumerate() {
                 self.inner.mixer.set_overlay_effect(i, c.transition());
@@ -1767,6 +1775,7 @@ impl Inner {
             source,
         })?;
         let path = recording_path(&rec);
+        let overlay_mask = rec.overlay_mask();
         let split = rec
             .split_enabled
             .then(|| Duration::from_secs(u64::from(rec.split_minutes.max(1)) * 60));
@@ -1780,7 +1789,9 @@ impl Inner {
             format: self.format,
             detail: path.display().to_string(),
         })?;
-        let sink = self.mixer.add_sink(pipeline.feeder());
+        let sink = self
+            .mixer
+            .add_sink_with_overlays(pipeline.feeder(), overlay_mask);
         let previous = recording.replace(ActiveOutput { pipeline, sink });
         drop(recording);
         if let Some(old) = previous {

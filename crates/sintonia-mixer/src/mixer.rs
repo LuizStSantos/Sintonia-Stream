@@ -82,6 +82,9 @@ impl ActiveTransition {
     }
 }
 
+/// Todas as camadas de overlay (máscara das saídas): bit 0 = camada 1.
+pub const ALL_OVERLAYS: u8 = (1 << OVERLAY_CHANNELS) - 1;
+
 /// Uma camada de overlay (como no vMix): a entrada no Output, com o efeito da
 /// camada, e a entrada só no Preview (clique direito no botão 1–4).
 #[derive(Debug, Clone)]
@@ -182,7 +185,8 @@ struct State {
     master_muted: bool,
     loudness: LoudnessConfig,
     loudness_reset: bool,
-    sinks: Vec<(SinkId, Arc<dyn ProgramSink>)>,
+    /// Saídas do Program e as camadas de overlay que cada uma recebe (bit 0 = camada 1).
+    sinks: Vec<(SinkId, Arc<dyn ProgramSink>, u8)>,
     /// Saídas de uma entrada só (MultiCorder): quadro e áudio crus dela.
     input_sinks: Vec<(SinkId, InputId, Arc<dyn ProgramSink>)>,
     next_sink_id: SinkId,
@@ -577,13 +581,35 @@ impl Mixer {
 
     // ----------------------------------------------------------------- saídas
 
-    /// Registra uma saída que passará a receber cada quadro do Program.
+    /// Registra uma saída que passará a receber cada quadro do Program (com
+    /// todas as camadas de overlay).
     pub fn add_sink(&self, sink: Arc<dyn ProgramSink>) -> SinkId {
+        self.add_sink_with_overlays(sink, ALL_OVERLAYS)
+    }
+
+    /// Como `add_sink`, mas só com as camadas de overlay marcadas em `overlays`
+    /// (bit 0 = camada 1 ... bit 3 = camada 4). Ex.: gravação limpa, sem o "AO
+    /// VIVO" que vai só para a transmissão.
+    pub fn add_sink_with_overlays(&self, sink: Arc<dyn ProgramSink>, overlays: u8) -> SinkId {
         let mut st = self.shared.state.lock();
         let id = st.next_sink_id;
         st.next_sink_id += 1;
-        st.sinks.push((id, sink));
+        st.sinks.push((id, sink, overlays & ALL_OVERLAYS));
         id
+    }
+
+    /// Troca as camadas de overlay que uma saída recebe (vale no próximo quadro).
+    pub fn set_sink_overlays(&self, id: SinkId, overlays: u8) {
+        if let Some(s) = self
+            .shared
+            .state
+            .lock()
+            .sinks
+            .iter_mut()
+            .find(|(sid, _, _)| *sid == id)
+        {
+            s.2 = overlays & ALL_OVERLAYS;
+        }
     }
 
     /// Registra uma saída que recebe só a entrada `input`, crua (sem transições,
@@ -599,7 +625,7 @@ impl Mixer {
     /// Remove uma saída (do Program ou de uma entrada).
     pub fn remove_sink(&self, id: SinkId) {
         let mut st = self.shared.state.lock();
-        st.sinks.retain(|(sid, _)| *sid != id);
+        st.sinks.retain(|(sid, _, _)| *sid != id);
         st.input_sinks.retain(|(sid, _, _)| *sid != id);
     }
 
@@ -670,8 +696,8 @@ struct FramePlan {
     )>,
     /// Peso de cada fonte no áudio "segue o vídeo".
     audio_weights: Vec<(InputId, SourceHandle, f32)>,
-    /// Camadas de overlay no Output (de baixo para cima): quadro, efeito e ponto dele.
-    overlays: Vec<(Arc<FrameSlot>, TransitionKind, f32)>,
+    /// Camadas de overlay no Output (de baixo para cima): camada, quadro, efeito e ponto dele.
+    overlays: Vec<(usize, Arc<FrameSlot>, TransitionKind, f32)>,
     /// Camadas só no Preview.
     preview_overlays: Vec<Arc<FrameSlot>>,
     ftb_level: f32,
@@ -679,7 +705,7 @@ struct FramePlan {
     master_muted: bool,
     loudness: LoudnessConfig,
     loudness_reset: bool,
-    sinks: Vec<Arc<dyn ProgramSink>>,
+    sinks: Vec<(Arc<dyn ProgramSink>, u8)>,
     /// Saídas por entrada: a entrada (se ainda existe) e a saída.
     input_sinks: Vec<(InputId, Option<SourceHandle>, Arc<dyn ProgramSink>)>,
 }
@@ -723,10 +749,11 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
     let overlays = st
         .overlays
         .iter()
-        .filter(|ch| ch.level > 0.0)
-        .filter_map(|ch| {
+        .enumerate()
+        .filter(|(_, ch)| ch.level > 0.0)
+        .filter_map(|(i, ch)| {
             let slot = Arc::clone(&st.sources.get(&ch.input?)?.video);
-            Some((slot, ch.effect.kind, ch.level))
+            Some((i, slot, ch.effect.kind, ch.level))
         })
         .collect();
     let preview_overlays = st
@@ -788,7 +815,11 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         master_muted: st.master_muted,
         loudness: st.loudness,
         loudness_reset: std::mem::take(&mut st.loudness_reset),
-        sinks: st.sinks.iter().map(|(_, s)| Arc::clone(s)).collect(),
+        sinks: st
+            .sinks
+            .iter()
+            .map(|(_, s, m)| (Arc::clone(s), *m))
+            .collect(),
         input_sinks: st
             .input_sinks
             .iter()
@@ -951,7 +982,7 @@ fn render_loop(shared: &Shared) {
                 preview = Arc::new(compose::overlay(&preview, &top, 1.0));
             }
         }
-        let mut program = match &plan.transition {
+        let base = match &plan.transition {
             Some((kind, from, to, p)) => {
                 let a = latest_or_black(from.as_ref(), &black);
                 let b = latest_or_black(to.as_ref(), &black);
@@ -959,14 +990,26 @@ fn render_loop(shared: &Shared) {
             }
             None => latest_or_black(plan.program.as_ref(), &black),
         };
-        for (slot, kind, level) in &plan.overlays {
-            if let Some(top) = slot.latest() {
-                program = Arc::new(compose::overlay_effect(&program, &top, *kind, *level));
+        let overlay_tops: Vec<(usize, Arc<VideoFrame>, TransitionKind, f32)> = plan
+            .overlays
+            .iter()
+            .filter_map(|(ch, slot, kind, level)| Some((*ch, slot.latest()?, *kind, *level)))
+            .collect();
+        // Camadas com algo no ar neste quadro.
+        let active: u8 = overlay_tops.iter().fold(0, |m, (ch, ..)| m | (1 << ch));
+        let compose_with = |mask: u8| {
+            let mut frame = Arc::clone(&base);
+            for (ch, top, kind, level) in &overlay_tops {
+                if mask & (1 << ch) != 0 {
+                    frame = Arc::new(compose::overlay_effect(&frame, top, *kind, *level));
+                }
             }
-        }
-        if plan.ftb_level > 0.0 {
-            program = Arc::new(compose::darken(&program, plan.ftb_level));
-        }
+            if plan.ftb_level > 0.0 {
+                frame = Arc::new(compose::darken(&frame, plan.ftb_level));
+            }
+            frame
+        };
+        let program = compose_with(ALL_OVERLAYS);
 
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
@@ -997,15 +1040,35 @@ fn render_loop(shared: &Shared) {
         }
 
         if !plan.sinks.is_empty() {
-            let tick = ProgramTick {
-                index,
-                pts: format.pts_of(index),
-                duration: format.pts_of(index + 1) - format.pts_of(index),
-                video: program,
-                audio: Arc::from(master),
-            };
-            for sink in &plan.sinks {
-                sink.push(&tick);
+            let audio_tick: Arc<[f32]> = Arc::from(master);
+            // Um quadro por combinação de camadas (só monta o "limpo" se alguém
+            // pede e há uma camada que ele não quer no ar).
+            let mut frames_by_mask: Vec<(u8, Arc<VideoFrame>)> = Vec::new();
+            for (sink, mask) in &plan.sinks {
+                let key = if mask & active == active {
+                    ALL_OVERLAYS
+                } else {
+                    *mask & active
+                };
+                let video = match frames_by_mask.iter().find(|(m, _)| *m == key) {
+                    Some((_, f)) => Arc::clone(f),
+                    None => {
+                        let f = if key == ALL_OVERLAYS {
+                            Arc::clone(&program)
+                        } else {
+                            compose_with(key)
+                        };
+                        frames_by_mask.push((key, Arc::clone(&f)));
+                        f
+                    }
+                };
+                sink.push(&ProgramTick {
+                    index,
+                    pts: format.pts_of(index),
+                    duration: format.pts_of(index + 1) - format.pts_of(index),
+                    video,
+                    audio: Arc::clone(&audio_tick),
+                });
             }
         }
         // MultiCorder: cada entrada crua, no mesmo relógio do Program.
@@ -1324,6 +1387,35 @@ mod tests {
         drop(ticks);
         thread::sleep(Duration::from_millis(60));
         assert_eq!(sink.0.lock().len(), n, "removida: não recebe mais");
+    }
+
+    #[test]
+    fn clean_sink_skips_unwanted_overlay_layers() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam, live) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(cam, source(RED));
+        m.add_source(live, source(BLUE));
+        m.set_preview(Some(cam));
+        m.cut();
+        m.set_overlay_effect(1, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.overlay_in(1, live);
+        // Gravação sem a camada 2; transmissão com todas.
+        let clean = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let full = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let clean_id = m.add_sink_with_overlays(clean.clone(), ALL_OVERLAYS & !(1 << 1));
+        m.add_sink(full.clone());
+        assert!(wait_until(
+            || clean.0.lock().len() >= 5 && full.0.lock().len() >= 5
+        ));
+        let last = |s: &CollectSink| s.0.lock().last().and_then(|t| t.video.pixel(0, 0));
+        assert_eq!(last(&clean), Some(RED));
+        assert_eq!(last(&full), Some(BLUE));
+        assert_eq!(program_pixel(&m), Some(BLUE), "o Output da tela tem todas");
+        // Liga a camada 2 de novo na gravação.
+        m.set_sink_overlays(clean_id, ALL_OVERLAYS);
+        clean.0.lock().clear();
+        assert!(wait_until(|| clean.0.lock().len() >= 3));
+        assert_eq!(last(&clean), Some(BLUE));
     }
 
     #[test]

@@ -235,6 +235,59 @@ impl RecordingDialog {
                     "Avisar quando o disco tiver menos de 20 GB livres",
                 );
             });
+
+        super::divider(ui);
+        section(ui, "CAMADAS DE OVERLAY NA GRAVAÇÃO");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            for (i, on) in self.draft.overlays.iter_mut().enumerate() {
+                let label = format!("Camada {}", i + 1);
+                let icon = if *on { Icon::Check } else { Icon::Close };
+                if crate::widgets::labeled_button(
+                    ui,
+                    Some(icon),
+                    &label,
+                    vec2(118.0, 32.0),
+                    on.then(color::info),
+                    true,
+                )
+                .on_hover_text(if *on {
+                    "Entra no arquivo — clique para gravar sem esta camada"
+                } else {
+                    "Fora do arquivo — clique para gravar com esta camada"
+                })
+                .clicked()
+                {
+                    *on = !*on;
+                }
+            }
+        });
+        ui.add_space(4.0);
+        let off: Vec<String> = self
+            .draft
+            .overlays
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| !**on)
+            .map(|(i, _)| (i + 1).to_string())
+            .collect();
+        let hint = if off.is_empty() {
+            "A gravação sai igual ao Output, com todas as camadas. Desmarque uma camada para \
+             gravar sem ela (ex.: o selo AO VIVO só na transmissão)."
+                .to_owned()
+        } else {
+            format!(
+                "Gravação limpa: sem a(s) camada(s) {}. A transmissão e o Output continuam \
+                 com todas. Vale na hora, mesmo gravando.",
+                off.join(", ")
+            )
+        };
+        ui.label(RichText::new(hint).size(12.0).color(if off.is_empty() {
+            color::text_dim()
+        } else {
+            color::info()
+        }));
     }
 
     fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {

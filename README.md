@@ -87,7 +87,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   Quick Sync, VideoToolbox, Media Foundation, VA-API).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo
   (`{data}`, `{hora}`, `{contador}`), divisão em arquivos de N minutos, gravar
-  junto com a transmissão e aviso de pouco espaço em disco.
+  junto com a transmissão e aviso de pouco espaço em disco. **Gravação limpa**:
+  escolha quais camadas de overlay 1–4 entram no arquivo (ex.: o selo "AO VIVO" só
+  na transmissão) — vale na hora, mesmo gravando.
 - **Barra inferior e status** — engrenagem ao lado de cada botão (como no vMix),
   **foto do Output** em PNG, **cadeado** que trava os controles contra clique
   acidental e linha de status com formato, FPS, render, **CPU**, quadros perdidos e

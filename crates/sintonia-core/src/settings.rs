@@ -632,6 +632,9 @@ pub struct RecordingSettings {
     pub start_with_stream: bool,
     /// Avisar quando o disco tiver pouco espaço.
     pub warn_low_disk: bool,
+    /// Camadas de overlay 1–4 que entram no arquivo. Desmarcada = gravação limpa
+    /// sem ela (a transmissão e o Output continuam com todas).
+    pub overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
 }
 
 /// MultiCorder (como no vMix): grava o sinal cru de cada entrada marcada — sem
@@ -670,6 +673,15 @@ impl Default for MultiCorderSettings {
 pub const LOW_DISK_BYTES: u64 = 20 * 1024 * 1024 * 1024;
 
 impl RecordingSettings {
+    /// Camadas que entram na gravação como máscara (bit 0 = camada 1).
+    pub fn overlay_mask(&self) -> u8 {
+        self.overlays
+            .iter()
+            .enumerate()
+            .filter(|(_, on)| **on)
+            .fold(0, |m, (i, _)| m | (1 << i))
+    }
+
     /// Nome do arquivo (sem extensão) a partir do modelo.
     /// `date` = `AAAA-MM-DD`, `time` = `HH-MM-SS`.
     pub fn render_file_name(&self, date: &str, time: &str, counter: u32) -> String {
@@ -733,6 +745,7 @@ impl Default for RecordingSettings {
             split_minutes: 60,
             start_with_stream: false,
             warn_low_disk: true,
+            overlays: [true; crate::overlay::OVERLAY_CHANNELS],
         }
     }
 }

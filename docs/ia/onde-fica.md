@@ -36,7 +36,7 @@ relativos a `crates/sintonia-ui/src/`.
 |---|---|---|
 | Adicionar Entrada (Arquivo, Câmera, Blackmagic, NDI, Stream / URL, Microfone, Título, Gerador) | `dialogs/add_input.rs` (`stream_tab`, `ndi_manual`) | abre em segundo plano: `Engine::request_capture_input`; Atualizar: `Engine::refresh_devices` |
 | Transmissão (5 destinos) | `dialogs/stream.rs` | destinos: `sintonia-core/src/settings.rs` (`StreamDestination`, `STREAM_DESTINATIONS`) |
-| Gravação | `dialogs/recording.rs` | nome do arquivo: `RecordingSettings::render_file_name` |
+| Gravação (inclui "camadas de overlay na gravação" = gravação limpa) | `dialogs/recording.rs` | nome do arquivo: `RecordingSettings::render_file_name`; camadas: `RecordingSettings::overlay_mask` → `Mixer::add_sink_with_overlays` / `set_sink_overlays` |
 | Configurações (Geral, Vídeo, Áudio, Transições, Saídas, Atalhos, Diagnóstico, Sobre) | `dialogs/settings.rs` | uma função `page_*` por página |
 | Loudness do Master | `dialogs/loudness.rs` | medição: `sintonia-mixer/src/loudness.rs` |
 | Só uma janela de edição por vez, Esc fecha | `dialogs/mod.rs` → `close_editing_dialogs`, `show_dialogs` | — |

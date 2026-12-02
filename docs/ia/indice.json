@@ -155,10 +155,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 10197,
+   "bytes": 10358,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "27bc5791c316dbed339ea21adb4b5cbec91f489b25d9cf2f4fbe7d6a6ee6a680",
+   "sha256": "4c76574b240d53d1605e18e20fa3ac851c5e4b08304eca63981f52feecc832a7",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -2091,10 +2091,10 @@
    ]
   },
   "crates/sintonia-core/src/settings.rs": {
-   "bytes": 27838,
+   "bytes": 28384,
    "linguagem": "Rust",
    "resumo": "Configurações persistentes do aplicativo (arquivo `settings.toml`).",
-   "sha256": "bb4e805848cd0611ed973eec69c99955226f9cdc285cea5ae00fe50c5a5b597f",
+   "sha256": "aaee7697da861ae98b81f29c1269007617f210de77a1f47d79b4827710460d10",
    "simbolos": [
     {
      "linha": 16,
@@ -2552,140 +2552,147 @@
      "tipo": "struct"
     },
     {
-     "linha": 641,
+     "linha": 644,
      "nome": "MultiCorderSettings",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 654,
+     "linha": 657,
      "nome": "Default for MultiCorderSettings",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 655,
+     "linha": 658,
      "nome": "default",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 670,
+     "linha": 673,
      "nome": "LOW_DISK_BYTES",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 672,
+     "linha": 675,
      "nome": "RecordingSettings",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 675,
+     "linha": 677,
+     "nome": "overlay_mask",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 687,
      "nome": "render_file_name",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 705,
+     "linha": 717,
      "nome": "hours_for",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 716,
+     "linha": 728,
      "nome": "Default for RecordingSettings",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 717,
+     "linha": 729,
      "nome": "default",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 741,
+     "linha": 754,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 745,
+     "linha": 758,
      "nome": "old_settings_get_five_destinations",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 760,
+     "linha": 773,
      "nome": "roundtrip_toml",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 773,
+     "linha": 786,
      "nome": "missing_file_gives_default",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 779,
+     "linha": 792,
      "nome": "partial_file_is_accepted",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 786,
+     "linha": 799,
      "nome": "full_url_rtmp_and_srt",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 801,
+     "linha": 814,
      "nome": "file_name_template_and_sanitization",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 817,
+     "linha": 830,
      "nome": "output_size_keeps_aspect_and_never_upscales",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 830,
+     "linha": 843,
      "nome": "presets_and_description",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 843,
+     "linha": 856,
      "nome": "recording_hours_estimate",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 850,
+     "linha": 863,
      "nome": "debug_hides_stream_key",
      "publico": false,
      "teste": true,
@@ -2992,10 +2999,10 @@
    ]
   },
   "crates/sintonia-engine/src/engine.rs": {
-   "bytes": 75368,
+   "bytes": 75825,
    "linguagem": "Rust",
    "resumo": "Implementação da engine.",
-   "sha256": "e5fff1cbbda195f28d977755faffc2017b8271266bdabc66a618eca5b0fefaaa",
+   "sha256": "70f0e0bbee0facf14692d6286580399d1efe2c38b0152de739c4248cc22822fe",
    "simbolos": [
     {
      "linha": 32,
@@ -3201,812 +3208,812 @@
      "tipo": "fn"
     },
     {
-     "linha": 399,
+     "linha": 407,
      "nome": "snapshot",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 418,
+     "linha": 426,
      "nome": "start_multicorder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 499,
+     "linha": 507,
      "nome": "stop_multicorder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 506,
+     "linha": 514,
      "nome": "is_multicorder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 511,
+     "linha": 519,
      "nome": "toggle_multicorder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 521,
+     "linha": 529,
      "nome": "multicorder_infos",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 532,
+     "linha": 540,
      "nome": "playlist",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 537,
+     "linha": 545,
      "nome": "set_playlist_items",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 547,
+     "linha": 555,
      "nome": "set_playlist_options",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 552,
+     "linha": 560,
      "nome": "playlist_start",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 566,
+     "linha": 574,
      "nome": "playlist_stop",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 572,
+     "linha": 580,
      "nome": "playlist_next",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 582,
+     "linha": 590,
      "nome": "playlist_prev",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 593,
+     "linha": 601,
      "nome": "toggle_playlist",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 604,
+     "linha": 612,
      "nome": "overlay_settings",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 609,
+     "linha": 617,
      "nome": "save_overlay_settings",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 617,
+     "linha": 625,
      "nome": "overlay_toggle_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 633,
+     "linha": 641,
      "nome": "overlay_preview_toggle",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 638,
+     "linha": 646,
      "nome": "overlay_out",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 643,
+     "linha": 651,
      "nome": "overlay_out_all",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 652,
+     "linha": 660,
      "nome": "add_title_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 673,
+     "linha": 681,
      "nome": "title_fields",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 680,
+     "linha": 688,
      "nome": "set_title_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 695,
+     "linha": 703,
      "nome": "set_title_binding",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 712,
+     "linha": 720,
      "nome": "data_next_row",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 717,
+     "linha": 725,
      "nome": "data_prev_row",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 722,
+     "linha": 730,
      "nome": "data_select_row",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 728,
+     "linha": 736,
      "nome": "composer_render",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 733,
+     "linha": 741,
      "nome": "composer_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 741,
+     "linha": 749,
      "nome": "data_version",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 745,
+     "linha": 753,
      "nome": "data_status",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 750,
+     "linha": 758,
      "nome": "refresh_data_source",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 757,
+     "linha": 765,
      "nome": "add_file_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 778,
+     "linha": 786,
      "nome": "refresh_devices",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 798,
+     "linha": 806,
      "nome": "devices_ready",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 804,
+     "linha": 812,
      "nome": "capture_devices",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 819,
+     "linha": 827,
      "nome": "device",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 838,
+     "linha": 846,
      "nome": "add_capture_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 846,
+     "linha": 854,
      "nome": "request_capture_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 870,
+     "linha": 878,
      "nome": "capture_pending",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 876,
+     "linha": 884,
      "nome": "take_capture_results",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 892,
+     "linha": 900,
      "nome": "prepare_capture",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1007,
+     "linha": 1015,
      "nome": "register_capture",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1037,
+     "linha": 1045,
      "nome": "set_audio_source",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1092,
+     "linha": 1100,
      "nome": "remove_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1145,
+     "linha": 1153,
      "nome": "inputs",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1166,
+     "linha": 1174,
      "nome": "input_by_number",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1175,
+     "linha": 1183,
      "nome": "input_thumbnail",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1180,
+     "linha": 1188,
      "nome": "input_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1186,
+     "linha": 1194,
      "nome": "with_input",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1195,
+     "linha": 1203,
      "nome": "play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1199,
+     "linha": 1207,
      "nome": "pause",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1203,
+     "linha": 1211,
      "nome": "toggle_play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1207,
+     "linha": 1215,
      "nome": "restart",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1211,
+     "linha": 1219,
      "nome": "seek",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1215,
+     "linha": 1223,
      "nome": "set_looping",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1220,
+     "linha": 1228,
      "nome": "rename_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1236,
+     "linha": 1244,
      "nome": "set_volume",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1245,
+     "linha": 1253,
      "nome": "set_muted",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1249,
+     "linha": 1257,
      "nome": "set_audio_follow_video",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1255,
+     "linha": 1263,
      "nome": "set_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1260,
+     "linha": 1268,
      "nome": "cut",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1265,
+     "linha": 1273,
      "nome": "quick_play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1271,
+     "linha": 1279,
      "nome": "transition_slot",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1278,
+     "linha": 1286,
      "nome": "transition",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1283,
+     "linha": 1291,
      "nome": "set_tbar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1289,
+     "linha": 1297,
      "nome": "cut_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1294,
+     "linha": 1302,
      "nome": "quick_play_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1300,
+     "linha": 1308,
      "nome": "toggle_fade_to_black",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1307,
+     "linha": 1315,
      "nome": "set_master_volume",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1311,
+     "linha": 1319,
      "nome": "mixer_status",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1315,
+     "linha": 1323,
      "nome": "preview_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1319,
+     "linha": 1327,
      "nome": "program_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1324,
+     "linha": 1332,
      "nome": "set_master_muted",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1329,
+     "linha": 1337,
      "nome": "reset_loudness",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1336,
+     "linha": 1344,
      "nome": "audio_output_devices",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1341,
+     "linha": 1349,
      "nome": "set_monitor_enabled",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1346,
+     "linha": 1354,
      "nome": "set_monitor_volume",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1351,
+     "linha": 1359,
      "nome": "set_monitor_device",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1355,
+     "linha": 1363,
      "nome": "monitor_info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1382,
+     "linha": 1390,
      "nome": "start_streaming",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1417,
+     "linha": 1425,
      "nome": "start_stream_destination",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1425,
+     "linha": 1433,
      "nome": "stop_stream_destination",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1430,
+     "linha": 1438,
      "nome": "toggle_stream_destination",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1446,
+     "linha": 1454,
      "nome": "stop_streaming",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1453,
+     "linha": 1461,
      "nome": "is_streaming",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1463,
+     "linha": 1471,
      "nome": "toggle_streaming",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1479,
+     "linha": 1487,
      "nome": "stream_infos",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1525,
+     "linha": 1533,
      "nome": "start_recording",
-     "publico": true,
-     "teste": false,
-     "tipo": "fn"
-    },
-    {
-     "linha": 1530,
-     "nome": "stop_recording",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
      "linha": 1538,
+     "nome": "stop_recording",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1546,
      "nome": "is_recording",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1547,
+     "linha": 1555,
      "nome": "toggle_recording",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1557,
+     "linha": 1565,
      "nome": "recording_info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1577,
+     "linha": 1585,
      "nome": "recording_free_space",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1585,
+     "linha": 1593,
      "nome": "shutdown",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1601,
+     "linha": 1609,
      "nome": "Drop for Engine",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1602,
+     "linha": 1610,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1611,
+     "linha": 1619,
      "nome": "safe_file_name",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1631,
+     "linha": 1639,
      "nome": "stream_label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1647,
+     "linha": 1655,
      "nome": "free_space",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1659,
+     "linha": 1667,
      "nome": "recording_path",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1684,
+     "linha": 1692,
      "nome": "Inner",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1685,
+     "linha": 1693,
      "nome": "finish_in_background",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1701,
+     "linha": 1709,
      "nome": "start_stream",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1747,
+     "linha": 1755,
      "nome": "stop_stream",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1757,
+     "linha": 1765,
      "nome": "start_recording",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1795,
+     "linha": 1806,
      "nome": "restart_monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1817,
+     "linha": 1828,
      "nome": "supervise",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1885,
+     "linha": 1896,
      "nome": "handle_event",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1915,
+     "linha": 1926,
      "nome": "play_playlist_item",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1946,
+     "linha": 1957,
      "nome": "playlist_tick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1985,
+     "linha": 1996,
      "nome": "refresh_titles",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1995,
+     "linha": 2006,
      "nome": "update_title_models",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2008,
+     "linha": 2019,
      "nome": "overlay_out",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2046,
+     "linha": 2057,
      "nome": "schedule_show",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2062,
+     "linha": 2073,
      "nome": "overlay_tick",
      "publico": false,
      "teste": false,
@@ -6069,10 +6076,10 @@
    ]
   },
   "crates/sintonia-mixer/src/lib.rs": {
-   "bytes": 904,
+   "bytes": 918,
    "linguagem": "Rust",
    "resumo": "Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix.",
-   "sha256": "7d41c948ba3f0aeeb37763137d8a1fbae437547c42d4ea3e0a5795803e30d24b",
+   "sha256": "bd985b923cc7794c5b80d6b8563e9ced24ae90040d8b7691c08b7f16800e7e36",
    "simbolos": [
     {
      "linha": 17,
@@ -6344,10 +6351,10 @@
    ]
   },
   "crates/sintonia-mixer/src/mixer.rs": {
-   "bytes": 45964,
+   "bytes": 50023,
    "linguagem": "Rust",
    "resumo": "Thread do mixer e sua API de controle.",
-   "sha256": "b59a0e99223d467bd2d00f075a526e301edd2e07ef583e15e8c3d0e382a96f7d",
+   "sha256": "218d8c93b1916c473f6fc326070170abfebd0dc5f0f5ca96a9dac69cf3153e75",
    "simbolos": [
     {
      "linha": 27,
@@ -6399,546 +6406,574 @@
      "tipo": "fn"
     },
     {
-     "linha": 88,
+     "linha": 86,
+     "nome": "ALL_OVERLAYS",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 91,
      "nome": "OverlayChannel",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 97,
+     "linha": 100,
      "nome": "Default for OverlayChannel",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 98,
+     "linha": 101,
      "nome": "default",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 110,
+     "linha": 113,
      "nome": "OverlayChannel",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 111,
+     "linha": 114,
      "nome": "status",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 125,
+     "linha": 128,
      "nome": "instant",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 130,
+     "linha": 133,
      "nome": "step",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 147,
+     "linha": 150,
      "nome": "bring_in",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 163,
+     "linha": 166,
      "nome": "take_out",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 172,
+     "linha": 175,
      "nome": "State",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 191,
+     "linha": 195,
      "nome": "Shared",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 203,
+     "linha": 207,
      "nome": "Shared",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 204,
+     "linha": 208,
      "nome": "emit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 211,
+     "linha": 215,
      "nome": "complete_transition",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 238,
+     "linha": 242,
      "nome": "Mixer",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 244,
+     "linha": 248,
      "nome": "fmt::Debug for Mixer",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 245,
+     "linha": 249,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 252,
+     "linha": 256,
      "nome": "Mixer",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 254,
+     "linha": 258,
      "nome": "start",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 304,
+     "linha": 308,
      "nome": "format",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 309,
+     "linha": 313,
      "nome": "events",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 315,
+     "linha": 319,
      "nome": "add_source",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 320,
+     "linha": 324,
      "nome": "remove_source",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 352,
+     "linha": 356,
      "nome": "set_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 356,
+     "linha": 360,
      "nome": "preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 360,
+     "linha": 364,
      "nome": "program",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 365,
+     "linha": 369,
      "nome": "cut",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 382,
+     "linha": 386,
      "nome": "transition",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 408,
+     "linha": 412,
      "nome": "transition_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 420,
+     "linha": 424,
      "nome": "cut_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 443,
+     "linha": 447,
      "nome": "set_tbar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 480,
+     "linha": 484,
      "nome": "toggle_fade_to_black",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 488,
+     "linha": 492,
      "nome": "set_master_muted",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 493,
+     "linha": 497,
      "nome": "set_loudness",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 498,
+     "linha": 502,
      "nome": "reset_loudness",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 502,
+     "linha": 506,
      "nome": "set_master_volume",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 509,
+     "linha": 513,
      "nome": "set_overlay_effect",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 516,
+     "linha": 520,
      "nome": "overlay_in",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 530,
+     "linha": 534,
      "nome": "overlay_out",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 537,
+     "linha": 541,
      "nome": "overlay_toggle",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 554,
+     "linha": 558,
      "nome": "overlay_preview_toggle",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 569,
+     "linha": 573,
      "nome": "overlays",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 581,
+     "linha": 586,
      "nome": "add_sink",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 591,
+     "linha": 593,
+     "nome": "add_sink_with_overlays",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 602,
+     "nome": "set_sink_overlays",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 617,
      "nome": "add_input_sink",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 600,
+     "linha": 626,
      "nome": "remove_sink",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 609,
+     "linha": 635,
      "nome": "preview_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 614,
+     "linha": 640,
      "nome": "program_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 619,
+     "linha": 645,
      "nome": "status",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 642,
+     "linha": 668,
      "nome": "stop",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 651,
+     "linha": 677,
      "nome": "Drop for Mixer",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 652,
+     "linha": 678,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 662,
+     "linha": 688,
      "nome": "FramePlan",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 687,
+     "linha": 713,
      "nome": "plan_frame",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 800,
+     "linha": 831,
      "nome": "latest_or_black",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 807,
+     "linha": 838,
      "nome": "AudioMixState",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 816,
+     "linha": 847,
      "nome": "AudioMixState",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 817,
+     "linha": 848,
      "nome": "mix",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 905,
+     "linha": 936,
      "nome": "render_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1047,
+     "linha": 1110,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1050,
+     "linha": 1113,
      "nome": "FMT",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1051,
+     "linha": 1114,
      "nome": "RED",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1052,
+     "linha": 1115,
      "nome": "BLUE",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1054,
+     "linha": 1117,
      "nome": "source",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1061,
+     "linha": 1124,
      "nome": "wait_until",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1072,
+     "linha": 1135,
      "nome": "program_pixel",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1077,
+     "linha": 1140,
      "nome": "cut_swaps_preview_and_program",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1097,
+     "linha": 1160,
      "nome": "auto_transition_completes_and_emits_events",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1124,
+     "linha": 1187,
      "nome": "tbar_drives_transition_manually",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1153,
+     "linha": 1216,
      "nome": "fade_to_black_darkens_program",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1165,
+     "linha": 1228,
      "nome": "CollectSink",
      "publico": false,
      "teste": true,
      "tipo": "struct"
     },
     {
-     "linha": 1167,
+     "linha": 1230,
      "nome": "ProgramSink for CollectSink",
      "publico": false,
      "teste": true,
      "tipo": "impl"
     },
     {
-     "linha": 1168,
+     "linha": 1231,
      "nome": "push",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1174,
+     "linha": 1237,
      "nome": "sinks_receive_video_and_audio_follow_video",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1205,
+     "linha": 1268,
      "nome": "camera_uses_audio_routed_from_microphone",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1240,
+     "linha": 1303,
      "nome": "overlay_channels_go_over_program_and_leave_with_effect",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1279,
+     "linha": 1342,
      "nome": "preview_overlay_goes_to_output_on_next_transition",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1300,
+     "linha": 1363,
      "nome": "input_sink_gets_raw_frame_and_audio_of_that_input",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1330,
+     "linha": 1393,
+     "nome": "clean_sink_skips_unwanted_overlay_layers",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1422,
      "nome": "removing_program_source_goes_black",
      "publico": false,
      "teste": true,
@@ -10090,10 +10125,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/recording.rs": {
-   "bytes": 10101,
+   "bytes": 12018,
    "linguagem": "Rust",
    "resumo": "Janela Gravação.",
-   "sha256": "9e711da2a9a327be32b6fa3e01e0f55f528326b8d6dab29d721734abb626aa21",
+   "sha256": "9e6e5c9da78eed4599251a378122434177c03dce30a4ef82c1dd97312539de8b",
    "simbolos": [
     {
      "linha": 20,
@@ -10138,7 +10173,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 240,
+     "linha": 293,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -10203,27 +10238,43 @@
      "texto": "Avisar quando o disco tiver menos de 20 GB livres"
     },
     {
-     "linha": 246,
+     "linha": 240,
+     "texto": "CAMADAS DE OVERLAY NA GRAVAÇÃO"
+    },
+    {
+     "linha": 245,
+     "texto": "Camada {}"
+    },
+    {
+     "linha": 256,
+     "texto": "Entra no arquivo — clique para gravar sem esta camada"
+    },
+    {
+     "linha": 258,
+     "texto": "Fora do arquivo — clique para gravar com esta camada"
+    },
+    {
+     "linha": 299,
      "texto": "Livre no disco: {:.0} GB · cerca de {:.0} h nesta qualidade"
     },
     {
-     "linha": 250,
+     "linha": 303,
      "texto": "Espaço livre desconhecido"
     },
     {
-     "linha": 254,
+     "linha": 307,
      "texto": "Salvar"
     },
     {
-     "linha": 259,
+     "linha": 312,
      "texto": "Configurações de gravação salvas."
     },
     {
-     "linha": 262,
+     "linha": 315,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 265,
+     "linha": 318,
      "texto": "Cancelar"
     }
    ]
@@ -12741,10 +12792,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/bottom_bar.rs": {
-   "bytes": 22926,
+   "bytes": 23695,
    "linguagem": "Rust",
    "resumo": "Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com",
-   "sha256": "02dce77b9907b4616c6dad9bca1a61d584afbd31c9f7508dd040b7dd71e66127",
+   "sha256": "ee1158797c7c7a2e2fc8421d71418d8f953881e338ed0fc1bc64fe3ec788b5e5",
    "simbolos": [
     {
      "linha": 17,
@@ -12845,14 +12896,14 @@
      "tipo": "fn"
     },
     {
-     "linha": 423,
+     "linha": 446,
      "nome": "stream_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 488,
+     "linha": 511,
      "nome": "destinations_menu",
      "publico": false,
      "teste": false,
@@ -13009,87 +13060,91 @@
      "texto": "Gravar"
     },
     {
-     "linha": 405,
-     "texto": "Gravação: {}\\n{}"
+     "linha": 428,
+     "texto": "\\nGravação limpa: sem a(s) camada(s) {}"
     },
     {
-     "linha": 418,
-     "texto": "Gravação: {e}"
-    },
-    {
-     "linha": 425,
-     "texto": "Configurações de transmissão"
-    },
-    {
-     "linha": 440,
-     "texto": "AO VIVO {}"
+     "linha": 431,
+     "texto": "Gravação: {}\\n{}{clean}"
     },
     {
      "linha": 441,
+     "texto": "Gravação: {e}"
+    },
+    {
+     "linha": 448,
+     "texto": "Configurações de transmissão"
+    },
+    {
+     "linha": 463,
+     "texto": "AO VIVO {}"
+    },
+    {
+     "linha": 464,
      "texto": "Reconectando…"
     },
     {
-     "linha": 442,
+     "linha": 465,
      "texto": "Transmitir"
     },
     {
-     "linha": 460,
+     "linha": 483,
      "texto": "Liga/desliga todos os destinos habilitados"
     },
     {
-     "linha": 469,
+     "linha": 492,
      "texto": "Destinos de transmissão"
     },
     {
-     "linha": 476,
+     "linha": 499,
      "texto": "Configure um destino de transmissão antes de entrar no ar."
     },
     {
-     "linha": 479,
+     "linha": 502,
      "texto": "Transmissão: {e}"
     },
     {
-     "linha": 502,
+     "linha": 525,
      "texto": "não configurado"
     },
     {
-     "linha": 506,
+     "linha": 529,
      "texto": "SRT (servidor próprio)"
     },
     {
-     "linha": 507,
+     "linha": 530,
      "texto": "RTMP (servidor próprio)"
     },
     {
-     "linha": 533,
+     "linha": 556,
      "texto": "parado — {}"
     },
     {
-     "linha": 535,
+     "linha": 558,
      "texto": "abra as configurações para cadastrar"
     },
     {
-     "linha": 554,
+     "linha": 577,
      "texto": "Parar"
     },
     {
-     "linha": 556,
+     "linha": 579,
      "texto": "Iniciar"
     },
     {
-     "linha": 569,
+     "linha": 592,
      "texto": "Destino {}: {e}"
     },
     {
-     "linha": 582,
+     "linha": 605,
      "texto": "Iniciar todos"
     },
     {
-     "linha": 591,
+     "linha": 614,
      "texto": "Parar todos"
     },
     {
-     "linha": 598,
+     "linha": 621,
      "texto": "Configurações…"
     }
    ]

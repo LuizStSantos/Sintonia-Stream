@@ -20,6 +20,6 @@ mod mixer;
 mod sink;
 mod source;
 
-pub use mixer::{Mixer, MixerError, MixerEvent};
+pub use mixer::{ALL_OVERLAYS, Mixer, MixerError, MixerEvent};
 pub use sink::{ProgramSink, ProgramTick, SinkId};
 pub use source::SourceHandle;

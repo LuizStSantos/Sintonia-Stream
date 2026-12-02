@@ -28,6 +28,10 @@ struct Cli {
     #[arg(long, value_name = "N")]
     program: Option<usize>,
 
+    /// Preset para abrir ao iniciar (arquivo .sintonia).
+    #[arg(long, value_name = "ARQUIVO")]
+    preset: Option<PathBuf>,
+
     /// Arquivo de configurações alternativo (padrão: pasta de configuração do usuário).
     #[arg(long, value_name = "ARQUIVO")]
     settings: Option<PathBuf>,
@@ -88,6 +92,20 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+
+    // Preset: o pedido na linha de comando ou, se ligado, o último usado (só
+    // quando não vieram arquivos na linha de comando). Abre em segundo plano.
+    let last = engine.settings().presets;
+    let preset = cli.preset.clone().or_else(|| {
+        (last.open_last_on_start && cli.inputs.is_empty())
+            .then_some(last.current)
+            .flatten()
+            .filter(|p| p.exists())
+    });
+    if let Some(path) = preset {
+        tracing::info!(path = %path.display(), "abrindo preset");
+        engine.request_open_preset(&path);
+    }
 
     for path in &cli.inputs {
         if let Err(e) = engine.add_file_input(path) {

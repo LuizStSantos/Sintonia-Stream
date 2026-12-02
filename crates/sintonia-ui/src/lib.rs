@@ -25,6 +25,7 @@ mod overlay;
 mod panels;
 mod picker;
 mod platform;
+mod presets;
 mod screens;
 mod shortcuts;
 mod textures;

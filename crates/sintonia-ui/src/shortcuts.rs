@@ -31,13 +31,27 @@ impl SintoniaApp {
             return;
         }
         // Atalhos com Ctrl/Cmd e F11 valem mesmo com um campo de texto focado.
-        let (open, settings, fullscreen) = ctx.input_mut(|i| {
+        // Com Shift primeiro: Ctrl+O também "casa" com Ctrl+Shift+O.
+        let (open_preset, save_as, save, open, settings, fullscreen) = ctx.input_mut(|i| {
             (
+                i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::O),
+                i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S),
+                i.consume_key(Modifiers::COMMAND, Key::S),
                 i.consume_key(Modifiers::COMMAND, Key::O),
                 i.consume_key(Modifiers::COMMAND, Key::Comma),
                 i.consume_key(Modifiers::NONE, Key::F11),
             )
         });
+        let preset_busy = self.engine.preset_progress().is_some();
+        if open_preset && !preset_busy {
+            self.preset_open_dialog();
+        }
+        if save_as && !preset_busy {
+            self.preset_save_as();
+        }
+        if save && !preset_busy {
+            self.preset_save();
+        }
         if open {
             self.pick_files();
         }

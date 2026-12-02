@@ -64,6 +64,14 @@
 | `output-finish` | finaliza gravações (EOS) em segundo plano | — |
 | `sintonia-titulo` (por título) | desenha o modelo quando muda | bloqueia o mixer |
 | `sintonia-dados` | busca as fontes de dados (HTTP/arquivo) e avança linhas | roda na UI |
+| `sintonia-abrir-preset` / `sintonia-salvar-preset` | lê/grava o `.sintonia`; abre as entradas em paralelo (6 por vez) e as registra na ordem do arquivo | roda na UI |
+
+**Presets** (`sintonia-core::preset`, `sintonia-engine/src/engine/preset.rs`): cada
+entrada guarda de onde veio (`PresetSource`: arquivo, ao vivo com a chave e o nome do
+aparelho, título com textos e ligações). Entradas se referem umas às outras pela posição
+na lista, não por `InputId`. As threads de segundo plano usam uma cópia da `Engine`
+sem a thread de eventos (`Engine::handle`), que não desliga nada ao sair; só a `Engine`
+dona chama `shutdown` no `Drop`.
 
 ## Decisões
 

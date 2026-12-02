@@ -10,6 +10,8 @@
 //! - **overlays e títulos** (`sintonia-overlay`): qualquer entrada nas 4 camadas de
 //!   overlay (efeito e tempo no ar por camada); títulos feitos com os modelos do
 //!   Composer são entradas, com texto editável e fontes de dados;
+//! - **presets**: a produção inteira (entradas, propriedades, Preview/Output,
+//!   PlayList) salva num arquivo e aberta de novo em segundo plano;
 //! - **automação**: auto play ao entrar no Program e auto pause ao sair (como no vMix).
 //!
 //! Todas as operações são thread-safe (`&self`) e rápidas; operações lentas
@@ -21,7 +23,9 @@ mod overlays;
 mod playlist;
 mod source;
 
-pub use engine::{Diagnostics, Engine, EngineSnapshot, MonitorInfo, free_space};
+pub use engine::{
+    Diagnostics, Engine, EngineSnapshot, MonitorInfo, PresetEvent, PresetProgress, free_space,
+};
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;
 pub use playlist::{PlaylistItem, PlaylistOptions, PlaylistStatus};

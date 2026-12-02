@@ -600,6 +600,30 @@ fn page_shortcuts(ui: &mut Ui) {
                     },
                     "Configurações",
                 ),
+                (
+                    if cfg!(target_os = "macos") {
+                        "Cmd+S"
+                    } else {
+                        "Ctrl+S"
+                    },
+                    "Salvar preset",
+                ),
+                (
+                    if cfg!(target_os = "macos") {
+                        "Cmd+Shift+S"
+                    } else {
+                        "Ctrl+Shift+S"
+                    },
+                    "Salvar preset como",
+                ),
+                (
+                    if cfg!(target_os = "macos") {
+                        "Cmd+Shift+O"
+                    } else {
+                        "Ctrl+Shift+O"
+                    },
+                    "Abrir preset",
+                ),
                 ("F11", "Tela cheia"),
                 ("Esc", "Fecha a janela aberta"),
                 ("Duplo clique no Preview", "Quick Play"),

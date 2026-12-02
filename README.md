@@ -9,6 +9,17 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 
 ## O que já faz (0.1)
 
+- **Presets (a base do dia)** — *Arquivo → Salvar preset* (`Ctrl+S`) grava a produção
+  inteira num arquivo `.sintonia`: as entradas na ordem (VTs, imagens, áudios, câmeras,
+  Blackmagic, NDI, streams, microfones, gerador e títulos com os textos), o nome, loop,
+  volume, mudo e áudio automático de cada uma, o áudio compartilhado (câmera +
+  microfone), o que estava no Preview e no Output e a PlayList. *Abrir preset*
+  (`Ctrl+Shift+O`) ou *Presets recentes* recria tudo em segundo plano (as entradas abrem
+  em paralelo, com barra de progresso); o que não abrir (câmera desligada, VT que sumiu)
+  é avisado e o resto entra normalmente. VTs que mudaram de pasta são procurados ao lado
+  do preset (preset + VTs copiados juntos num pendrive). Marque *Abrir o último preset
+  ao iniciar* para o programa já começar pronto. O preset em uso aparece no alto; a
+  chave de transmissão nunca vai para o preset.
 - **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela ou use
   **Abrir arquivos** (`Ctrl+O`). Cada entrada mostra miniatura ao vivo, número, tempo
   restante, estado e medidor de áudio; play/pause, voltar ao início, seek e loop.
@@ -123,6 +134,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `F` | Fade To Black |
 | `P` | Play/Pause da entrada no Preview |
 | `Ctrl+O` (`Cmd+O` no macOS) | Abrir arquivos como entradas |
+| `Ctrl+S` / `Ctrl+Shift+S` | Salvar preset / Salvar preset como |
+| `Ctrl+Shift+O` | Abrir preset |
 | `Ctrl+,` (`Cmd+,` no macOS) | Configurações |
 | `F11` | Tela cheia |
 | `Esc` | Fecha a janela aberta (como Cancelar) |
@@ -147,6 +160,7 @@ Baixe o pacote do seu sistema na página de **Releases**:
 ./scripts/ci/instalar-gstreamer-linux.sh
 
 cargo run -- -i video.mp4 -i logo.png --program 1 --preview 2   # abre já com entradas
+cargo run -- --preset "Culto de domingo.sintonia"               # abre já com um preset
 ./scripts/verificar.sh                                           # fmt + clippy + testes (igual ao CI)
 ./scripts/build-windows.sh                                       # .zip portátil do Windows a partir do Linux
 ```

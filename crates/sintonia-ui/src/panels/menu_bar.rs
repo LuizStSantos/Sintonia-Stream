@@ -49,6 +49,7 @@ impl SintoniaApp {
                 ui.add_space(14.0);
                 self.fullscreen_button(ui);
                 ui.add_space(12.0);
+                self.preset_chip(ui);
                 // MenuBar de verdade: com um menu aberto, passar o mouse troca de menu.
                 egui::MenuBar::new()
                     .style(|style: &mut egui::Style| {
@@ -64,6 +65,8 @@ impl SintoniaApp {
     fn menus(&mut self, ui: &mut Ui) {
         ui.menu_button("Arquivo", |ui| {
             menu_spacing(ui);
+            self.preset_menu(ui);
+            ui.separator();
             if MenuItem::new("Adicionar entrada…")
                 .icon(Icon::Plus)
                 .show(ui)
@@ -224,6 +227,34 @@ impl SintoniaApp {
                 self.open_settings(SettingsPage::Sobre);
             }
         });
+    }
+
+    /// Nome do preset em uso (Ctrl+S grava nele).
+    fn preset_chip(&mut self, ui: &mut Ui) {
+        let Some(name) = self.preset_label() else {
+            return;
+        };
+        let path = self
+            .engine
+            .current_preset()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        ui.allocate_ui(egui::vec2(220.0, 24.0), |ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.add(
+                    egui::Label::new(RichText::new(name).size(12.5).color(color::text_dim()))
+                        .truncate(),
+                )
+                .on_hover_text(format!(
+                    "Preset em uso: {path}\n{} salva as mudanças nele",
+                    command_shortcut("S")
+                ));
+                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                Icon::Disk.paint(ui.painter(), r, color::text_faint());
+            });
+        });
+        ui.add_space(10.0);
     }
 
     /// "Tela cheia" (como no vMix): botão liga/desliga e seta com o que mostrar

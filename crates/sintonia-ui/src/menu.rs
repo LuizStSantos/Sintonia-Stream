@@ -74,6 +74,12 @@ impl<'a> MenuItem<'a> {
         self
     }
 
+    /// Desabilitado: aparece apagado e não responde ao clique.
+    pub(crate) fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
     pub(crate) fn show(self, ui: &mut Ui) -> Response {
         let font = FontId::proportional(13.5);
         let text_color = if !self.enabled {

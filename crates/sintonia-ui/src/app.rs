@@ -57,6 +57,8 @@ pub struct SintoniaApp {
     pub(crate) playlist_from_selected: bool,
     /// Telas extras (tela cheia e MultiView).
     pub(crate) screens: crate::screens::Screens,
+    /// Presets: janelas de arquivo, confirmação e avisos.
+    pub(crate) presets: crate::presets::PresetUi,
 }
 
 impl std::fmt::Debug for SintoniaApp {
@@ -86,6 +88,7 @@ impl SintoniaApp {
             playlist_pick: None,
             playlist_from_selected: false,
             screens: crate::screens::Screens::default(),
+            presets: crate::presets::PresetUi::default(),
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
             snapshot,
@@ -358,6 +361,7 @@ impl eframe::App for SintoniaApp {
         self.playlist_window(&ctx);
         self.screen_windows(&ctx);
         self.show_dialogs(&ctx);
+        self.preset_frame(&ctx);
         self.handle_close_request(&ctx);
         self.disk_warning();
         self.toasts.show(&ctx);

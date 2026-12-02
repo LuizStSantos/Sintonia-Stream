@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 724 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 761 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 94 arquivos
+- Rust: 98 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -42,7 +42,8 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
 | `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `Shape` · `TextAlign` · `FontFamily` · `Animation` |
-| `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` · `StreamService` |
+| `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` · `PresetPlaylist` |
+| `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` |
 | `src/state.rs` | Snapshots de estado consumidos pela interface. | `InputKind` · `PlaybackState` · `InputInfo` · `OutputState` · `OutputInfo` · `TransitionStatus` |
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
 | `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `label` · `new` · `duration` |
@@ -54,6 +55,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `Engine` · `new` · `format` |
+| `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
@@ -63,6 +65,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
 | `tests/multicorder_playlist.rs` | MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência). | `temp_dir` · `wait_until` · `settings` · `generator` · `multicorder_records_each_marked_input_and_output` · `multicorder_without_marked_inputs_is_an_error` |
 | `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `any_input_on_overlay_preview_then_output_with_channel_effect` |
+| `tests/presets.rs` | Presets: salvar a produção num arquivo e abrir de novo (exige GStreamer). | `temp_dir` · `settings` · `next_event` · `save` · `save_and_open_the_daily_production` · `missing_vt_is_reported_and_the_rest_opens` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
 
@@ -155,8 +158,9 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/panels/mod.rs` | Painéis da janela principal. |  |
 | `src/panels/playlist.rs` | Janela PlayList (engrenagem ao lado do botão), como no vMix: entradas | `playlist_window` · `playlist_pick_valid` |
 | `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
-| `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_folder` · `take` |
+| `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_preset` · `save_preset` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
+| `src/presets.rs` | Presets na interface (como o *Save/Open Preset* do vMix): itens do menu | `PresetUi` · `preset_open_dialog` · `preset_save` · `preset_save_as` · `preset_open` · `preset_new` |
 | `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `Screens` · `full_inputs` · `screen_windows` |
 | `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |

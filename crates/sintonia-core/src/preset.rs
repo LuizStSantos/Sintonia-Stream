@@ -1,0 +1,374 @@
+//! Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix).
+//!
+//! Guarda as entradas na ordem (vídeos, imagens, áudios, câmeras, Blackmagic,
+//! NDI, streams, microfones, gerador e títulos), as propriedades de cada uma
+//! (nome, loop, volume, mudo, áudio automático, áudio de outra entrada), o que
+//! estava no Preview e no Output e a PlayList. Abrir o preset recria tudo, para
+//! quem usa as mesmas câmeras e VTs todo dia.
+//!
+//! O arquivo é TOML legível (extensão `.sintonia`). Entradas se referem umas às
+//! outras pela posição na lista (`audio_from`, itens da PlayList), não por ids,
+//! que mudam a cada abertura. A chave de transmissão nunca entra aqui (fica nas
+//! configurações).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, CoreResult};
+use crate::overlay::FieldBinding;
+use crate::transition::TransitionConfig;
+
+/// Extensão dos arquivos de preset.
+pub const PRESET_EXTENSION: &str = "sintonia";
+
+/// Versão do formato gravado.
+pub const PRESET_VERSION: u32 = 1;
+
+/// Uma produção salva.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preset {
+    pub version: u32,
+    pub inputs: Vec<PresetInput>,
+    /// Posição (na lista `inputs`) da entrada no Preview.
+    pub preview: Option<usize>,
+    /// Posição da entrada no Output.
+    pub program: Option<usize>,
+    pub playlist: PresetPlaylist,
+}
+
+impl Default for Preset {
+    fn default() -> Self {
+        Self {
+            version: PRESET_VERSION,
+            inputs: Vec::new(),
+            preview: None,
+            program: None,
+            playlist: PresetPlaylist::default(),
+        }
+    }
+}
+
+/// Uma entrada do preset.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PresetInput {
+    /// Nome mostrado (o operador pode ter renomeado).
+    pub title: String,
+    pub source: PresetSource,
+    pub looping: bool,
+    pub volume: f32,
+    pub muted: bool,
+    /// Áudio automático (só toca no ar).
+    pub follow_video: bool,
+    /// Usa o áudio da entrada nesta posição (câmera + microfone).
+    pub audio_from: Option<usize>,
+}
+
+impl Default for PresetInput {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            source: PresetSource::default(),
+            looping: false,
+            volume: 1.0,
+            muted: false,
+            follow_video: true,
+            audio_from: None,
+        }
+    }
+}
+
+/// De onde vem uma entrada.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum PresetSource {
+    /// Vídeo, imagem ou áudio do disco.
+    Arquivo { path: PathBuf },
+    /// Entrada ao vivo (câmera, Blackmagic, NDI, stream, microfone, gerador).
+    AoVivo {
+        #[serde(default)]
+        video: Option<PresetVideo>,
+        #[serde(default)]
+        audio: PresetAudio,
+    },
+    /// Título feito com um modelo do Composer.
+    Titulo {
+        model: u32,
+        #[serde(default)]
+        texts: BTreeMap<String, String>,
+        #[serde(default)]
+        bindings: BTreeMap<String, FieldBinding>,
+    },
+}
+
+impl Default for PresetSource {
+    fn default() -> Self {
+        Self::Arquivo {
+            path: PathBuf::new(),
+        }
+    }
+}
+
+/// Vídeo de uma entrada ao vivo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum PresetVideo {
+    /// Câmera, placa Blackmagic ou fonte NDI da lista de dispositivos. `key`
+    /// identifica o aparelho; `name` serve para achá-lo se a chave mudar.
+    Dispositivo {
+        key: String,
+        name: String,
+        #[serde(default)]
+        ndi: bool,
+    },
+    Barras,
+    Stream {
+        url: String,
+    },
+    /// Fonte NDI digitada pelo nome e/ou endereço.
+    Ndi {
+        name: String,
+        address: String,
+    },
+}
+
+/// Áudio próprio de uma entrada ao vivo.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+pub enum PresetAudio {
+    #[default]
+    Nenhum,
+    /// Junto com o vídeo (SDI/HDMI, NDI, stream).
+    Embutido,
+    Dispositivo {
+        key: String,
+        name: String,
+    },
+    Tom,
+}
+
+/// A PlayList salva.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PresetPlaylist {
+    pub items: Vec<PresetPlaylistItem>,
+    pub looping: bool,
+    pub clear_overlays: bool,
+    pub manual: bool,
+}
+
+/// Um item da PlayList, pela posição da entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PresetPlaylistItem {
+    pub input: usize,
+    pub duration_secs: f32,
+    pub transition: TransitionConfig,
+    pub from_start: bool,
+}
+
+impl Preset {
+    /// Lê um preset do disco.
+    pub fn load(path: &Path) -> CoreResult<Self> {
+        let text = fs::read_to_string(path).map_err(|source| CoreError::Io {
+            path: path.to_owned(),
+            source,
+        })?;
+        let mut preset: Self = toml::from_str(&text).map_err(|e| CoreError::InvalidSettings {
+            path: path.to_owned(),
+            message: e.to_string(),
+        })?;
+        preset.normalize();
+        Ok(preset)
+    }
+
+    /// Grava de forma atômica (arquivo temporário + renomear).
+    pub fn save(&self, path: &Path) -> CoreResult<()> {
+        let io_err = |source| CoreError::Io {
+            path: path.to_owned(),
+            source,
+        };
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(io_err)?;
+        }
+        let text = toml::to_string_pretty(self).map_err(|e| CoreError::InvalidSettings {
+            path: path.to_owned(),
+            message: e.to_string(),
+        })?;
+        let tmp = path.with_extension(format!("{PRESET_EXTENSION}.tmp"));
+        fs::write(&tmp, text).map_err(io_err)?;
+        fs::rename(&tmp, path).map_err(io_err)?;
+        Ok(())
+    }
+
+    /// Descarta referências a posições que não existem (arquivo editado à mão).
+    pub fn normalize(&mut self) {
+        let n = self.inputs.len();
+        let valid = |i: &Option<usize>| i.filter(|i| *i < n);
+        self.preview = valid(&self.preview);
+        self.program = valid(&self.program);
+        for (i, input) in self.inputs.iter_mut().enumerate() {
+            input.audio_from = valid(&input.audio_from).filter(|from| *from != i);
+            input.volume = input.volume.clamp(0.0, 2.0);
+        }
+        // Sem encadear: quem dá o áudio não pode usar o de outra entrada.
+        let sources: Vec<bool> = (0..n)
+            .map(|i| self.inputs.iter().any(|x| x.audio_from == Some(i)))
+            .collect();
+        for (i, input) in self.inputs.iter_mut().enumerate() {
+            if sources[i] {
+                input.audio_from = None;
+            }
+        }
+        self.playlist.items.retain(|it| it.input < n);
+    }
+}
+
+/// Caminho de um arquivo do preset que sumiu: procura o mesmo nome na pasta do
+/// preset (preset e VTs copiados juntos para outro computador ou pendrive).
+pub fn find_moved_file(original: &Path, preset_path: &Path) -> Option<PathBuf> {
+    if original.exists() {
+        return Some(original.to_owned());
+    }
+    let name = original.file_name()?;
+    let candidate = preset_path.parent()?.join(name);
+    candidate.exists().then_some(candidate)
+}
+
+/// Pasta padrão dos presets: Documentos/Sintonia Stream/Presets.
+pub fn default_dir() -> Option<PathBuf> {
+    directories::UserDirs::new()
+        .and_then(|d| d.document_dir().map(Path::to_path_buf))
+        .map(|d| d.join("Sintonia Stream").join("Presets"))
+}
+
+/// Nome do preset para mostrar ("Culto de domingo" de ".../Culto de domingo.sintonia").
+pub fn preset_name(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transition::TransitionKind;
+
+    fn sample() -> Preset {
+        let mut texts = BTreeMap::new();
+        texts.insert("nome".into(), "Maria Silva".into());
+        Preset {
+            inputs: vec![
+                PresetInput {
+                    title: "Câmera 1 - Palco".into(),
+                    source: PresetSource::AoVivo {
+                        video: Some(PresetVideo::Dispositivo {
+                            key: "GstMFDevice|Logitech C920|0".into(),
+                            name: "Logitech C920".into(),
+                            ndi: false,
+                        }),
+                        audio: PresetAudio::Nenhum,
+                    },
+                    audio_from: Some(2),
+                    ..PresetInput::default()
+                },
+                PresetInput {
+                    title: "Vinheta".into(),
+                    source: PresetSource::Arquivo {
+                        path: PathBuf::from("/videos/vinheta.mp4"),
+                    },
+                    looping: true,
+                    volume: 0.8,
+                    ..PresetInput::default()
+                },
+                PresetInput {
+                    title: "Microfone".into(),
+                    source: PresetSource::AoVivo {
+                        video: None,
+                        audio: PresetAudio::Dispositivo {
+                            key: "GstWasapi2Device|Microfone (USB)|0".into(),
+                            name: "Microfone (USB)".into(),
+                        },
+                    },
+                    follow_video: false,
+                    ..PresetInput::default()
+                },
+                PresetInput {
+                    title: "Terço inferior".into(),
+                    source: PresetSource::Titulo {
+                        model: 1,
+                        texts,
+                        bindings: BTreeMap::new(),
+                    },
+                    ..PresetInput::default()
+                },
+            ],
+            preview: Some(1),
+            program: Some(0),
+            playlist: PresetPlaylist {
+                items: vec![PresetPlaylistItem {
+                    input: 1,
+                    duration_secs: 0.0,
+                    transition: TransitionConfig::new(TransitionKind::Fade, 500),
+                    from_start: true,
+                }],
+                looping: true,
+                ..PresetPlaylist::default()
+            },
+            ..Preset::default()
+        }
+    }
+
+    #[test]
+    fn saves_and_loads_the_same_production() {
+        let dir = std::env::temp_dir().join(format!("sintonia-preset-{}", std::process::id()));
+        let path = dir.join("Culto de domingo.sintonia");
+        let preset = sample();
+        preset.save(&path).expect("salvar");
+        let text = fs::read_to_string(&path).expect("ler");
+        assert!(text.contains("tipo = \"ao_vivo\""), "{text}");
+        assert!(text.contains("Maria Silva"), "{text}");
+        let back = Preset::load(&path).expect("abrir");
+        assert_eq!(back, preset);
+        assert_eq!(preset_name(&path), "Culto de domingo");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn normalize_drops_broken_references_and_chains() {
+        let mut p = sample();
+        p.preview = Some(9);
+        p.inputs[1].audio_from = Some(1); // ela mesma
+        p.inputs[2].audio_from = Some(1); // o microfone é fonte da câmera 1: sem encadear
+        p.playlist.items[0].input = 7;
+        p.normalize();
+        assert_eq!(p.preview, None);
+        assert_eq!(p.program, Some(0));
+        assert_eq!(p.inputs[0].audio_from, Some(2));
+        assert_eq!(p.inputs[1].audio_from, None);
+        assert_eq!(p.inputs[2].audio_from, None);
+        assert!(p.playlist.items.is_empty());
+    }
+
+    #[test]
+    fn moved_file_is_found_next_to_the_preset() {
+        let dir = std::env::temp_dir().join(format!("sintonia-preset-mv-{}", std::process::id()));
+        fs::create_dir_all(&dir).expect("pasta");
+        let vt = dir.join("vt.mp4");
+        fs::write(&vt, b"x").expect("vt");
+        let preset_path = dir.join("p.sintonia");
+        let gone = Path::new("/nao/existe/vt.mp4");
+        assert_eq!(find_moved_file(gone, &preset_path), Some(vt.clone()));
+        assert_eq!(find_moved_file(&vt, &preset_path), Some(vt));
+        assert_eq!(
+            find_moved_file(Path::new("/nao/existe/outro.mp4"), &preset_path),
+            None
+        );
+        let _ = fs::remove_dir_all(dir);
+    }
+}

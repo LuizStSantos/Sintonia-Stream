@@ -7,6 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use sintonia_engine::core::preset::PRESET_EXTENSION;
+
 /// Um pedido de escolha em andamento (no máximo um por vez).
 #[derive(Default)]
 pub(crate) struct Picker {
@@ -41,6 +43,51 @@ impl Picker {
                 .add_filter("Todos os arquivos", &["*"]);
             pollster::block_on(dialog.pick_file())
                 .map(|f| vec![f.path().to_path_buf()])
+                .unwrap_or_default()
+        });
+    }
+
+    /// Escolha de um preset para abrir.
+    pub(crate) fn pick_preset(&mut self, ctx: &egui::Context, start: Option<PathBuf>) {
+        self.spawn(ctx, move || {
+            let mut dialog = rfd::AsyncFileDialog::new()
+                .set_title("Abrir preset")
+                .add_filter("Preset do Sintonia", &[PRESET_EXTENSION])
+                .add_filter("Todos os arquivos", &["*"]);
+            if let Some(dir) = start {
+                dialog = dialog.set_directory(dir);
+            }
+            pollster::block_on(dialog.pick_file())
+                .map(|f| vec![f.path().to_path_buf()])
+                .unwrap_or_default()
+        });
+    }
+
+    /// Onde salvar um preset (sempre com a extensão `.sintonia`).
+    pub(crate) fn save_preset(&mut self, ctx: &egui::Context, start: PathBuf, name: String) {
+        self.spawn(ctx, move || {
+            // A pasta padrão (Documentos/Sintonia Stream/Presets) nasce aqui,
+            // fora da thread da interface.
+            let _ = std::fs::create_dir_all(&start);
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title("Salvar preset")
+                .add_filter("Preset do Sintonia", &[PRESET_EXTENSION])
+                .set_directory(start)
+                .set_file_name(format!("{name}.{PRESET_EXTENSION}"));
+            pollster::block_on(dialog.save_file())
+                .map(|f| {
+                    let p = f.path().to_path_buf();
+                    let ok = p
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(PRESET_EXTENSION));
+                    vec![if ok {
+                        p
+                    } else {
+                        let mut s = p.into_os_string();
+                        s.push(format!(".{PRESET_EXTENSION}"));
+                        PathBuf::from(s)
+                    }]
+                })
                 .unwrap_or_default()
         });
     }

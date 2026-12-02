@@ -37,6 +37,33 @@ pub struct Settings {
     pub multicorder: MultiCorderSettings,
     /// Saída Externa: NDI na rede e SDI/HDMI por placa Blackmagic.
     pub external: ExternalSettings,
+    /// Presets: o último aberto/salvo e os recentes.
+    pub presets: PresetSettings,
+}
+
+/// Presets abertos/salvos recentemente.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PresetSettings {
+    /// Preset em uso (o "Salvar preset" grava nele).
+    pub current: Option<PathBuf>,
+    /// Mais recentes primeiro.
+    pub recent: Vec<PathBuf>,
+    /// Abrir o último preset ao iniciar o programa.
+    pub open_last_on_start: bool,
+}
+
+impl PresetSettings {
+    /// Quantos presets a lista de recentes guarda.
+    pub const RECENT_MAX: usize = 8;
+
+    /// Marca `path` como o preset em uso e o põe no topo dos recentes.
+    pub fn touch(&mut self, path: &Path) {
+        self.current = Some(path.to_owned());
+        self.recent.retain(|p| p != path);
+        self.recent.insert(0, path.to_owned());
+        self.recent.truncate(Self::RECENT_MAX);
+    }
 }
 
 /// Preferências da interface.
@@ -141,6 +168,7 @@ impl Default for Settings {
             overlays: OverlaySettings::default(),
             multicorder: MultiCorderSettings::default(),
             external: ExternalSettings::default(),
+            presets: PresetSettings::default(),
         }
     }
 }

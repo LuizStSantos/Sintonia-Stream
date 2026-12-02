@@ -14,6 +14,7 @@ use sintonia_core::capture::{
 use sintonia_core::overlay::{
     DataSourceStatus, FieldBinding, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
 };
+use sintonia_core::preset::{PresetAudio, PresetSource, PresetVideo};
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
 use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
 use sintonia_core::{InputId, TransitionConfig, VideoFormat, VideoFrame};
@@ -27,6 +28,9 @@ use crate::error::{EngineError, EngineResult};
 use crate::overlays::{Overlays, Pending, TitleEntry, TitleFields};
 use crate::playlist::{PlaylistItem, PlaylistOptions, PlaylistState, PlaylistStatus, item_time};
 use crate::source::Source;
+
+mod preset;
+pub use preset::{PresetEvent, PresetProgress};
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
 const OUTPUT_STOP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -89,6 +93,8 @@ struct PreparedCapture {
     spec: LiveSpec,
     has_video: bool,
     audio_from: Option<InputId>,
+    /// Como abrir de novo (preset).
+    recipe: PresetSource,
 }
 
 struct InputEntry {
@@ -97,6 +103,8 @@ struct InputEntry {
     auto_pause: bool,
     /// Usa o áudio desta outra entrada (ex.: câmera + microfone).
     audio_from: Option<InputId>,
+    /// De onde a entrada veio, para salvar no preset.
+    origin: PresetSource,
 }
 
 struct ActiveOutput {
@@ -195,6 +203,8 @@ struct Inner {
     playlist: Mutex<PlaylistState>,
     /// Saída Externa em andamento (NDI e/ou SDI).
     external: Mutex<Vec<ExternalOut>>,
+    /// Preset abrindo/salvando em segundo plano.
+    preset: Mutex<preset::PresetState>,
     stop: AtomicBool,
 }
 
@@ -303,6 +313,7 @@ impl Engine {
             multicorder: Mutex::new(Vec::new()),
             playlist: Mutex::new(PlaylistState::default()),
             external: Mutex::new(Vec::new()),
+            preset: Mutex::new(preset::PresetState::default()),
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
@@ -813,6 +824,11 @@ impl Engine {
             .ok_or(EngineError::ModelNotFound(model_id))?;
         let entry = TitleEntry::new(self.inner.format, model, &self.inner.overlays.data)
             .map_err(EngineError::Title)?;
+        Ok(self.register_title(entry, model_id))
+    }
+
+    /// Coloca um título já criado no mixer e na lista.
+    fn register_title(&self, entry: TitleEntry, model_id: u32) -> InputId {
         let id = entry.id();
         self.inner.mixer.add_source(id, entry.source_handle());
         self.inner.inputs.write().push(InputEntry {
@@ -821,8 +837,13 @@ impl Engine {
             auto_play: true,
             auto_pause: false,
             audio_from: None,
+            origin: PresetSource::Titulo {
+                model: model_id,
+                texts: BTreeMap::new(),
+                bindings: BTreeMap::new(),
+            },
         });
-        Ok(id)
+        id
     }
 
     /// Campos, textos e ligações de um título (para o Editor de título).
@@ -912,6 +933,11 @@ impl Engine {
     /// Adiciona um arquivo (vídeo, imagem ou áudio) como nova entrada.
     pub fn add_file_input(&self, path: &Path) -> EngineResult<InputId> {
         let input = FileInput::open(path, self.inner.format)?;
+        Ok(self.register_file(input, path))
+    }
+
+    /// Coloca um arquivo já aberto no mixer e na lista.
+    fn register_file(&self, input: FileInput, path: &Path) -> InputId {
         let id = input.id();
         let kind = input.kind();
         let handle = input.source_handle();
@@ -923,8 +949,11 @@ impl Engine {
             auto_play: kind != InputKind::Image,
             auto_pause: kind != InputKind::Image,
             audio_from: None,
+            origin: PresetSource::Arquivo {
+                path: path.to_owned(),
+            },
         });
-        Ok(id)
+        id
     }
 
     // ------------------------------------------------------------ captura
@@ -1052,16 +1081,21 @@ impl Engine {
             ));
         }
         let mut names: Vec<String> = Vec::new();
+        let mut video_recipe = None;
         let (kind, video) = match &request.video {
             None => (InputKind::AudioDevice, None),
             Some(VideoChoice::ColorBars) => {
                 names.push("Barras de cor".into());
+                video_recipe = Some(PresetVideo::Barras);
                 (InputKind::Generator, Some(LiveVideo::ColorBars))
             }
             Some(VideoChoice::Url(url)) => {
                 sintonia_core::capture::validate_stream_url(url)
                     .map_err(EngineError::InvalidCapture)?;
                 names.push(stream_label(url));
+                video_recipe = Some(PresetVideo::Stream {
+                    url: url.trim().to_owned(),
+                });
                 (
                     InputKind::Stream,
                     Some(LiveVideo::Url(url.trim().to_owned())),
@@ -1074,6 +1108,10 @@ impl Engine {
                     name.trim()
                 };
                 names.push(format!("{label} (NDI)"));
+                video_recipe = Some(PresetVideo::Ndi {
+                    name: name.trim().to_owned(),
+                    address: address.trim().to_owned(),
+                });
                 (
                     InputKind::Ndi,
                     Some(LiveVideo::NdiName {
@@ -1091,9 +1129,15 @@ impl Engine {
                     )));
                 }
                 names.push(dev.describe());
+                video_recipe = Some(PresetVideo::Dispositivo {
+                    key: dev.key.clone(),
+                    name: dev.name.clone(),
+                    ndi: dev.category == DeviceCategory::Ndi,
+                });
                 (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
             }
         };
+        let mut audio_recipe = PresetAudio::Nenhum;
         let audio = match &request.audio {
             AudioChoice::None => None,
             AudioChoice::Input(from) => {
@@ -1108,9 +1152,13 @@ impl Engine {
                 }
                 None
             }
-            AudioChoice::Embedded => Some(LiveAudio::Embedded),
+            AudioChoice::Embedded => {
+                audio_recipe = PresetAudio::Embutido;
+                Some(LiveAudio::Embedded)
+            }
             AudioChoice::Tone => {
                 names.push("Tom 1 kHz".into());
+                audio_recipe = PresetAudio::Tom;
                 Some(LiveAudio::Tone)
             }
             AudioChoice::Device(key) => {
@@ -1122,6 +1170,10 @@ impl Engine {
                     )));
                 }
                 names.push(dev.describe());
+                audio_recipe = PresetAudio::Dispositivo {
+                    key: dev.key.clone(),
+                    name: dev.name.clone(),
+                };
                 Some(LiveAudio::Device(handle))
             }
         };
@@ -1156,6 +1208,10 @@ impl Engine {
                 audio,
             },
             audio_from,
+            recipe: PresetSource::AoVivo {
+                video: video_recipe,
+                audio: audio_recipe,
+            },
         })
     }
 
@@ -1176,6 +1232,7 @@ impl Engine {
             auto_play: false,
             auto_pause: false,
             audio_from: None,
+            origin: prepared.recipe.clone(),
         });
         if let Some(from) = prepared.audio_from
             && let Err(e) = self.set_audio_source(id, Some(from))
@@ -1729,8 +1786,10 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
-        self.shutdown();
+        // Só quem criou a engine desliga tudo; as cópias internas usadas por
+        // threads de segundo plano (`Engine::handle`) não têm a thread de eventos.
         if let Some(t) = self.event_thread.take() {
+            self.shutdown();
             let _ = t.join();
         }
     }

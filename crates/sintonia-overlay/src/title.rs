@@ -135,6 +135,14 @@ impl TitleInput {
         }
     }
 
+    /// Saindo (animação de saída) ou já transparente.
+    pub fn is_out(&self) -> bool {
+        matches!(
+            self.shared.control.lock().stage,
+            Stage::Out(_) | Stage::Hidden
+        )
+    }
+
     /// Volta a mostrar o título inteiro, parado.
     pub fn show(&self) {
         let mut c = self.shared.control.lock();

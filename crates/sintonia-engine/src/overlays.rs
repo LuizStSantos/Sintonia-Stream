@@ -203,6 +203,8 @@ pub(crate) struct Overlays {
     pub(crate) pending: Mutex<Vec<(Instant, Pending)>>,
     /// Versão das fontes de dados já aplicada aos títulos.
     pub(crate) data_seen: AtomicU64,
+    /// Uma rotina de overlays por vez (UI e supervisor chamam).
+    pub(crate) tick: Mutex<()>,
 }
 
 impl Overlays {
@@ -214,11 +216,20 @@ impl Overlays {
                 .ok(),
             pending: Mutex::new(Vec::new()),
             data_seen: AtomicU64::new(u64::MAX),
+            tick: Mutex::new(()),
         }
     }
 
     pub(crate) fn schedule(&self, after: Duration, action: Pending) {
         self.pending.lock().push((Instant::now() + after, action));
+    }
+
+    /// A camada `channel` está esperando a animação de saída de um título.
+    pub(crate) fn out_pending(&self, channel: usize) -> bool {
+        self.pending
+            .lock()
+            .iter()
+            .any(|(_, p)| matches!(p, Pending::Out { channel: c, .. } if *c == channel))
     }
 
     /// Ações cujo horário chegou.

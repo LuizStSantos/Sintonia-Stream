@@ -2053,9 +2053,12 @@ impl Inner {
                     entry.input.pause();
                 }
             }
-            // Título entrando numa camada de overlay: animação de entrada.
-            MixerEvent::OverlayStarted { input, .. } => {
-                if let Some(t) = find(Some(input)).and_then(|e| e.input.as_title()) {
+            // Título entrando numa camada de overlay: animação de entrada (se ele
+            // já está à mostra noutra camada, não repete a animação lá).
+            MixerEvent::OverlayStarted { channel, input } => {
+                if let Some(t) = find(Some(input)).and_then(|e| e.input.as_title())
+                    && (t.input().is_out() || !self.title_shown_elsewhere(input, channel))
+                {
                     t.input().play_in();
                 }
             }
@@ -2154,19 +2157,23 @@ impl Inner {
         }
     }
 
+    /// O título `input` está à mostra numa camada que não é `except` (ligada e
+    /// sem esperar a própria animação de saída).
+    fn title_shown_elsewhere(&self, input: InputId, except: usize) -> bool {
+        self.mixer.overlays().iter().enumerate().any(|(c, o)| {
+            c != except && o.input == Some(input) && !o.leaving && !self.overlays.out_pending(c)
+        })
+    }
+
     /// Tira a camada do ar. Título com animação de saída: anima primeiro e só
-    /// então a camada sai (com o efeito dela).
+    /// então a camada sai (com o efeito dela). Se o mesmo título continua
+    /// noutra camada, sai só com o efeito da camada: o desenho do título é um
+    /// só, e animar a saída o apagaria da outra camada também.
     fn overlay_out(&self, channel: usize) {
         let Some(input) = self.mixer.overlays().get(channel).and_then(|o| o.input) else {
             return;
         };
-        let already = self
-            .overlays
-            .pending
-            .lock()
-            .iter()
-            .any(|(_, p)| matches!(p, Pending::Out { channel: c, .. } if *c == channel));
-        if already {
+        if self.overlays.out_pending(channel) {
             return;
         }
         let out = {
@@ -2175,16 +2182,26 @@ impl Inner {
                 .iter()
                 .find(|e| e.input.id() == input)
                 .and_then(|e| e.input.as_title())
-                .map(|t| {
-                    let d = t.input().out_duration();
-                    if !d.is_zero() {
-                        t.input().play_out();
-                    }
-                    d
-                })
+                .map(|t| t.input().out_duration())
         };
         match out {
-            Some(d) if !d.is_zero() => self.overlays.schedule(d, Pending::Out { channel, input }),
+            Some(_) if self.title_shown_elsewhere(input, channel) => {
+                self.mixer.overlay_out(channel);
+            }
+            Some(d) if !d.is_zero() => {
+                // Agenda antes de animar: quem vê o título saindo sempre acha o
+                // pendente (a rotina de overlays depende disso).
+                self.overlays.schedule(d, Pending::Out { channel, input });
+                if let Some(t) = self
+                    .inputs
+                    .read()
+                    .iter()
+                    .find(|e| e.input.id() == input)
+                    .and_then(|e| e.input.as_title())
+                {
+                    t.input().play_out();
+                }
+            }
             Some(_) => {
                 self.mixer.overlay_out(channel);
                 self.schedule_show(channel, input);
@@ -2211,6 +2228,9 @@ impl Inner {
     /// Rotina dos overlays (a cada quadro da UI e no supervisor): fontes de
     /// dados → títulos, saídas adiadas e tempo no ar de cada camada.
     fn overlay_tick(&self) {
+        let Some(_running) = self.overlays.tick.try_lock() else {
+            return;
+        };
         if self.overlays.data_changed() {
             self.refresh_titles();
         }
@@ -2235,6 +2255,30 @@ impl Inner {
                         t.input().show();
                     }
                 }
+            }
+        }
+        // Proteção: título ligado numa camada (sem esperar saída) não pode ficar
+        // apagado. Se algo o deixou assim, ele volta.
+        let layers = self.mixer.overlays();
+        for (ch, o) in layers.iter().enumerate() {
+            let Some(input) = o.input else { continue };
+            if o.leaving || self.overlays.out_pending(ch) {
+                continue;
+            }
+            if let Some(t) = self
+                .inputs
+                .read()
+                .iter()
+                .find(|e| e.input.id() == input)
+                .and_then(|e| e.input.as_title())
+                && t.input().is_out()
+                && !layers
+                    .iter()
+                    .enumerate()
+                    .any(|(c, x)| x.input == Some(input) && self.overlays.out_pending(c))
+            {
+                tracing::debug!("título na camada {} estava apagado: mostrando", ch + 1);
+                t.input().play_in();
             }
         }
         let channels = self.settings.read().overlays.channels;

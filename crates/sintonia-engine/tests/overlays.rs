@@ -178,3 +178,64 @@ fn any_input_on_overlay_preview_then_output_with_channel_effect() -> anyhow::Res
         .is_none()));
     Ok(())
 }
+
+/// Bug relatado: título na camada 4 e outra entrada na 2; desliga a 4 e põe na
+/// 1, algumas vezes. O mesmo título em duas camadas: tirar de uma não pode
+/// apagá-lo da outra (o desenho do título é um só).
+#[test]
+fn taking_title_off_one_channel_keeps_it_visible_on_another() -> anyhow::Result<()> {
+    let engine = Engine::new(settings(), None)?;
+    let model = engine.overlay_settings().models[0].id;
+    let title = engine.add_title_input(model)?;
+    let logo = engine.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::ColorBars),
+        audio: AudioChoice::None,
+        title: Some("Outra".into()),
+    })?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .program_frame()
+        .is_some()));
+    let on = |ch: usize| {
+        let o = engine.snapshot().mixer.overlays[ch];
+        o.input == Some(title) && !o.leaving
+    };
+    // Camada 2 com outra entrada, que não atrapalha.
+    engine.overlay_toggle_input(1, logo);
+    for round in 0..3 {
+        // Título na 4 e, antes de tirar de lá, também na 1.
+        engine.overlay_toggle_input(3, title);
+        engine.overlay_toggle_input(0, title);
+        thread::sleep(Duration::from_millis(300));
+        // Desliga a 4.
+        engine.overlay_toggle_input(3, title);
+        assert!(
+            wait_until(Duration::from_secs(4), || engine.snapshot().mixer.overlays
+                [3]
+            .input
+            .is_none()),
+            "rodada {round}: a camada 4 não saiu"
+        );
+        assert!(on(0), "rodada {round}: a camada 1 saiu junto");
+        // A 1 continua mostrando o título.
+        thread::sleep(Duration::from_millis(400));
+        let _ = engine.snapshot();
+        assert!(
+            wait_until(Duration::from_secs(2), || {
+                let _ = engine.snapshot();
+                engine
+                    .input_thumbnail(title)
+                    .is_some_and(|(_, f)| f.data().chunks_exact(4).any(|p| p[3] > 0))
+            }),
+            "rodada {round}: camada 1 ligada mas o título sumiu"
+        );
+        // Tira da 1 (agora com animação) e recomeça.
+        engine.overlay_toggle_input(0, title);
+        assert!(wait_until(Duration::from_secs(4), || engine
+            .snapshot()
+            .mixer
+            .overlays[0]
+            .input
+            .is_none()));
+    }
+    Ok(())
+}

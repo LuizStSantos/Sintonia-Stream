@@ -26,6 +26,7 @@ PLUGINS = [
     # núcleo e reprodução de arquivos
     "coreelements", "app", "playback", "typefindfunctions", "pbtypes", "autodetect",
     "videoconvertscale", "videorate", "imagefreeze", "deinterlace",
+    "interlace",
     "audioconvert", "audioresample", "audiorate", "volume",
     # contêineres e parsers
     "isomp4", "matroska", "flv", "avi", "asf", "mpegtsdemux", "mpegtsmux", "mpegpsdemux",

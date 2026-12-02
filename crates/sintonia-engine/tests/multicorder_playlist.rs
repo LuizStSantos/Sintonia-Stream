@@ -177,3 +177,37 @@ fn playlist_plays_items_in_order_and_stops_or_loops() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+#[test]
+fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
+    let dir = temp_dir("externa");
+    let mut s = settings(&dir);
+    s.external.ndi_enabled = false;
+    s.external.sdi_enabled = false;
+    let engine = Engine::new(s, None)?;
+    // Nada ligado na engrenagem.
+    let err = engine.start_external().expect_err("sem saídas").to_string();
+    assert!(err.contains("NDI ou SDI"), "{err}");
+    assert!(!engine.is_external());
+
+    // SDI sem placa (ou sem o plugin) e NDI sem o runtime: erro que o operador entende,
+    // sem travar e sem deixar nada meio ligado.
+    engine.update_settings(|s| {
+        s.external.sdi_enabled = true;
+        s.external.ndi_enabled = true;
+    })?;
+    match engine.start_external() {
+        Err(e) => {
+            let text = e.to_string();
+            assert!(text.contains("SDI") || text.contains("NDI"), "{text}");
+            assert!(!engine.is_external());
+        }
+        Ok(_) => {
+            // Ambiente com placa/NDI de verdade: só confere que desliga.
+            engine.stop_external();
+            assert!(!engine.is_external());
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

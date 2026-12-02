@@ -57,6 +57,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   avança sozinha a cada N segundos. O **Composer** (menu Overlay) desenha os modelos:
   camadas de texto, caixa, imagem e relógio, posição em % da tela, fontes do Sintonia,
   letreiro rolando e animações de entrada/saída (fade, deslizar, wipe, escala).
+- **Externa (NDI e SDI)** — o Output sem compressão para outros equipamentos, pelo
+  botão **Externa** (engrenagem: o que liga). **NDI** na rede local com o nome que
+  você escolher (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime) e
+  **SDI/HDMI** por placa **Blackmagic DeckLink** (saída da placa e formato — igual ao
+  projeto ou 1080p/1080i/720p/4K; precisa do Desktop Video). Cada saída escolhe as
+  camadas de overlay que leva (ex.: telão sem o terço inferior).
 - **MultiCorder** — grava **cada entrada marcada num arquivo separado**, com o sinal
   cru dela (sem transições, overlays nem volume), além da gravação normal; pode incluir
   o Output. Engrenagem ao lado do botão: entradas, formato, qualidade, encoder, pasta e

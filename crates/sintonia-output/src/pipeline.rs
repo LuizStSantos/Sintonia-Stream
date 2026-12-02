@@ -32,6 +32,22 @@ pub enum OutputTarget {
         container: RecordingContainer,
         split: Option<Duration>,
     },
+    /// NDI na rede local (sem encoder nosso: o NDI comprime).
+    Ndi { name: String },
+    /// Placa Blackmagic DeckLink (SDI/HDMI), sem compressão.
+    DeckLink {
+        /// Número da saída (0 = a primeira).
+        device: u32,
+        /// Formato da placa (ex.: `1080p30`, `1080i5994`).
+        mode: String,
+    },
+}
+
+impl OutputTarget {
+    /// Saída de vídeo sem compressão (não passa pelo encoder H.264).
+    pub fn is_raw(&self) -> bool {
+        matches!(self, Self::Ndi { .. } | Self::DeckLink { .. })
+    }
 }
 
 impl std::fmt::Debug for OutputTarget {
@@ -49,6 +65,12 @@ impl std::fmt::Debug for OutputTarget {
                 .field("path", path)
                 .field("container", container)
                 .field("split", split)
+                .finish(),
+            Self::Ndi { name } => f.debug_struct("Ndi").field("name", name).finish(),
+            Self::DeckLink { device, mode } => f
+                .debug_struct("DeckLink")
+                .field("device", device)
+                .field("mode", mode)
                 .finish(),
         }
     }
@@ -147,7 +169,8 @@ pub struct OutputPipeline {
     shared: Arc<Shared>,
     bus_thread: Option<JoinHandle<()>>,
     detail: String,
-    encoder: VideoEncoderSpec,
+    /// Encoder de vídeo (`None` nas saídas sem compressão: NDI e SDI).
+    encoder: Option<VideoEncoderSpec>,
     stopped: bool,
     /// Bytes codificados (vídeo + áudio) que saíram dos encoders.
     bytes: Arc<AtomicU64>,
@@ -160,7 +183,7 @@ impl std::fmt::Debug for OutputPipeline {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OutputPipeline")
             .field("detail", &self.detail)
-            .field("encoder", &self.encoder.factory)
+            .field("encoder", &self.encoder.map(|e| e.factory))
             .finish_non_exhaustive()
     }
 }
@@ -262,6 +285,9 @@ fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst:
             crate::encoder::set_prop(&sink, "wait-for-connection", "false");
             Ok((mux, sink))
         }
+        OutputTarget::Ndi { .. } | OutputTarget::DeckLink { .. } => Err(
+            OutputError::InvalidTarget("saída sem compressão não usa muxer".into()),
+        ),
         OutputTarget::File {
             path, container, ..
         } => {
@@ -281,6 +307,9 @@ impl OutputPipeline {
     /// Monta e inicia o pipeline. O chamador deve registrar
     /// [`OutputPipeline::feeder`] no mixer para começar a enviar quadros.
     pub fn start(config: &OutputConfig) -> OutputResult<Self> {
+        if config.target.is_raw() {
+            return Self::start_raw(config);
+        }
         let spec = select_video_encoder(
             config.encoder.hardware,
             config.encoder.preferred_encoder.as_deref(),
@@ -468,7 +497,7 @@ impl OutputPipeline {
             shared,
             bus_thread: Some(bus_thread),
             detail: config.detail.clone(),
-            encoder: spec,
+            encoder: Some(spec),
             stopped: false,
             bytes,
             rate: Mutex::new((Instant::now(), 0, None)),
@@ -487,6 +516,181 @@ impl OutputPipeline {
         Ok(this)
     }
 
+    /// Saída sem compressão: NDI (`ndisinkcombiner` + `ndisink`) ou placa
+    /// DeckLink (`decklinkvideosink` + `decklinkaudiosink`).
+    fn start_raw(config: &OutputConfig) -> OutputResult<Self> {
+        let format = config.format;
+        let pipeline = gst::Pipeline::with_name("sintonia-externa");
+        let (video_src, audio_src) = raw_sources(&format);
+        let video_src_el = video_src.clone().upcast::<gst::Element>();
+        let audio_src_el = audio_src.clone().upcast::<gst::Element>();
+
+        // Filas que descartam o excesso: a saída ao vivo nunca acumula atraso.
+        let vqueue = make("queue")?;
+        crate::encoder::set_prop(&vqueue, "leaky", "downstream");
+        vqueue.set_property("max-size-buffers", 3u32);
+        vqueue.set_property("max-size-bytes", 0u32);
+        vqueue.set_property("max-size-time", 0u64);
+        let aqueue = make("queue")?;
+        crate::encoder::set_prop(&aqueue, "leaky", "downstream");
+        let vconvert = make("videoconvert")?;
+        let aconvert = make("audioconvert")?;
+        let aresample = make("audioresample")?;
+
+        match &config.target {
+            OutputTarget::Ndi { name } => {
+                if name.trim().is_empty() {
+                    return Err(OutputError::InvalidTarget(
+                        "dê um nome para a saída NDI".into(),
+                    ));
+                }
+                let vcaps = make("capsfilter")?;
+                vcaps.set_property(
+                    "caps",
+                    gst::Caps::builder("video/x-raw")
+                        .field("format", "UYVY")
+                        .build(),
+                );
+                let combiner = make("ndisinkcombiner")?;
+                let sink = make("ndisink")?;
+                sink.set_property("ndi-name", name.trim());
+                let video = [&video_src_el, &vqueue, &vconvert, &vcaps];
+                let audio = [&audio_src_el, &aqueue, &aconvert, &aresample];
+                pipeline.add_many(video)?;
+                pipeline.add_many(audio)?;
+                pipeline.add_many([&combiner, &sink])?;
+                gst::Element::link_many(video)?;
+                gst::Element::link_many(audio)?;
+                vcaps.link_pads(Some("src"), &combiner, Some("video"))?;
+                link_request(&aresample, &combiner, "audio")?;
+                combiner.link(&sink)?;
+            }
+            OutputTarget::DeckLink { device, mode } => {
+                let (w, h, num, den) = sintonia_core::settings::sdi_mode_geometry(mode);
+                let interlaced = mode.contains('i');
+                let scale = make("videoscale")?;
+                let rate = make("videorate")?;
+                crate::encoder::set_prop(&rate, "drop-only", "false");
+                // Entrelaçado (1080i): quadros progressivos no dobro da cadência
+                // viram campos no `interlace`.
+                let (pnum, pden) = if interlaced {
+                    (num * 2, den)
+                } else {
+                    (num, den)
+                };
+                let vcaps = make("capsfilter")?;
+                vcaps.set_property(
+                    "caps",
+                    gst::Caps::builder("video/x-raw")
+                        .field("format", "UYVY")
+                        .field("width", i32::try_from(w).unwrap_or(1920))
+                        .field("height", i32::try_from(h).unwrap_or(1080))
+                        .field(
+                            "framerate",
+                            gst::Fraction::new(
+                                i32::try_from(pnum).unwrap_or(30),
+                                i32::try_from(pden).unwrap_or(1),
+                            ),
+                        )
+                        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+                        .build(),
+                );
+                let interlace = if interlaced {
+                    let e = make("interlace")?;
+                    crate::encoder::set_prop(&e, "field-pattern", "1:1");
+                    crate::encoder::set_prop(&e, "top-field-first", "true");
+                    Some(e)
+                } else {
+                    None
+                };
+                let vsink = make("decklinkvideosink")?;
+                crate::encoder::set_prop(&vsink, "mode", mode);
+                crate::encoder::set_prop(&vsink, "video-format", "8bit-yuv");
+                vsink.set_property("device-number", i32::try_from(*device).unwrap_or(0));
+                let acaps = make("capsfilter")?;
+                acaps.set_property(
+                    "caps",
+                    gst::Caps::builder("audio/x-raw")
+                        .field("format", "S32LE")
+                        .field("rate", 48_000i32)
+                        .field("channels", 2i32)
+                        .build(),
+                );
+                let asink = make("decklinkaudiosink")?;
+                asink.set_property("device-number", i32::try_from(*device).unwrap_or(0));
+                let mut video: Vec<&gst::Element> =
+                    vec![&video_src_el, &vqueue, &vconvert, &scale, &rate, &vcaps];
+                if let Some(i) = &interlace {
+                    video.push(i);
+                }
+                video.push(&vsink);
+                let audio = [
+                    &audio_src_el,
+                    &aqueue,
+                    &aconvert,
+                    &aresample,
+                    &acaps,
+                    &asink,
+                ];
+                pipeline.add_many(video.iter().copied())?;
+                pipeline.add_many(audio)?;
+                gst::Element::link_many(video.iter().copied())?;
+                gst::Element::link_many(audio)?;
+            }
+            _ => {
+                return Err(OutputError::InvalidTarget(
+                    "alvo não é uma saída sem compressão".into(),
+                ));
+            }
+        }
+
+        let shared = Arc::new(Shared {
+            state: Mutex::new(OutputState::Starting),
+            eos: Mutex::new(false),
+            eos_cv: Condvar::new(),
+            stop: AtomicBool::new(false),
+        });
+        let bus = pipeline
+            .bus()
+            .ok_or_else(|| OutputError::Gst("pipeline sem bus".into()))?;
+        let bus_thread = {
+            let shared = Arc::clone(&shared);
+            let weak = pipeline.downgrade();
+            thread::Builder::new()
+                .name("output-bus".into())
+                .spawn(move || bus_loop(&bus, &weak, &shared))
+                .map_err(|e| OutputError::Gst(format!("thread do bus: {e}")))?
+        };
+        let frame_bytes = format.frame_bytes() as u64;
+        let feeder = Arc::new(OutputFeeder {
+            video: video_src,
+            audio: audio_src,
+            base_pts: Mutex::new(None),
+            accepting: AtomicBool::new(true),
+            dropped: AtomicU64::new(0),
+            frame_bytes,
+            max_bytes: frame_bytes * 4,
+        });
+        let mut this = Self {
+            pipeline,
+            feeder,
+            shared,
+            bus_thread: Some(bus_thread),
+            detail: config.detail.clone(),
+            encoder: None,
+            stopped: false,
+            bytes: Arc::new(AtomicU64::new(0)),
+            rate: Mutex::new((Instant::now(), 0, None)),
+            frame_duration: format.frame_duration(),
+        };
+        if let Err(e) = this.pipeline.set_state(gst::State::Playing) {
+            this.shutdown(Duration::ZERO);
+            return Err(e.into());
+        }
+        tracing::info!(detail = %config.detail, "saída externa iniciada");
+        Ok(this)
+    }
+
     /// Objeto a ser registrado no mixer.
     pub fn feeder(&self) -> Arc<OutputFeeder> {
         Arc::clone(&self.feeder)
@@ -496,8 +700,8 @@ impl OutputPipeline {
         self.shared.state.lock().clone()
     }
 
-    /// Encoder de vídeo em uso.
-    pub fn encoder(&self) -> VideoEncoderSpec {
+    /// Encoder de vídeo em uso (`None` em NDI/SDI).
+    pub fn encoder(&self) -> Option<VideoEncoderSpec> {
         self.encoder
     }
 
@@ -521,7 +725,7 @@ impl OutputPipeline {
         OutputInfo {
             state: self.state(),
             detail: self.detail.clone(),
-            encoder: Some(self.encoder.label.to_owned()),
+            encoder: self.encoder.map(|e| e.label.to_owned()),
             bitrate_kbps: if running { self.bitrate_kbps() } else { None },
             dropped_frames: self.feeder.dropped.load(Ordering::Relaxed),
             queue_seconds: running.then_some(queued * self.frame_duration.as_secs_f32()),
@@ -579,6 +783,56 @@ impl Drop for OutputPipeline {
     fn drop(&mut self) {
         self.shutdown(Duration::from_secs(3));
     }
+}
+
+/// `appsrc` de vídeo (RGBA do projeto) e de áudio (F32 48 kHz estéreo) ao vivo.
+fn raw_sources(format: &VideoFormat) -> (gst_app::AppSrc, gst_app::AppSrc) {
+    let video_caps = gst::Caps::builder("video/x-raw")
+        .field("format", "RGBA")
+        .field("width", i32::try_from(format.width).unwrap_or(1280))
+        .field("height", i32::try_from(format.height).unwrap_or(720))
+        .field(
+            "framerate",
+            gst::Fraction::new(
+                i32::try_from(format.fps_num).unwrap_or(30),
+                i32::try_from(format.fps_den).unwrap_or(1),
+            ),
+        )
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+        .build();
+    let video = gst_app::AppSrc::builder()
+        .name("video_src")
+        .caps(&video_caps)
+        .format(gst::Format::Time)
+        .is_live(true)
+        .do_timestamp(false)
+        .block(false)
+        .max_bytes((format.frame_bytes() * 4) as u64)
+        .leaky_type(gst_app::AppLeakyType::Downstream)
+        .build();
+    let audio_caps = gst::Caps::builder("audio/x-raw")
+        .field("format", "F32LE")
+        .field(
+            "rate",
+            i32::try_from(AUDIO_FORMAT.sample_rate).unwrap_or(48_000),
+        )
+        .field(
+            "channels",
+            i32::try_from(AUDIO_FORMAT.channels).unwrap_or(2),
+        )
+        .field("layout", "interleaved")
+        .build();
+    let audio = gst_app::AppSrc::builder()
+        .name("audio_src")
+        .caps(&audio_caps)
+        .format(gst::Format::Time)
+        .is_live(true)
+        .do_timestamp(false)
+        .block(false)
+        .max_bytes(u64::from(AUDIO_FORMAT.sample_rate) * 2 * 4)
+        .leaky_type(gst_app::AppLeakyType::Downstream)
+        .build();
+    (video, audio)
 }
 
 /// Liga `src` a um pad de requisição do elemento `dst` (ex.: `splitmuxsink`).

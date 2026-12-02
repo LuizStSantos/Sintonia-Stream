@@ -1,7 +1,8 @@
 //! # sintonia-output
 //!
-//! Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e
-//! **Gravação** (MP4, MKV, MOV).
+//! Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT),
+//! **Gravação** (MP4, MKV, MOV) e **Externa** sem compressão (NDI na rede e
+//! SDI/HDMI por placa Blackmagic DeckLink).
 //!
 //! ```text
 //! mixer ──ProgramTick──▶ OutputFeeder ──▶ appsrc(vídeo) ─ videoconvert ─ encoder H.264 ─ h264parse ─┐

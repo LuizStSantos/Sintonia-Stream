@@ -1,6 +1,7 @@
 //! Janelas: Transmissão, Gravação, Configurações e Loudness do master.
 
 mod add_input;
+mod external;
 mod loudness;
 mod multicorder;
 mod recording;
@@ -18,6 +19,7 @@ use crate::app::SintoniaApp;
 use crate::theme::{self, color};
 
 pub(crate) use add_input::{AddInputDialog, AddTab};
+pub(crate) use external::ExternalDialog;
 pub(crate) use multicorder::MultiCorderDialog;
 pub(crate) use recording::RecordingDialog;
 pub(crate) use settings::{SettingsDialog, SettingsPage};
@@ -32,6 +34,7 @@ pub(crate) struct Dialogs {
     pub stream: Option<StreamDialog>,
     pub recording: Option<RecordingDialog>,
     pub multicorder: Option<MultiCorderDialog>,
+    pub external: Option<ExternalDialog>,
     pub settings: Option<SettingsDialog>,
     /// Janela de loudness do master.
     pub loudness: bool,
@@ -45,7 +48,13 @@ impl SintoniaApp {
         self.dialogs.stream = None;
         self.dialogs.recording = None;
         self.dialogs.multicorder = None;
+        self.dialogs.external = None;
         self.dialogs.settings = None;
+    }
+
+    pub(crate) fn open_external_dialog(&mut self) {
+        self.close_editing_dialogs();
+        self.dialogs.external = Some(ExternalDialog::new(self.engine.settings().external));
     }
 
     pub(crate) fn open_multicorder_dialog(&mut self) {
@@ -141,6 +150,7 @@ impl SintoniaApp {
                 || self.dialogs.stream.is_some()
                 || self.dialogs.recording.is_some()
                 || self.dialogs.multicorder.is_some()
+                || self.dialogs.external.is_some()
                 || self.dialogs.settings.is_some();
             if editing {
                 self.close_editing_dialogs();
@@ -164,6 +174,11 @@ impl SintoniaApp {
             && d.show(ctx, self)
         {
             self.dialogs.recording = Some(d);
+        }
+        if let Some(mut d) = self.dialogs.external.take()
+            && d.show(ctx, self)
+        {
+            self.dialogs.external = Some(d);
         }
         if let Some(mut d) = self.dialogs.multicorder.take()
             && d.show(ctx, self)

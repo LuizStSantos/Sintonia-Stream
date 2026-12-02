@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 686 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 713 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 93 arquivos
+- Rust: 94 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -96,16 +96,16 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
 | `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` |
 
-## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e
+## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT),
 
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `src/encoder.rs` | Seleção e configuração de encoders H.264/AAC por plataforma. | `VideoEncoderSpec` · `AudioEncoderSpec` · `available_video_encoders` · `available_audio_encoders` · `select_video_encoder` · `select_audio_encoder` |
 | `src/error.rs` | Erros das saídas. | `OutputResult` · `OutputError` |
-| `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT) e |  |
+| `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT), |  |
 | `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `audio_output_devices` · `start` · `feeder` · `set_volume` |
-| `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `start` · `feeder` |
+| `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `is_raw` · `start` |
 | `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` · `split_recording_creates_parts_and_scales` |
 
 ## `crates/sintonia-overlay/` — Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:
@@ -131,8 +131,9 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `assets/fonts/OFL-SpaceGrotesk.txt` |  |  |
 | `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
+| `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
-| `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` · `open_recording_dialog` · `open_settings` |
+| `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` · `open_recording_dialog` |
 | `src/dialogs/multicorder.rs` | Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar, | `MultiCorderDialog` · `new` · `show` |
 | `src/dialogs/recording.rs` | Janela Gravação. | `RecordingDialog` · `new` · `show` |
 | `src/dialogs/settings.rs` | Janela Configurações: menu lateral com páginas (como o vMix). | `SettingsPage` · `SettingsDialog` · `new` · `show` |

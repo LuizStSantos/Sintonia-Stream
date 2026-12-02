@@ -86,22 +86,12 @@ impl SintoniaApp {
         ui.add_space(14.0);
         self.record_button(ui, GEAR_W, H);
         ui.add_space(14.0);
-        // Botões "em breve" só aparecem se couberem inteiros (o Transmitir sempre).
+        // Botões só aparecem se couberem inteiros (o Transmitir sempre).
         let fits = |ui: &Ui, w: f32| ui.available_width() >= w + 8.0;
         let stream_w = GEAR_W + 150.0 + 54.0 + 8.0;
-        let soon = |ui: &mut Ui, label: &str, w: f32, tip: &str| {
-            labeled_button(ui, Some(Icon::Gear), "", vec2(GEAR_W, H), None, false)
-                .on_hover_text(tip);
-            labeled_button(ui, None, label, vec2(w, H), None, false).on_hover_text(tip);
+        if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w) {
+            self.external_button(ui, GEAR_W, H);
             ui.add_space(14.0);
-        };
-        if fits(ui, GEAR_W + 96.0 + 18.0 + stream_w) {
-            soon(
-                ui,
-                "Externa",
-                96.0,
-                "Em breve: saída para placa de captura, NDI ou câmera virtual",
-            );
         }
         self.stream_button(ui, GEAR_W, H);
         ui.add_space(14.0);
@@ -111,6 +101,58 @@ impl SintoniaApp {
         }
         if fits(ui, GEAR_W + 110.0) {
             self.playlist_button(ui, GEAR_W, H);
+        }
+    }
+
+    /// Engrenagem + Externa (NDI e SDI).
+    fn external_button(&mut self, ui: &mut Ui, gear_w: f32, h: f32) {
+        if labeled_button(ui, Some(Icon::Gear), "", vec2(gear_w, h), None, true)
+            .on_hover_text("Saída Externa: NDI na rede e SDI/HDMI por placa Blackmagic")
+            .clicked()
+        {
+            self.open_external_dialog();
+        }
+        let outs = self.snapshot.external.clone();
+        let fill = if outs
+            .iter()
+            .any(|(_, i)| matches!(i.state, OutputState::Error(_)))
+        {
+            Some(color::warning().gamma_multiply(0.85))
+        } else if outs.is_empty() {
+            None
+        } else {
+            Some(color::program())
+        };
+        let label = if outs.is_empty() {
+            "Externa".to_owned()
+        } else {
+            let kinds: Vec<&str> = outs
+                .iter()
+                .map(|(l, _)| if l.starts_with("NDI") { "NDI" } else { "SDI" })
+                .collect();
+            kinds.join("+")
+        };
+        let tip = if outs.is_empty() {
+            "Liga a saída Externa (NDI e/ou SDI, configuradas na engrenagem)".to_owned()
+        } else {
+            outs.iter()
+                .map(|(l, i)| format!("{l}: {}", state_text(i)))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        if labeled_button(
+            ui,
+            Some(Icon::Broadcast),
+            &label,
+            vec2(110.0, h),
+            fill,
+            true,
+        )
+        .on_hover_text(tip)
+        .clicked()
+            && let Err(e) = self.engine.toggle_external()
+        {
+            self.toasts.error(format!("Externa: {e}"));
         }
     }
 

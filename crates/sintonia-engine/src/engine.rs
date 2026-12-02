@@ -2112,13 +2112,48 @@ impl Inner {
                     entry.input.pause();
                 }
             }
-            // Título entrando numa camada de overlay: animação de entrada (se ele
-            // já está à mostra noutra camada, não repete a animação lá).
+            // Entrando numa camada de overlay. Título: animação de entrada (se ele
+            // já está à mostra noutra camada, não repete a animação lá). Vídeo e
+            // áudio: tocam sozinhos, como ao entrar no Output (e recomeçam se já
+            // tinham chegado ao fim).
             MixerEvent::OverlayStarted { channel, input } => {
-                if let Some(t) = find(Some(input)).and_then(|e| e.input.as_title())
-                    && (t.input().is_out() || !self.title_shown_elsewhere(input, channel))
-                {
-                    t.input().play_in();
+                let Some(entry) = find(Some(input)) else {
+                    return;
+                };
+                if let Some(t) = entry.input.as_title() {
+                    if t.input().is_out() || !self.title_shown_elsewhere(input, channel) {
+                        t.input().play_in();
+                    }
+                } else if entry.auto_play {
+                    if matches!(
+                        entry.input.info(0).state,
+                        sintonia_core::state::PlaybackState::Ended
+                    ) {
+                        entry.input.restart();
+                    }
+                    entry.input.play();
+                }
+            }
+            // Saiu da camada: pausa, a não ser que continue no ar (Output, outra
+            // camada ou entrando numa transição).
+            MixerEvent::OverlayEnded { input, .. } => {
+                let Some(entry) = find(Some(input)) else {
+                    return;
+                };
+                if !entry.auto_pause || entry.input.as_title().is_some() {
+                    return;
+                }
+                let status = self.mixer.status();
+                let on_air = status.program == Some(input)
+                    // Numa transição, quem está entrando é o Preview.
+                    || (status.transition.is_some() && status.preview == Some(input))
+                    || self
+                        .mixer
+                        .overlays()
+                        .iter()
+                        .any(|o| o.input == Some(input) && !o.leaving);
+                if !on_air {
+                    entry.input.pause();
                 }
             }
         }

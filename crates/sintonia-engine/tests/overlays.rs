@@ -239,3 +239,42 @@ fn taking_title_off_one_channel_keeps_it_visible_on_another() -> anyhow::Result<
     }
     Ok(())
 }
+
+/// Vídeo numa camada de overlay toca sozinho (como ao entrar no Output) e
+/// pausa ao sair dela.
+#[test]
+fn video_on_overlay_channel_plays_and_pauses_by_itself() -> anyhow::Result<()> {
+    use sintonia_core::state::PlaybackState;
+    let dir = std::env::temp_dir().join(format!("sintonia-ov-video-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let clip = dir.join("logo-animado.mkv");
+    sintonia_media::testing::write_test_clip(&clip, Duration::from_secs(4), 320, 180)?;
+    let engine = Engine::new(settings(), None)?;
+    let video = engine.add_file_input(&clip)?;
+    let state = || {
+        engine
+            .inputs()
+            .into_iter()
+            .find(|i| i.id == video)
+            .map(|i| i.state)
+    };
+    assert!(wait_until(Duration::from_secs(5), || state()
+        == Some(PlaybackState::Paused)));
+
+    engine.overlay_toggle_input(2, video);
+    assert!(
+        wait_until(Duration::from_secs(3), || state()
+            == Some(PlaybackState::Playing)),
+        "o vídeo não tocou ao entrar na camada 3: {:?}",
+        state()
+    );
+    engine.overlay_toggle_input(2, video);
+    assert!(
+        wait_until(Duration::from_secs(3), || state()
+            == Some(PlaybackState::Paused)),
+        "o vídeo não pausou ao sair da camada: {:?}",
+        state()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

@@ -44,8 +44,12 @@ pub enum MixerEvent {
         previous: Option<InputId>,
         current: Option<InputId>,
     },
-    /// Uma entrada entrou numa camada de overlay do Output (títulos animam a entrada).
+    /// Uma entrada entrou numa camada de overlay do Output (títulos animam a
+    /// entrada; vídeos começam a tocar).
     OverlayStarted { channel: usize, input: InputId },
+    /// Uma entrada terminou de sair de uma camada de overlay (ou foi trocada
+    /// por outra na mesma camada).
+    OverlayEnded { channel: usize, input: InputId },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -226,9 +230,17 @@ impl Shared {
         });
         // Overlays que estavam só no Preview vão para o Output com a transição.
         for (i, ch) in state.overlays.iter_mut().enumerate() {
-            if let Some(id) = ch.preview.take()
-                && ch.bring_in(id)
-            {
+            let Some(id) = ch.preview.take() else {
+                continue;
+            };
+            let previous = ch.input.filter(|p| *p != id);
+            if ch.bring_in(id) {
+                if let Some(old) = previous {
+                    self.emit(MixerEvent::OverlayEnded {
+                        channel: i,
+                        input: old,
+                    });
+                }
                 self.emit(MixerEvent::OverlayStarted {
                     channel: i,
                     input: id,
@@ -547,18 +559,31 @@ impl Mixer {
         if !st.sources.contains_key(&id) {
             return;
         }
-        if let Some(ch) = st.overlays.get_mut(channel)
-            && ch.bring_in(id)
-        {
-            self.shared
-                .emit(MixerEvent::OverlayStarted { channel, input: id });
+        if let Some(ch) = st.overlays.get_mut(channel) {
+            let previous = ch.input.filter(|p| *p != id);
+            if ch.bring_in(id) {
+                if let Some(old) = previous {
+                    self.shared.emit(MixerEvent::OverlayEnded {
+                        channel,
+                        input: old,
+                    });
+                }
+                self.shared
+                    .emit(MixerEvent::OverlayStarted { channel, input: id });
+            }
         }
     }
 
     /// Tira a camada do ar com o efeito ao contrário.
     pub fn overlay_out(&self, channel: usize) {
         if let Some(ch) = self.shared.state.lock().overlays.get_mut(channel) {
+            let input = ch.input;
             ch.take_out();
+            // Efeito Cut: saiu na hora.
+            if let (Some(input), None) = (input, ch.input) {
+                self.shared
+                    .emit(MixerEvent::OverlayEnded { channel, input });
+            }
         }
     }
 
@@ -762,7 +787,7 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
 
     // Efeitos das camadas de overlay (entrada removida → camada vazia).
     let st = &mut *st;
-    for ch in &mut st.overlays {
+    for (channel, ch) in st.overlays.iter_mut().enumerate() {
         if ch.input.is_some_and(|id| !st.sources.contains_key(&id)) {
             ch.input = None;
             ch.on = false;
@@ -771,7 +796,11 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
         if ch.preview.is_some_and(|id| !st.sources.contains_key(&id)) {
             ch.preview = None;
         }
+        let before = ch.input;
         ch.step(frame_duration);
+        if let (Some(input), None) = (before, ch.input) {
+            shared.emit(MixerEvent::OverlayEnded { channel, input });
+        }
     }
     let overlays = st
         .overlays
@@ -1439,6 +1468,36 @@ mod tests {
             "{:?}",
             &last.audio[..2]
         );
+    }
+
+    #[test]
+    fn overlay_events_tell_when_an_input_enters_and_leaves_a_channel() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let events = m.events();
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(a, source(RED));
+        m.add_source(b, source(BLUE));
+        m.set_overlay_effect(0, TransitionConfig::new(TransitionKind::Cut, 0));
+        m.set_overlay_effect(1, TransitionConfig::new(TransitionKind::Fade, 60));
+        let next = || {
+            events
+                .recv_timeout(Duration::from_secs(2))
+                .expect("evento do mixer")
+        };
+        // Cut: entra e sai na hora.
+        m.overlay_in(0, a);
+        assert!(matches!(next(), MixerEvent::OverlayStarted { channel: 0, input } if input == a));
+        m.overlay_out(0);
+        assert!(matches!(next(), MixerEvent::OverlayEnded { channel: 0, input } if input == a));
+        // Trocar a entrada da camada: a anterior sai.
+        m.overlay_in(1, a);
+        assert!(matches!(next(), MixerEvent::OverlayStarted { channel: 1, input } if input == a));
+        m.overlay_in(1, b);
+        assert!(matches!(next(), MixerEvent::OverlayEnded { channel: 1, input } if input == a));
+        assert!(matches!(next(), MixerEvent::OverlayStarted { channel: 1, input } if input == b));
+        // Fade: avisa quando termina de sair.
+        m.overlay_out(1);
+        assert!(matches!(next(), MixerEvent::OverlayEnded { channel: 1, input } if input == b));
     }
 
     #[test]

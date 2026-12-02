@@ -64,6 +64,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   transição. O botão **Overlay** da barra inferior configura cada camada: **efeito**
   (Cut, Fade, Wipe, Slide, Zoom), duração do efeito e **tempo no ar** (sai sozinha).
   A camada 1 fica embaixo e a 4 por cima; PNG com transparência funciona como logo.
+  Vídeo numa camada **toca sozinho** ao entrar (recomeça se já tinha acabado) e pausa
+  ao sair, como no Output. O mesmo título pode ficar em duas camadas: tirar de uma não
+  o apaga da outra.
 - **Títulos** — *Adicionar Entrada → Título* cria uma entrada a partir de um modelo
   do **Composer** (terço inferior, relógio, letreiro…). O texto se edita no **Editor
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar

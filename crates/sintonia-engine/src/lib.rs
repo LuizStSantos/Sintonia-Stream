@@ -31,7 +31,7 @@ pub use engine::{
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;
-pub use playlist::{PlaylistItem, PlaylistOptions, PlaylistStatus};
+pub use playlist::{Playlist, PlaylistItem, PlaylistOptions, PlaylistStatus};
 
 // Reexporta os tipos de domínio para que a UI dependa só da engine + core.
 pub use sintonia_core as core;

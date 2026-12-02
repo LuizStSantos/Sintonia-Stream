@@ -211,3 +211,68 @@ fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+#[test]
+fn several_named_playlists_pick_and_run() -> anyhow::Result<()> {
+    let dir = temp_dir("varias");
+    let engine = Engine::new(settings(&dir), None)?;
+    let a = generator(&engine, "A", false)?;
+    let b = generator(&engine, "B", false)?;
+    let c = generator(&engine, "C", false)?;
+    let cut = TransitionConfig::new(TransitionKind::Cut, 0);
+    let item = |input| PlaylistItem {
+        input,
+        duration_secs: 30.0,
+        transition: cut,
+        from_start: true,
+    };
+    // A primeira já existe; o operador dá os nomes.
+    assert_eq!(engine.playlist().lists, vec!["PlayList 1"]);
+    engine.playlist_rename(0, "Começo do culto")?;
+    engine.set_playlist_items(vec![item(a)]);
+    let second = engine.playlist_add("Intervalo");
+    assert_eq!(second, 1);
+    engine.set_playlist_items(vec![item(b), item(c)]);
+    assert_eq!(
+        engine.playlist().lists,
+        vec!["Começo do culto", "Intervalo"]
+    );
+    // Nome repetido ou vazio: recusado.
+    assert!(engine.playlist_rename(1, "começo do culto").is_err());
+    assert!(engine.playlist_rename(1, "  ").is_err());
+
+    // Executa pelo nome (como a automação faz).
+    engine.playlist_start_named("intervalo")?;
+    assert_eq!(engine.mixer_status().program, Some(b));
+    let st = engine.playlist();
+    assert_eq!((st.selected, st.playing, st.current), (1, Some(1), Some(0)));
+
+    // Escolher outra para editar não para a que toca.
+    engine.playlist_select(0);
+    let st = engine.playlist();
+    assert_eq!(st.items.len(), 1);
+    assert_eq!(st.current, None, "a escolhida não é a que toca");
+    assert_eq!(st.playing, Some(1));
+    engine.playlist_next();
+    assert_eq!(engine.mixer_status().program, Some(c));
+
+    // Iniciar a escolhida troca de lista.
+    engine.playlist_start(0);
+    assert_eq!(engine.mixer_status().program, Some(a));
+    assert_eq!(engine.playlist().playing, Some(0));
+
+    // Lista vazia ou que não existe: erro claro.
+    engine.playlist_add("");
+    assert!(engine.playlist_start_named("PlayList").is_err());
+    assert!(engine.playlist_start_named("Não existe").is_err());
+
+    // Duplicar e excluir (sempre fica pelo menos uma).
+    engine.playlist_duplicate(1);
+    assert_eq!(engine.playlist().lists[2], "Intervalo (cópia)");
+    for _ in 0..5 {
+        engine.playlist_remove(0);
+    }
+    assert_eq!(engine.playlist().lists.len(), 1);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

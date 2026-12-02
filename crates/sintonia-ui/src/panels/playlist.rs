@@ -1,4 +1,5 @@
-//! Janela PlayList (engrenagem ao lado do botão), como no vMix: entradas
+//! Janela PlayList (engrenagem ao lado do botão), como no vMix: várias listas
+//! com os nomes que o operador der (escolhe uma e executa); entradas
 //! disponíveis → lista; cada item com tempo, transição e "do início"; Repetir,
 //! Limpar overlays, Modo manual; Anterior, Iniciar/Parar e Próximo.
 
@@ -85,6 +86,8 @@ impl SintoniaApp {
             if self.locked {
                 ui.disable();
             }
+            self.playlist_lists_bar(ui, &status);
+            ui.add_space(10.0);
             self.playlist_status_card(ui, &status);
             ui.add_space(12.0);
             ui.horizontal_top(|ui| {
@@ -139,8 +142,112 @@ impl SintoniaApp {
         self.playlist_open = open;
     }
 
+    /// Barra das listas: escolher, Nova, Renomear, Duplicar, Excluir e qual toca.
+    fn playlist_lists_bar(&mut self, ui: &mut Ui, status: &PlaylistStatus) {
+        let selected = status.selected;
+        let size = vec2(108.0, 30.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if let Some(name) = self.playlist_rename.as_mut() {
+                // Renomeando: campo no lugar da lista.
+                let edit = ui.add(
+                    egui::TextEdit::singleline(name)
+                        .desired_width(260.0)
+                        .char_limit(60)
+                        .hint_text("nome da PlayList"),
+                );
+                if !edit.has_focus() && !edit.lost_focus() {
+                    edit.request_focus();
+                }
+                let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let esc = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                let ok = labeled_button(
+                    ui,
+                    Some(Icon::Check),
+                    "OK",
+                    vec2(70.0, 30.0),
+                    Some(color::info()),
+                    true,
+                )
+                .clicked()
+                    || enter;
+                let cancel = labeled_button(ui, None, "Cancelar", vec2(90.0, 30.0), None, true)
+                    .clicked()
+                    || esc;
+                if ok {
+                    let new = name.clone();
+                    match self.engine.playlist_rename(selected, &new) {
+                        Ok(()) => self.playlist_rename = None,
+                        Err(e) => self.toasts.error(format!("Renomear: {e}")),
+                    }
+                } else if cancel {
+                    self.playlist_rename = None;
+                }
+                return;
+            }
+            let label = |i: usize, name: &str| {
+                if status.playing == Some(i) {
+                    format!("{name}  · tocando")
+                } else {
+                    name.to_owned()
+                }
+            };
+            let mut pick = selected;
+            ComboBox::from_id_salt("playlist-escolhida")
+                .width(260.0)
+                .selected_text(
+                    RichText::new(label(
+                        selected,
+                        status.lists.get(selected).map_or("", String::as_str),
+                    ))
+                    .font(theme::forte(13.5)),
+                )
+                .show_ui(ui, |ui| {
+                    for (i, name) in status.lists.iter().enumerate() {
+                        ui.selectable_value(&mut pick, i, label(i, name));
+                    }
+                });
+            if pick != selected {
+                self.engine.playlist_select(pick);
+                self.playlist_sel = None;
+                self.playlist_confirm_delete = false;
+            }
+            if labeled_button(ui, Some(Icon::Plus), "Nova", size, None, true)
+                .on_hover_text("Cria uma PlayList vazia (depois dê o nome em Renomear)")
+                .clicked()
+            {
+                self.engine.playlist_add("");
+                self.playlist_sel = None;
+                self.playlist_rename = Some(String::new());
+            }
+            if labeled_button(ui, Some(Icon::TextT), "Renomear", size, None, true).clicked() {
+                self.playlist_rename = status.lists.get(selected).cloned();
+            }
+            if labeled_button(ui, Some(Icon::Copy), "Duplicar", size, None, true).clicked() {
+                self.engine.playlist_duplicate(selected);
+            }
+            let (text, fill) = if self.playlist_confirm_delete {
+                ("Confirmar", Some(color::program()))
+            } else {
+                ("Excluir", None)
+            };
+            if labeled_button(ui, Some(Icon::Trash), text, size, fill, true)
+                .on_hover_text("Exclui esta PlayList (clique de novo para confirmar)")
+                .clicked()
+            {
+                if self.playlist_confirm_delete {
+                    self.engine.playlist_remove(selected);
+                    self.playlist_sel = None;
+                    self.playlist_confirm_delete = false;
+                } else {
+                    self.playlist_confirm_delete = true;
+                }
+            }
+        });
+    }
+
     /// Cartão do alto: estado, item no ar, próximo e o tempo do item.
-    fn playlist_status_card(&self, ui: &mut Ui, status: &PlaylistStatus) {
+    fn playlist_status_card(&mut self, ui: &mut Ui, status: &PlaylistStatus) {
         kit::card(false).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -174,6 +281,32 @@ impl SintoniaApp {
                     None => (format!("{n} item(ns) na lista"), None),
                 };
                 ui.add(egui::Label::new(RichText::new(now).font(theme::forte(13.5))).truncate());
+                // Outra lista tocando: mostra qual e deixa parar daqui.
+                if let Some(p) = status.playing.filter(|p| *p != status.selected) {
+                    let name = status.lists.get(p).cloned().unwrap_or_default();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if labeled_button(
+                            ui,
+                            Some(Icon::Stop),
+                            "Parar",
+                            vec2(84.0, 26.0),
+                            None,
+                            true,
+                        )
+                        .on_hover_text("Parar a PlayList que está tocando")
+                        .clicked()
+                        {
+                            self.engine.playlist_stop();
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("Tocando agora: {name}"))
+                                    .color(color::preview()),
+                            )
+                            .truncate(),
+                        );
+                    });
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if let Some(r) = status.remaining {
                         ui.label(

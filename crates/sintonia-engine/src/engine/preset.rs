@@ -22,7 +22,7 @@ use sintonia_media::{CaptureInput, FileInput};
 
 use super::{Engine, EngineError, EngineResult, PreparedCapture};
 use crate::overlays::TitleEntry;
-use crate::playlist::{PlaylistItem, PlaylistOptions};
+use crate::playlist::{Playlist, PlaylistItem, PlaylistOptions};
 
 /// Quanto esperar a lista de dispositivos (e as fontes NDI da rede) aparecer.
 const DEVICE_WAIT: Duration = Duration::from_secs(8);
@@ -120,13 +120,13 @@ impl Engine {
         };
         let index_of = |id: Option<InputId>| id.and_then(|id| ids.iter().position(|i| *i == id));
         let mixer = self.inner.mixer.status();
-        let playlist = self.playlist();
-        let mut preset = Preset {
-            inputs,
-            preview: index_of(mixer.preview),
-            program: index_of(mixer.program),
-            playlist: PresetPlaylist {
-                items: playlist
+        let selected = self.playlist().selected;
+        let playlists = self
+            .playlists()
+            .into_iter()
+            .map(|list| PresetPlaylist {
+                name: list.name,
+                items: list
                     .items
                     .iter()
                     .filter_map(|it| {
@@ -138,10 +138,17 @@ impl Engine {
                         })
                     })
                     .collect(),
-                looping: playlist.options.looping,
-                clear_overlays: playlist.options.clear_overlays,
-                manual: playlist.options.manual,
-            },
+                looping: list.options.looping,
+                clear_overlays: list.options.clear_overlays,
+                manual: list.options.manual,
+            })
+            .collect();
+        let mut preset = Preset {
+            inputs,
+            preview: index_of(mixer.preview),
+            program: index_of(mixer.program),
+            playlists,
+            playlist_selected: selected,
             ..Preset::default()
         };
         preset.normalize();
@@ -253,8 +260,7 @@ impl Engine {
     }
 
     fn clear_production(&self) {
-        self.playlist_stop();
-        self.set_playlist_items(Vec::new());
+        self.set_playlists(Vec::new(), 0);
         let ids: Vec<InputId> = self
             .inner
             .inputs
@@ -365,26 +371,32 @@ impl Engine {
             self.set_preview(Some(preview));
         }
 
-        // PlayList (só os itens cujas entradas abriram).
-        let items: Vec<PlaylistItem> = preset
-            .playlist
-            .items
+        // PlayLists (só os itens cujas entradas abriram).
+        let lists: Vec<Playlist> = preset
+            .playlists
             .iter()
-            .filter_map(|it| {
-                Some(PlaylistItem {
-                    input: id_at(Some(it.input))?,
-                    duration_secs: it.duration_secs,
-                    transition: it.transition,
-                    from_start: it.from_start,
-                })
+            .map(|list| Playlist {
+                name: list.name.clone(),
+                items: list
+                    .items
+                    .iter()
+                    .filter_map(|it| {
+                        Some(PlaylistItem {
+                            input: id_at(Some(it.input))?,
+                            duration_secs: it.duration_secs,
+                            transition: it.transition,
+                            from_start: it.from_start,
+                        })
+                    })
+                    .collect(),
+                options: PlaylistOptions {
+                    looping: list.looping,
+                    clear_overlays: list.clear_overlays,
+                    manual: list.manual,
+                },
             })
             .collect();
-        self.set_playlist_items(items);
-        self.set_playlist_options(PlaylistOptions {
-            looping: preset.playlist.looping,
-            clear_overlays: preset.playlist.clear_overlays,
-            manual: preset.playlist.manual,
-        });
+        self.set_playlists(lists, preset.playlist_selected);
         Ok(problems)
     }
 

@@ -37,6 +37,12 @@ pub struct Preset {
     pub preview: Option<usize>,
     /// Posição da entrada no Output.
     pub program: Option<usize>,
+    /// As PlayLists, com os nomes que o operador deu.
+    pub playlists: Vec<PresetPlaylist>,
+    /// PlayList escolhida (posição em `playlists`).
+    pub playlist_selected: usize,
+    /// Formato antigo (uma PlayList só): lido e convertido em `playlists`.
+    #[serde(skip_serializing)]
     pub playlist: PresetPlaylist,
 }
 
@@ -47,6 +53,8 @@ impl Default for Preset {
             inputs: Vec::new(),
             preview: None,
             program: None,
+            playlists: Vec::new(),
+            playlist_selected: 0,
             playlist: PresetPlaylist::default(),
         }
     }
@@ -151,10 +159,11 @@ pub enum PresetAudio {
     Tom,
 }
 
-/// A PlayList salva.
+/// Uma PlayList salva.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresetPlaylist {
+    pub name: String,
     pub items: Vec<PresetPlaylistItem>,
     pub looping: bool,
     pub clear_overlays: bool,
@@ -225,7 +234,27 @@ impl Preset {
                 input.audio_from = None;
             }
         }
-        self.playlist.items.retain(|it| it.input < n);
+        // Arquivo antigo, com uma PlayList só.
+        let legacy = std::mem::take(&mut self.playlist);
+        if self.playlists.is_empty() && legacy != PresetPlaylist::default() {
+            self.playlists.push(PresetPlaylist {
+                name: if legacy.name.trim().is_empty() {
+                    "PlayList 1".into()
+                } else {
+                    legacy.name.clone()
+                },
+                ..legacy
+            });
+        }
+        for (i, list) in self.playlists.iter_mut().enumerate() {
+            list.items.retain(|it| it.input < n);
+            if list.name.trim().is_empty() {
+                list.name = format!("PlayList {}", i + 1);
+            }
+        }
+        self.playlist_selected = self
+            .playlist_selected
+            .min(self.playlists.len().saturating_sub(1));
     }
 }
 
@@ -310,16 +339,24 @@ mod tests {
             ],
             preview: Some(1),
             program: Some(0),
-            playlist: PresetPlaylist {
-                items: vec![PresetPlaylistItem {
-                    input: 1,
-                    duration_secs: 0.0,
-                    transition: TransitionConfig::new(TransitionKind::Fade, 500),
-                    from_start: true,
-                }],
-                looping: true,
-                ..PresetPlaylist::default()
-            },
+            playlists: vec![
+                PresetPlaylist {
+                    name: "Abertura".into(),
+                    items: vec![PresetPlaylistItem {
+                        input: 1,
+                        duration_secs: 0.0,
+                        transition: TransitionConfig::new(TransitionKind::Fade, 500),
+                        from_start: true,
+                    }],
+                    looping: true,
+                    ..PresetPlaylist::default()
+                },
+                PresetPlaylist {
+                    name: "Intervalo".into(),
+                    ..PresetPlaylist::default()
+                },
+            ],
+            playlist_selected: 1,
             ..Preset::default()
         }
     }
@@ -345,14 +382,48 @@ mod tests {
         p.preview = Some(9);
         p.inputs[1].audio_from = Some(1); // ela mesma
         p.inputs[2].audio_from = Some(1); // o microfone é fonte da câmera 1: sem encadear
-        p.playlist.items[0].input = 7;
+        p.playlists[0].items[0].input = 7;
+        p.playlist_selected = 5;
         p.normalize();
         assert_eq!(p.preview, None);
         assert_eq!(p.program, Some(0));
         assert_eq!(p.inputs[0].audio_from, Some(2));
         assert_eq!(p.inputs[1].audio_from, None);
         assert_eq!(p.inputs[2].audio_from, None);
-        assert!(p.playlist.items.is_empty());
+        assert!(p.playlists[0].items.is_empty());
+        assert_eq!(p.playlist_selected, 1);
+    }
+
+    #[test]
+    fn old_single_playlist_file_still_opens() {
+        let text = r#"
+version = 1
+
+[[inputs]]
+title = "VT"
+[inputs.source]
+tipo = "arquivo"
+path = "/vt.mp4"
+
+[playlist]
+looping = true
+[[playlist.items]]
+input = 0
+duration_secs = 5.0
+from_start = true
+[playlist.items.transition]
+kind = "Cut"
+duration_ms = 0
+"#;
+        let mut p: Preset = toml::from_str(text).expect("ler");
+        p.normalize();
+        assert_eq!(p.playlists.len(), 1);
+        assert_eq!(p.playlists[0].name, "PlayList 1");
+        assert!(p.playlists[0].looping);
+        assert_eq!(p.playlists[0].items.len(), 1);
+        // E não volta a gravar o campo antigo.
+        let out = toml::to_string_pretty(&p).expect("toml");
+        assert!(!out.contains("[playlist]"), "{out}");
     }
 
     #[test]

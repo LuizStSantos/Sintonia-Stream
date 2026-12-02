@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 816 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 830 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -61,7 +61,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
-| `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `PlaylistStatus` · `PlaylistState` · `new` · `status` |
+| `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `Playlist` · `PlaylistStatus` · `PlaylistState` · `new` |
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
 | `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `rule` · `input_on_air_turns_overlay_on_and_off` · `time_rule_fires_once_at_the_time_in_the_timezone` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
@@ -161,7 +161,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/panels/inputs.rs` | Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras | `inputs_area` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |
-| `src/panels/playlist.rs` | Janela PlayList (engrenagem ao lado do botão), como no vMix: entradas | `playlist_window` · `playlist_pick_valid` |
+| `src/panels/playlist.rs` | Janela PlayList (engrenagem ao lado do botão), como no vMix: várias listas | `playlist_window` · `playlist_pick_valid` |
 | `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
 | `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_preset` · `save_preset` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |

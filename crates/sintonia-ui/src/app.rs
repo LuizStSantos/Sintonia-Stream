@@ -55,6 +55,9 @@ pub struct SintoniaApp {
     pub(crate) playlist_sel: Option<usize>,
     pub(crate) playlist_pick: Option<InputId>,
     pub(crate) playlist_from_selected: bool,
+    /// Nome em edição da PlayList escolhida (Renomear) e confirmação de excluir.
+    pub(crate) playlist_rename: Option<String>,
+    pub(crate) playlist_confirm_delete: bool,
     /// Telas extras (tela cheia e MultiView).
     pub(crate) screens: crate::screens::Screens,
     /// Presets: janelas de arquivo, confirmação e avisos.
@@ -89,6 +92,8 @@ impl SintoniaApp {
             playlist_sel: None,
             playlist_pick: None,
             playlist_from_selected: false,
+            playlist_rename: None,
+            playlist_confirm_delete: false,
             screens: crate::screens::Screens::default(),
             presets: crate::presets::PresetUi::default(),
             automation: crate::automation::AutomationUi::default(),

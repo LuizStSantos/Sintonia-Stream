@@ -86,7 +86,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   gravação começa/para. *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
   transmissão, gravação, MultiCorder e Externa; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
-  voltar ao início; PlayList; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
+  voltar ao início; iniciar uma **PlayList pelo nome**, parar, próximo; Fade To Black. Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
   1 e tirar depois de 8 s. **Testar agora** executa a regra na hora; a chave geral liga
   e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são
@@ -102,11 +102,16 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   cru dela (sem transições, overlays nem volume), além da gravação normal; pode incluir
   o Output. Engrenagem ao lado do botão: entradas, formato, qualidade, encoder, pasta e
   novo arquivo a cada N minutos. Os arquivos levam data/hora, número e nome da entrada.
-- **PlayList** — entradas que vão ao Output **uma depois da outra**. Engrenagem:
-  entradas disponíveis → lista (seta ou duplo clique), tempo no ar de cada item (0 = a
-  duração do vídeo; imagem/câmera/título: 10 s), transição e "do início"; **Repetir**,
-  **Limpar overlays ao iniciar**, **Modo manual** e **Começar do item escolhido**;
-  Iniciar, Anterior, Próximo e Parar. O botão PlayList liga/desliga (verde tocando).
+- **PlayList** — entradas que vão ao Output **uma depois da outra**. Dá para ter
+  **várias PlayLists com os nomes que você quiser** (abertura, intervalo, encerramento…):
+  na engrenagem, escolha a lista no alto e use **Nova**, **Renomear**, **Duplicar** e
+  **Excluir**. Em cada lista: entradas disponíveis → lista (seta ou duplo clique), tempo
+  no ar de cada item (0 = a duração do vídeo; imagem/câmera/título: 10 s), transição e
+  "do início"; **Repetir**, **Limpar overlays ao iniciar**, **Modo manual** e **Começar do
+  item escolhido**; Iniciar, Anterior, Próximo e Parar. Iniciar outra lista troca a que
+  está tocando. O botão PlayList da barra de baixo inicia/para a lista escolhida e mostra
+  o nome da que toca. O preset salva todas as listas, e a automação pode iniciar uma
+  PlayList pelo nome.
 - **Tela cheia e MultiView** — o botão **Tela cheia** (no alto, à direita) manda o
   **Output**, o **Preview**, o **MultiView** ou uma entrada para outro monitor,
   projetor ou TV (seta: o que mostrar e em qual monitor; "numa janela" + duplo clique

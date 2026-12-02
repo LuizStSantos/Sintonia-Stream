@@ -101,6 +101,10 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
         looping: true,
         ..PlaylistOptions::default()
     });
+    // Segunda lista, com o nome que o operador deu; a primeira fica escolhida.
+    engine.playlist_add("Intervalo comercial");
+    engine.set_playlist_items(vec![PlaylistItem::new(title)]);
+    engine.playlist_select(0);
 
     save(&engine, &path);
     assert_eq!(engine.current_preset().as_deref(), Some(path.as_path()));
@@ -155,6 +159,10 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     assert_eq!(mixer.program, Some(cam));
     assert_eq!(mixer.preview, Some(file));
     let pl = engine.playlist();
+    assert_eq!(pl.lists, vec!["PlayList 1", "Intervalo comercial"]);
+    assert_eq!(pl.selected, 0);
+    assert_eq!(engine.playlists()[1].items.len(), 1);
+    assert_eq!(engine.playlists()[1].items[0].input, title);
     assert_eq!(pl.items.len(), 2);
     assert_eq!(pl.items[1].input, cam2);
     assert_eq!(pl.items[1].transition.kind, TransitionKind::Wipe);

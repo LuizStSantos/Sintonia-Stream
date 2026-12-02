@@ -207,13 +207,39 @@ impl SintoniaApp {
             self.playlist_open = true;
         }
         let current = self.snapshot.playlist_current;
-        let label = match current {
-            Some(i) => format!("PlayList {}", i + 1),
-            None => "PlayList".to_owned(),
+        let status = self.engine.playlist();
+        // Tocando: o nome da lista no botão (cortado se for longo).
+        let playing = status.playing.and_then(|p| status.lists.get(p).cloned());
+        let (label, tip) = match (&playing, current) {
+            (Some(name), Some(i)) => {
+                let short: String = if name.chars().count() > 12 {
+                    format!("{}…", name.chars().take(11).collect::<String>())
+                } else {
+                    name.clone()
+                };
+                (
+                    short,
+                    format!(
+                        "Tocando a PlayList {name} (item {}) — clique para parar",
+                        i + 1
+                    ),
+                )
+            }
+            _ => (
+                "PlayList".to_owned(),
+                format!(
+                    "Inicia a PlayList escolhida ({}); a engrenagem monta as listas",
+                    status
+                        .lists
+                        .get(status.selected)
+                        .cloned()
+                        .unwrap_or_default()
+                ),
+            ),
         };
         let fill = current.map(|_| color::preview());
         if labeled_button(ui, None, &label, vec2(110.0, h), fill, true)
-            .on_hover_text("Inicia/para a PlayList (a engrenagem monta a lista)")
+            .on_hover_text(tip)
             .clicked()
         {
             if current.is_none() && self.engine.playlist().items.is_empty() {

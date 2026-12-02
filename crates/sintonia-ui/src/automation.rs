@@ -248,6 +248,7 @@ impl SintoniaApp {
             .iter()
             .map(|i| i.title.clone())
             .collect();
+        let playlists = self.engine.playlist().lists;
         let selected = self.automation.selected;
         let mut delete = false;
         let mut test = None;
@@ -288,7 +289,7 @@ impl SintoniaApp {
                     ui.add_space(12.0);
                     section(ui, "FAÇA (EM ORDEM)");
                     ui.add_space(4.0);
-                    steps_editor(ui, &mut rule.steps, &inputs);
+                    steps_editor(ui, &mut rule.steps, &inputs, &playlists);
                 });
             if *rule != before {
                 changed = true;
@@ -560,7 +561,7 @@ fn time_editor(ui: &mut Ui, t: &mut TimeTrigger, rule_id: u32) {
         });
 }
 
-fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String]) {
+fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String], playlists: &[String]) {
     let n = steps.len();
     let mut remove = None;
     let mut swap = None;
@@ -609,7 +610,7 @@ fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String]) {
                     }
                 });
             });
-            action_params(ui, &mut step.action, inputs, i);
+            action_params(ui, &mut step.action, inputs, playlists, i);
         });
         ui.add_space(6.0);
     }
@@ -633,8 +634,16 @@ fn steps_editor(ui: &mut Ui, steps: &mut Vec<Step>, inputs: &[String]) {
     }
 }
 
-fn action_params(ui: &mut Ui, action: &mut Action, inputs: &[String], i: usize) {
-    let needs = action.input().is_some() || action.channel().is_some();
+fn action_params(
+    ui: &mut Ui,
+    action: &mut Action,
+    inputs: &[String],
+    playlists: &[String],
+    i: usize,
+) {
+    let needs = action.input().is_some()
+        || action.channel().is_some()
+        || matches!(action, Action::PlayListIniciar { .. });
     if !needs {
         return;
     }
@@ -674,6 +683,26 @@ fn action_params(ui: &mut Ui, action: &mut Action, inputs: &[String], i: usize) 
                         TakeMode::Botao(4),
                     ] {
                         ui.selectable_value(mode, m, label(m));
+                    }
+                });
+        }
+        Action::PlayListIniciar { name } => {
+            field_label(ui, "PlayList");
+            let missing = !name.is_empty() && !playlists.iter().any(|p| p == name);
+            let text = if name.is_empty() {
+                RichText::new("a que estiver escolhida")
+            } else if missing {
+                RichText::new(format!("{name} (não existe)")).color(color::warning())
+            } else {
+                RichText::new(name.as_str())
+            };
+            ComboBox::from_id_salt(("acao-playlist", i))
+                .width(240.0)
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(name, String::new(), "a que estiver escolhida");
+                    for p in playlists {
+                        ui.selectable_value(name, p.clone(), p);
                     }
                 });
         }

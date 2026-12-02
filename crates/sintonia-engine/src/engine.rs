@@ -26,7 +26,9 @@ use sintonia_output::{AudioMonitor, OutputConfig, OutputPipeline, OutputTarget};
 
 use crate::error::{EngineError, EngineResult};
 use crate::overlays::{Overlays, Pending, TitleEntry, TitleFields};
-use crate::playlist::{PlaylistItem, PlaylistOptions, PlaylistState, PlaylistStatus, item_time};
+use crate::playlist::{
+    Playlist, PlaylistItem, PlaylistOptions, PlaylistState, PlaylistStatus, item_time,
+};
 use crate::source::Source;
 
 mod automation;
@@ -714,34 +716,153 @@ impl Engine {
         self.inner.playlist.lock().status()
     }
 
-    /// Troca os itens (a janela da PlayList edita e manda a lista inteira).
+    /// Troca os itens da lista escolhida (a janela edita e manda a lista inteira).
     pub fn set_playlist_items(&self, items: Vec<PlaylistItem>) {
         let mut pl = self.inner.playlist.lock();
-        if let Some(cur) = pl.current {
+        if let Some(cur) = pl.current
+            && pl.playing == pl.selected
+        {
             // O item no ar continua no ar se ainda estiver na lista.
-            let on_air = pl.items.get(cur).map(|i| i.input);
+            let on_air = pl.selected().items.get(cur).map(|i| i.input);
             pl.current = on_air.and_then(|id| items.iter().position(|i| i.input == id));
         }
-        pl.items = items;
+        pl.selected_mut().items = items;
     }
 
     pub fn set_playlist_options(&self, options: PlaylistOptions) {
-        self.inner.playlist.lock().options = options;
+        self.inner.playlist.lock().selected_mut().options = options;
     }
 
-    /// Inicia a PlayList no item `from` (0 = o primeiro).
+    /// Inicia a lista escolhida no item `from` (0 = o primeiro). Se outra lista
+    /// estava tocando, ela para e esta assume.
     pub fn playlist_start(&self, from: usize) {
         let clear = {
-            let pl = self.inner.playlist.lock();
-            if pl.items.is_empty() {
+            let mut pl = self.inner.playlist.lock();
+            if pl.selected().items.is_empty() {
                 return;
             }
-            pl.options.clear_overlays
+            pl.current = None;
+            pl.playing = pl.selected;
+            pl.selected().options.clear_overlays
         };
         if clear {
             self.overlay_out_all();
         }
         self.inner.play_playlist_item(from);
+    }
+
+    /// Escolhe a lista `index` e a inicia do primeiro item (automação, atalhos).
+    pub fn playlist_start_named(&self, name: &str) -> EngineResult<()> {
+        let index = self.inner.playlist.lock().find(name).ok_or_else(|| {
+            EngineError::InvalidCapture(format!("PlayList \"{name}\" não existe"))
+        })?;
+        if self.inner.playlist.lock().lists[index].items.is_empty() {
+            return Err(EngineError::InvalidCapture(format!(
+                "a PlayList \"{name}\" está vazia"
+            )));
+        }
+        self.playlist_select(index);
+        self.playlist_start(0);
+        Ok(())
+    }
+
+    /// Escolhe a lista que a janela mostra e o Iniciar executa (não para a que toca).
+    pub fn playlist_select(&self, index: usize) {
+        let mut pl = self.inner.playlist.lock();
+        if index < pl.lists.len() {
+            pl.selected = index;
+        }
+    }
+
+    /// Cria uma lista vazia com o nome dado (ou "PlayList N") e a escolhe.
+    pub fn playlist_add(&self, name: &str) -> usize {
+        let mut pl = self.inner.playlist.lock();
+        let base = if name.trim().is_empty() {
+            "PlayList"
+        } else {
+            name.trim()
+        };
+        let name = pl.fresh_name(base);
+        pl.lists.push(Playlist::new(name));
+        pl.selected = pl.lists.len() - 1;
+        pl.selected
+    }
+
+    /// Copia a lista `index` ("Nome (cópia)") e escolhe a cópia.
+    pub fn playlist_duplicate(&self, index: usize) {
+        let mut pl = self.inner.playlist.lock();
+        let Some(mut copy) = pl.lists.get(index).cloned() else {
+            return;
+        };
+        copy.name = pl.fresh_name(&format!("{} (cópia)", copy.name));
+        pl.lists.insert(index + 1, copy);
+        if pl.current.is_some() && pl.playing > index {
+            pl.playing += 1;
+        }
+        pl.selected = index + 1;
+    }
+
+    /// Renomeia a lista `index` (nome vazio ou repetido é recusado).
+    pub fn playlist_rename(&self, index: usize, name: &str) -> EngineResult<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(EngineError::InvalidCapture(
+                "o nome não pode ficar vazio".into(),
+            ));
+        }
+        let mut pl = self.inner.playlist.lock();
+        if pl.find(name).is_some_and(|i| i != index) {
+            return Err(EngineError::InvalidCapture(format!(
+                "já existe uma PlayList \"{name}\""
+            )));
+        }
+        if let Some(l) = pl.lists.get_mut(index) {
+            l.name = name.to_owned();
+        }
+        Ok(())
+    }
+
+    /// Exclui a lista `index` (sempre fica pelo menos uma). Se ela tocava, para.
+    pub fn playlist_remove(&self, index: usize) {
+        let mut pl = self.inner.playlist.lock();
+        if index >= pl.lists.len() {
+            return;
+        }
+        if pl.current.is_some() {
+            if pl.playing == index {
+                pl.current = None;
+                pl.ends_at = None;
+            } else if pl.playing > index {
+                pl.playing -= 1;
+            }
+        }
+        pl.lists.remove(index);
+        if pl.lists.is_empty() {
+            pl.lists.push(Playlist::new("PlayList 1"));
+        }
+        if pl.selected >= index && pl.selected > 0 {
+            pl.selected -= 1;
+        }
+        pl.selected = pl.selected.min(pl.lists.len() - 1);
+    }
+
+    /// Todas as listas (para salvar no preset).
+    pub fn playlists(&self) -> Vec<Playlist> {
+        self.inner.playlist.lock().lists.clone()
+    }
+
+    /// Troca todas as listas (abrir preset). Para o que estiver tocando.
+    pub fn set_playlists(&self, lists: Vec<Playlist>, selected: usize) {
+        let mut pl = self.inner.playlist.lock();
+        pl.current = None;
+        pl.ends_at = None;
+        pl.lists = if lists.is_empty() {
+            vec![Playlist::new("PlayList 1")]
+        } else {
+            lists
+        };
+        pl.selected = selected.min(pl.lists.len() - 1);
+        pl.playing = pl.selected;
     }
 
     pub fn playlist_stop(&self) {
@@ -753,7 +874,8 @@ impl Engine {
     pub fn playlist_next(&self) {
         let next = {
             let pl = self.inner.playlist.lock();
-            pl.current.map_or(Some(0), |c| pl.next_index(c).or(Some(0)))
+            pl.current
+                .map_or(Some(0), |c| pl.playing().next_index(c).or(Some(0)))
         };
         if let Some(i) = next {
             self.inner.play_playlist_item(i);
@@ -763,7 +885,9 @@ impl Engine {
     pub fn playlist_prev(&self) {
         let prev = {
             let pl = self.inner.playlist.lock();
-            pl.current.and_then(|c| pl.prev_index(c)).or(Some(0))
+            pl.current
+                .and_then(|c| pl.playing().prev_index(c))
+                .or(Some(0))
         };
         if let Some(i) = prev {
             self.inner.play_playlist_item(i);
@@ -1320,11 +1444,17 @@ impl Engine {
         }
         {
             let mut pl = self.inner.playlist.lock();
-            let current_input = pl.current.and_then(|c| pl.items.get(c)).map(|i| i.input);
-            pl.items.retain(|i| i.input != id);
+            let current_input = pl
+                .current
+                .and_then(|c| pl.playing().items.get(c))
+                .map(|i| i.input);
+            for list in &mut pl.lists {
+                list.items.retain(|i| i.input != id);
+            }
+            let playing = pl.playing().items.clone();
             pl.current = current_input
                 .filter(|c| *c != id)
-                .and_then(|c| pl.items.iter().position(|i| i.input == c));
+                .and_then(|c| playing.iter().position(|i| i.input == c));
         }
         self.inner.mixer.remove_source(id);
         let removed = {
@@ -2175,7 +2305,15 @@ impl Inner {
 
     /// Põe o item `index` da PlayList no ar (com a transição dele).
     fn play_playlist_item(&self, index: usize) {
-        let Some(item) = self.playlist.lock().items.get(index).copied() else {
+        let item = {
+            let mut pl = self.playlist.lock();
+            // Nada tocando: começa a lista escolhida.
+            if pl.current.is_none() {
+                pl.playing = pl.selected;
+            }
+            pl.playing().items.get(index).copied()
+        };
+        let Some(item) = item else {
             return;
         };
         let info = {
@@ -2209,10 +2347,11 @@ impl Inner {
         let (current, item, ends_at, manual) = {
             let pl = self.playlist.lock();
             let Some(cur) = pl.current else { return };
-            let Some(item) = pl.items.get(cur).copied() else {
+            let list = pl.playing();
+            let Some(item) = list.items.get(cur).copied() else {
                 return;
             };
-            (cur, item, pl.ends_at, pl.options.manual)
+            (cur, item, pl.ends_at, list.options.manual)
         };
         if manual {
             return;
@@ -2232,7 +2371,7 @@ impl Inner {
         if !(ended || ends_at.is_some_and(|t| Instant::now() >= t)) {
             return;
         }
-        let next = self.playlist.lock().next_index(current);
+        let next = self.playlist.lock().playing().next_index(current);
         match next {
             Some(i) => self.play_playlist_item(i),
             None => {

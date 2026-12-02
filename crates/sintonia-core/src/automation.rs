@@ -491,7 +491,12 @@ pub enum Action {
     VoltarAoInicio {
         input: String,
     },
-    PlayListIniciar,
+    /// Escolhe a PlayList pelo nome e a inicia do primeiro item (nome vazio:
+    /// a que estiver escolhida).
+    PlayListIniciar {
+        #[serde(default)]
+        name: String,
+    },
     PlayListParar,
     PlayListProximo,
     /// Liga/desliga o Fade To Black.
@@ -541,7 +546,7 @@ impl Action {
             Self::Play { .. } => 13,
             Self::Pausar { .. } => 14,
             Self::VoltarAoInicio { .. } => 15,
-            Self::PlayListIniciar => 16,
+            Self::PlayListIniciar { .. } => 16,
             Self::PlayListParar => 17,
             Self::PlayListProximo => 18,
             Self::FadeToBlack => 19,
@@ -595,7 +600,9 @@ impl Action {
             13 => Self::Play { input },
             14 => Self::Pausar { input },
             15 => Self::VoltarAoInicio { input },
-            16 => Self::PlayListIniciar,
+            16 => Self::PlayListIniciar {
+                name: String::new(),
+            },
             17 => Self::PlayListParar,
             18 => Self::PlayListProximo,
             _ => Self::FadeToBlack,
@@ -621,6 +628,9 @@ impl Action {
             Self::Play { input } => format!("Play em {}", or_any(input)),
             Self::Pausar { input } => format!("Pausar {}", or_any(input)),
             Self::VoltarAoInicio { input } => format!("{} volta ao início", or_any(input)),
+            Self::PlayListIniciar { name } if !name.trim().is_empty() => {
+                format!("Iniciar a PlayList {name}")
+            }
             other => Self::KINDS[other.kind_index()].to_owned(),
         }
     }

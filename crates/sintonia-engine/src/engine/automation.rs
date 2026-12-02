@@ -438,9 +438,13 @@ impl Engine {
                 self.restart(input(name)?).map_err(|e| e.to_string())?;
                 Ok(format!("{name} no início"))
             }
-            Action::PlayListIniciar => {
+            Action::PlayListIniciar { name } if !name.trim().is_empty() => {
+                self.playlist_start_named(name).map_err(|e| e.to_string())?;
+                Ok(format!("PlayList {name} iniciada"))
+            }
+            Action::PlayListIniciar { .. } => {
                 if self.playlist().items.is_empty() {
-                    return Err("a PlayList está vazia".into());
+                    return Err("a PlayList escolhida está vazia".into());
                 }
                 self.playlist_start(0);
                 Ok("PlayList iniciada".into())

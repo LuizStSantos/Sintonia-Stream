@@ -63,42 +63,9 @@ impl SintoniaApp {
     }
 
     fn menus(&mut self, ui: &mut Ui) {
-        ui.menu_button("Arquivo", |ui| {
+        ui.menu_button("Presets", |ui| {
             menu_spacing(ui);
             self.preset_menu(ui);
-            ui.separator();
-            if MenuItem::new("Adicionar entrada…")
-                .icon(Icon::Plus)
-                .show(ui)
-                .clicked()
-            {
-                ui.close();
-                self.open_add_input();
-            }
-            if MenuItem::new("Abrir arquivos…")
-                .icon(Icon::Film)
-                .shortcut(command_shortcut("O"))
-                .show(ui)
-                .clicked()
-            {
-                ui.close();
-                self.pick_files();
-            }
-            if MenuItem::new("Abrir pasta de gravações")
-                .icon(Icon::Folder)
-                .show(ui)
-                .clicked()
-            {
-                ui.close();
-                let dir = self.engine.settings().recording.directory;
-                let _ = std::fs::create_dir_all(&dir);
-                crate::platform::open_folder(&dir);
-            }
-            ui.separator();
-            if MenuItem::new("Sair").icon(Icon::Close).show(ui).clicked() {
-                ui.close();
-                ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-            }
         });
         ui.menu_button("Configurações", |ui| {
             menu_spacing(ui);
@@ -149,7 +116,7 @@ impl SintoniaApp {
                 self.dialogs.last_add_tab = Some(crate::dialogs::AddTab::Titulo);
                 self.open_add_input();
             }
-            if MenuItem::new("Composer (modelos)…")
+            if MenuItem::new("Composer")
                 .icon(Icon::TextT)
                 .show(ui)
                 .clicked()
@@ -361,8 +328,8 @@ impl SintoniaApp {
                         ui.close();
                     }
                 };
-                place(ui, "Numa janela (duplo clique = tela cheia)", None);
-                place(ui, "Monitor 1 (principal)", Some(0));
+                place(ui, "Numa janela", None);
+                place(ui, "Monitor 1", Some(0));
                 place(ui, "Monitor 2", Some(1));
                 place(ui, "Monitor 3", Some(2));
             });

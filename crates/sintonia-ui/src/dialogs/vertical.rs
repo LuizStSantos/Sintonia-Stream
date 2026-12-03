@@ -252,11 +252,7 @@ impl VerticalDialog {
                 }
                 ui.end_row();
                 field_label(ui, "Gravação");
-                checkbox(
-                    ui,
-                    &mut self.draft.record,
-                    "Gravar também a vertical (2º arquivo “… vertical”)",
-                );
+                checkbox(ui, &mut self.draft.record, "Gravar vertical");
                 ui.end_row();
                 field_label(ui, "Tela");
                 checkbox(

@@ -238,11 +238,7 @@ impl RecordingDialog {
                     "Avisar quando o disco tiver menos de 20 GB livres",
                 );
                 ui.horizontal(|ui| {
-                    crate::widgets::checkbox(
-                        ui,
-                        &mut self.vertical_record,
-                        "Gravar também a vertical 9:16 (2º arquivo “… vertical”)",
-                    );
+                    crate::widgets::checkbox(ui, &mut self.vertical_record, "Gravar vertical");
                     if self.vertical_record && app.snapshot.vertical.is_none() {
                         ui.label(
                             RichText::new("— ligue a saída vertical em Configurações")

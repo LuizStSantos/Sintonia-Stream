@@ -9,7 +9,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 
 ## O que já faz (0.1)
 
-- **Presets (a base do dia)** — *Arquivo → Salvar preset* (`Ctrl+S`) grava a produção
+- **Presets (a base do dia)** — *Presets → Salvar preset* (`Ctrl+S`) grava a produção
   inteira num arquivo `.sintonia`: as entradas na ordem (VTs, imagens, áudios, câmeras,
   Blackmagic, NDI, streams, microfones, gerador e títulos com os textos), o nome, loop,
   volume, mudo e áudio automático de cada uma, o áudio compartilhado (câmera +
@@ -26,8 +26,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   gravação do preset só valem se existirem neste computador. O formato de vídeo do
   preset aberto ao iniciar já vale na hora; aberto depois, vale ao reiniciar. O preset
   em uso aparece no alto.
-- **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela ou use
-  **Abrir arquivos** (`Ctrl+O`). Cada entrada mostra miniatura ao vivo, número, tempo
+- **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela, use
+  **Adicionar Entrada** ou `Ctrl+O`. Cada entrada mostra miniatura ao vivo, número, tempo
   restante, estado e medidor de áudio; play/pause, voltar ao início, seek e loop.
 - **Câmeras e microfones ao vivo** — botão **Adicionar Entrada**, como no vMix:
   - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
@@ -167,7 +167,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Formato: Horizontal 16:9 ou Vertical 9:16** (ex.: YouTube deitado, Instagram e
   TikTok em pé); um clique em Transmitir põe todos no ar juntos e a lista mostra
   `16:9`/`9:16`. O monitor **Vertical 9:16** fica ao lado do Output (Exibir → Monitor
-  vertical), **Tela cheia → Vertical 9:16** manda para uma TV em pé e **Gravar também a
+  vertical), **Tela cheia → Vertical 9:16** manda para uma TV em pé e **Gravar
   vertical** cria o arquivo "… vertical.mp4" junto com a gravação. Na **automação**:
   ligar/desligar a vertical e trocar o modelo (vale na hora, mesmo no ar).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo

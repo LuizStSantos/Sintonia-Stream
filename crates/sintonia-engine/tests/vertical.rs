@@ -65,11 +65,16 @@ fn vertical_preview_and_recording_next_to_the_normal_one() -> anyhow::Result<()>
     s.vertical.record = true;
     let engine = Engine::new(s, None)?;
     let cam = bars(&engine)?;
+    // A câmera abre em segundo plano; com a suíte inteira rodando, pode demorar.
+    assert!(wait_until(Duration::from_secs(15), || engine
+        .inputs()
+        .iter()
+        .all(|i| i.has_video)));
     engine.cut_input(cam);
     assert!(engine.is_vertical_on());
 
     // Prévia em pé: fundo da marca em cima e embaixo, as barras no meio.
-    assert!(wait_until(Duration::from_secs(5), || engine
+    assert!(wait_until(Duration::from_secs(15), || engine
         .vertical_preview()
         .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN))));
     let (_, preview) = engine.vertical_preview().expect("prévia");

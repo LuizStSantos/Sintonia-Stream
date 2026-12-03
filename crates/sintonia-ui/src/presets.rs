@@ -51,7 +51,7 @@ impl SintoniaApp {
             .unwrap_or_default()
     }
 
-    /// Arquivo → Abrir preset… (Ctrl+Shift+O).
+    /// Presets → Abrir preset… (Ctrl+Shift+O).
     pub(crate) fn preset_open_dialog(&mut self) {
         let ctx = self.egui_ctx.clone();
         let start = Some(self.preset_dir());
@@ -59,7 +59,7 @@ impl SintoniaApp {
         self.presets.picking = Some(Pick::Open);
     }
 
-    /// Arquivo → Salvar preset (Ctrl+S): no preset em uso ou, sem ele, pergunta onde.
+    /// Presets → Salvar preset (Ctrl+S): no preset em uso ou, sem ele, pergunta onde.
     pub(crate) fn preset_save(&mut self) {
         match self.engine.current_preset() {
             Some(path) => self.engine.request_save_preset(&path),
@@ -67,7 +67,7 @@ impl SintoniaApp {
         }
     }
 
-    /// Arquivo → Salvar preset como… (Ctrl+Shift+S).
+    /// Presets → Salvar preset como… (Ctrl+Shift+S).
     pub(crate) fn preset_save_as(&mut self) {
         let ctx = self.egui_ctx.clone();
         let name = self
@@ -89,7 +89,7 @@ impl SintoniaApp {
         }
     }
 
-    /// Arquivo → Nova produção.
+    /// Presets → Nova produção.
     pub(crate) fn preset_new(&mut self) {
         if self.snapshot.inputs.is_empty() {
             self.engine.new_production();
@@ -98,7 +98,7 @@ impl SintoniaApp {
         }
     }
 
-    /// Itens de preset no menu Arquivo.
+    /// Itens de preset no menu Presets.
     pub(crate) fn preset_menu(&mut self, ui: &mut Ui) {
         let busy = self.engine.preset_progress().is_some();
         if MenuItem::new("Nova produção")
@@ -288,7 +288,7 @@ impl SintoniaApp {
             ui.label(
                 RichText::new(format!(
                     "As {n} entradas atuais serão fechadas. Salve antes se quiser guardá-las \
-                     (Arquivo → Salvar preset)."
+                     (Presets → Salvar preset)."
                 ))
                 .color(color::text_dim()),
             );

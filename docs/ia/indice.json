@@ -155,10 +155,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 17904,
+   "bytes": 17896,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "66f0af48617963c1778f83b15405a70e85d1ce4a272ca768a9615d8c2b87efe9",
+   "sha256": "c40b695a632fae15ea824f520ebbe3080b3add1ce7b9889ca61a9a54748271df",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -7218,10 +7218,10 @@
    ]
   },
   "crates/sintonia-engine/tests/vertical.rs": {
-   "bytes": 6847,
+   "bytes": 7057,
    "linguagem": "Rust",
    "resumo": "Saída vertical 9:16 de verdade: prévia, gravação \"… vertical\", destino 9:16",
-   "sha256": "171324de6bb7f86ed174024011d711ff278aeaa7d449ffc32bfa234fffc2aef1",
+   "sha256": "662386e813f10bd9b3ea61a22e9da740f818675418ddd7192b68bbeac545e331",
    "simbolos": [
     {
      "linha": 16,
@@ -7273,21 +7273,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 123,
+     "linha": 128,
      "nome": "rule",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 140,
+     "linha": 145,
      "nome": "automation_turns_the_vertical_on_off_and_changes_the_model",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 182,
+     "linha": 187,
      "nome": "a_vertical_destination_turns_the_vertical_on",
      "publico": false,
      "teste": false,
@@ -13598,10 +13598,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/recording.rs": {
-   "bytes": 12999,
+   "bytes": 12856,
    "linguagem": "Rust",
    "resumo": "Janela Gravação.",
-   "sha256": "934093374b724c8eb0f6c7fb55f4aaa00aae5f9552932eee19dca4084520f27c",
+   "sha256": "d2e7abdd9327b0f91d1f9eb33ec2e547307de486a6f200db44aef04a65b1fce6",
    "simbolos": [
     {
      "linha": 20,
@@ -13646,7 +13646,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 310,
+     "linha": 306,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -13711,51 +13711,51 @@
      "texto": "Avisar quando o disco tiver menos de 20 GB livres"
     },
     {
-     "linha": 244,
-     "texto": "Gravar também a vertical 9:16 (2º arquivo “… vertical”)"
+     "linha": 241,
+     "texto": "Gravar vertical"
     },
     {
-     "linha": 248,
+     "linha": 244,
      "texto": "— ligue a saída vertical em Configurações"
     },
     {
-     "linha": 257,
+     "linha": 253,
      "texto": "CAMADAS DE OVERLAY NA GRAVAÇÃO"
     },
     {
-     "linha": 262,
+     "linha": 258,
      "texto": "Camada {}"
     },
     {
-     "linha": 273,
+     "linha": 269,
      "texto": "Entra no arquivo — clique para gravar sem esta camada"
     },
     {
-     "linha": 275,
+     "linha": 271,
      "texto": "Fora do arquivo — clique para gravar com esta camada"
     },
     {
-     "linha": 316,
+     "linha": 312,
      "texto": "Livre no disco: {:.0} GB · cerca de {:.0} h nesta qualidade"
     },
     {
-     "linha": 320,
+     "linha": 316,
      "texto": "Espaço livre desconhecido"
     },
     {
-     "linha": 324,
+     "linha": 320,
      "texto": "Salvar"
     },
     {
-     "linha": 333,
+     "linha": 329,
      "texto": "Configurações de gravação salvas."
     },
     {
-     "linha": 336,
+     "linha": 332,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 339,
+     "linha": 335,
      "texto": "Cancelar"
     }
    ]
@@ -14594,10 +14594,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/vertical.rs": {
-   "bytes": 18060,
+   "bytes": 17938,
    "linguagem": "Rust",
    "resumo": "Janela \"Saída vertical (9:16)\": liga a vertical, escolhe o modelo (Recorte,",
-   "sha256": "ff8659947f1f8dcbdeb3f1762f9d2ece407fa63cbcec4f55a2764a50b7d6c0ea",
+   "sha256": "c68cc6cfcdd0ddd1de292a5cb9d431649d21bb8aae655f273099583c52dda1e4",
    "simbolos": [
     {
      "linha": 19,
@@ -14670,21 +14670,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 271,
+     "linha": 267,
      "nome": "adjustments",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 365,
+     "linha": 361,
      "nome": "footer",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 400,
+     "linha": 396,
      "nome": "model_card",
      "publico": false,
      "teste": false,
@@ -14761,87 +14761,87 @@
      "texto": "Gravação"
     },
     {
-     "linha": 258,
-     "texto": "Gravar também a vertical (2º arquivo “… vertical”)"
+     "linha": 255,
+     "texto": "Gravar vertical"
     },
     {
-     "linha": 261,
+     "linha": 257,
      "texto": "Tela"
     },
     {
-     "linha": 265,
+     "linha": 261,
      "texto": "Mostrar o monitor vertical ao lado do Output"
     },
     {
-     "linha": 279,
+     "linha": 275,
      "texto": "Posição do recorte"
     },
     {
-     "linha": 288,
+     "linha": 284,
      "texto": "Meio"
     },
     {
-     "linha": 296,
+     "linha": 292,
      "texto": "Desfoque do fundo"
     },
     {
-     "linha": 300,
+     "linha": 296,
      "texto": "Imagem de fundo"
     },
     {
-     "linha": 311,
+     "linha": 307,
      "texto": "nenhuma (usa a cor)"
     },
     {
-     "linha": 314,
+     "linha": 310,
      "texto": "Procurar…"
     },
     {
-     "linha": 315,
+     "linha": 311,
      "texto": "O ideal é uma arte em pé de 1080×1920 (PNG ou JPG)"
     },
     {
-     "linha": 320,
+     "linha": 316,
      "texto": "Tirar"
     },
     {
-     "linha": 325,
+     "linha": 321,
      "texto": "Cor (sem imagem)"
     },
     {
-     "linha": 329,
+     "linha": 325,
      "texto": "Escurecer o fundo"
     },
     {
-     "linha": 332,
+     "linha": 328,
      "texto": "Posição do vídeo"
     },
     {
-     "linha": 353,
+     "linha": 349,
      "texto": "Sem ajustes"
     },
     {
-     "linha": 356,
+     "linha": 352,
      "texto": "O vídeo inteiro preenche a tela em pé (rostos e letras ficam finos)."
     },
     {
-     "linha": 376,
+     "linha": 372,
      "texto": "Salvar"
     },
     {
-     "linha": 382,
+     "linha": 378,
      "texto": "Saída vertical salva."
     },
     {
-     "linha": 384,
+     "linha": 380,
      "texto": "Saída vertical desligada."
     },
     {
-     "linha": 388,
+     "linha": 384,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 391,
+     "linha": 387,
      "texto": "Cancelar"
     }
    ]
@@ -17659,10 +17659,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/menu_bar.rs": {
-   "bytes": 15211,
+   "bytes": 14023,
    "linguagem": "Rust",
    "resumo": "Barra superior: marca, menus e indicadores de \"no ar\".",
-   "sha256": "8ad002f1405e6048ef8d0e85e78833a01e3a975890a143d8d0424857308c1443",
+   "sha256": "5a2c1c05f6d7309e87d91e5f8b0811960c7fade43d87bbd72e3aa755ef0dea42",
    "simbolos": [
     {
      "linha": 15,
@@ -17693,21 +17693,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 268,
+     "linha": 235,
      "nome": "preset_chip",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 297,
+     "linha": 264,
      "nome": "fullscreen_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 372,
+     "linha": 339,
      "nome": "on_air_indicators",
      "publico": false,
      "teste": false,
@@ -17725,194 +17725,178 @@
     },
     {
      "linha": 66,
-     "texto": "Arquivo"
+     "texto": "Presets"
     },
     {
      "linha": 70,
-     "texto": "Adicionar entrada…"
-    },
-    {
-     "linha": 78,
-     "texto": "Abrir arquivos…"
-    },
-    {
-     "linha": 87,
-     "texto": "Abrir pasta de gravações"
-    },
-    {
-     "linha": 98,
-     "texto": "Sair"
-    },
-    {
-     "linha": 103,
      "texto": "Configurações"
     },
     {
-     "linha": 108,
+     "linha": 75,
      "texto": "Configurações gerais…"
     },
     {
-     "linha": 111,
+     "linha": 78,
      "texto": "Áudio e loudness…"
     },
     {
-     "linha": 112,
+     "linha": 79,
      "texto": "Transmissão…"
     },
     {
-     "linha": 113,
+     "linha": 80,
      "texto": "Gravação…"
     },
     {
-     "linha": 114,
+     "linha": 81,
      "texto": "Saída vertical (9:16)…"
     },
     {
-     "linha": 133,
+     "linha": 100,
      "texto": "Overlay"
     },
     {
-     "linha": 135,
+     "linha": 102,
      "texto": "Camadas de overlay…"
     },
     {
-     "linha": 143,
+     "linha": 110,
      "texto": "Adicionar título…"
     },
     {
-     "linha": 152,
-     "texto": "Composer (modelos)…"
+     "linha": 119,
+     "texto": "Composer"
     },
     {
-     "linha": 160,
+     "linha": 127,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 170,
+     "linha": 137,
      "texto": "Tirar todos os overlays do ar"
     },
     {
-     "linha": 179,
+     "linha": 146,
      "texto": "Exibir"
     },
     {
-     "linha": 181,
+     "linha": 148,
      "texto": "Mixer de áudio"
     },
     {
-     "linha": 182,
+     "linha": 149,
      "texto": "Mixer de áudio minimizado"
     },
     {
-     "linha": 183,
+     "linha": 150,
      "texto": "Loudness do master"
     },
     {
-     "linha": 188,
+     "linha": 155,
      "texto": "Tela cheia (Output em outro monitor)"
     },
     {
-     "linha": 190,
+     "linha": 157,
      "texto": "MultiView"
     },
     {
-     "linha": 193,
+     "linha": 160,
      "texto": "Monitor vertical (9:16)"
     },
     {
-     "linha": 197,
+     "linha": 164,
      "texto": "Ligue a saída vertical em Configurações → Saída vertical"
     },
     {
-     "linha": 204,
+     "linha": 171,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 208,
+     "linha": 175,
      "texto": "Tema claro"
     },
     {
-     "linha": 210,
+     "linha": 177,
      "texto": "Tela cheia"
     },
     {
-     "linha": 220,
+     "linha": 187,
      "texto": "Automação"
     },
     {
-     "linha": 222,
+     "linha": 189,
      "texto": "Regras de automação…"
     },
     {
-     "linha": 231,
+     "linha": 198,
      "texto": "Automação ligada"
     },
     {
-     "linha": 237,
+     "linha": 204,
      "texto": "Ajuda"
     },
     {
-     "linha": 239,
+     "linha": 206,
      "texto": "Atalhos de teclado"
     },
     {
-     "linha": 247,
+     "linha": 214,
      "texto": "Diagnóstico"
     },
     {
-     "linha": 256,
+     "linha": 223,
      "texto": "Sobre o Sintonia Stream"
     },
     {
-     "linha": 285,
+     "linha": 252,
      "texto": "Preset em uso: {path}\\n{} salva as mudanças nele"
     },
     {
-     "linha": 303,
+     "linha": 270,
      "texto": "O que mostrar e em qual tela"
     },
     {
-     "linha": 324,
+     "linha": 291,
      "texto": "Mostrar"
     },
     {
-     "linha": 336,
+     "linha": 303,
      "texto": "Output"
     },
     {
-     "linha": 337,
+     "linha": 304,
      "texto": "Preview"
     },
     {
-     "linha": 340,
+     "linha": 307,
      "texto": "Vertical 9:16"
     },
     {
-     "linha": 347,
+     "linha": 314,
      "texto": "Entrada {} · {}"
     },
     {
-     "linha": 353,
+     "linha": 320,
      "texto": "Onde"
     },
     {
-     "linha": 364,
-     "texto": "Numa janela (duplo clique = tela cheia)"
+     "linha": 331,
+     "texto": "Numa janela"
     },
     {
-     "linha": 365,
-     "texto": "Monitor 1 (principal)"
+     "linha": 332,
+     "texto": "Monitor 1"
     },
     {
-     "linha": 366,
+     "linha": 333,
      "texto": "Monitor 2"
     },
     {
-     "linha": 367,
+     "linha": 334,
      "texto": "Monitor 3"
     },
     {
-     "linha": 396,
+     "linha": 363,
      "texto": "AO VIVO"
     }
    ]
@@ -18745,7 +18729,7 @@
    "bytes": 14268,
    "linguagem": "Rust",
    "resumo": "Presets na interface (como o *Save/Open Preset* do vMix): itens do menu",
-   "sha256": "b7c567f3153f1ae45fdf97eadd99564eb0c1d0c3b1d51c1f50485e6eb50576c1",
+   "sha256": "3cbc61d19b80a541df5f00a9f4de2a2d6a093802c789606e539b763af263f765",
    "simbolos": [
     {
      "linha": 21,

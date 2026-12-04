@@ -50,7 +50,7 @@ jobs:
       publicar: ${{ steps.v.outputs.publicar }}
       sha: ${{ steps.v.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
@@ -87,7 +87,7 @@ jobs:
     env:
       GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.versao.outputs.sha }}
       - uses: dtolnay/rust-toolchain@master
@@ -175,7 +175,7 @@ jobs:
     needs: [versao, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.versao.outputs.sha }}
           fetch-depth: 0

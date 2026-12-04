@@ -70,7 +70,7 @@ jobs:
 
       - name: Cache do instalador do GStreamer
         if: runner.os != 'Linux'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../gst-cache
           key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}

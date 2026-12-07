@@ -68,6 +68,55 @@ struct Shared {
     /// O operador mandou tocar (e não pausou depois). Enquanto for verdade, um
     /// PAUSED momentâneo do pipeline (seek com flush, volta do loop) não é pausa.
     want_playing: AtomicBool,
+    /// Mark In / Mark Out em nanossegundos (`UNKNOWN` = sem marca).
+    mark_in_ns: AtomicU64,
+    mark_out_ns: AtomicU64,
+    /// Marcas definidas antes do preroll: vai para o Mark In quando ele terminar.
+    mark_pending: AtomicBool,
+}
+
+impl Shared {
+    fn mark(value: &AtomicU64) -> Option<u64> {
+        match value.load(Ordering::Relaxed) {
+            UNKNOWN => None,
+            ns => Some(ns),
+        }
+    }
+
+    fn mark_in(&self) -> Option<u64> {
+        Self::mark(&self.mark_in_ns)
+    }
+
+    fn mark_out(&self) -> Option<u64> {
+        Self::mark(&self.mark_out_ns)
+    }
+}
+
+/// Busca com flush para `position_ns`. Antes do Mark Out, o trecho para nele
+/// (o fim — EOS — chega na marca, e o loop volta ao Mark In); depois dele, toca
+/// até o fim do arquivo.
+fn seek_marked(
+    pipeline: &gst::Pipeline,
+    shared: &Shared,
+    position_ns: u64,
+    accurate: bool,
+) -> Result<(), gst::glib::BoolError> {
+    let stop = shared
+        .mark_out()
+        .filter(|out| *out > position_ns)
+        .map(gst::ClockTime::from_nseconds);
+    let mut flags = gst::SeekFlags::FLUSH;
+    if accurate {
+        flags |= gst::SeekFlags::ACCURATE;
+    }
+    pipeline.seek(
+        1.0,
+        flags,
+        gst::SeekType::Set,
+        Some(gst::ClockTime::from_nseconds(position_ns)),
+        gst::SeekType::Set,
+        stop,
+    )
 }
 
 /// Uma entrada de arquivo com seu próprio pipeline GStreamer.
@@ -128,6 +177,9 @@ impl FileInput {
             prerolled: AtomicBool::new(false),
             play_pending: AtomicBool::new(false),
             want_playing: AtomicBool::new(false),
+            mark_in_ns: AtomicU64::new(UNKNOWN),
+            mark_out_ns: AtomicU64::new(UNKNOWN),
+            mark_pending: AtomicBool::new(false),
         });
 
         let branches = Branches {
@@ -254,7 +306,57 @@ impl FileInput {
         }
     }
 
-    /// Inicia/retoma a reprodução. Se a mídia tinha terminado, recomeça do início.
+    /// Mark In e Mark Out (o trecho que toca).
+    pub fn marks(&self) -> (Option<Duration>, Option<Duration>) {
+        (
+            self.shared.mark_in().map(Duration::from_nanos),
+            self.shared.mark_out().map(Duration::from_nanos),
+        )
+    }
+
+    /// Define o trecho que toca: começa no Mark In e termina (ou volta, no loop)
+    /// no Mark Out. `None` tira a marca. Uma saída antes da entrada é ignorada.
+    /// Se a posição atual estiver fora do trecho, vai para o Mark In.
+    pub fn set_marks(&self, mark_in: Option<Duration>, mark_out: Option<Duration>) {
+        if self.kind == InputKind::Image {
+            return;
+        }
+        let ns = |d: Duration| u64::try_from(d.as_nanos()).unwrap_or(UNKNOWN - 1);
+        let mut mark_in = mark_in.map(ns).filter(|n| *n > 0);
+        let mut mark_out = mark_out.map(ns);
+        if let Some(d) = Shared::mark(&self.shared.duration_ns) {
+            mark_in = mark_in.filter(|n| *n < d);
+            mark_out = mark_out.filter(|n| *n < d);
+        }
+        if let (Some(i), Some(o)) = (mark_in, mark_out)
+            && o <= i
+        {
+            mark_out = None;
+        }
+        self.shared
+            .mark_in_ns
+            .store(mark_in.unwrap_or(UNKNOWN), Ordering::Relaxed);
+        self.shared
+            .mark_out_ns
+            .store(mark_out.unwrap_or(UNKNOWN), Ordering::Relaxed);
+        if !self.shared.prerolled.load(Ordering::Acquire) {
+            self.shared.mark_pending.store(true, Ordering::Release);
+            return;
+        }
+        // Reaplica o fim do trecho; fora dele, vai para o Mark In.
+        let pos = self.position().map_or(0, ns);
+        let start = mark_in.unwrap_or(0);
+        let inside = pos >= start && mark_out.is_none_or(|o| pos < o);
+        self.seek(Duration::from_nanos(if inside { pos } else { start }));
+    }
+
+    /// Início do trecho (Mark In, ou o começo do arquivo).
+    fn start_point(&self) -> Duration {
+        Duration::from_nanos(self.shared.mark_in().unwrap_or(0))
+    }
+
+    /// Inicia/retoma a reprodução. Se a mídia tinha terminado, recomeça do início
+    /// (do Mark In, se houver).
     pub fn play(&self) {
         if self.kind == InputKind::Image {
             return;
@@ -268,7 +370,7 @@ impl FileInput {
             return;
         }
         if matches!(self.state(), PlaybackState::Ended) {
-            self.seek(Duration::ZERO);
+            self.seek(self.start_point());
         }
         if let Err(e) = self.pipeline.set_state(gst::State::Playing) {
             tracing::warn!(id = %self.id, "falha ao tocar: {e}");
@@ -296,20 +398,16 @@ impl FileInput {
         }
     }
 
-    /// Volta ao início mantendo o estado atual (tocando/pausado).
+    /// Volta ao início (ou ao Mark In) mantendo o estado atual (tocando/pausado).
     pub fn restart(&self) {
-        self.seek(Duration::ZERO);
+        self.seek(self.start_point());
     }
 
     /// Busca para `position` (preciso, com flush).
     pub fn seek(&self, position: Duration) {
-        let target =
-            gst::ClockTime::from_nseconds(u64::try_from(position.as_nanos()).unwrap_or(u64::MAX));
+        let target = u64::try_from(position.as_nanos()).unwrap_or(UNKNOWN - 1);
         self.handle.audio.lock().clear();
-        match self
-            .pipeline
-            .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::ACCURATE, target)
-        {
+        match seek_marked(&self.pipeline, &self.shared, target, true) {
             Ok(()) => {
                 let mut st = self.shared.state.lock();
                 if matches!(*st, PlaybackState::Ended) {
@@ -348,6 +446,8 @@ impl FileInput {
             audio_from: None,
             audio_users: Vec::new(),
             collapsed: false,
+            mark_in: self.shared.mark_in().map(Duration::from_nanos),
+            mark_out: self.shared.mark_out().map(Duration::from_nanos),
         }
     }
 }
@@ -387,8 +487,10 @@ fn bus_loop(
             MessageView::Eos(_) => {
                 if shared.looping.load(Ordering::Relaxed) {
                     audio.lock().clear();
+                    // Volta ao Mark In (preciso) ou ao começo (o mais rápido).
+                    let start = shared.mark_in();
                     if let Err(e) =
-                        pipeline.seek_simple(gst::SeekFlags::FLUSH, gst::ClockTime::ZERO)
+                        seek_marked(&pipeline, shared, start.unwrap_or(0), start.is_some())
                     {
                         tracing::warn!(input = name, "falha ao reiniciar loop: {e}");
                     }
@@ -407,6 +509,12 @@ fn bus_loop(
                 }
                 if matches!(msg.view(), MessageView::AsyncDone(_)) {
                     shared.prerolled.store(true, Ordering::Release);
+                    if shared.mark_pending.swap(false, Ordering::AcqRel)
+                        && let Err(e) =
+                            seek_marked(&pipeline, shared, shared.mark_in().unwrap_or(0), true)
+                    {
+                        tracing::warn!(input = name, "falha ao ir para o Mark In: {e}");
+                    }
                     if shared.play_pending.swap(false, Ordering::AcqRel)
                         && let Err(e) = pipeline.set_state(gst::State::Playing)
                     {

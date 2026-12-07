@@ -217,6 +217,11 @@ pub struct PresetInput {
     pub audio_from: Option<usize>,
     /// Caixa recolhida na lista.
     pub collapsed: bool,
+    /// Mark In / Mark Out em segundos (vídeo e áudio).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark_in: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark_out: Option<f64>,
 }
 
 impl Default for PresetInput {
@@ -230,6 +235,8 @@ impl Default for PresetInput {
             follow_video: true,
             audio_from: None,
             collapsed: false,
+            mark_in: None,
+            mark_out: None,
         }
     }
 }
@@ -471,6 +478,8 @@ mod tests {
                     },
                     looping: true,
                     volume: 0.8,
+                    mark_in: Some(2.5),
+                    mark_out: Some(30.0),
                     ..PresetInput::default()
                 },
                 PresetInput {

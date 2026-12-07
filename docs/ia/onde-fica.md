@@ -12,8 +12,9 @@ relativos a `crates/sintonia-ui/src/`.
 | Montagem de tudo (ordem dos painéis, repintura, atalhos) | `app.rs` → `SintoniaApp::ui` | `Engine::snapshot` a cada quadro |
 | Barra superior: marca, menus Arquivo/Configurações/Overlay/Exibir/Ajuda, AO VIVO/REC | `panels/menu_bar.rs` → `menu_bar`, `menus`, `on_air_indicators` | itens de menu: `menu.rs` (`MenuItem`, `menu_toggle`) |
 | Monitores Preview e Output (cabeçalho com tally, imagem, medidor) | `panels/production.rs` → `production_area`, `monitor` | `widgets.rs` → `tally_header`, `paint_frame` |
-| Barra de mídia (voltar, play, loop, progresso, tempo) | `panels/production.rs` → `media_bar` | `widgets.rs` → `seek_bar`, `time_label`; `Engine::seek/toggle_play` |
-| Coluna de transições (modelo do vMix): Quick Play, Cut, 1–4 com seta ▾ (efeito e duração), FTB, T-bar | `panels/production.rs` → `transition_panel`, `transition_row` | `Engine::quick_play`, `Engine::transition_slot`; mixer: `sintonia-mixer/src/mixer.rs` (`transition`, `cut`, `set_tbar`, `toggle_fade_to_black`); efeitos em `sintonia-mixer/src/compose.rs` |
+| Barra de tempo do Preview/Output (decorrido / total / falta, linha do tempo com marcas, loop, Restart, play) | `panels/production.rs` → `media_bar` | `widgets.rs` → `timeline_bar`; `InputInfo::elapsed/play_length/remaining`; `Engine::seek/toggle_play/restart` |
+| Mark In / Mark Out (trecho que toca) | `panels/input_windows.rs` → `marks_editor` | `Engine::set_marks`; mídia: `file_input.rs` (`set_marks`, `seek_marked`, loop no `bus_loop`); preset: `PresetInput.mark_in/mark_out` |
+| Coluna de transições (modelo do vMix): Quick Play, Cut, 1–4 com seta ▾ (efeito e duração), FTB, OVERLAY 1–4, T-bar | `panels/production.rs` → `transition_panel`, `transition_row`, `overlay_buttons` (`Engine::overlay_out` / `overlay_toggle_input`) | `Engine::quick_play`, `Engine::transition_slot`; mixer: `sintonia-mixer/src/mixer.rs` (`transition`, `cut`, `set_tbar`, `toggle_fade_to_black`); efeitos em `sintonia-mixer/src/compose.rs` |
 | Caixas das entradas (número, nome, miniatura, 2 fileiras de botões) | `panels/inputs.rs` → `inputs_area`, `input_box`, `action_row` (Fechar/Quick Play/Cut/Loop), `layer_row` (1–4/Áudio/monitor/engrenagem), `tile_button` | `Engine::inputs`, `Engine::input_thumbnail` |
 | Botões 1–4 da entrada (overlay: clique = Output, botão direito = só Preview) | `panels/inputs.rs` → `layer_row` | `Engine::overlay_toggle_input`, `Engine::overlay_preview_toggle`; mixer: `overlay_toggle`, `overlay_preview_toggle`, efeitos em `compose::overlay_effect` |
 | Propriedades da entrada (engrenagem) e janela de monitor da entrada | `panels/input_windows.rs` → `input_props_window`, `input_monitor_windows` | `Engine::input_frame` (quadro cheio do monitor) |
@@ -71,7 +72,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Recurso | Onde |
 |---|---|
 | Fachada usada pela UI (tudo passa por aqui) | `crates/sintonia-engine/src/engine.rs` (`Engine`) |
-| Entradas de arquivo (vídeo, imagem, áudio, loop, seek) | `crates/sintonia-media/src/file_input.rs` |
+| Entradas de arquivo (vídeo, imagem, áudio, loop, seek, Mark In/Out) | `crates/sintonia-media/src/file_input.rs` |
 | Entradas ao vivo (câmera, Blackmagic, NDI, stream SRT/RTMP/RTSP/HLS/UDP, microfone, gerador; reconexão) | `crates/sintonia-media/src/capture.rs` (`LiveVideo`) |
 | Validação de endereços de stream | `crates/sintonia-core/src/capture.rs` (`validate_stream_url`) |
 | Lista de dispositivos (DeviceMonitor, duplicatas entre APIs) | `crates/sintonia-media/src/devices.rs` |

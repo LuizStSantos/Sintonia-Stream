@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 916 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 929 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -92,7 +92,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_test_image` |
 | `src/util.rs` | Utilitários GStreamer internos. | `make` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `sample_to_f32` · `pad_media_type` |
 | `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
-| `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `image_input_shows_frame` · `missing_file_is_reported` |
+| `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `marks_play_only_the_chosen_part` · `image_input_shows_frame` |
 
 ## `crates/sintonia-mixer/` — Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix.
 

@@ -852,10 +852,9 @@ impl SintoniaApp {
             );
         }
         // Tempo restante (canto inferior direito), como nos switchers.
-        if let (Some(pos), Some(dur)) = (info.position, info.duration)
+        if let Some(remaining) = info.remaining()
             && info.kind.has_timeline()
         {
-            let remaining = dur.saturating_sub(pos);
             let text = format!("-{}", format_hms(remaining));
             let galley = painter.layout_no_wrap(text, FontId::monospace(11.0), color::on_color());
             let r = Rect::from_min_size(

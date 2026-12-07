@@ -128,6 +128,8 @@ impl TitleEntry {
             audio_from: None,
             audio_users: Vec::new(),
             collapsed: false,
+            mark_in: None,
+            mark_out: None,
         }
     }
 

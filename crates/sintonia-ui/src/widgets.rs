@@ -7,7 +7,6 @@ use egui::{
     Vec2, pos2, vec2,
 };
 use sintonia_engine::core::audio::linear_to_db;
-use sintonia_engine::core::time::format_hms_cs;
 
 use crate::icons::Icon;
 use crate::theme::color;
@@ -417,26 +416,28 @@ pub(crate) fn tbar(ui: &mut Ui, value: &mut f32, size: Vec2) -> Response {
     response.on_hover_text("T-bar: arraste para baixo para fazer a transição manualmente")
 }
 
-/// Barra de progresso/seek de mídia. Retorna a nova posição quando o
-/// usuário clica ou solta o arraste.
-pub(crate) fn seek_bar(
+/// Linha do tempo do Preview/Output (modelo do vMix): trilho com marcas de
+/// tempo, a parte já tocada em vermelho, o puxador e as marcas de entrada
+/// (verde) e saída (vermelha) do trecho. Devolve a posição pedida ao clicar ou
+/// soltar o puxador.
+pub(crate) fn timeline_bar(
     ui: &mut Ui,
     id_salt: impl egui::AsIdSalt,
     position: Option<Duration>,
     duration: Option<Duration>,
-    width: f32,
+    marks: (Option<Duration>, Option<Duration>),
+    size: Vec2,
 ) -> Option<Duration> {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 16.0), Sense::click_and_drag());
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let id = ui.scope_id().with(id_salt);
     let total = duration.filter(|d| !d.is_zero());
-    let mut frac = match (position, total) {
-        (Some(p), Some(t)) => (p.as_secs_f32() / t.as_secs_f32()).clamp(0.0, 1.0),
-        _ => 0.0,
-    };
-
+    let frac_of =
+        |d: Duration| total.map_or(0.0, |t| (d.as_secs_f32() / t.as_secs_f32()).clamp(0.0, 1.0));
+    let mut frac = position.map_or(0.0, frac_of);
+    let inner = rect.shrink2(vec2(6.0, 0.0));
     let pointer_frac = response
         .interact_pointer_pos()
-        .map(|p| ((p.x - rect.min.x) / rect.width()).clamp(0.0, 1.0));
+        .map(|p| ((p.x - inner.min.x) / inner.width()).clamp(0.0, 1.0));
     let mut request = None;
     if total.is_some() {
         if response.dragged() {
@@ -455,53 +456,56 @@ pub(crate) fn seek_bar(
         }
     }
 
-    let painter = ui.painter_at(rect);
-    let track = Rect::from_center_size(rect.center(), vec2(rect.width(), 6.0));
-    painter.rect_filled(track, CornerRadius::same(3), color::well());
+    let painter = ui.painter_at(rect.expand(1.0));
+    let cy = rect.center().y;
+    // Marcas de tempo: espaçadas por um passo "redondo" (1 s, 5 s, 1 min…).
+    if let Some(t) = total {
+        let secs = t.as_secs_f32();
+        let step = [
+            1.0f32, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0,
+        ]
+        .into_iter()
+        .find(|s| inner.width() / (secs / s) >= 7.0)
+        .unwrap_or(3600.0);
+        let mut k = 0u32;
+        while (k as f32) * step <= secs {
+            let x = inner.min.x + inner.width() * (k as f32 * step / secs);
+            let major = k.is_multiple_of(5);
+            let h = if major { 5.0 } else { 3.0 };
+            painter.line_segment(
+                [pos2(x, cy - 5.0 - h), pos2(x, cy - 5.0)],
+                Stroke::new(1.0, color::text_faint()),
+            );
+            k += 1;
+        }
+    }
+    let track = Rect::from_min_max(pos2(inner.min.x, cy - 2.5), pos2(inner.max.x, cy + 2.5));
+    painter.rect_filled(track, CornerRadius::same(2), color::well());
     painter.rect_filled(
         Rect::from_min_max(
             track.min,
             pos2(track.min.x + track.width() * frac, track.max.y),
         ),
-        CornerRadius::same(3),
+        CornerRadius::same(2),
         color::program(),
     );
-    let knob = Pos2::new(track.min.x + track.width() * frac, track.center().y);
-    painter.circle_filled(knob, 6.0, color::program());
-    painter.rect_stroke(
-        track,
-        CornerRadius::same(3),
-        Stroke::new(1.0, color::border()),
-        StrokeKind::Outside,
-    );
-
-    request.and_then(|f| total.map(|t| t.mul_f32(f)))
-}
-
-/// Versão curta para monitores estreitos: "00:12 / 01:00" (ou com horas).
-pub(crate) fn short_time_label(position: Option<Duration>, duration: Option<Duration>) -> String {
-    let fmt = |d: Duration| {
-        let s = d.as_secs();
-        if s >= 3600 {
-            format!("{}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60)
-        } else {
-            format!("{:02}:{:02}", s / 60, s % 60)
+    // Trecho marcado (Mark In / Mark Out).
+    for (mark, tone) in [(marks.0, color::preview()), (marks.1, color::program())] {
+        if let Some(m) = mark {
+            let x = track.min.x + track.width() * frac_of(m);
+            painter.circle_filled(pos2(x, cy + 8.0), 3.0, tone);
         }
-    };
-    match (position, duration) {
-        (Some(p), Some(d)) => format!("{} / {}", fmt(p), fmt(d)),
-        (Some(p), None) => fmt(p),
-        _ => "--:--".to_owned(),
     }
-}
-
-/// Texto "00:00:12.34 / 00:01:00.00" (ou "--" sem duração).
-pub(crate) fn time_label(position: Option<Duration>, duration: Option<Duration>) -> String {
-    match (position, duration) {
-        (Some(p), Some(d)) => format!("{} / {}", format_hms_cs(p), format_hms_cs(d)),
-        (Some(p), None) => format_hms_cs(p),
-        _ => "--:--:--.--".to_owned(),
-    }
+    let x = track.min.x + track.width() * frac;
+    let knob = Rect::from_center_size(pos2(x, cy), vec2(9.0, 16.0));
+    painter.rect_filled(knob, CornerRadius::same(2), color::text());
+    painter.rect_stroke(
+        knob,
+        CornerRadius::same(2),
+        Stroke::new(1.0, color::bg()),
+        StrokeKind::Inside,
+    );
+    request.and_then(|f| total.map(|t| t.mul_f32(f)))
 }
 
 /// Pinta uma textura preenchendo `rect` mantendo a proporção (letterbox).

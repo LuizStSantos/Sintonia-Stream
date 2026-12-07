@@ -90,6 +90,86 @@ fn looping_clip_keeps_playing() -> anyhow::Result<()> {
 }
 
 #[test]
+fn marks_play_only_the_chosen_part() -> anyhow::Result<()> {
+    let dir = temp_dir("marcas");
+    let clip = dir.join("marcas.mkv");
+    testing::write_test_clip(&clip, Duration::from_millis(3000), 320, 180)?;
+    let input = FileInput::open(&clip, FORMAT)?;
+    // Marcas antes do pré-carregamento (como ao abrir um preset).
+    let (mark_in, mark_out) = (Duration::from_millis(1000), Duration::from_millis(1800));
+    input.set_marks(Some(mark_in), Some(mark_out));
+    assert_eq!(input.marks(), (Some(mark_in), Some(mark_out)));
+    let near = |d: Option<Duration>, target: Duration, slack_ms: u128| {
+        d.is_some_and(|d| d.as_millis().abs_diff(target.as_millis()) <= slack_ms)
+    };
+    assert!(
+        wait_until(Duration::from_secs(5), || near(
+            input.position(),
+            mark_in,
+            80
+        )),
+        "{:?}",
+        input.position()
+    );
+    let info = input.info(1);
+    assert_eq!(
+        (info.mark_in, info.mark_out),
+        (Some(mark_in), Some(mark_out))
+    );
+    assert_eq!(info.play_length(), Some(Duration::from_millis(800)));
+
+    // Toca só o trecho: termina no Mark Out, bem antes do fim do arquivo.
+    let started = Instant::now();
+    input.play();
+    assert!(wait_until(Duration::from_secs(5), || input.state()
+        == PlaybackState::Ended));
+    assert!(
+        started.elapsed() < Duration::from_millis(1900),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(
+        near(input.position(), mark_out, 150),
+        "{:?}",
+        input.position()
+    );
+
+    // Play depois do fim volta ao Mark In; no loop, fica dentro do trecho.
+    input.set_looping(true);
+    input.play();
+    assert!(wait_until(Duration::from_secs(3), || input.state()
+        == PlaybackState::Playing));
+    let deadline = Instant::now() + Duration::from_millis(1600);
+    while Instant::now() < deadline {
+        if let Some(p) = input.position() {
+            assert!(
+                p >= mark_in.saturating_sub(Duration::from_millis(100))
+                    && p <= mark_out + Duration::from_millis(150),
+                "{p:?}"
+            );
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    assert_eq!(input.state(), PlaybackState::Playing);
+
+    // Sem marcas, o arquivo inteiro volta.
+    input.set_marks(None, None);
+    assert_eq!(input.marks(), (None, None));
+    input.set_looping(false);
+    input.seek(Duration::from_millis(2500));
+    assert!(wait_until(Duration::from_secs(5), || input.state()
+        == PlaybackState::Ended));
+    assert!(
+        near(input.position(), Duration::from_millis(3000), 150),
+        "{:?}",
+        input.position()
+    );
+    drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
 fn image_input_shows_frame() -> anyhow::Result<()> {
     let dir = temp_dir("image");
     let image = dir.join("logo.png");

@@ -1,8 +1,8 @@
 //! Área de produção: monitor de Preview, painel de transições e monitor de Output.
 
 use egui::{
-    Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, RichText, Sense, Stroke, StrokeKind,
-    Ui, pos2, vec2,
+    Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
+    vec2,
 };
 use sintonia_engine::core::state::PlaybackState;
 use sintonia_engine::core::{InputId, TransitionKind};
@@ -11,14 +11,15 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::color;
 use crate::widgets::{
-    icon_button, icon_label, paint_frame, paint_vertical_meter, seek_bar, short_time_label,
-    switcher_button, tally_header, tbar, time_label,
+    icon_button, paint_frame, paint_vertical_meter, switcher_button, tally_header, tbar,
+    timeline_bar,
 };
 
 const CENTER_WIDTH: f32 = 168.0;
 /// Cabeçalho do monitor (rótulo + faixa de tally de 3 px com folga para o texto).
 const HEADER_H: f32 = 30.0;
-const MEDIA_BAR_H: f32 = 30.0;
+/// Barra embaixo do Preview/Output: tempo grande em cima, linha do tempo embaixo.
+const MEDIA_BAR_H: f32 = 54.0;
 const METER_W: f32 = 22.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -341,104 +342,144 @@ impl SintoniaApp {
         let (rect, _) = ui.allocate_exact_size(vec2(width, MEDIA_BAR_H), Sense::hover());
         ui.painter()
             .rect_filled(rect, CornerRadius::ZERO, color::panel());
-        let inner = rect.shrink2(vec2(4.0, 4.0));
+        let painter = ui.painter_at(rect);
+        let Some(info) = info else {
+            painter.text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "Nenhuma entrada",
+                egui::FontId::proportional(12.0),
+                color::text_dim(),
+            );
+            return;
+        };
+        if !info.kind.has_timeline() {
+            // Imagem e fontes ao vivo: sem play/pause nem linha do tempo.
+            let text = match (&info.device, &info.state) {
+                (_, PlaybackState::Error(e)) if info.kind.is_live() => {
+                    format!("{} — {e} · reconectando…", info.title)
+                }
+                (Some(device), _) => format!("Ao vivo — {device}"),
+                (None, _) if info.kind.is_live() => format!("Ao vivo — {}", info.title),
+                (None, _) => format!("{} — {}", info.kind.label(), info.title),
+            };
+            crate::icons::kind_icon(info.kind).paint(
+                &painter,
+                Rect::from_center_size(pos2(rect.min.x + 16.0, rect.center().y), vec2(16.0, 16.0)),
+                color::text_dim(),
+            );
+            crate::widgets::paint_fit_text(
+                &painter,
+                pos2(rect.min.x + 30.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                text,
+                egui::FontId::proportional(12.0),
+                color::text_dim(),
+                rect.width() - 40.0,
+            );
+            return;
+        }
+
+        // Linha de cima: decorrido / total / restante do trecho (Mark In → Mark
+        // Out); o restante fica âmbar nos últimos 10 s.
+        let total = info.play_length();
+        let remaining = info.remaining();
+        let font = egui::FontId::monospace(15.0);
+        let mut job = egui::text::LayoutJob::default();
+        let fmt = |d: Option<std::time::Duration>| {
+            d.map_or_else(
+                || "--:--:--".to_owned(),
+                sintonia_engine::core::time::format_hms,
+            )
+        };
+        let sep = egui::TextFormat::simple(font.clone(), color::text_faint());
+        job.append(
+            &fmt(info.elapsed()),
+            0.0,
+            egui::TextFormat::simple(font.clone(), color::text()),
+        );
+        job.append("  /  ", 0.0, sep.clone());
+        job.append(
+            &fmt(total),
+            0.0,
+            egui::TextFormat::simple(font.clone(), color::text_dim()),
+        );
+        job.append("  /  ", 0.0, sep);
+        let ending = remaining.is_some_and(|r| r <= std::time::Duration::from_secs(10))
+            && info.state == PlaybackState::Playing;
+        job.append(
+            &fmt(remaining),
+            0.0,
+            egui::TextFormat::simple(
+                font,
+                if ending {
+                    color::warning()
+                } else {
+                    color::text()
+                },
+            ),
+        );
+        let galley = painter.layout_job(job);
+        let top = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 26.0));
+        painter.galley(
+            pos2(
+                top.center().x - galley.size().x / 2.0,
+                top.center().y - galley.size().y / 2.0 + 1.0,
+            ),
+            galley,
+            color::text(),
+        );
+
+        // Linha de baixo: loop · linha do tempo · Restart · Play/Pausa.
+        let bottom = Rect::from_min_max(
+            pos2(rect.min.x + 4.0, rect.min.y + 27.0),
+            rect.max - vec2(4.0, 3.0),
+        );
         let mut child = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(inner)
+                .max_rect(bottom)
                 .layout(Layout::left_to_right(Align::Center)),
         );
-        child.set_clip_rect(inner);
-        {
-            let ui = &mut child;
-            ui.spacing_mut().item_spacing.x = 3.0;
-            let Some(info) = info else {
-                ui.label(
-                    RichText::new("Nenhuma entrada")
-                        .color(color::text_dim())
-                        .small(),
-                );
-                return;
-            };
-            if !info.kind.has_timeline() {
-                // Imagem e fontes ao vivo: sem play/pause nem linha do tempo.
-                icon_label(
-                    ui,
-                    crate::icons::kind_icon(info.kind),
-                    16.0,
-                    color::text_dim(),
-                );
-                let text = match (&info.device, &info.state) {
-                    (_, PlaybackState::Error(e)) if info.kind.is_live() => {
-                        format!("{} — {e} · reconectando…", info.title)
-                    }
-                    (Some(device), _) => format!("Ao vivo — {device}"),
-                    (None, _) if info.kind.is_live() => format!("Ao vivo — {}", info.title),
-                    (None, _) => format!("{} — {}", info.kind.label(), info.title),
-                };
-                ui.add(
-                    egui::Label::new(RichText::new(text).color(color::text_dim()).small())
-                        .truncate(),
-                );
-                return;
-            }
-            if icon_button(ui, Icon::SkipBack, "Voltar ao início", None).clicked() {
-                let _ = self.engine.restart(info.id);
-            }
-            let playing = info.state == PlaybackState::Playing;
-            let (icon, tip) = if playing {
-                (Icon::Pause, "Pausar")
-            } else {
-                (Icon::Play, "Tocar")
-            };
-            if icon_button(
-                ui,
-                icon,
-                tip,
-                playing.then_some(color::preview().gamma_multiply(0.7)),
-            )
+        child.set_clip_rect(bottom);
+        let ui = &mut child;
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let loop_fill = info.looping.then_some(color::accent().gamma_multiply(0.8));
+        if icon_button(ui, Icon::Loop, "Repetir (loop)", loop_fill).clicked() {
+            let _ = self.engine.set_looping(info.id, !info.looping);
+        }
+        let buttons_w = 64.0 + 26.0 + 8.0;
+        let bar_w = (ui.available_width() - buttons_w).max(40.0);
+        if let Some(to) = timeline_bar(
+            ui,
+            ("linha-do-tempo", info.id.raw()),
+            info.position,
+            info.duration,
+            (info.mark_in, info.mark_out),
+            vec2(bar_w, 22.0),
+        ) {
+            let _ = self.engine.seek(info.id, to);
+        }
+        if crate::widgets::labeled_button(ui, None, "Restart", vec2(64.0, 22.0), None, true)
+            .on_hover_text("Voltar ao início")
             .clicked()
-            {
-                let _ = self.engine.toggle_play(info.id);
-            }
-            let loop_fill = info.looping.then_some(color::accent().gamma_multiply(0.8));
-            if icon_button(ui, Icon::Loop, "Repetir (loop)", loop_fill).clicked() {
-                let _ = self.engine.set_looping(info.id, !info.looping);
-            }
-            // O tempo é medido primeiro e a barra usa só o que sobra: nunca vaza da caixa.
-            let font = egui::FontId::monospace(11.0);
-            let min_bar = 60.0;
-            let measure = |text: &str| {
-                ui.painter()
-                    .layout_no_wrap(text.to_owned(), font.clone(), color::text_dim())
-                    .size()
-                    .x
-            };
-            let full = time_label(info.position, info.duration);
-            let short = short_time_label(info.position, info.duration);
-            // Folga fixa entre a barra e o tempo (a bolinha no fim não encosta no texto).
-            const GAP: f32 = 10.0;
-            let room = ui.available_width() - 12.0 - GAP;
-            let text = if measure(&full) + min_bar <= room {
-                full
-            } else {
-                short
-            };
-            let text_w = measure(&text);
-            let bar_w = (room - text_w).max(20.0);
-            if let Some(pos) = seek_bar(
-                ui,
-                ("seek", info.id.raw()),
-                info.position,
-                info.duration,
-                bar_w,
-            ) {
-                let _ = self.engine.seek(info.id, pos);
-            }
-            ui.add_space(GAP);
-            ui.add(
-                egui::Label::new(RichText::new(text).font(font).color(color::text_dim()))
-                    .wrap_mode(egui::TextWrapMode::Truncate),
-            );
+        {
+            let _ = self.engine.restart(info.id);
+        }
+        let playing = info.state == PlaybackState::Playing;
+        let (icon, tip) = if playing {
+            (Icon::Pause, "Pausar")
+        } else {
+            (Icon::Play, "Tocar")
+        };
+        if icon_button(
+            ui,
+            icon,
+            tip,
+            playing.then_some(color::preview().gamma_multiply(0.7)),
+        )
+        .clicked()
+        {
+            let _ = self.engine.toggle_play(info.id);
         }
     }
 
@@ -505,6 +546,11 @@ impl SintoniaApp {
                     self.engine.toggle_fade_to_black();
                 }
 
+                // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
+                // livre, põe a entrada do Preview naquela camada.
+                ui.add_space(gap + 2.0);
+                self.overlay_buttons(ui, w, row_h - 2.0);
+
                 // T-bar com toda a altura que sobrou, como no vMix.
                 ui.add_space(gap + 2.0);
                 let status_h = 16.0;
@@ -546,6 +592,56 @@ impl SintoniaApp {
                     egui::Align2::CENTER_CENTER,
                 );
             });
+    }
+
+    /// Fileira "OVERLAY 1 2 3 4" da coluna de transições.
+    fn overlay_buttons(&mut self, ui: &mut Ui, width: f32, height: f32) {
+        let preview = self.snapshot.mixer.preview;
+        let preview_name = preview.map(|id| self.input_label(Some(id)));
+        let layers = self.snapshot.mixer.overlays;
+        crate::widgets::fixed_text(
+            ui,
+            vec2(width, 14.0),
+            "OVERLAY".to_owned(),
+            egui::FontId::proportional(10.5),
+            color::text_dim(),
+            egui::Align2::LEFT_CENTER,
+        );
+        ui.add_space(3.0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let bw = (width - 12.0) / 4.0;
+            for (i, layer) in layers.iter().enumerate() {
+                let busy = layer.is_busy();
+                let name = layer.input.map(|id| self.input_label(Some(id)));
+                let fill = busy.then(color::program);
+                let tip = match (&name, &preview_name) {
+                    (Some(n), _) => format!("Camada {}: {n} no ar — clique para tirar", i + 1),
+                    (None, Some(p)) => {
+                        format!("Camada {} livre — clique para pôr {p} (Preview)", i + 1)
+                    }
+                    (None, None) => format!("Camada {} livre", i + 1),
+                };
+                let enabled = busy || preview.is_some();
+                if crate::widgets::labeled_button(
+                    ui,
+                    None,
+                    &(i + 1).to_string(),
+                    vec2(bw, height),
+                    fill,
+                    enabled,
+                )
+                .on_hover_text(tip)
+                .clicked()
+                {
+                    if busy {
+                        self.engine.overlay_out(i);
+                    } else if let Some(id) = preview {
+                        self.engine.overlay_toggle_input(i, id);
+                    }
+                }
+            }
+        });
     }
 
     /// Botão de transição dividido: o corpo executa; a seta abre efeito e duração.

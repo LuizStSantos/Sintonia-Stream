@@ -7,7 +7,7 @@ use sintonia_engine::core::state::{InputInfo, InputKind};
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, secondary_button};
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, paint_frame};
+use crate::widgets::{checkbox, labeled_button, paint_frame, timeline_bar};
 
 impl SintoniaApp {
     /// Entradas de áudio que podem dar o som para `info` (microfone, música, tom).
@@ -32,6 +32,69 @@ impl SintoniaApp {
             Some((last, _)) => last.clone(),
             None => String::new(),
         }
+    }
+
+    /// Mark In / Mark Out (como no vMix): o trecho do vídeo que toca. Marca na
+    /// posição atual; a linha do tempo mostra a entrada (verde) e a saída
+    /// (vermelha).
+    fn marks_editor(&self, ui: &mut egui::Ui, info: &InputInfo) {
+        let id = info.id;
+        ui.add_space(6.0);
+        field_label(ui, "Trecho que toca (Mark In / Mark Out)");
+        if let Some(to) = timeline_bar(
+            ui,
+            ("trecho", id.raw()),
+            info.position,
+            info.duration,
+            (info.mark_in, info.mark_out),
+            vec2(ui.available_width(), 22.0),
+        ) {
+            let _ = self.engine.seek(id, to);
+        }
+        ui.add_space(4.0);
+        let has_marks = info.mark_in.is_some() || info.mark_out.is_some();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let w = ((ui.available_width() - 12.0) / 3.0).max(60.0);
+            let size = vec2(w, 26.0);
+            let here = info.position;
+            if labeled_button(ui, None, "Mark In", size, None, here.is_some())
+                .on_hover_text("O vídeo passa a começar aqui (e o loop volta para cá)")
+                .clicked()
+            {
+                let _ = self.engine.set_marks(id, here, info.mark_out);
+            }
+            if labeled_button(ui, None, "Mark Out", size, None, here.is_some())
+                .on_hover_text("O vídeo passa a terminar aqui")
+                .clicked()
+            {
+                let _ = self.engine.set_marks(id, info.mark_in, here);
+            }
+            if labeled_button(ui, None, "Limpar", size, None, has_marks)
+                .on_hover_text("Tocar o arquivo inteiro de novo")
+                .clicked()
+            {
+                let _ = self.engine.set_marks(id, None, None);
+            }
+        });
+        let fmt = |d: Option<std::time::Duration>| {
+            d.map_or_else(
+                || "—".to_owned(),
+                sintonia_engine::core::time::format_hms_cs,
+            )
+        };
+        // (O tamanho do trecho aparece no "total" da barra do Preview/Output.)
+        let text = if has_marks {
+            format!(
+                "Entra {}  ·  Sai {}",
+                fmt(Some(info.play_start())),
+                fmt(info.play_end())
+            )
+        } else {
+            "Sem marcas: toca o arquivo inteiro.".to_owned()
+        };
+        ui.add_space(2.0);
+        ui.label(RichText::new(text).size(11.5).color(color::text_dim()));
     }
 
     pub(crate) fn input_windows(&mut self, ctx: &egui::Context) {
@@ -132,6 +195,7 @@ impl SintoniaApp {
                 if checkbox(ui, &mut looping, "Repetir (loop)").changed() {
                     let _ = self.engine.set_looping(id, looping);
                 }
+                self.marks_editor(ui, &info);
             }
             if info.has_audio && info.audio_from.is_none() {
                 ui.add_space(4.0);

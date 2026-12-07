@@ -112,4 +112,10 @@ impl Source {
             f.set_looping(looping);
         }
     }
+
+    pub fn set_marks(&self, mark_in: Option<Duration>, mark_out: Option<Duration>) {
+        if let Self::File(f) = self {
+            f.set_marks(mark_in, mark_out);
+        }
+    }
 }

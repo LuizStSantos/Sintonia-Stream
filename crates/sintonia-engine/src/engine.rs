@@ -1718,6 +1718,18 @@ impl Engine {
         self.with_input(id, |i| i.set_looping(looping))
     }
 
+    /// Trecho que toca de um vídeo/áudio (Mark In / Mark Out, como no vMix):
+    /// começa no Mark In e termina — ou volta, no loop — no Mark Out.
+    /// `None` tira a marca.
+    pub fn set_marks(
+        &self,
+        id: InputId,
+        mark_in: Option<Duration>,
+        mark_out: Option<Duration>,
+    ) -> EngineResult<()> {
+        self.with_input(id, |i| i.set_marks(mark_in, mark_out))
+    }
+
     /// Renomeia uma entrada (o título aparece na lista, nos monitores e no mixer).
     pub fn rename_input(&self, id: InputId, title: &str) -> EngineResult<()> {
         let title = title.trim();
@@ -2636,7 +2648,7 @@ impl Inner {
         if self.mixer.program() != Some(item.input) {
             self.mixer.transition_input(item.input, item.transition);
         }
-        let time = item_time(&item, info.duration, info.position);
+        let time = item_time(&item, info.play_end(), info.play_start(), info.position);
         let mut pl = self.playlist.lock();
         pl.current = Some(index);
         pl.ends_at = Some(Instant::now() + time);

@@ -191,16 +191,17 @@ impl PlaylistState {
 /// vídeo, ou 10 s para o que não tem duração.
 pub(crate) fn item_time(
     item: &PlaylistItem,
-    media_duration: Option<Duration>,
+    media_end: Option<Duration>,
+    mark_in: Duration,
     position: Option<Duration>,
 ) -> Duration {
     if item.duration_secs > 0.0 {
         return Duration::from_secs_f32(item.duration_secs);
     }
-    match media_duration {
+    match media_end {
         Some(d) if !d.is_zero() => {
             let start = if item.from_start {
-                Duration::ZERO
+                mark_in
             } else {
                 position.unwrap_or_default()
             };
@@ -253,16 +254,22 @@ mod tests {
         let mut item = PlaylistItem::new(InputId::from_raw(1));
         let d = Some(Duration::from_secs(20));
         assert_eq!(
-            item_time(&item, d, Some(Duration::from_secs(5))),
+            item_time(&item, d, Duration::ZERO, Some(Duration::from_secs(5))),
             Duration::from_secs(20)
         );
         item.from_start = false;
         assert_eq!(
-            item_time(&item, d, Some(Duration::from_secs(5))),
+            item_time(&item, d, Duration::ZERO, Some(Duration::from_secs(5))),
             Duration::from_secs(15)
         );
-        assert_eq!(item_time(&item, None, None), Duration::from_secs(10));
+        assert_eq!(
+            item_time(&item, None, Duration::ZERO, None),
+            Duration::from_secs(10)
+        );
         item.duration_secs = 3.0;
-        assert_eq!(item_time(&item, d, None), Duration::from_secs(3));
+        assert_eq!(
+            item_time(&item, d, Duration::ZERO, None),
+            Duration::from_secs(3)
+        );
     }
 }

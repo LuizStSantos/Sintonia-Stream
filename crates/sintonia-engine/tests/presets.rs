@@ -82,6 +82,11 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
 
     engine.rename_input(file, "VT Abertura")?;
     engine.set_looping(file, true)?;
+    let marks = (
+        Some(Duration::from_millis(500)),
+        Some(Duration::from_millis(1500)),
+    );
+    engine.set_marks(file, marks.0, marks.1)?;
     engine.set_volume(mic, 0.5)?;
     engine.set_audio_source(cam, Some(mic))?;
     engine.set_audio_source(cam2, Some(mic))?;
@@ -171,6 +176,7 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     assert_eq!(inputs[2].audio_users, vec![cam, cam2]);
     assert!((inputs[2].volume - 0.5).abs() < 1e-6);
     assert!(inputs[3].looping);
+    assert_eq!((inputs[3].mark_in, inputs[3].mark_out), marks);
     assert_eq!(engine.title_fields(title).expect("campos").typed, texts);
     let mixer = engine.mixer_status();
     assert_eq!(mixer.program, Some(cam));

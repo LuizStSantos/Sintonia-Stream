@@ -127,6 +127,37 @@ pub struct InputInfo {
     pub audio_users: Vec<InputId>,
     /// Caixa recolhida na lista (botão direito no título, como no vMix).
     pub collapsed: bool,
+    /// Trecho marcado do vídeo/áudio (Mark In / Mark Out): toca só entre as
+    /// marcas; o fim (ou a volta do loop) é na marca de saída.
+    pub mark_in: Option<Duration>,
+    pub mark_out: Option<Duration>,
+}
+
+impl InputInfo {
+    /// Início do trecho que toca: o Mark In, ou o começo do arquivo.
+    pub fn play_start(&self) -> Duration {
+        self.mark_in.unwrap_or_default()
+    }
+
+    /// Fim do trecho que toca: o Mark Out, ou a duração do arquivo.
+    pub fn play_end(&self) -> Option<Duration> {
+        self.mark_out.or(self.duration)
+    }
+
+    /// Tamanho do trecho (do Mark In ao Mark Out).
+    pub fn play_length(&self) -> Option<Duration> {
+        Some(self.play_end()?.saturating_sub(self.play_start()))
+    }
+
+    /// Quanto do trecho já tocou.
+    pub fn elapsed(&self) -> Option<Duration> {
+        Some(self.position?.saturating_sub(self.play_start()))
+    }
+
+    /// Quanto falta para o trecho acabar (no Mark Out, se houver).
+    pub fn remaining(&self) -> Option<Duration> {
+        Some(self.play_end()?.saturating_sub(self.position?))
+    }
 }
 
 /// Estado de uma saída (stream ou gravação).

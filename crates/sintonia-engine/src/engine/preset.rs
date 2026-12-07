@@ -114,6 +114,8 @@ impl Engine {
                         follow_video: info.audio_follow_video,
                         audio_from: e.audio_from.and_then(index_of),
                         collapsed: e.collapsed,
+                        mark_in: info.mark_in.map(|d| d.as_secs_f64()),
+                        mark_out: info.mark_out.map(|d| d.as_secs_f64()),
                     }
                 })
                 .collect();
@@ -550,6 +552,14 @@ impl Engine {
         }
         if input.looping {
             let _ = self.set_looping(id, true);
+        }
+        if input.mark_in.is_some() || input.mark_out.is_some() {
+            let secs = |s: f64| Duration::try_from_secs_f64(s).ok();
+            let _ = self.set_marks(
+                id,
+                input.mark_in.and_then(secs),
+                input.mark_out.and_then(secs),
+            );
         }
         let _ = self.set_volume(id, input.volume);
         let _ = self.set_muted(id, input.muted);

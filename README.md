@@ -29,6 +29,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Entradas de arquivo** — vídeo, imagem e áudio. Arraste para a janela, use
   **Adicionar Entrada** ou `Ctrl+O`. Cada entrada mostra miniatura ao vivo, número, tempo
   restante, estado e medidor de áudio; play/pause, voltar ao início, seek e loop.
+  **Mark In / Mark Out** (como no vMix, na engrenagem da entrada): o vídeo passa a
+  tocar só o trecho marcado — começa no Mark In e termina (ou volta, no loop) no Mark
+  Out; as marcas vão no preset.
+- **Barra de tempo** embaixo do Preview e do Output (modelo do vMix): **tempo que já
+  rodou / tempo total / tempo que falta** (âmbar nos últimos 10 s), linha do tempo
+  com marcas, a parte tocada em vermelho e as marcas de entrada (verde) e saída
+  (vermelha); **loop**, **Restart** e **play/pausa**.
 - **Câmeras e microfones ao vivo** — botão **Adicionar Entrada**, como no vMix:
   - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
     de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);
@@ -68,12 +75,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   lugar, como num switcher profissional.
 - **Transições** (coluna no modelo do vMix) — Quick Play e Cut, 4 botões com seta ▾
   para escolher o efeito (Cut, Fade, Wipe, Slide, Zoom) e a duração, **FTB** (Fade To
-  Black) e a **T-bar** embaixo para transição manual.
+  Black), **OVERLAY 1–4** (como no vMix: acende a camada ativa; clique tira o overlay
+  do ar, ou coloca a entrada do Preview na camada) e a **T-bar** embaixo para
+  transição manual.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e
   **engrenagem** (propriedades: nome, áudio de outra entrada, áudio automático,
-  loop, volume).
+  loop, Mark In/Out, volume).
 - **Overlays** (como no vMix) — **qualquer entrada** vai por cima do Output numa das
   **4 camadas** pelos botões **1–4** da caixa dela: clique coloca/tira do Output;
   **botão direito** mostra só no **Preview** e ela entra no Output na próxima

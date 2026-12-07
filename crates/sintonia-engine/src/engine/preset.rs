@@ -471,9 +471,14 @@ impl Engine {
                     .model(*model)
                     .cloned()
                     .ok_or_else(|| "o modelo de título não existe mais no Composer".to_owned())?;
-                TitleEntry::new(format, m, &self.inner.overlays.data)
-                    .map(|t| Opened::Title(t, *model))
-                    .map_err(|e| e.to_string())
+                TitleEntry::new(
+                    format,
+                    m,
+                    &self.inner.overlays.data,
+                    &self.inner.overlays.feeds,
+                )
+                .map(|t| Opened::Title(t, *model))
+                .map_err(|e| e.to_string())
             }
         }
     }

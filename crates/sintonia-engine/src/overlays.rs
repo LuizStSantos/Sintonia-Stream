@@ -12,7 +12,7 @@ use sintonia_core::overlay::{FieldBinding, OverlayModel, title_values};
 use sintonia_core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
-use sintonia_overlay::{DataHub, StillRenderer, TitleInput};
+use sintonia_overlay::{DataHub, InputFeeds, StillRenderer, TitleInput};
 
 /// Uma entrada do tipo Título.
 pub(crate) struct TitleEntry {
@@ -57,6 +57,7 @@ impl TitleEntry {
         format: VideoFormat,
         model: OverlayModel,
         data: &DataHub,
+        feeds: &Arc<InputFeeds>,
     ) -> std::io::Result<Self> {
         let typed: BTreeMap<String, String> = model
             .fields()
@@ -69,7 +70,7 @@ impl TitleEntry {
         let bindings = BTreeMap::new();
         let values = title_values(&model.fields(), &typed, &bindings, |id| data.selected(id));
         let title = model.name.clone();
-        let input = TitleInput::start(format, model, values)?;
+        let input = TitleInput::start(format, model, values, Arc::clone(feeds))?;
         let handle = SourceHandle {
             video: input.slot(),
             audio: AudioRing::shared(),
@@ -206,6 +207,8 @@ pub(crate) enum Pending {
 /// Estado de overlays da engine.
 pub(crate) struct Overlays {
     pub(crate) data: DataHub,
+    /// Vídeo de cada entrada, pelo número, para as camadas Entrada dos modelos.
+    pub(crate) feeds: Arc<InputFeeds>,
     composer: Option<StillRenderer>,
     pub(crate) pending: Mutex<Vec<(Instant, Pending)>>,
     /// Versão das fontes de dados já aplicada aos títulos.
@@ -216,11 +219,13 @@ pub(crate) struct Overlays {
 
 impl Overlays {
     pub(crate) fn new(format: VideoFormat) -> Self {
+        let feeds = InputFeeds::new();
         Self {
             data: DataHub::start(),
-            composer: StillRenderer::start(format.width, format.height)
+            composer: StillRenderer::start(format.width, format.height, Arc::clone(&feeds))
                 .map_err(|e| tracing::warn!("tela do Composer indisponível: {e}"))
                 .ok(),
+            feeds,
             pending: Mutex::new(Vec::new()),
             data_seen: AtomicU64::new(u64::MAX),
             tick: Mutex::new(()),

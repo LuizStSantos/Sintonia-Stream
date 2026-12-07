@@ -17,6 +17,7 @@ use parking_lot::Mutex;
 use sintonia_core::overlay::OverlayModel;
 use sintonia_core::{FrameSlot, VideoFormat, VideoFrame};
 
+use crate::feeds::InputFeeds;
 use crate::render::{Phase, Renderer, clock_key, has_motion, in_duration, out_duration};
 
 /// Largura da miniatura da lista de entradas.
@@ -60,10 +61,12 @@ impl fmt::Debug for TitleInput {
 }
 
 impl TitleInput {
+    /// `feeds`: o vídeo das entradas, para as camadas Entrada do modelo.
     pub fn start(
         format: VideoFormat,
         model: OverlayModel,
         values: HashMap<String, String>,
+        feeds: Arc<InputFeeds>,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             slot: Arc::new(FrameSlot::new()),
@@ -79,7 +82,7 @@ impl TitleInput {
         let thread_shared = Arc::clone(&shared);
         let thread = thread::Builder::new()
             .name("sintonia-titulo".into())
-            .spawn(move || run(&thread_shared, format))?;
+            .spawn(move || run(&thread_shared, format, feeds))?;
         Ok(Self {
             shared,
             thread: Some(thread),
@@ -165,8 +168,8 @@ impl Drop for TitleInput {
     }
 }
 
-fn run(shared: &Shared, format: VideoFormat) {
-    let mut renderer = Renderer::new(format.width, format.height);
+fn run(shared: &Shared, format: VideoFormat, feeds: Arc<InputFeeds>) {
+    let mut renderer = Renderer::new(format.width, format.height).with_feeds(feeds);
     let frame = format.frame_duration().max(Duration::from_millis(10));
     let started = Instant::now();
     let mut last_clock = String::new();
@@ -277,7 +280,7 @@ mod tests {
         let model = OverlaySettings::default().models.remove(0);
         let mut values = HashMap::new();
         values.insert("nome".to_owned(), "Ana".to_owned());
-        let title = TitleInput::start(FMT, model, values).expect("título");
+        let title = TitleInput::start(FMT, model, values, InputFeeds::new()).expect("título");
         let slot = title.slot();
         assert!(wait(|| opaque(&slot) > 500), "aparece parado");
         assert!(wait(|| title.thumbnail().is_some()));

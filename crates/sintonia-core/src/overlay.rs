@@ -29,10 +29,13 @@ pub enum LayerKind {
     /// Retângulo, retângulo arredondado ou elipse.
     Box,
     Clock,
+    /// Vídeo ao vivo de outra entrada (câmera, VT, NDI…), pelo número dela:
+    /// câmeras lado a lado, câmera num canto do grafismo.
+    Input,
 }
 
 impl LayerKind {
-    pub const ALL: [Self; 4] = [Self::Text, Self::Image, Self::Box, Self::Clock];
+    pub const ALL: [Self; 5] = [Self::Text, Self::Image, Self::Box, Self::Clock, Self::Input];
 
     pub const fn label(self) -> &'static str {
         match self {
@@ -40,6 +43,32 @@ impl LayerKind {
             Self::Image => "Imagem",
             Self::Box => "Caixa",
             Self::Clock => "Relógio",
+            Self::Input => "Entrada",
+        }
+    }
+}
+
+/// Como o vídeo de uma camada Entrada ocupa o retângulo dela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum VideoFit {
+    /// Enche o retângulo e corta as sobras (sem faixas).
+    #[default]
+    Preencher,
+    /// A imagem inteira, sem cortar; a borda acompanha a imagem.
+    Inteira,
+    /// Estica até o retângulo (pode distorcer).
+    Esticar,
+}
+
+impl VideoFit {
+    pub const ALL: [Self; 3] = [Self::Preencher, Self::Inteira, Self::Esticar];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Preencher => "Preencher (corta as sobras)",
+            Self::Inteira => "Imagem inteira",
+            Self::Esticar => "Esticar",
         }
     }
 }
@@ -215,6 +244,13 @@ pub struct OverlayLayer {
     pub delay_ms: u32,
     /// Grupo (camadas do mesmo grupo são escolhidas e arrastadas juntas).
     pub group: Option<u32>,
+    /// Camada Entrada: número da entrada (1 = a primeira; 0 = nenhuma).
+    pub input: u32,
+    /// Camada Entrada: como o vídeo ocupa o retângulo.
+    pub fit: VideoFit,
+    /// Camada Entrada: espessura da borda em % da altura do quadro (0 = sem
+    /// borda); a cor é a de `fill`.
+    pub border: f32,
 }
 
 impl Default for OverlayLayer {
@@ -248,6 +284,9 @@ impl Default for OverlayLayer {
             anim_ms: 400,
             delay_ms: 0,
             group: None,
+            input: 0,
+            fit: VideoFit::Preencher,
+            border: 0.0,
         }
     }
 }
@@ -280,6 +319,20 @@ impl OverlayLayer {
                 fill: Some([0xE4, 0x37, 0x2B, 0xFF]),
                 ..base
             },
+            // Metade esquerda da tela, com borda branca fina: a segunda
+            // câmera é só duplicar e arrastar para o lado.
+            LayerKind::Input => Self {
+                name: Self::input_name(1),
+                text: String::new(),
+                x: 3.0,
+                y: 26.0,
+                width: 46.0,
+                height: 46.0,
+                input: 1,
+                fill: Some([0xFF, 0xFF, 0xFF, 0xFF]),
+                border: 0.5,
+                ..base
+            },
             LayerKind::Clock => Self {
                 name: format!("Relógio {id}"),
                 text: String::new(),
@@ -293,6 +346,21 @@ impl OverlayLayer {
                 ..base
             },
         }
+    }
+
+    /// Nome automático de uma camada Entrada que mostra a entrada número `n`
+    /// (o mesmo número da caixa da entrada, como no vMix).
+    pub fn input_name(n: u32) -> String {
+        format!("Entrada {n}")
+    }
+
+    /// Troca a entrada que uma camada Entrada mostra. O nome acompanha enquanto
+    /// for o automático; um nome dado pelo operador fica.
+    pub fn set_input(&mut self, n: u32) {
+        if self.name == Self::input_name(self.input) {
+            self.name = Self::input_name(n);
+        }
+        self.input = n;
     }
 }
 
@@ -346,6 +414,13 @@ impl OverlayModel {
             }
         }
         out
+    }
+
+    /// Tem camada Entrada visível (vídeo ao vivo: redesenha todo quadro).
+    pub fn has_input_layers(&self) -> bool {
+        self.layers
+            .iter()
+            .any(|l| l.visible && l.kind == LayerKind::Input)
     }
 
     /// Próximo id livre para uma camada.
@@ -767,6 +842,36 @@ mod tests {
         assert_eq!(fill_fields("{nome} · {cargo}", &v), "Ana · ");
         assert_eq!(fill_fields("chave {sem fim", &v), "chave {sem fim");
         assert_eq!(fill_fields("{ nada }", &v), "{ nada }");
+    }
+
+    #[test]
+    fn input_layer_defaults_and_old_files() {
+        let layer = OverlayLayer::new(7, LayerKind::Input);
+        assert_eq!(layer.name, "Entrada 1", "nome = número da entrada");
+        assert_eq!(layer.input, 1);
+        let mut moved = layer.clone();
+        moved.set_input(3);
+        assert_eq!((moved.input, moved.name.as_str()), (3, "Entrada 3"));
+        moved.name = "Câmera do apresentador".into();
+        moved.set_input(2);
+        assert_eq!(moved.name, "Câmera do apresentador", "nome escolhido fica");
+        assert_eq!(layer.fit, VideoFit::Preencher);
+        assert!(layer.border > 0.0 && layer.fill.is_some());
+        let model = OverlayModel {
+            layers: vec![layer.clone()],
+            ..OverlayModel::default()
+        };
+        assert!(model.has_input_layers());
+        assert!(model.fields().is_empty());
+        // Modelo salvo antes da camada Entrada abre com os valores padrão.
+        let old: OverlayLayer = toml::from_str("id = 1\nkind = \"box\"").expect("camada antiga");
+        assert_eq!(
+            (old.input, old.fit, old.border),
+            (0, VideoFit::Preencher, 0.0)
+        );
+        let back: OverlayLayer =
+            toml::from_str(&toml::to_string(&layer).expect("toml")).expect("volta");
+        assert_eq!(back, layer);
     }
 
     #[test]

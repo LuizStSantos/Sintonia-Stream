@@ -1048,8 +1048,13 @@ impl Engine {
             .model(model_id)
             .cloned()
             .ok_or(EngineError::ModelNotFound(model_id))?;
-        let entry = TitleEntry::new(self.inner.format, model, &self.inner.overlays.data)
-            .map_err(EngineError::Title)?;
+        let entry = TitleEntry::new(
+            self.inner.format,
+            model,
+            &self.inner.overlays.data,
+            &self.inner.overlays.feeds,
+        )
+        .map_err(EngineError::Title)?;
         Ok(self.register_title(entry, model_id))
     }
 
@@ -1071,6 +1076,7 @@ impl Engine {
             collapsed: false,
             category: None,
         });
+        self.inner.refresh_feeds();
         id
     }
 
@@ -1183,6 +1189,7 @@ impl Engine {
             collapsed: false,
             category: None,
         });
+        self.inner.refresh_feeds();
         id
     }
 
@@ -1525,6 +1532,7 @@ impl Engine {
             collapsed: false,
             category: None,
         });
+        self.inner.refresh_feeds();
         if let Some(from) = prepared.audio_from
             && let Err(e) = self.set_audio_source(id, Some(from))
         {
@@ -1620,6 +1628,7 @@ impl Engine {
         };
         // O pipeline é liberado fora do lock.
         drop(removed);
+        self.inner.refresh_feeds();
     }
 
     /// Lista de entradas na ordem de exibição.
@@ -1688,6 +1697,8 @@ impl Engine {
         let entry = inputs.remove(from);
         let to = to.min(inputs.len());
         inputs.insert(to, entry);
+        drop(inputs);
+        self.inner.refresh_feeds();
     }
 
     /// Id da entrada número `number` (1 = primeira).
@@ -2229,6 +2240,7 @@ impl Engine {
             let _ = h.join();
         }
         self.inner.inputs.write().clear();
+        self.inner.overlays.feeds.set(Vec::new());
         self.inner.stop.store(true, Ordering::Release);
         self.inner.devices.lock().take();
     }
@@ -2339,6 +2351,23 @@ fn recording_path(rec: &sintonia_core::settings::RecordingSettings) -> PathBuf {
 }
 
 impl Inner {
+    /// Publica o vídeo de cada entrada, pelo número, para as camadas Entrada
+    /// dos modelos do Composer. Títulos ficam de fora (título dentro de título
+    /// viraria um espelho infinito). Nunca chamar com o lock das entradas
+    /// preso para escrita.
+    fn refresh_feeds(&self) {
+        let slots = self
+            .inputs
+            .read()
+            .iter()
+            .map(|e| match e.input {
+                Source::Title(_) => None,
+                _ => Some(e.input.source_handle().video),
+            })
+            .collect();
+        self.overlays.feeds.set(slots);
+    }
+
     fn finish_in_background(&self, active: ActiveOutput) {
         self.finish_then(active, |_| {});
     }
@@ -2874,6 +2903,9 @@ impl Inner {
         let Some(_running) = self.overlays.tick.try_lock() else {
             return;
         };
+        // Garantia: a lista das camadas Entrada acompanha as entradas mesmo
+        // que alguma mudança não tenha avisado.
+        self.refresh_feeds();
         if self.overlays.data_changed() {
             self.refresh_titles();
         }

@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1043 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1048 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 117 arquivos
+- Rust: 118 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 9 arquivos
@@ -44,7 +44,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
-| `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `Shape` · `TextAlign` · `FontFamily` · `Animation` |
+| `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `VideoFit` · `Shape` · `TextAlign` · `FontFamily` |
 | `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetProject` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` |
 | `src/safe_area.rs` | Áreas seguras (como no vMix): guias sobre o Preview/Output para não pôr | `SafeAreaMode` · `SafeAreaSettings` · `FrameRect` · `VerticalMapping` · `SocialZone` · `label` |
 | `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` |
@@ -131,6 +131,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `examples/desenhar_modelo.rs` | Desenha os modelos de exemplo em PNG (para conferir o visual sem abrir o app). | `main` |
 | `src/data.rs` | Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON. | `fetch` · `google_sheets_csv_url` · `google_sheets_gviz_url` · `parse_csv` · `parse_csv_with` · `parse_rss` |
+| `src/feeds.rs` | Quadros das entradas para as camadas **Entrada** dos modelos do Composer | `InputFeeds` · `new` · `set` · `frame` · `len` · `is_empty` |
 | `src/fonts.rs` | Fontes embutidas (as mesmas da interface do Sintonia). | `Fonts` · `get` · `font` |
 | `src/hub.rs` | Atualiza as fontes de dados numa thread própria (nunca na UI) e guarda os | `DataHub` · `start` · `set_sources` · `refresh` · `version` · `status` |
 | `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |

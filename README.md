@@ -142,9 +142,15 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   (a planilha precisa estar como "qualquer pessoa com o link"). Se a primeira linha já
   for dado (sem cabeçalho), as colunas viram **A, B, C…** — dá para forçar em
   *Primeira linha*. O Composer tem um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra
-  de baixo) desenha os modelos: camadas de texto, caixa, imagem e relógio, posição em %
-  da tela, fontes do Sintonia, letreiro rolando e animações de entrada/saída (fade,
-  deslizar, wipe, escala). Ctrl/Shift + clique escolhe várias camadas; **Agrupar**
+  de baixo) desenha os modelos: camadas de texto, caixa, imagem, relógio e **Entrada**,
+  posição em % da tela, fontes do Sintonia, letreiro rolando e animações de
+  entrada/saída (fade, deslizar, wipe, escala). A camada **Entrada** põe o vídeo ao vivo
+  de uma entrada (câmera, VT, NDI…) onde você quiser no modelo — duas câmeras lado a
+  lado sobre um fundo, câmera num canto do grafismo, várias de uma vez —, escolhida
+  pelo número (como no vMix), com encaixe **Preencher**, **Imagem inteira** ou
+  **Esticar**, forma (retângulo, arredondado, elipse) e **borda** com cor. Cor, chroma
+  key e recorte da entrada valem ali também; o som não vem junto. O modelo vira uma
+  entrada de Título como os outros (Preview, Output, overlay). Ctrl/Shift + clique escolhe várias camadas; **Agrupar**
   (Ctrl+G) junta camadas para escolher e arrastar juntas, **Desagrupar** (Ctrl+Shift+G)
   separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as setas fazem o ajuste fino
   (Shift: passo maior). **Expandir** põe o Composer na tela toda.

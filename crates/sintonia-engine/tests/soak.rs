@@ -35,6 +35,7 @@ use sintonia_core::audio::ChannelMode;
 use sintonia_core::automation::{Action, AutomationRule, AutomationSettings, Step, Trigger};
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
+use sintonia_core::overlay::{Animation, LayerKind, OverlayLayer, OverlayModel, VideoFit};
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
@@ -69,6 +70,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Fade To Black", fade_to_black),
     ("Overlays 1–4 (Output e só Preview)", overlays),
     ("Títulos e Composer", titulos_e_composer),
+    (
+        "Composer: camada Entrada (câmera e logo lado a lado, no ar)",
+        composer_camada_entrada,
+    ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
     ("Categorias, nome, ordem e minimizar", organizacao),
     (
@@ -440,6 +445,79 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
+/// Um modelo com a Câmera A na metade esquerda e o Logo na direita (camadas
+/// Entrada, esticadas): o título mostra o vídeo de cada uma no lugar certo,
+/// vai ao ar e sai; o modelo é apagado no fim.
+fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (cam, logo) = (s.id(CAM_A)?, s.id(LOGO)?);
+    let number = |id: InputId| {
+        e.inputs()
+            .iter()
+            .find(|i| i.id == id)
+            .and_then(|i| u32::try_from(i.number).ok())
+            .context("entrada sumiu")
+    };
+    let side = |layer: u32, input: u32, x: f32| OverlayLayer {
+        x,
+        y: 0.0,
+        width: 50.0,
+        height: 100.0,
+        input,
+        fit: VideoFit::Esticar,
+        border: 0.0,
+        anim_in: Animation::None,
+        anim_out: Animation::None,
+        ..OverlayLayer::new(layer, LayerKind::Input)
+    };
+    let mut overlays = e.overlay_settings();
+    let model_id = overlays.next_model_id();
+    overlays.models.push(OverlayModel {
+        id: model_id,
+        name: format!("Lado a lado {}", s.round),
+        layers: vec![side(1, number(cam)?, 0.0), side(2, number(logo)?, 50.0)],
+        ..OverlayModel::default()
+    });
+    e.save_overlay_settings(overlays)?;
+    let title = e.add_title_input(model_id)?;
+    let result = (|| {
+        // Pixel do título vs. pixel da entrada no ponto correspondente.
+        let matches = |fx: f32, source: InputId, sx: f32| {
+            let (Some((_, t)), Some((_, f))) = (e.input_frame(title), e.input_frame(source)) else {
+                return false;
+            };
+            let at = |frame: &sintonia_core::VideoFrame, x: f32| {
+                frame.pixel((x * frame.width() as f32) as u32, frame.height() / 2)
+            };
+            match (at(&t, fx), at(&f, sx)) {
+                (Some(a), Some(b)) => a.iter().zip(b).all(|(x, y)| x.abs_diff(y) <= 40),
+                _ => false,
+            }
+        };
+        wait(
+            Duration::from_secs(10),
+            "o modelo mostrar a câmera (esquerda) e o logo (direita)",
+            || matches(0.25, cam, 0.5) && matches(0.75, logo, 0.5),
+        )?;
+        // No ar: o título segue desenhando o vídeo ao vivo.
+        e.cut_input(title);
+        wait_program(e, title, "o modelo com as entradas ir ao ar")?;
+        let before = e.input_frame(title).map_or(0, |(seq, _)| seq);
+        wait(Duration::from_secs(5), "o modelo redesenhar no ar", || {
+            e.input_frame(title)
+                .is_some_and(|(seq, _)| seq > before + 5)
+        })?;
+        e.cut_input(cam);
+        wait_program(e, cam, "a câmera voltar ao ar")
+    })();
+    e.remove_input(title);
+    let mut overlays = e.overlay_settings();
+    overlays.models.retain(|m| m.id != model_id);
+    e.save_overlay_settings(overlays)?;
+    result?;
+    Ok(None)
+}
+
 fn midia(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
     let vt = s.id(VT)?;
@@ -802,6 +880,11 @@ fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
     };
     e.cut_input(a);
     wait_program(e, a, "câmera A no ar")?;
+    // Os eventos "saiu/entrou no ar" desse Cut (e do fim da etapa anterior)
+    // chegam à automação pela thread de eventos: com a automação já ligada,
+    // um "Câmera B saiu do ar" atrasado desligava o overlay 4 logo depois de a
+    // regra ligá-lo. Deixa a fila esvaziar antes de ligar.
+    thread::sleep(Duration::from_millis(500));
     e.set_automation(AutomationSettings {
         enabled: true,
         rules: vec![
@@ -829,14 +912,26 @@ fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
             ),
         ],
     })?;
+    let with_log = |err: anyhow::Error| {
+        let log: Vec<String> = e
+            .automation_status()
+            .log
+            .iter()
+            .take(6)
+            .map(|l| format!("{} {}: {}", l.time, l.rule, l.text))
+            .collect();
+        anyhow::anyhow!("{err} — registro: {log:?}")
+    };
     e.cut_input(b);
     wait(Duration::from_secs(5), "a regra ligar o overlay 4", || {
         e.mixer_status().overlays[3].input.is_some()
-    })?;
+    })
+    .map_err(with_log)?;
     e.cut_input(a);
     wait(Duration::from_secs(5), "a regra tirar o overlay 4", || {
         e.mixer_status().overlays[3].input.is_none()
-    })?;
+    })
+    .map_err(with_log)?;
     e.run_rule_now(3)?;
     wait(
         Duration::from_secs(5),

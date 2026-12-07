@@ -2,6 +2,8 @@
 //!
 //! Cada camada é desenhada no seu próprio retângulo (com cache) e depois
 //! composta no quadro com a animação do momento (fade, deslizar, wipe, escala).
+//! A camada Entrada (vídeo ao vivo de outra entrada) não vai para o cache: é
+//! redesenhada a cada quadro a partir de [`InputFeeds`].
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -12,16 +14,18 @@ use std::time::Duration;
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
 use chrono::{DateTime, Local};
+use rayon::prelude::*;
 use sintonia_core::VideoFrame;
 use sintonia_core::overlay::{
-    Animation, LayerKind, OverlayLayer, OverlayModel, Rgba, ScrollDirection, Shape, TextAlign,
-    fill_fields,
+    Animation, FontFamily, LayerKind, OverlayLayer, OverlayModel, Rgba, ScrollDirection, Shape,
+    TextAlign, VideoFit, fill_fields,
 };
 use tiny_skia::{
-    BlendMode, FillRule, FilterQuality, IntRect, IntSize, Paint, Path as SkPath, PathBuilder,
+    BlendMode, FillRule, FilterQuality, IntRect, IntSize, Mask, Paint, Path as SkPath, PathBuilder,
     Pixmap, PixmapPaint, Rect, Transform,
 };
 
+use crate::feeds::InputFeeds;
 use crate::fonts::Fonts;
 
 /// Momento da animação de um grafismo.
@@ -66,12 +70,14 @@ pub fn out_duration(model: &OverlayModel) -> Duration {
     Duration::from_millis(u64::from(ms))
 }
 
-/// O modelo tem letreiro (texto rolando): precisa redesenhar todo quadro.
+/// O modelo tem letreiro (texto rolando) ou vídeo de outra entrada: precisa
+/// redesenhar todo quadro.
 pub fn has_motion(model: &OverlayModel) -> bool {
-    model
-        .layers
-        .iter()
-        .any(|l| l.visible && l.kind == LayerKind::Text && l.scroll != ScrollDirection::Static)
+    model.has_input_layers()
+        || model
+            .layers
+            .iter()
+            .any(|l| l.visible && l.kind == LayerKind::Text && l.scroll != ScrollDirection::Static)
 }
 
 /// Textos dos relógios do modelo agora (muda → precisa redesenhar).
@@ -101,6 +107,13 @@ pub struct Renderer {
     height: u32,
     images: HashMap<PathBuf, Option<Arc<Pixmap>>>,
     layers: HashMap<u64, Arc<Pixmap>>,
+    /// Vídeo das entradas para as camadas Entrada.
+    feeds: Option<Arc<InputFeeds>>,
+    /// Prévia do Composer: camada Entrada sem vídeo aparece como um quadro
+    /// cinza com o número (no ar, fica vazia).
+    placeholders: bool,
+    /// Formas (arredondado, elipse) que recortam o vídeo das camadas Entrada.
+    masks: HashMap<u64, Arc<Mask>>,
 }
 
 impl std::fmt::Debug for Renderer {
@@ -122,7 +135,24 @@ impl Renderer {
             height: height.max(2),
             images: HashMap::new(),
             layers: HashMap::new(),
+            feeds: None,
+            placeholders: false,
+            masks: HashMap::new(),
         }
+    }
+
+    /// De onde as camadas Entrada tiram o vídeo.
+    #[must_use]
+    pub fn with_feeds(mut self, feeds: Arc<InputFeeds>) -> Self {
+        self.feeds = Some(feeds);
+        self
+    }
+
+    /// Camada Entrada sem vídeo vira um quadro cinza com o número (Composer).
+    #[must_use]
+    pub fn with_placeholders(mut self) -> Self {
+        self.placeholders = true;
+        self
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -161,13 +191,21 @@ impl Renderer {
         if self.layers.len() > MAX_CACHED_LAYERS {
             self.layers.clear();
         }
+        if self.masks.len() > MAX_CACHED_LAYERS {
+            self.masks.clear();
+        }
         for layer in model.layers.iter().filter(|l| l.visible) {
             let (anim, p) = progress(layer, phase);
             if p <= 0.0 {
                 continue;
             }
             let geo = self.geometry(layer);
-            let Some(content) = self.layer_content(layer, values, &geo, elapsed, now) else {
+            let content = if layer.kind == LayerKind::Input {
+                self.input_layer(layer, &geo)
+            } else {
+                self.layer_content(layer, values, &geo, elapsed, now)
+            };
+            let Some(content) = content else {
                 continue;
             };
             composite(&mut frame, &content, layer, &geo, anim, p, self.size());
@@ -202,7 +240,7 @@ impl Renderer {
         let text = match layer.kind {
             LayerKind::Text => fill_fields(&layer.text, values),
             LayerKind::Clock => clock_text(&layer.clock_format, now),
-            LayerKind::Box | LayerKind::Image => String::new(),
+            LayerKind::Box | LayerKind::Image | LayerKind::Input => String::new(),
         };
         let image = match layer.kind {
             LayerKind::Image => layer
@@ -245,6 +283,8 @@ impl Renderer {
                     draw_contained(&mut pix, &img);
                 }
             }
+            // Desenhada em `input_layer` (sem cache).
+            LayerKind::Input => {}
         }
         let pix = Arc::new(pix);
         self.layers.insert(key, Arc::clone(&pix));
@@ -313,6 +353,133 @@ impl Renderer {
         Some(Arc::new(win))
     }
 
+    /// Camada Entrada: o quadro atual da entrada escalado no retângulo, com a
+    /// borda (cor de `fill`) e a forma (retângulo, arredondado, elipse).
+    fn input_layer(&mut self, layer: &OverlayLayer, geo: &Geometry) -> Option<Arc<Pixmap>> {
+        let frame = self.feeds.as_ref().and_then(|f| f.frame(layer.input));
+        if frame.is_none() && !self.placeholders {
+            return None;
+        }
+        let mut pix = Pixmap::new(geo.w, geo.h)?;
+        let (bw, bh) = (geo.w as f32, geo.h as f32);
+        let border = (layer.border / 100.0 * geo.frame_h)
+            .round()
+            .min(bw.min(bh) / 3.0)
+            .max(0.0);
+        let radius = layer.radius / 100.0 * geo.frame_h;
+        let inner = Area {
+            x: border,
+            y: border,
+            w: (bw - 2.0 * border).max(1.0),
+            h: (bh - 2.0 * border).max(1.0),
+        };
+        // "Imagem inteira": o vídeo encolhe para caber e a borda acompanha.
+        let video = match (&frame, layer.fit) {
+            (Some(f), VideoFit::Inteira) => inner.fit(f.width() as f32 / f.height().max(1) as f32),
+            _ => inner,
+        }
+        .snapped();
+        let color = layer.fill.unwrap_or([0xFF, 0xFF, 0xFF, 0xFF]);
+        if border > 0.0 {
+            fill_shape_in(&mut pix, video.grow(border), layer.shape, radius, color);
+        }
+        let inner_radius = (radius - border).max(0.0);
+        let Some(frame) = frame else {
+            // Prévia do Composer: onde a entrada vai aparecer.
+            fill_shape_in(
+                &mut pix,
+                video,
+                layer.shape,
+                inner_radius,
+                [0x2A, 0x2D, 0x33, 0xFF],
+            );
+            let label = if layer.input == 0 {
+                "Escolha a entrada".to_owned()
+            } else {
+                format!("Entrada {}", layer.input)
+            };
+            if let (Some(fonts), Some(mut text)) =
+                (Fonts::get(), Pixmap::new(video.w as u32, video.h as u32))
+            {
+                // (min/max em vez de clamp: em quadro pequeno o teto fica abaixo do piso.)
+                let px = (video.h * 0.12).min(geo.frame_h * 0.06).max(6.0);
+                draw_text(
+                    &mut text,
+                    fonts.font(FontFamily::Sans, true),
+                    px,
+                    &label,
+                    [0xC8, 0xCC, 0xD2, 0xFF],
+                    TextAlign::Center,
+                    px * 0.4,
+                );
+                pix.draw_pixmap(
+                    video.x as i32,
+                    video.y as i32,
+                    text.as_ref(),
+                    &PixmapPaint::default(),
+                    Transform::identity(),
+                    None,
+                );
+            }
+            return Some(Arc::new(pix));
+        };
+        let (fw, fh) = (frame.width() as f32, frame.height() as f32);
+        let source = match layer.fit {
+            VideoFit::Preencher => Area {
+                x: 0.0,
+                y: 0.0,
+                w: fw,
+                h: fh,
+            }
+            .crop_to(video.w / video.h),
+            _ => Area {
+                x: 0.0,
+                y: 0.0,
+                w: fw,
+                h: fh,
+            },
+        };
+        let scaled = scale_frame(&frame, source, video.w as u32, video.h as u32)?;
+        let mask = if layer.shape == Shape::Rectangle {
+            None
+        } else {
+            self.mask(geo, video, layer.shape, inner_radius)
+        };
+        pix.draw_pixmap(
+            video.x as i32,
+            video.y as i32,
+            scaled.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            mask.as_deref(),
+        );
+        Some(Arc::new(pix))
+    }
+
+    /// Máscara (do tamanho da camada) com a forma no retângulo do vídeo.
+    fn mask(&mut self, geo: &Geometry, area: Area, shape: Shape, radius: f32) -> Option<Arc<Mask>> {
+        let mut h = DefaultHasher::new();
+        (geo.w, geo.h, shape).hash(&mut h);
+        for v in [area.x, area.y, area.w, area.h, radius] {
+            v.to_bits().hash(&mut h);
+        }
+        let key = h.finish();
+        if let Some(hit) = self.masks.get(&key) {
+            return Some(Arc::clone(hit));
+        }
+        let mut mask = Mask::new(geo.w, geo.h)?;
+        let path = shape_path(shape, radius, area.w, area.h)?;
+        mask.fill_path(
+            &path,
+            FillRule::Winding,
+            true,
+            Transform::from_translate(area.x, area.y),
+        );
+        let mask = Arc::new(mask);
+        self.masks.insert(key, Arc::clone(&mask));
+        Some(mask)
+    }
+
     fn image(&mut self, path: &Path) -> Option<Arc<Pixmap>> {
         if let Some(hit) = self.images.get(path) {
             return hit.clone();
@@ -333,6 +500,149 @@ struct Geometry {
     w: u32,
     h: u32,
     frame_h: f32,
+}
+
+/// Retângulo em pixels dentro de uma camada (ou de um quadro de vídeo).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Area {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+impl Area {
+    /// O maior retângulo com a proporção `aspect` que cabe aqui, centrado.
+    fn fit(self, aspect: f32) -> Self {
+        let aspect = aspect.max(0.01);
+        let (w, h) = if self.w / self.h > aspect {
+            (self.h * aspect, self.h)
+        } else {
+            (self.w, self.w / aspect)
+        };
+        Self {
+            x: self.x + (self.w - w) / 2.0,
+            y: self.y + (self.h - h) / 2.0,
+            w,
+            h,
+        }
+    }
+
+    /// Corta o centro na proporção `aspect` (o que "Preencher" mostra).
+    fn crop_to(self, aspect: f32) -> Self {
+        self.fit(aspect)
+    }
+
+    /// Cresce `by` pixels para cada lado (a borda).
+    fn grow(self, by: f32) -> Self {
+        Self {
+            x: self.x - by,
+            y: self.y - by,
+            w: self.w + 2.0 * by,
+            h: self.h + 2.0 * by,
+        }
+    }
+
+    /// Em pixels inteiros (vídeo nítido, sem meia linha borrada).
+    fn snapped(self) -> Self {
+        let (x0, y0) = (self.x.round(), self.y.round());
+        let (x1, y1) = ((self.x + self.w).round(), (self.y + self.h).round());
+        Self {
+            x: x0,
+            y: y0,
+            w: (x1 - x0).max(1.0),
+            h: (y1 - y0).max(1.0),
+        }
+    }
+}
+
+/// Pinta a forma em `area` (borda, fundo da prévia).
+fn fill_shape_in(pix: &mut Pixmap, area: Area, shape: Shape, radius: f32, [r, g, b, a]: Rgba) {
+    if a == 0 {
+        return;
+    }
+    let Some(path) = shape_path(shape, radius, area.w, area.h) else {
+        return;
+    };
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(r, g, b, a);
+    paint.anti_alias = true;
+    pix.fill_path(
+        &path,
+        &paint,
+        FillRule::Winding,
+        Transform::from_translate(area.x, area.y),
+        None,
+    );
+}
+
+/// Escala o trecho `source` do quadro para `w`×`h` (pré-multiplicado, como o
+/// `Pixmap` quer). Bilinear; reduzindo mais de 2× tira 4 amostras por pixel
+/// para não serrilhar. Linhas em paralelo.
+fn scale_frame(frame: &VideoFrame, source: Area, w: u32, h: u32) -> Option<Pixmap> {
+    let mut out = Pixmap::new(w.max(1), h.max(1))?;
+    let (fw, fh) = (frame.width() as usize, frame.height() as usize);
+    let data = frame.data();
+    if fw == 0 || fh == 0 || data.len() < fw * fh * 4 {
+        return None;
+    }
+    let step_x = source.w / w as f32;
+    let step_y = source.h / h as f32;
+    let taps: &[(f32, f32)] = if step_x > 2.0 || step_y > 2.0 {
+        &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]
+    } else {
+        &[(0.0, 0.0)]
+    };
+    let scale = 1.0 / taps.len() as f32;
+    out.data_mut()
+        .par_chunks_mut(w as usize * 4)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let cy = source.y + (y as f32 + 0.5) * step_y - 0.5;
+            for (x, px) in row.chunks_exact_mut(4).enumerate() {
+                let cx = source.x + (x as f32 + 0.5) * step_x - 0.5;
+                let mut acc = [0.0f32; 4];
+                for (ox, oy) in taps {
+                    let p = sample_premultiplied(data, fw, fh, cx + ox * step_x, cy + oy * step_y);
+                    for (a, v) in acc.iter_mut().zip(p) {
+                        *a += v;
+                    }
+                }
+                let alpha = (acc[3] * scale).round().clamp(0.0, 255.0);
+                for (i, v) in acc.iter().take(3).enumerate() {
+                    px[i] = (v * scale).round().clamp(0.0, alpha) as u8;
+                }
+                px[3] = alpha as u8;
+            }
+        });
+    Some(out)
+}
+
+/// Amostra bilinear de um quadro RGBA (alfa não pré-multiplicado), devolvendo
+/// a cor pré-multiplicada (assim as bordas de um key não escurecem).
+fn sample_premultiplied(data: &[u8], w: usize, h: usize, x: f32, y: f32) -> [f32; 4] {
+    let x = x.clamp(0.0, (w - 1) as f32);
+    let y = y.clamp(0.0, (h - 1) as f32);
+    let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+    let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+    let fetch = |xx: usize, yy: usize| -> [f32; 4] {
+        let i = (yy * w + xx) * 4;
+        let a = f32::from(data[i + 3]);
+        let k = a / 255.0;
+        [
+            f32::from(data[i]) * k,
+            f32::from(data[i + 1]) * k,
+            f32::from(data[i + 2]) * k,
+            a,
+        ]
+    };
+    let (p00, p10, p01, p11) = (fetch(x0, y0), fetch(x1, y0), fetch(x0, y1), fetch(x1, y1));
+    std::array::from_fn(|c| {
+        let top = p00[c] + (p10[c] - p00[c]) * fx;
+        let bottom = p01[c] + (p11[c] - p01[c]) * fx;
+        top + (bottom - top) * fy
+    })
 }
 
 fn content_key(
@@ -769,6 +1079,105 @@ mod tests {
             &now(),
         );
         assert_ne!(a.data(), b.data(), "o letreiro deve andar");
+    }
+
+    /// Camada Entrada na metade esquerda (borda branca) e outra na direita.
+    fn side_by_side() -> OverlayModel {
+        let left = OverlayLayer {
+            x: 0.0,
+            y: 0.0,
+            width: 50.0,
+            height: 100.0,
+            border: 5.0,
+            anim_in: Animation::None,
+            ..OverlayLayer::new(1, LayerKind::Input)
+        };
+        let right = OverlayLayer {
+            x: 50.0,
+            input: 2,
+            border: 0.0,
+            shape: Shape::Ellipse,
+            ..left.clone()
+        };
+        OverlayModel {
+            layers: vec![left, right],
+            ..OverlayModel::default()
+        }
+    }
+
+    fn feeds(colors: &[[u8; 4]]) -> Arc<InputFeeds> {
+        let feeds = InputFeeds::new();
+        feeds.set(
+            colors
+                .iter()
+                .map(|c| {
+                    let slot = Arc::new(sintonia_core::FrameSlot::new());
+                    slot.publish(Arc::new(VideoFrame::solid(64, 36, *c)));
+                    Some(slot)
+                })
+                .collect(),
+        );
+        feeds
+    }
+
+    #[test]
+    fn input_layers_show_live_video_with_border_and_shape() {
+        const RED: [u8; 4] = [200, 20, 20, 255];
+        const BLUE: [u8; 4] = [20, 20, 200, 255];
+        let model = side_by_side();
+        let mut r = Renderer::new(200, 100).with_feeds(feeds(&[RED, BLUE]));
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert_eq!(f.pixel(50, 50), Some(RED), "câmera 1 na metade esquerda");
+        assert_eq!(f.pixel(1, 50), Some([255, 255, 255, 255]), "borda branca");
+        assert_eq!(f.pixel(150, 50), Some(BLUE), "câmera 2 na direita");
+        assert_eq!(f.pixel(101, 2).map(|p| p[3]), Some(0), "fora da elipse");
+        // O vídeo mudou: o próximo desenho já mostra (sem cache).
+        r.feeds = Some(feeds(&[BLUE, RED]));
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert_eq!(f.pixel(50, 50), Some(BLUE));
+        assert!(has_motion(&model));
+    }
+
+    #[test]
+    fn input_layer_without_video_is_empty_on_air_and_grey_in_composer() {
+        let model = side_by_side();
+        let mut air = Renderer::new(200, 100).with_feeds(InputFeeds::new());
+        let f = air.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert!(f.data().chunks_exact(4).all(|p| p[3] == 0), "no ar: nada");
+        let mut composer = Renderer::new(200, 100).with_placeholders();
+        let f = composer.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert_eq!(
+            f.pixel(10, 20).map(|p| p[3]),
+            Some(255),
+            "Composer: onde fica"
+        );
+    }
+
+    #[test]
+    fn whole_image_fits_inside_and_border_follows() {
+        // Quadro 4:3 numa camada larga: "Imagem inteira" deixa os lados vazios.
+        let feeds = InputFeeds::new();
+        let slot = Arc::new(sintonia_core::FrameSlot::new());
+        slot.publish(Arc::new(VideoFrame::solid(40, 30, [10, 200, 10, 255])));
+        feeds.set(vec![Some(slot)]);
+        let layer = OverlayLayer {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+            fit: VideoFit::Inteira,
+            border: 0.0,
+            anim_in: Animation::None,
+            ..OverlayLayer::new(1, LayerKind::Input)
+        };
+        let model = OverlayModel {
+            layers: vec![layer],
+            ..OverlayModel::default()
+        };
+        let mut r = Renderer::new(200, 100).with_feeds(feeds);
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert_eq!(f.pixel(100, 50), Some([10, 200, 10, 255]));
+        assert_eq!(f.pixel(5, 50).map(|p| p[3]), Some(0), "faixa vazia ao lado");
     }
 
     #[test]

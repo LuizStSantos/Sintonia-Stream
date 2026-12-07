@@ -11,15 +11,16 @@ use egui::{
 };
 use sintonia_engine::core::overlay::{
     Animation, FontFamily, LayerKind, OverlayLayer, OverlayModel, OverlaySettings, ScrollDirection,
-    Shape, TextAlign,
+    Shape, TextAlign, VideoFit,
 };
+use sintonia_engine::core::state::InputKind;
 
 use super::{ComposerPick, PackageOutcome, from_color32, to_color32};
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, icon_button, labeled_button};
+use crate::widgets::{checkbox, icon_button, labeled_button, radio_value};
 
 const LIST_W: f32 = 200.0;
 const INSPECTOR_W: f32 = 360.0;
@@ -163,6 +164,7 @@ fn kind_icon(kind: LayerKind) -> Icon {
         LayerKind::Image => Icon::Image,
         LayerKind::Box => Icon::Square,
         LayerKind::Clock => Icon::Clock,
+        LayerKind::Input => Icon::Camera,
     }
 }
 
@@ -340,6 +342,16 @@ impl SintoniaApp {
             .layers
             .iter_mut()
             .find(|l| l.id == layer)
+    }
+
+    /// Entradas que uma camada Entrada pode mostrar: número e nome (títulos não).
+    fn layer_input_choices(&self) -> Vec<(u32, String)> {
+        self.snapshot
+            .inputs
+            .iter()
+            .filter(|i| i.kind != InputKind::Title && crate::panels::input_look::has_image(i))
+            .filter_map(|i| Some((u32::try_from(i.number).ok()?, i.title.clone())))
+            .collect()
     }
 
     /// Valores para desenhar no Composer: o próprio `{campo}`, para ver onde fica.
@@ -660,10 +672,33 @@ impl SintoniaApp {
         let mut add = None;
         ui.horizontal(|ui| {
             section(ui, "ADICIONAR");
-            for kind in LayerKind::ALL {
-                let text = format!("+ {}", kind.label());
+            // Tela estreita (janela num notebook): botões no tamanho do texto e
+            // "Fontes de dados" só com o ícone, para nada ficar por baixo.
+            let gap = ui.spacing().item_spacing.x;
+            let pad = ui.spacing().button_padding.x * 2.0;
+            let font = egui::TextStyle::Button.resolve(ui.style());
+            let labels: Vec<String> = LayerKind::ALL
+                .iter()
+                .map(|k| format!("+ {}", k.label()))
+                .collect();
+            let natural: f32 = labels
+                .iter()
+                .map(|t| {
+                    let galley =
+                        ui.painter()
+                            .layout_no_wrap(t.clone(), font.clone(), color::text());
+                    galley.size().x + pad + gap
+                })
+                .sum();
+            let count = labels.len() as f32;
+            let avail = ui.available_width();
+            const SOURCES_W: f32 = 150.0;
+            let roomy = count * (84.0 + gap) + SOURCES_W + gap <= avail;
+            let full_sources = roomy || natural + SOURCES_W + gap <= avail;
+            let min_w = if roomy { 84.0 } else { 0.0 };
+            for (kind, text) in LayerKind::ALL.into_iter().zip(labels) {
                 if ui
-                    .add(egui::Button::new(text).min_size(vec2(84.0, 26.0)))
+                    .add(egui::Button::new(text).min_size(vec2(min_w, 26.0)))
                     .clicked()
                 {
                     add = Some(kind);
@@ -672,16 +707,22 @@ impl SintoniaApp {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // Atalho: planilhas, feeds e APIs que preenchem os campos {nome}.
                 let open = self.overlay.sources_open;
+                let (text, width) = if full_sources {
+                    ("Fontes de dados", SOURCES_W)
+                } else {
+                    ("", 34.0)
+                };
                 if labeled_button(
                     ui,
                     Some(Icon::Database),
-                    "Fontes de dados",
-                    vec2(150.0, 28.0),
+                    text,
+                    vec2(width, 28.0),
                     open.then(color::info),
                     true,
                 )
                 .on_hover_text(
-                    "Planilha (Google Sheets/CSV), RSS ou JSON que preenchem os campos {…}",
+                    "Fontes de dados: planilha (Google Sheets/CSV), RSS ou JSON que \
+                     preenchem os campos {…}",
                 )
                 .clicked()
                 {
@@ -691,7 +732,29 @@ impl SintoniaApp {
         });
         if let Some(kind) = add {
             let id = model.next_layer_id();
-            model.layers.push(OverlayLayer::new(id, kind));
+            let mut layer = OverlayLayer::new(id, kind);
+            if kind == LayerKind::Input {
+                // A próxima entrada com vídeo que o modelo ainda não usa; a
+                // segunda vai para a metade direita (lado a lado).
+                let used: Vec<u32> = model
+                    .layers
+                    .iter()
+                    .filter(|l| l.kind == LayerKind::Input)
+                    .map(|l| l.input)
+                    .collect();
+                let choices = self.layer_input_choices();
+                if let Some((n, _)) = choices
+                    .iter()
+                    .find(|(n, _)| !used.contains(n))
+                    .or(choices.first())
+                {
+                    layer.set_input(*n);
+                }
+                if used.len() % 2 == 1 {
+                    layer.x = 51.0;
+                }
+            }
+            model.layers.push(layer);
             self.overlay.composer.select_only(id);
             self.overlay.composer.tab = if kind == LayerKind::Box {
                 Tab::Style
@@ -1094,6 +1157,7 @@ impl SintoniaApp {
         let tab = self.overlay.composer.tab;
         let layer_id = self.overlay.composer.layer;
         let mut pick_image = false;
+        let choices = self.layer_input_choices();
         ScrollArea::vertical()
             .id_salt("composer-inspetor")
             .auto_shrink([false, false])
@@ -1110,7 +1174,7 @@ impl SintoniaApp {
                 };
                 match tab {
                     Tab::Position => position_tab(ui, layer),
-                    Tab::Content => pick_image = content_tab(ui, layer),
+                    Tab::Content => pick_image = content_tab(ui, layer, &choices),
                     Tab::Style => style_tab(ui, layer),
                     Tab::Animation => animation_tab(ui, layer),
                 }
@@ -1174,10 +1238,57 @@ fn position_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
     );
 }
 
-/// Retorna verdadeiro se pediu para escolher uma imagem.
-fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer) -> bool {
+/// Retorna verdadeiro se pediu para escolher uma imagem. `inputs`: as entradas
+/// que uma camada Entrada pode mostrar (número, nome).
+fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) -> bool {
     let mut pick = false;
     match layer.kind {
+        LayerKind::Input => {
+            field_label(ui, "Entrada");
+            let current = inputs.iter().find(|(n, _)| *n == layer.input).map_or_else(
+                || {
+                    if layer.input == 0 {
+                        "Escolha…".to_owned()
+                    } else {
+                        format!("{} · (não existe agora)", layer.input)
+                    }
+                },
+                |(n, t)| format!("{n} · {t}"),
+            );
+            ComboBox::from_id_salt("composer-entrada")
+                .width(ui.available_width().min(260.0))
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    for (n, title) in inputs {
+                        let text = format!("{n} · {title}");
+                        if ui.selectable_label(layer.input == *n, text).clicked() {
+                            layer.set_input(*n);
+                        }
+                    }
+                });
+            if inputs.is_empty() {
+                ui.label(
+                    RichText::new("Nenhuma entrada com vídeo ainda: adicione as câmeras primeiro.")
+                        .size(11.5)
+                        .color(color::text_dim()),
+                );
+            }
+            ui.add_space(6.0);
+            field_label(ui, "Encaixe");
+            for fit in VideoFit::ALL {
+                radio_value(ui, &mut layer.fit, fit, fit.label());
+            }
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(
+                    "O vídeo ao vivo da entrada, pelo número dela (como no vMix): se mudar \
+                     a ordem das entradas, confira aqui. Cor, chroma key e recorte da entrada \
+                     valem também. O som não vem junto — use o mixer de áudio.",
+                )
+                .size(11.5)
+                .color(color::text_dim()),
+            );
+        }
         LayerKind::Text => {
             field_label(ui, "Texto");
             ui.add(
@@ -1295,6 +1406,10 @@ fn color_row(ui: &mut Ui, label: &str, c: &mut [u8; 4]) {
 }
 
 fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
+    if layer.kind == LayerKind::Input {
+        input_style(ui, layer);
+        return;
+    }
     grid(ui, "composer-estilo", |ui| {
         if matches!(layer.kind, LayerKind::Text | LayerKind::Clock) {
             field_label(ui, "Fonte");
@@ -1365,6 +1480,51 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
             }
         }
     });
+}
+
+/// Estilo da camada Entrada: forma, cantos e borda (a cor da borda é `fill`).
+fn input_style(ui: &mut Ui, layer: &mut OverlayLayer) {
+    grid(ui, "composer-estilo-entrada", |ui| {
+        field_label(ui, "Forma");
+        ComboBox::from_id_salt("composer-forma-entrada")
+            .selected_text(layer.shape.label())
+            .show_ui(ui, |ui| {
+                for s in Shape::ALL {
+                    ui.selectable_value(&mut layer.shape, s, s.label());
+                }
+            });
+        ui.end_row();
+        if layer.shape == Shape::Rounded {
+            field_label(ui, "Cantos");
+            ui.add(
+                DragValue::new(&mut layer.radius)
+                    .range(0.0..=50.0)
+                    .speed(0.05)
+                    .max_decimals(1)
+                    .suffix(" % da altura"),
+            );
+            ui.end_row();
+        }
+        field_label(ui, "Borda");
+        ui.add(
+            DragValue::new(&mut layer.border)
+                .range(0.0..=5.0)
+                .speed(0.02)
+                .max_decimals(2)
+                .suffix(" % da altura"),
+        );
+        ui.end_row();
+        if layer.border > 0.0 {
+            let fill = layer.fill.get_or_insert([0xFF, 0xFF, 0xFF, 0xFF]);
+            color_row(ui, "Cor da borda", fill);
+        }
+    });
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new("Elipse com a mesma largura e altura em pixels vira um círculo.")
+            .size(11.5)
+            .color(color::text_dim()),
+    );
 }
 
 fn animation_tab(ui: &mut Ui, layer: &mut OverlayLayer) {

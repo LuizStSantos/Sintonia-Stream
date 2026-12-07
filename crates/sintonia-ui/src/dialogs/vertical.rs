@@ -82,7 +82,12 @@ impl VerticalPanel {
                 section(ui, "COMO FICA");
                 let h = PREVIEW_W * 16.0 / 9.0;
                 let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW_W, h), Sense::hover());
-                paint_frame(ui, rect, app.textures.vertical());
+                let img = paint_frame(ui, rect, app.textures.vertical());
+                if let Some(img) = img
+                    && app.safe_areas.social_zones
+                {
+                    crate::safe_areas::paint_social_zones(&ui.painter_at(img), img);
+                }
                 ui.painter().rect_stroke(
                     rect,
                     CornerRadius::ZERO,
@@ -105,6 +110,16 @@ impl VerticalPanel {
                         .size(12.0)
                         .color(color::text_dim()),
                 );
+                if img.is_some() && app.safe_areas.social_zones {
+                    ui.label(
+                        RichText::new(
+                            "Em vermelho: o que Instagram, TikTok, Shorts e Kwai cobrem \
+                             (perfil, legenda e botões). Deixe textos e logos no miolo.",
+                        )
+                        .size(11.5)
+                        .color(color::text_dim()),
+                    );
+                }
             });
         });
     }

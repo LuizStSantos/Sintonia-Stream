@@ -26,6 +26,8 @@ pub struct SintoniaApp {
     /// Valor exibido na T-bar (0..1).
     pub(crate) tbar: f32,
     pub(crate) show_audio_mixer: bool,
+    /// Áreas seguras e guia da vertical (cópia das configurações da interface).
+    pub(crate) safe_areas: sintonia_engine::core::safe_area::SafeAreaSettings,
     /// Mixer de áudio minimizado (só o master).
     pub(crate) mixer_collapsed: bool,
     pub(crate) light_theme: bool,
@@ -121,6 +123,7 @@ impl SintoniaApp {
             dialogs: Dialogs::default(),
             tbar: 0.0,
             show_audio_mixer: interface.show_audio_mixer,
+            safe_areas: interface.safe_areas,
             mixer_collapsed: interface.audio_mixer_collapsed,
             light_theme: interface.light_theme,
             confirm_close: false,

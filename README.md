@@ -36,6 +36,15 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   rodou / tempo total / tempo que falta** (âmbar nos últimos 10 s), linha do tempo
   com marcas, a parte tocada em vermelho e as marcas de entrada (verde) e saída
   (vermelha); **loop**, **Restart** e **play/pausa**.
+- **Áreas seguras** (como no vMix) — no ícone do canto do título do **Preview**:
+  **EBU/SMPTE** (ação 93%, títulos 90%), **Clássica** (90%/80%), **Terços** e grades
+  **4×4** e **8×8**; *Também no Output* mostra no Output. **Guia da vertical 9:16**: no
+  mesmo menu, *Mostrar o que entra na vertical* marca no Preview/Output o recorte que
+  vai para a vertical (o resto fica escurecido) e *Marcar botões e textos das redes*
+  pinta de vermelho o que Instagram, TikTok, Shorts e Kwai cobrem (perfil no alto,
+  legenda embaixo, botões à direita) — assim você monta a imagem deitada já pensando
+  na vertical. As mesmas áreas aparecem no monitor **Vertical 9:16** e na prévia de
+  **Configurações → Saída vertical**. Só guias na tela: nada disso vai para o ar.
 - **Câmeras e microfones ao vivo** — botão **Adicionar Entrada**, como no vMix:
   - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
     de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);

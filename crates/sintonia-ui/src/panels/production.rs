@@ -11,8 +11,8 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::color;
 use crate::widgets::{
-    icon_button, paint_frame, paint_vertical_meter, switcher_button, tally_header, tbar,
-    timeline_bar,
+    fit_aspect, icon_button, paint_frame, paint_vertical_meter, switcher_button, tally_header,
+    tally_header_with_room, tbar, timeline_bar,
 };
 
 const CENTER_WIDTH: f32 = 168.0;
@@ -165,7 +165,12 @@ impl SintoniaApp {
             ui.painter()
                 .rect_filled(area, CornerRadius::ZERO, color::panel());
             let video = area.shrink2(vec2(VERTICAL_PAD, 0.0));
-            paint_frame(ui, video, self.textures.vertical());
+            if let Some(img) = paint_frame(ui, video, self.textures.vertical())
+                && self.safe_areas.vertical_guide
+                && self.safe_areas.social_zones
+            {
+                crate::safe_areas::paint_social_zones(&ui.painter_at(img), img);
+            }
             ui.painter().rect_stroke(
                 video,
                 CornerRadius::ZERO,
@@ -251,7 +256,20 @@ impl SintoniaApp {
             ui.horizontal(|ui| {
                 ui.add_space(pad);
                 let (header, _) = ui.allocate_exact_size(vec2(frame_w, HEADER_H), Sense::hover());
-                tally_header(ui, header, label, &name, tally);
+                if which == Monitor::Preview {
+                    // Botão das áreas seguras no canto do título (como no vMix).
+                    tally_header_with_room(
+                        ui,
+                        header,
+                        label,
+                        &name,
+                        tally,
+                        crate::safe_areas::HEADER_BUTTON_ROOM,
+                    );
+                    self.safe_area_button(ui, header);
+                } else {
+                    tally_header(ui, header, label, &name, tally);
+                }
             });
             ui.horizontal(|ui| {
                 ui.add_space(pad);
@@ -262,13 +280,17 @@ impl SintoniaApp {
                     Monitor::Preview => self.textures.preview(),
                     Monitor::Output => self.textures.program(),
                 };
-                paint_frame(ui, rect, texture);
+                let img = paint_frame(ui, rect, texture).unwrap_or_else(|| {
+                    let f = self.engine.format();
+                    fit_aspect(rect, f.width as f32 / f.height.max(1) as f32)
+                });
                 ui.painter().rect_stroke(
                     rect,
                     CornerRadius::ZERO,
                     Stroke::new(1.0, color::border()),
                     StrokeKind::Outside,
                 );
+                self.paint_safe_areas(ui, img, which == Monitor::Output);
                 self.monitor_overlays(ui, which, rect);
                 if which == Monitor::Preview && response.double_clicked() {
                     self.engine.quick_play();
@@ -290,6 +312,23 @@ impl SintoniaApp {
                 self.media_bar(ui, input, frame_w);
             });
         });
+    }
+
+    /// Botão das áreas seguras no cabeçalho do Preview, com o menu.
+    fn safe_area_button(&mut self, ui: &mut Ui, header: Rect) {
+        let tip = crate::safe_areas::button_tip(&self.safe_areas);
+        let mut child = ui.new_child(
+            egui::UiBuilder::new().max_rect(crate::safe_areas::header_button_rect(header)),
+        );
+        let resp = icon_button(
+            &mut child,
+            Icon::SafeArea,
+            &tip,
+            self.safe_areas.any().then(color::selected),
+        );
+        egui::Popup::menu(&resp)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| self.safe_area_menu(ui));
     }
 
     fn monitor_overlays(&self, ui: &Ui, which: Monitor, rect: Rect) {

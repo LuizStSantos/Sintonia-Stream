@@ -86,6 +86,8 @@ pub struct InterfaceSettings {
     pub confirm_close_when_live: bool,
     /// Perguntar sempre antes de fechar o programa.
     pub confirm_close: bool,
+    /// Áreas seguras e guia da vertical sobre o Preview/Output.
+    pub safe_areas: crate::safe_area::SafeAreaSettings,
 }
 
 impl Default for InterfaceSettings {
@@ -96,6 +98,7 @@ impl Default for InterfaceSettings {
             audio_mixer_collapsed: false,
             confirm_close_when_live: true,
             confirm_close: true,
+            safe_areas: crate::safe_area::SafeAreaSettings::default(),
         }
     }
 }

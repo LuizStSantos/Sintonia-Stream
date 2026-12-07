@@ -27,6 +27,7 @@ mod panels;
 mod picker;
 mod platform;
 mod presets;
+mod safe_areas;
 mod screens;
 mod shortcuts;
 mod textures;

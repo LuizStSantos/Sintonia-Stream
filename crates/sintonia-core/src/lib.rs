@@ -18,6 +18,7 @@ pub mod ids;
 pub mod loudness;
 pub mod overlay;
 pub mod preset;
+pub mod safe_area;
 pub mod settings;
 pub mod state;
 pub mod time;

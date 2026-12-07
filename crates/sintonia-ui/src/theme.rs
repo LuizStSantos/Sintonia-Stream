@@ -190,6 +190,34 @@ pub mod color {
     pub fn guide() -> Color32 {
         Color32::from_white_alpha(70)
     }
+    /// Área de ação (safe area) sobre o vídeo — igual nos dois temas.
+    pub fn safe_action() -> Color32 {
+        Color32::from_white_alpha(150)
+    }
+    /// Área de títulos (safe area) sobre o vídeo.
+    pub fn safe_title() -> Color32 {
+        Color32::from_rgba_unmultiplied(0xF2, 0xB2, 0x3A, 210)
+    }
+    /// Linhas da grade (terços, 4×4, 8×8) sobre o vídeo.
+    pub fn grid_line() -> Color32 {
+        Color32::from_white_alpha(80)
+    }
+    /// Contorno do que entra na vertical 9:16, sobre o vídeo deitado.
+    pub fn vertical_guide() -> Color32 {
+        Color32::from_rgb(0x2C, 0xC4, 0xD6)
+    }
+    /// Escurece o que fica fora da vertical.
+    pub fn outside_dim() -> Color32 {
+        Color32::from_black_alpha(130)
+    }
+    /// Partes da vertical cobertas pelos botões e textos das redes sociais.
+    pub fn social_zone() -> Color32 {
+        Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 70)
+    }
+    /// Contorno das partes cobertas pelas redes sociais.
+    pub fn social_zone_line() -> Color32 {
+        Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 210)
+    }
 }
 
 /// Fonte de títulos (Space Grotesk 600), como o `.brand-title`/`h1` do site.

@@ -282,6 +282,18 @@ pub(crate) fn paint_fit_text(
 
 /// Faixa superior dos monitores ("PREVIEW" / "OUTPUT") com a linha de tally.
 pub(crate) fn tally_header(ui: &Ui, rect: Rect, label: &str, name: &str, tally: Color32) {
+    tally_header_with_room(ui, rect, label, name, tally, 0.0);
+}
+
+/// Como [`tally_header`], deixando `room` px livres à direita (para um botão).
+pub(crate) fn tally_header_with_room(
+    ui: &Ui,
+    rect: Rect,
+    label: &str,
+    name: &str,
+    tally: Color32,
+    room: f32,
+) {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, color::panel());
     const TALLY_H: f32 = 3.0;
@@ -297,10 +309,11 @@ pub(crate) fn tally_header(ui: &Ui, rect: Rect, label: &str, name: &str, tally: 
         color::text(),
     );
     // O nome da entrada usa só o espaço que sobra à direita do rótulo.
-    let room = rect.max.x - 8.0 - (label_rect.max.x + 16.0);
+    let right = rect.max.x - 8.0 - room;
+    let room = right - (label_rect.max.x + 16.0);
     paint_fit_text(
         &painter,
-        pos2(rect.max.x - 8.0, mid),
+        pos2(right, mid),
         Align2::RIGHT_CENTER,
         name,
         FontId::proportional(12.0),
@@ -508,27 +521,36 @@ pub(crate) fn timeline_bar(
     request.and_then(|f| total.map(|t| t.mul_f32(f)))
 }
 
+/// Maior retângulo com a proporção `aspect` (largura/altura) centralizado em `rect`.
+pub(crate) fn fit_aspect(rect: Rect, aspect: f32) -> Rect {
+    let aspect = aspect.max(0.01);
+    let size = if rect.width() / rect.height().max(1.0) > aspect {
+        vec2(rect.height() * aspect, rect.height())
+    } else {
+        vec2(rect.width(), rect.width() / aspect)
+    };
+    Rect::from_center_size(rect.center(), size)
+}
+
 /// Pinta uma textura preenchendo `rect` mantendo a proporção (letterbox).
-pub(crate) fn paint_frame(ui: &Ui, rect: Rect, texture: Option<&egui::TextureHandle>) {
+/// Devolve onde a imagem ficou (sem textura, `None`).
+pub(crate) fn paint_frame(
+    ui: &Ui,
+    rect: Rect,
+    texture: Option<&egui::TextureHandle>,
+) -> Option<Rect> {
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, CornerRadius::ZERO, Color32::BLACK);
-    if let Some(tex) = texture {
-        let [w, h] = tex.size();
-        let aspect = w as f32 / h.max(1) as f32;
-        let mut target = rect;
-        if rect.width() / rect.height() > aspect {
-            target.set_width(rect.height() * aspect);
-        } else {
-            target.set_height(rect.width() / aspect);
-        }
-        let target = Rect::from_center_size(rect.center(), target.size());
-        painter.image(
-            tex.id(),
-            target,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    }
+    painter.rect_filled(rect, CornerRadius::ZERO, color::video_black());
+    let tex = texture?;
+    let [w, h] = tex.size();
+    let target = fit_aspect(rect, w as f32 / h.max(1) as f32);
+    painter.image(
+        tex.id(),
+        target,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    Some(target)
 }
 
 /// Desenha a marca de uma caixa de seleção (usada nos menus e nas janelas).

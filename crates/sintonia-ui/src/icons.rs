@@ -71,6 +71,8 @@ pub(crate) enum Icon {
     Grid,
     /// Buscar (lupa).
     Search,
+    /// Áreas seguras (dois quadros, um dentro do outro).
+    SafeArea,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -497,6 +499,20 @@ impl Icon {
                         color,
                     );
                 }
+            }
+            Self::SafeArea => {
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.04, 0.17), p(0.96, 0.83)),
+                    CornerRadius::same(1),
+                    stroke,
+                    StrokeKind::Inside,
+                );
+                painter.rect_stroke(
+                    Rect::from_min_max(p(0.23, 0.33), p(0.77, 0.67)),
+                    CornerRadius::ZERO,
+                    Stroke::new(w * 0.8, color),
+                    StrokeKind::Inside,
+                );
             }
             Self::Search => {
                 painter.circle_stroke(p(0.42, 0.42), s * 0.26, stroke);

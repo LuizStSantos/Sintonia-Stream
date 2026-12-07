@@ -276,6 +276,12 @@ pub enum PresetVideo {
         name: String,
         #[serde(default)]
         ndi: bool,
+        /// Blackmagic: formato do sinal (vazio = automático).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        modo: String,
+        /// Blackmagic: conexão (vazio = automática).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        conexao: String,
     },
     Barras,
     Stream {
@@ -450,6 +456,8 @@ mod tests {
                             key: "GstMFDevice|Logitech C920|0".into(),
                             name: "Logitech C920".into(),
                             ndi: false,
+                            modo: String::new(),
+                            conexao: String::new(),
                         }),
                         audio: PresetAudio::Nenhum,
                     },

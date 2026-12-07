@@ -25,16 +25,40 @@ impl VideoFormat {
     pub const FHD_1080P2997: Self = Self::new(1920, 1080, 30000, 1001);
     pub const FHD_1080P30: Self = Self::new(1920, 1080, 30, 1);
     pub const FHD_1080P60: Self = Self::new(1920, 1080, 60, 1);
+    /// 2K (QHD).
+    pub const QHD_1440P30: Self = Self::new(2560, 1440, 30, 1);
+    pub const QHD_1440P60: Self = Self::new(2560, 1440, 60, 1);
+    /// 4K (UHD).
+    pub const UHD_2160P2997: Self = Self::new(3840, 2160, 30000, 1001);
+    pub const UHD_2160P30: Self = Self::new(3840, 2160, 30, 1);
+    pub const UHD_2160P60: Self = Self::new(3840, 2160, 60, 1);
+    /// Projeto em pé (só redes sociais, sem a saída vertical extra).
+    pub const VERTICAL_720X1280_30: Self = Self::new(720, 1280, 30, 1);
+    pub const VERTICAL_1080X1920_30: Self = Self::new(1080, 1920, 30, 1);
+    pub const VERTICAL_1080X1920_60: Self = Self::new(1080, 1920, 60, 1);
 
     /// Predefinições oferecidas na interface.
-    pub const PRESETS: [Self; 6] = [
+    pub const PRESETS: [Self; 14] = [
         Self::HD_720P30,
         Self::HD_720P60,
         Self::FHD_1080P25,
         Self::FHD_1080P2997,
         Self::FHD_1080P30,
         Self::FHD_1080P60,
+        Self::QHD_1440P30,
+        Self::QHD_1440P60,
+        Self::UHD_2160P2997,
+        Self::UHD_2160P30,
+        Self::UHD_2160P60,
+        Self::VERTICAL_720X1280_30,
+        Self::VERTICAL_1080X1920_30,
+        Self::VERTICAL_1080X1920_60,
     ];
+
+    /// Em pé (mais alto que largo).
+    pub const fn is_portrait(&self) -> bool {
+        self.height > self.width
+    }
 
     pub const fn new(width: u32, height: u32, fps_num: u32, fps_den: u32) -> Self {
         Self {
@@ -87,14 +111,26 @@ impl VideoFormat {
         self.width as usize * self.height as usize * 4
     }
 
-    /// Rótulo amigável, ex.: `1920x1080 29.97p`.
+    /// Rótulo amigável, ex.: `1920x1080 29.97p`, `3840x2160 30p (4K)`,
+    /// `1080x1920 30p (vertical)`.
     pub fn label(&self) -> String {
         let fps = self.fps();
-        if (fps - fps.round()).abs() < 0.001 {
+        let base = if (fps - fps.round()).abs() < 0.001 {
             format!("{}x{} {}p", self.width, self.height, fps.round() as u32)
         } else {
             format!("{}x{} {:.2}p", self.width, self.height, fps)
-        }
+        };
+        let short = self.width.min(self.height);
+        let tag = if self.is_portrait() {
+            " (vertical)"
+        } else if short >= 2160 {
+            " (4K)"
+        } else if short >= 1440 {
+            " (2K)"
+        } else {
+            ""
+        };
+        format!("{base}{tag}")
     }
 }
 

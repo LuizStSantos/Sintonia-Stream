@@ -84,6 +84,57 @@ pub enum VideoChoice {
     NdiSource { name: String, address: String },
     /// Tela do computador: `monitor` começa em 0; `cursor` mostra o ponteiro.
     Screen { monitor: u32, cursor: bool },
+    /// Placa Blackmagic com formato do sinal e conexão escolhidos (placas que não
+    /// detectam o formato sozinhas, como a Intensity Pro). Vazio = automático.
+    Blackmagic {
+        key: String,
+        mode: String,
+        connection: String,
+    },
+}
+
+/// Formatos de sinal das placas Blackmagic: (nome no GStreamer, rótulo).
+pub const BLACKMAGIC_MODES: &[(&str, &str)] = &[
+    ("", "Automático (a placa detecta)"),
+    ("1080i5994", "1080i 59,94"),
+    ("1080i50", "1080i 50"),
+    ("1080i60", "1080i 60"),
+    ("1080p2997", "1080p 29,97"),
+    ("1080p30", "1080p 30"),
+    ("1080p25", "1080p 25"),
+    ("1080p2398", "1080p 23,98"),
+    ("1080p24", "1080p 24"),
+    ("1080p5994", "1080p 59,94"),
+    ("1080p60", "1080p 60"),
+    ("1080p50", "1080p 50"),
+    ("720p5994", "720p 59,94"),
+    ("720p60", "720p 60"),
+    ("720p50", "720p 50"),
+    ("2160p2997", "2160p (4K) 29,97"),
+    ("2160p30", "2160p (4K) 30"),
+    ("2160p25", "2160p (4K) 25"),
+    ("2160p5994", "2160p (4K) 59,94"),
+    ("2160p60", "2160p (4K) 60"),
+    ("2160p50", "2160p (4K) 50"),
+    ("ntsc", "NTSC (480i)"),
+    ("pal", "PAL (576i)"),
+];
+
+/// Conexões de entrada das placas Blackmagic: (nome no GStreamer, rótulo).
+pub const BLACKMAGIC_CONNECTIONS: &[(&str, &str)] = &[
+    ("", "Automática"),
+    ("hdmi", "HDMI"),
+    ("sdi", "SDI"),
+    ("component", "Componente"),
+    ("composite", "Composto"),
+    ("svideo", "S-Vídeo"),
+];
+
+/// Rótulo de um formato/conexão da Blackmagic pelo nome do GStreamer.
+pub fn blackmagic_label(list: &[(&str, &'static str)], nick: &str) -> &'static str {
+    list.iter()
+        .find(|(n, _)| *n == nick)
+        .map_or("Automático", |(_, l)| l)
 }
 
 /// Protocolos aceitos como entrada de stream.

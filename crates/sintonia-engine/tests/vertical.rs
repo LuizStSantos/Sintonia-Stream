@@ -207,3 +207,48 @@ fn a_vertical_destination_turns_the_vertical_on() -> anyhow::Result<()> {
     assert!(!engine.is_vertical_on());
     Ok(())
 }
+
+#[test]
+fn vertical_project_records_standing_up() -> anyhow::Result<()> {
+    let dir = temp_dir("projeto");
+    let mut s = settings();
+    s.video = VideoFormat::new(180, 320, 30, 1);
+    s.recording.directory = dir.clone();
+    s.recording.container = RecordingContainer::Mkv;
+    s.recording.encoder.video_bitrate_kbps = 600;
+    let engine = Engine::new(s, None)?;
+    assert!(engine.format().is_portrait());
+    let cam = bars(&engine)?;
+    assert!(wait_until(Duration::from_secs(15), || engine
+        .inputs()
+        .iter()
+        .all(|i| i.has_video)));
+    engine.cut_input(cam);
+    let path = engine.start_recording()?;
+    thread::sleep(Duration::from_millis(1200));
+    engine.stop_recording();
+    assert!(wait_until(Duration::from_secs(20), || engine
+        .last_recording_files()
+        .contains(&path)));
+    // Aberto no formato do projeto (180×320), o arquivo enche o quadro (barras de
+    // cor), sem as tarjas pretas que um arquivo deitado teria em cima e embaixo.
+    let input = FileInput::open(&path, VideoFormat::new(180, 320, 30, 1))?;
+    let handle = input.source_handle();
+    assert!(wait_until(Duration::from_secs(5), || handle
+        .video
+        .latest()
+        .is_some()));
+    let px = handle
+        .video
+        .latest()
+        .and_then(|f| f.pixel(90, 6))
+        .expect("pixel");
+    assert!(
+        u32::from(px[0]) + u32::from(px[1]) + u32::from(px[2]) > 200,
+        "{px:?}"
+    );
+    drop(input);
+    engine.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

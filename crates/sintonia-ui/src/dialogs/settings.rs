@@ -297,7 +297,7 @@ impl SettingsDialog {
             .show(ui, |ui| {
                 field_label(ui, "Formato do projeto");
                 ComboBox::from_id_salt("video_format")
-                    .width(220.0)
+                    .width(280.0)
                     .selected_text(self.video.label())
                     .show_ui(ui, |ui| {
                         for f in VideoFormat::PRESETS {
@@ -320,6 +320,23 @@ impl SettingsDialog {
             )
             .color(color::text_dim()),
         );
+        ui.add_space(6.0);
+        let note = if self.video.is_portrait() {
+            Some(
+                "Projeto em pé: Preview e Output ficam verticais e você transmite direto \
+                 para Instagram, TikTok e Shorts — sem precisar da Saída vertical.",
+            )
+        } else if self.video.width.min(self.video.height) >= 1440 {
+            Some(
+                "2K e 4K pedem um computador forte: prefira encoder de placa de vídeo \
+                 (NVENC, Quick Sync, AMF) e transmita em 1080p (Qualidade de cada destino).",
+            )
+        } else {
+            None
+        };
+        if let Some(note) = note {
+            ui.label(RichText::new(note).color(color::info()));
+        }
     }
 
     fn page_audio(&mut self, ui: &mut Ui, app: &SintoniaApp) {

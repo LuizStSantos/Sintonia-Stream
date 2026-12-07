@@ -35,6 +35,13 @@ const RETRY_EVERY: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone)]
 pub enum LiveVideo {
     Device(DeviceHandle),
+    /// Placa Blackmagic com formato do sinal (`mode`) e conexão escolhidos
+    /// (nomes do `decklinkvideosrc`; vazio = automático).
+    Card {
+        device: DeviceHandle,
+        mode: String,
+        connection: String,
+    },
     /// Barras de cor SMPTE (gerador de teste).
     ColorBars,
     /// Stream da rede pelo endereço (SRT, RTMP, RTSP, HLS/HTTP, UDP): `uridecodebin`.
@@ -340,11 +347,18 @@ fn build(
             pipeline.add(&src)?;
             branches.attach_video(pipeline, &src_pad(&src)?)?;
         }
-        Some(LiveVideo::Device(dev)) => {
+        Some(LiveVideo::Device(dev) | LiveVideo::Card { device: dev, .. }) => {
             let src = dev
                 .0
                 .create_element(None)
                 .map_err(|e| MediaError::Gst(format!("dispositivo indisponível: {e}")))?;
+            if let Some(LiveVideo::Card {
+                mode, connection, ..
+            }) = &spec.video
+            {
+                set_enum_nick(&src, "mode", mode)?;
+                set_enum_nick(&src, "connection", connection)?;
+            }
             let factory = src
                 .factory()
                 .map(|f| f.name().to_string())
@@ -489,6 +503,25 @@ impl DeckLinkPort {
     }
 }
 
+/// Põe a propriedade de enumeração `name` no valor de apelido `nick` (ex.:
+/// `mode` = `1080i5994`). Vazio não mexe (fica o automático).
+fn set_enum_nick(element: &gst::Element, name: &str, nick: &str) -> MediaResult<()> {
+    let nick = nick.trim();
+    if nick.is_empty() {
+        return Ok(());
+    }
+    let Some(pspec) = element.find_property(name) else {
+        return Err(MediaError::Gst(format!(
+            "este aparelho não tem a opção \"{name}\""
+        )));
+    };
+    let value = gst::glib::EnumClass::with_type(pspec.value_type())
+        .and_then(|class| class.to_value_by_nick(nick))
+        .ok_or_else(|| MediaError::Gst(format!("valor \"{nick}\" inválido para \"{name}\"")))?;
+    element.set_property_from_value(name, &value);
+    Ok(())
+}
+
 fn src_pad(element: &gst::Element) -> MediaResult<gst::Pad> {
     element
         .static_pad("src")
@@ -573,6 +606,25 @@ mod tests {
 
     /// O áudio embutido abre a mesma porta da placa que o vídeo (a 2ª, 3ª e 4ª
     /// portas da DeckLink Duo não abriam: o áudio ia para a 1ª).
+    #[test]
+    fn card_format_is_set_by_name_and_wrong_names_are_refused() {
+        if crate::init().is_err() {
+            return;
+        }
+        // videotestsrc tem uma propriedade de enumeração (pattern) como a da placa.
+        let src = make("videotestsrc").expect("videotestsrc");
+        assert!(set_enum_nick(&src, "pattern", "smpte").is_ok());
+        assert!(
+            set_enum_nick(&src, "pattern", "").is_ok(),
+            "vazio = automático"
+        );
+        assert!(set_enum_nick(&src, "pattern", "nao-existe").is_err());
+        assert!(
+            set_enum_nick(&src, "mode", "1080i5994").is_err(),
+            "sem a opção"
+        );
+    }
+
     #[test]
     fn decklink_audio_uses_the_same_port_as_video() {
         if crate::init().is_err() || gst::ElementFactory::find("decklinkvideosrc").is_none() {

@@ -134,7 +134,22 @@ impl VerticalPanel {
     }
 
     fn body(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        checkbox(ui, &mut self.draft.enabled, "Ligar a saída vertical");
+        if app.engine.format().is_portrait() {
+            ui.label(
+                RichText::new(
+                    "O projeto já é vertical (Configurações → Vídeo): Preview e Output já \
+                     saem em pé, então esta saída extra não é necessária.",
+                )
+                .color(color::info()),
+            );
+            ui.add_space(6.0);
+        }
+        ui.add_enabled_ui(
+            !app.engine.format().is_portrait() || self.draft.enabled,
+            |ui| {
+                checkbox(ui, &mut self.draft.enabled, "Ligar a saída vertical");
+            },
+        );
         ui.label(
             RichText::new(
                 "Um 2º Output em pé, feito do mesmo Output, para Instagram, TikTok, YouTube \

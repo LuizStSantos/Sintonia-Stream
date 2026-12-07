@@ -33,7 +33,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
     de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);
   - **Blackmagic**: DeckLink, UltraStudio e Intensity, com o áudio SDI/HDMI embutido
-    (precisa do driver *Blackmagic Desktop Video*);
+    (precisa do driver *Blackmagic Desktop Video*). Ao adicionar, escolha o **Formato do
+    sinal** e a **Conexão** (HDMI/SDI/componente) — placas que não detectam o formato
+    sozinhas, como a **Intensity Pro**, precisam do formato igual ao da câmera (ex.:
+    1080i 59,94); no automático a placa detecta;
   - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*); se uma
     fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte;
   - **Stream / URL**: é só colar o endereço — o tipo é **reconhecido sozinho** e
@@ -182,6 +185,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **foto do Output** em PNG, **cadeado** que trava os controles contra clique
   acidental e linha de status com formato, FPS, render, **CPU**, quadros perdidos e
   loudness do master.
+- **Formato do projeto** (Configurações → Vídeo): 720p, 1080p (25/29,97/30/60),
+  **2K** (1440p) e **4K** (2160p), e também **vertical** (720×1280 e 1080×1920) para
+  produzir só para Instagram, TikTok e Shorts — aí Preview e Output já ficam em pé e a
+  Saída vertical extra não é necessária.
 - **Logs e travamentos** — tudo o que acontece vai para um arquivo por dia (os últimos
   14 dias ficam guardados), junto com os avisos do GStreamer (placas, drivers,
   codecs). Se uma parte do programa der erro grave, sai um relatório

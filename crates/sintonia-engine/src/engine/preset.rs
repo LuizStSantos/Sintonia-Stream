@@ -493,8 +493,22 @@ impl Engine {
                 name: name.clone(),
                 address: address.clone(),
             }),
-            Some(PresetVideo::Dispositivo { key, name, ndi }) => {
+            Some(PresetVideo::Dispositivo {
+                key,
+                name,
+                ndi,
+                modo,
+                conexao,
+            }) => {
                 match resolve(&devices, key, name) {
+                    // Blackmagic com formato/conexão escolhidos.
+                    Some(key) if !modo.is_empty() || !conexao.is_empty() => {
+                        Some(VideoChoice::Blackmagic {
+                            key,
+                            mode: modo.clone(),
+                            connection: conexao.clone(),
+                        })
+                    }
                     Some(key) => Some(VideoChoice::Device(key)),
                     // Fonte NDI que ainda não apareceu na lista: pelo nome.
                     None if *ndi => Some(VideoChoice::NdiSource {
@@ -565,7 +579,7 @@ fn uses_device(source: &PresetSource) -> bool {
 fn device_refs(source: &PresetSource) -> Vec<(String, String)> {
     let mut out = Vec::new();
     if let PresetSource::AoVivo { video, audio } = source {
-        if let Some(PresetVideo::Dispositivo { key, name, ndi }) = video
+        if let Some(PresetVideo::Dispositivo { key, name, ndi, .. }) = video
             && !ndi
         {
             out.push((key.clone(), name.clone()));

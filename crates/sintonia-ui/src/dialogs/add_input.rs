@@ -150,6 +150,9 @@ pub(crate) struct AddInputDialog {
     ndi_kicked: bool,
     /// Modelo do Composer escolhido na aba Título.
     title_model: Option<u32>,
+    /// Blackmagic: formato do sinal e conexão (vazio = automático).
+    card_mode: String,
+    card_connection: String,
 }
 
 impl AddInputDialog {
@@ -169,6 +172,8 @@ impl AddInputDialog {
             ndi_addr: String::new(),
             ndi_kicked: false,
             title_model: None,
+            card_mode: String::new(),
+            card_connection: String::new(),
         }
     }
 
@@ -289,6 +294,19 @@ impl AddInputDialog {
                 audio: self.audio.clone(),
                 title,
             },
+            AddTab::Blackmagic
+                if !self.card_mode.is_empty() || !self.card_connection.is_empty() =>
+            {
+                CaptureRequest {
+                    video: Some(VideoChoice::Blackmagic {
+                        key: self.selected.clone()?,
+                        mode: self.card_mode.clone(),
+                        connection: self.card_connection.clone(),
+                    }),
+                    audio: self.audio.clone(),
+                    title,
+                }
+            }
             AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi => CaptureRequest {
                 video: Some(VideoChoice::Device(self.selected.clone()?)),
                 audio: self.audio.clone(),
@@ -548,6 +566,10 @@ impl AddInputDialog {
                         .map(|d| d.name.clone())
                         .unwrap_or_default();
                     self.title_row(ui, &hint);
+                    if self.tab == AddTab::Blackmagic {
+                        ui.add_space(6.0);
+                        self.card_format_row(ui);
+                    }
                     if self.tab != AddTab::Audio {
                         ui.add_space(6.0);
                         self.audio_row(ui, app);
@@ -555,6 +577,46 @@ impl AddInputDialog {
                 }
             }
         }
+    }
+
+    /// Blackmagic: formato do sinal e conexão. No automático a placa detecta;
+    /// Intensity Pro e placas antigas precisam do formato igual ao da câmera.
+    fn card_format_row(&mut self, ui: &mut Ui) {
+        use sintonia_engine::core::capture::{
+            BLACKMAGIC_CONNECTIONS, BLACKMAGIC_MODES, blackmagic_label,
+        };
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                vec2(110.0, 22.0),
+                egui::Label::new(RichText::new("Formato do sinal").color(color::text_dim())),
+            );
+            egui::ComboBox::from_id_salt("blackmagic-modo")
+                .width(220.0)
+                .selected_text(blackmagic_label(BLACKMAGIC_MODES, &self.card_mode))
+                .show_ui(ui, |ui| {
+                    for (nick, label) in BLACKMAGIC_MODES {
+                        ui.selectable_value(&mut self.card_mode, (*nick).to_owned(), *label);
+                    }
+                })
+                .response
+                .on_hover_text(
+                    "Intensity Pro e placas antigas não detectam o formato: escolha o mesmo \
+                     da câmera (ex.: 1080i 59,94)",
+                );
+            ui.add_space(12.0);
+            ui.label(RichText::new("Conexão").color(color::text_dim()));
+            egui::ComboBox::from_id_salt("blackmagic-conexao")
+                .width(130.0)
+                .selected_text(blackmagic_label(
+                    BLACKMAGIC_CONNECTIONS,
+                    &self.card_connection,
+                ))
+                .show_ui(ui, |ui| {
+                    for (nick, label) in BLACKMAGIC_CONNECTIONS {
+                        ui.selectable_value(&mut self.card_connection, (*nick).to_owned(), *label);
+                    }
+                });
+        });
     }
 
     fn selected_device(&self) -> Option<&CaptureDevice> {
@@ -599,6 +661,11 @@ impl AddInputDialog {
             && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
         let below = if self.selected.is_some() || manual_ndi {
             110.0
+                + if self.tab == AddTab::Blackmagic {
+                    34.0
+                } else {
+                    0.0
+                }
         } else {
             0.0
         } + if self.tab == AddTab::Ndi { 76.0 } else { 0.0 };

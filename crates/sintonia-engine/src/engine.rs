@@ -1287,7 +1287,21 @@ impl Engine {
                 let result = result
                     .map_err(EngineError::from)
                     .and_then(|input| self.register_capture(input, &prepared))
-                    .map_err(|e| e.to_string());
+                    .map_err(|e| {
+                        // Blackmagic no automático que não abriu: quase sempre é a
+                        // placa que não detecta o formato (Intensity Pro e antigas).
+                        let auto_card = prepared.spec.kind == InputKind::Blackmagic
+                            && !matches!(prepared.spec.video, Some(LiveVideo::Card { ref mode, .. }) if !mode.is_empty());
+                        if auto_card {
+                            format!(
+                                "{e}. Esta placa pode não detectar o formato sozinha: em \
+                                 Adicionar Entrada → Blackmagic, escolha o Formato do sinal \
+                                 igual ao da câmera (ex.: 1080i 59,94) e a Conexão (HDMI/SDI)."
+                            )
+                        } else {
+                            e.to_string()
+                        }
+                    });
                 (title, result)
             })
             .collect()
@@ -1367,8 +1381,39 @@ impl Engine {
                     key: dev.key.clone(),
                     name: dev.name.clone(),
                     ndi: dev.category == DeviceCategory::Ndi,
+                    modo: String::new(),
+                    conexao: String::new(),
                 });
                 (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
+            }
+            Some(VideoChoice::Blackmagic {
+                key,
+                mode,
+                connection,
+            }) => {
+                let (dev, handle) = self.device(key)?;
+                if dev.category != DeviceCategory::Blackmagic {
+                    return Err(EngineError::InvalidCapture(format!(
+                        "{} não é uma placa Blackmagic",
+                        dev.name
+                    )));
+                }
+                names.push(dev.describe());
+                video_recipe = Some(PresetVideo::Dispositivo {
+                    key: dev.key.clone(),
+                    name: dev.name.clone(),
+                    ndi: false,
+                    modo: mode.trim().to_owned(),
+                    conexao: connection.trim().to_owned(),
+                });
+                (
+                    dev.category.input_kind(),
+                    Some(LiveVideo::Card {
+                        device: handle,
+                        mode: mode.trim().to_owned(),
+                        connection: connection.trim().to_owned(),
+                    }),
+                )
             }
         };
         let mut audio_recipe = PresetAudio::Nenhum;

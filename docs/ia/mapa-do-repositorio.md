@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1048 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1063 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 118 arquivos
+- Rust: 119 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 9 arquivos
@@ -164,6 +164,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `swatch` · `toggle` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
 | `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, caixa, imagem e | `ComposerState` · `select_model` · `composer_window` |
+| `src/overlay/composer/canvas.rs` | Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao | `GuideDrag` · `snap` · `composer_canvas` |
 | `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |
 | `src/overlay/mod.rs` | Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões | `OverlayUi` · `list_row` · `to_color32` · `from_color32` · `overlay_windows` · `open_title_editor` |
 | `src/overlay/sources.rs` | Janela "Fontes de dados": CSV/Google Sheets, RSS/Atom e JSON que preenchem | `sources_window` |

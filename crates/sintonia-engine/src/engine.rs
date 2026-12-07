@@ -14,7 +14,7 @@ use sintonia_core::capture::{
 };
 use sintonia_core::look::InputLook;
 use sintonia_core::overlay::{
-    DataSourceStatus, FieldBinding, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
+    DataSourceStatus, FieldBinding, LayerKind, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
 };
 use sintonia_core::preset::{PresetAudio, PresetSource, PresetVideo};
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
@@ -135,6 +135,8 @@ struct InputEntry {
     auto_pause: bool,
     /// Usa o áudio desta outra entrada (ex.: câmera + microfone).
     audio_from: Option<InputId>,
+    /// Título: leva ao ar o som das entradas das camadas Entrada do modelo.
+    layers_audio: bool,
     /// De onde a entrada veio, para salvar no preset.
     origin: PresetSource,
     /// Caixa recolhida na lista.
@@ -1068,6 +1070,7 @@ impl Engine {
             auto_play: true,
             auto_pause: false,
             audio_from: None,
+            layers_audio: false,
             origin: PresetSource::Titulo {
                 model: model_id,
                 texts: BTreeMap::new(),
@@ -1183,6 +1186,7 @@ impl Engine {
             auto_play: kind != InputKind::Image,
             auto_pause: kind != InputKind::Image,
             audio_from: None,
+            layers_audio: false,
             origin: PresetSource::Arquivo {
                 path: path.to_owned(),
             },
@@ -1528,6 +1532,7 @@ impl Engine {
             auto_play: false,
             auto_pause: false,
             audio_from: None,
+            layers_audio: false,
             origin: prepared.recipe.clone(),
             collapsed: false,
             category: None,
@@ -1573,8 +1578,43 @@ impl Engine {
                 }
             }
             inputs[target].audio_from = from;
+            if from.is_some() {
+                inputs[target].layers_audio = false;
+            }
         }
         self.inner.mixer.set_audio_link(id, from);
+        // O som das camadas segue o vínculo (câmera com microfone).
+        self.inner.refresh_layer_audio();
+        Ok(())
+    }
+
+    /// Título: leva ao ar (ou não) o som das entradas que aparecem nas camadas
+    /// Entrada do modelo — câmeras lado a lado com o som delas, VT num canto
+    /// com o áudio do VT. Cada som sai no canal da própria entrada (volume,
+    /// mudo e medidor dela), uma vez só, enquanto o título estiver no ar.
+    /// Liga no lugar do "áudio de outra entrada" (são uma escolha só).
+    pub fn set_layers_audio(&self, id: InputId, on: bool) -> EngineResult<()> {
+        let linked = {
+            let mut inputs = self.inner.inputs.write();
+            let entry = inputs
+                .iter_mut()
+                .find(|e| e.input.id() == id)
+                .ok_or(EngineError::InputNotFound(id))?;
+            if !matches!(entry.input, Source::Title(_)) {
+                return Err(EngineError::InvalidCapture(
+                    "só títulos têm som das camadas Entrada".into(),
+                ));
+            }
+            entry.layers_audio = on;
+            on && entry.audio_from.is_some()
+        };
+        if linked {
+            self.set_audio_source(id, None)?;
+        }
+        if !on {
+            self.inner.mixer.set_audio_carry(id, Vec::new());
+        }
+        self.inner.refresh_layer_audio();
         Ok(())
     }
 
@@ -1648,6 +1688,7 @@ impl Engine {
                     .filter(|u| u.audio_from == Some(info.id))
                     .map(|u| u.input.id())
                     .collect();
+                info.layers_audio = e.layers_audio;
                 info.collapsed = e.collapsed;
                 info.category = e.category;
                 info
@@ -2366,6 +2407,52 @@ impl Inner {
             })
             .collect();
         self.overlays.feeds.set(slots);
+        self.refresh_layer_audio();
+    }
+
+    /// Diz ao mixer quais sons cada título com "som das camadas" leva ao ar:
+    /// o das entradas das camadas Entrada visíveis (pelo número), ou o áudio
+    /// que cada uma usa (câmera + microfone). Acompanha as mudanças de modelo,
+    /// de ordem e de vínculo porque roda junto com `refresh_feeds`.
+    fn refresh_layer_audio(&self) {
+        let carries: Vec<(InputId, Vec<InputId>)> = {
+            let inputs = self.inputs.read();
+            inputs
+                .iter()
+                .filter(|e| e.layers_audio)
+                .filter_map(|e| match &e.input {
+                    Source::Title(t) => Some((t.id(), t.input().model())),
+                    _ => None,
+                })
+                .map(|(id, model)| {
+                    let mut ids = Vec::new();
+                    for layer in model
+                        .layers
+                        .iter()
+                        .filter(|l| l.kind == LayerKind::Input && l.visible)
+                    {
+                        let Some(other) = usize::try_from(layer.input)
+                            .ok()
+                            .and_then(|n| n.checked_sub(1))
+                            .and_then(|i| inputs.get(i))
+                        else {
+                            continue;
+                        };
+                        if matches!(other.input, Source::Title(_)) {
+                            continue;
+                        }
+                        let sound = other.audio_from.unwrap_or_else(|| other.input.id());
+                        if !ids.contains(&sound) {
+                            ids.push(sound);
+                        }
+                    }
+                    (id, ids)
+                })
+                .collect()
+        };
+        for (id, ids) in carries {
+            self.mixer.set_audio_carry(id, ids);
+        }
     }
 
     fn finish_in_background(&self, active: ActiveOutput) {

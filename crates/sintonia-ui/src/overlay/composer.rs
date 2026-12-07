@@ -6,8 +6,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
 use egui::{
-    Align, Align2, ComboBox, CornerRadius, DragValue, Layout, Pos2, Rect, RichText, ScrollArea,
-    Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    Align, Align2, ComboBox, DragValue, Layout, Pos2, RichText, ScrollArea, Sense, Ui, vec2,
 };
 use sintonia_engine::core::overlay::{
     Animation, FontFamily, LayerKind, OverlayLayer, OverlayModel, OverlaySettings, ScrollDirection,
@@ -21,6 +20,8 @@ use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
 use crate::theme::{self, color};
 use crate::widgets::{checkbox, icon_button, labeled_button, radio_value};
+
+mod canvas;
 
 const LIST_W: f32 = 200.0;
 const INSPECTOR_W: f32 = 360.0;
@@ -77,9 +78,19 @@ pub(crate) struct ComposerState {
     /// Último desenho pedido (só pede de novo quando o modelo muda).
     sent: Option<u64>,
     drag: Option<Drag>,
+    /// Guia sendo puxada da régua ou arrastada.
+    guide_drag: Option<canvas::GuideDrag>,
+    /// Início da caixa de seleção (arrastar num espaço vazio).
+    marquee: Option<Pos2>,
     confirm_delete: bool,
     /// Janela ocupando a tela toda do programa.
     expanded: bool,
+    /// Fundo liso em vez do quadriculado.
+    plain_bg: bool,
+    /// Réguas e guias escondidas.
+    hide_rulers: bool,
+    /// Ímã desligado (as camadas não grudam).
+    no_snap: bool,
 }
 
 impl ComposerState {
@@ -89,6 +100,8 @@ impl ComposerState {
         self.selection.clear();
         self.sent = None;
         self.drag = None;
+        self.guide_drag = None;
+        self.marquee = None;
         self.confirm_delete = false;
     }
 
@@ -146,6 +159,8 @@ impl ComposerState {
 enum SelectionAction {
     Duplicate,
     Group,
+    /// Vincula a seleção (uma camada e o grupo dela) com esta outra camada.
+    LinkWith(u32),
     Ungroup,
     Delete,
     Nudge(f32, f32),
@@ -171,7 +186,8 @@ fn kind_icon(kind: LayerKind) -> Icon {
 fn model_key(model: &OverlayModel, values: &HashMap<String, String>) -> u64 {
     let sorted: BTreeMap<&String, &String> = values.iter().collect();
     let mut h = DefaultHasher::new();
-    format!("{model:?}").hash(&mut h);
+    // As guias só ajudam a montar: mexer nelas não pede desenho novo.
+    format!("{:?}", model.layers).hash(&mut h);
     sorted.hash(&mut h);
     h.finish()
 }
@@ -764,154 +780,8 @@ impl SintoniaApp {
         }
         ui.add_space(6.0);
 
-        // ---- tela 16:9
-        let format = self.engine.format();
-        let aspect = format.width as f32 / format.height.max(1) as f32;
-        let avail = vec2(
-            ui.available_width(),
-            (ui.available_height() - 56.0).max(160.0),
-        );
-        let size = if avail.x / avail.y > aspect {
-            vec2(avail.y * aspect, avail.y)
-        } else {
-            vec2(avail.x, avail.x / aspect)
-        };
-        let (canvas, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-        let painter = ui.painter_at(canvas);
-        painter.rect_filled(canvas, CornerRadius::ZERO, color::stage());
-        if let Some(tex) = self.textures.composer() {
-            painter.image(
-                tex.id(),
-                canvas,
-                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-                egui::Color32::WHITE,
-            );
-        }
-        let to_screen = |l: &OverlayLayer| {
-            Rect::from_min_size(
-                canvas.min + vec2(l.x / 100.0 * canvas.width(), l.y / 100.0 * canvas.height()),
-                vec2(
-                    l.width / 100.0 * canvas.width(),
-                    l.height / 100.0 * canvas.height(),
-                ),
-            )
-        };
-        let sel = self.overlay.composer.selection.clone();
-        let single = (sel.len() == 1).then(|| sel[0]);
-        let additive = ui.input(|i| i.modifiers.shift || i.modifiers.command);
-        for l in model.layers.iter().filter(|l| l.visible) {
-            let r = to_screen(l);
-            let (w, c) = if sel.contains(&l.id) {
-                (1.5, color::program())
-            } else {
-                (1.0, color::guide())
-            };
-            painter.rect_stroke(
-                r,
-                CornerRadius::ZERO,
-                Stroke::new(w, c),
-                StrokeKind::Outside,
-            );
-        }
-        // Mais de uma camada: caixa em volta de todas (o grupo).
-        if sel.len() > 1 {
-            let bounds = model
-                .layers
-                .iter()
-                .filter(|l| l.visible && sel.contains(&l.id))
-                .map(to_screen)
-                .reduce(|a, b| a.union(b));
-            if let Some(b) = bounds {
-                painter.rect_stroke(
-                    b.expand(5.0),
-                    CornerRadius::same(3),
-                    Stroke::new(1.0, color::program().gamma_multiply(0.7)),
-                    StrokeKind::Outside,
-                );
-            }
-        }
-        if let Some(id) = single
-            && let Some(l) = model.layers.iter().find(|l| l.id == id && l.visible)
-        {
-            painter.rect_filled(
-                Rect::from_center_size(to_screen(l).max, egui::Vec2::splat(HANDLE)),
-                CornerRadius::same(2),
-                color::program(),
-            );
-        }
-        // Clique escolhe (Ctrl/Shift soma); arrastar move tudo o que está
-        // escolhido; o quadradinho do canto (uma camada só) muda o tamanho.
-        let hit = |layers: &[OverlayLayer], p: Pos2| {
-            layers
-                .iter()
-                .rev()
-                .filter(|l| l.visible)
-                .find(|l| to_screen(l).expand(2.0).contains(p))
-                .map(|l| l.id)
-        };
-        if response.drag_started()
-            && let Some(p) = response.interact_pointer_pos()
-        {
-            let on_handle = single
-                .and_then(|id| model.layers.iter().find(|l| l.id == id))
-                .is_some_and(|l| {
-                    Rect::from_center_size(to_screen(l).max, egui::Vec2::splat(HANDLE + 6.0))
-                        .contains(p)
-                });
-            if !on_handle {
-                let target = hit(&model.layers, p);
-                let already = target.is_some_and(|id| sel.contains(&id));
-                if !already || additive {
-                    self.overlay.composer.pick(model, target, additive);
-                }
-            }
-            let ids = self.overlay.composer.selection.clone();
-            let layers: Vec<(u32, [f32; 4])> = model
-                .layers
-                .iter()
-                .filter(|l| ids.contains(&l.id))
-                .map(|l| (l.id, [l.x, l.y, l.width, l.height]))
-                .collect();
-            if !layers.is_empty() {
-                self.overlay.composer.drag = Some(Drag {
-                    layers,
-                    resize: on_handle,
-                    start: p,
-                });
-            }
-        }
-        if let Some(d) = self.overlay.composer.drag.clone()
-            && let Some(p) = response.interact_pointer_pos()
-        {
-            let dx = (p.x - d.start.x) / canvas.width() * 100.0;
-            let dy = (p.y - d.start.y) / canvas.height() * 100.0;
-            let round = |v: f32| (v * 10.0).round() / 10.0;
-            for (id, orig) in &d.layers {
-                if let Some(l) = model.layers.iter_mut().find(|l| l.id == *id) {
-                    if d.resize {
-                        l.width = round((orig[2] + dx).max(1.0));
-                        l.height = round((orig[3] + dy).max(1.0));
-                    } else {
-                        l.x = round((orig[0] + dx).clamp(-50.0, 150.0));
-                        l.y = round((orig[1] + dy).clamp(-50.0, 150.0));
-                    }
-                }
-            }
-        }
-        if response.drag_stopped() {
-            self.overlay.composer.drag = None;
-        }
-        if response.clicked()
-            && let Some(p) = response.interact_pointer_pos()
-        {
-            self.overlay
-                .composer
-                .pick(model, hit(&model.layers, p), additive);
-        }
-        response.on_hover_text(
-            "Clique: escolher (Ctrl/Shift soma) • arrastar: mover • canto: tamanho • \
-             setas: ajuste fino • Ctrl+D duplica • Ctrl+G agrupa • Delete apaga",
-        );
+        // ---- tela 16:9 (quadriculado, réguas, guias, ímã): canvas.rs
+        self.composer_canvas(ui, model);
 
         ui.add_space(8.0);
         ui.horizontal(|ui| {
@@ -922,22 +792,54 @@ impl SintoniaApp {
                 } else {
                     "Salvo"
                 };
-                if primary_button(ui, label).clicked() {
+                if primary_button(ui, label)
+                    .on_hover_text(
+                        "Use {campo} nos textos (ex.: {nome}): o texto de cada título feito \
+                         com este modelo se edita no Editor de título.",
+                    )
+                    .clicked()
+                {
                     save = true;
                 }
                 ui.add_space(8.0);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(
-                                "Use {campo} nos textos (ex.: {nome}): o texto de cada título \
-                                 feito com este modelo se edita no Editor de título.",
-                            )
-                            .size(11.5)
-                            .color(color::text_dim()),
+                    let state = &mut self.overlay.composer;
+                    let mut checker = !state.plain_bg;
+                    if checkbox(ui, &mut checker, "Quadriculado")
+                        .on_hover_text(
+                            "Fundo quadriculado: o que fica de fora do desenho é transparente",
                         )
-                        .truncate(),
-                    );
+                        .changed()
+                    {
+                        state.plain_bg = !checker;
+                    }
+                    let mut rulers = !state.hide_rulers;
+                    if checkbox(ui, &mut rulers, "Réguas e guias")
+                        .on_hover_text(
+                            "Arraste da régua para a tela para criar uma guia; arraste a guia \
+                             para fora da tela para tirar",
+                        )
+                        .changed()
+                    {
+                        state.hide_rulers = !rulers;
+                    }
+                    let mut magnet = !state.no_snap;
+                    if checkbox(ui, &mut magnet, "Ímã")
+                        .on_hover_text(
+                            "As camadas grudam nas guias, no centro e nas bordas da tela e nas \
+                             outras camadas (segure Alt para soltar)",
+                        )
+                        .changed()
+                    {
+                        state.no_snap = !magnet;
+                    }
+                    if !model.guides.is_empty()
+                        && ui
+                            .button(format!("Tirar guias ({})", model.guides.len()))
+                            .clicked()
+                    {
+                        model.guides.clear();
+                    }
                 });
             });
         });
@@ -966,6 +868,16 @@ impl SintoniaApp {
             }
             SelectionAction::Group => {
                 model.group_layers(&sel);
+            }
+            SelectionAction::LinkWith(other) => {
+                let mut ids = sel.clone();
+                for m in model.group_members(other) {
+                    if !ids.contains(&m) {
+                        ids.push(m);
+                    }
+                }
+                model.group_layers(&ids);
+                state.selection = ids;
             }
             SelectionAction::Ungroup => model.ungroup_layers(&sel),
             SelectionAction::Delete => {
@@ -1001,7 +913,7 @@ impl SintoniaApp {
                 ui,
                 Some(Icon::Copy),
                 "Duplicar",
-                vec2(104.0, 28.0),
+                vec2(100.0, 28.0),
                 None,
                 !sel.is_empty(),
             )
@@ -1014,29 +926,61 @@ impl SintoniaApp {
                 if labeled_button(
                     ui,
                     Some(Icon::Unlink),
-                    "Desagrupar",
-                    vec2(118.0, 28.0),
+                    "Desvincular",
+                    vec2(124.0, 28.0),
                     None,
                     true,
                 )
                 .on_hover_text(
-                    "Separa o grupo: cada camada volta a ser escolhida sozinha (Ctrl+Shift+G)",
+                    "Solta as camadas: cada uma volta a ser escolhida e movida sozinha \
+                     (Ctrl+Shift+G)",
                 )
                 .clicked()
                 {
                     sel_action = Some(SelectionAction::Ungroup);
                 }
+            } else if sel.len() == 1 {
+                // Uma camada escolhida: a lista das outras para vincular com ela.
+                let link = labeled_button(
+                    ui,
+                    Some(Icon::Link),
+                    "Vincular…",
+                    vec2(124.0, 28.0),
+                    None,
+                    model.layers.len() >= 2,
+                )
+                .on_hover_text(
+                    "Vincula esta camada com outras (imagem com imagem, texto…): \
+                     clicar numa escolhe todas e elas se movem juntas",
+                );
+                egui::Popup::menu(&link)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| {
+                        ui.label(
+                            RichText::new("Vincular com")
+                                .size(11.0)
+                                .strong()
+                                .color(color::text_dim()),
+                        );
+                        let mine = model.group_members(sel[0]);
+                        for l in model.layers.iter().rev().filter(|l| !mine.contains(&l.id)) {
+                            if ui.button(&l.name).clicked() {
+                                sel_action = Some(SelectionAction::LinkWith(l.id));
+                            }
+                        }
+                    });
             } else if labeled_button(
                 ui,
                 Some(Icon::Link),
-                "Agrupar",
-                vec2(118.0, 28.0),
+                "Vincular",
+                vec2(124.0, 28.0),
                 None,
                 sel.len() >= 2,
             )
             .on_hover_text(
-                "Junta as camadas escolhidas num grupo: clicar numa escolhe todas e elas se \
-                 arrastam juntas (Ctrl+G). Escolha várias com Ctrl ou Shift.",
+                "Vincula as camadas escolhidas: clicar numa escolhe todas e elas se movem \
+                 juntas (Ctrl+G). Para escolher várias: Ctrl/Shift + clique ou arraste num \
+                 espaço vazio da tela.",
             )
             .clicked()
             {
@@ -1046,7 +990,7 @@ impl SintoniaApp {
                 ui,
                 Some(Icon::Trash),
                 "Excluir",
-                vec2(96.0, 28.0),
+                vec2(92.0, 28.0),
                 None,
                 !sel.is_empty(),
             )
@@ -1074,14 +1018,14 @@ impl SintoniaApp {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         let icons = if is_primary { 3.0 } else { 1.0 };
                         let name_w = ui.available_width() - icons * 30.0;
-                        let detail = l.group.map(|g| format!("grupo {g}")).unwrap_or_default();
+                        let detail = if l.group.is_some() { "vinculada" } else { "" };
                         let row = ui.allocate_ui(vec2(name_w.max(60.0), 28.0), |ui| {
                             super::list_row(
                                 ui,
                                 selected,
                                 Some(kind_icon(l.kind)),
                                 &l.name,
-                                &detail,
+                                detail,
                                 !l.visible,
                             )
                         });

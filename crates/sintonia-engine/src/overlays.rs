@@ -131,6 +131,7 @@ impl TitleEntry {
             device: Some(format!("Modelo: {}", self.input.model().name)),
             audio_from: None,
             audio_users: Vec::new(),
+            layers_audio: false,
             collapsed: false,
             mark_in: None,
             mark_out: None,

@@ -120,6 +120,7 @@ impl Engine {
                         look: e.input.look(),
                         gain_db: (info.gain_db * 10.0).round() / 10.0,
                         channels: info.channel_mode,
+                        layers_audio: e.layers_audio,
                     }
                 })
                 .collect();
@@ -379,12 +380,19 @@ impl Engine {
         }
         let id_at = |i: Option<usize>| i.and_then(|i| ids.get(i).copied().flatten());
 
-        // Áudio de outra entrada (câmera + microfone).
+        // Áudio de outra entrada (câmera + microfone) e títulos com o som das
+        // camadas Entrada.
         for (n, input) in preset.inputs.iter().enumerate() {
             if let (Some(id), Some(from)) = (ids[n], id_at(input.audio_from))
                 && let Err(e) = self.set_audio_source(id, Some(from))
             {
                 problems.push(format!("{}: áudio: {e}", input.title));
+            }
+            if let Some(id) = ids[n]
+                && input.layers_audio
+                && let Err(e) = self.set_layers_audio(id, true)
+            {
+                problems.push(format!("{}: som das camadas: {e}", input.title));
             }
         }
 

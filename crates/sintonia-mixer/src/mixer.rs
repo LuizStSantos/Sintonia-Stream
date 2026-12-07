@@ -197,6 +197,9 @@ struct State {
     /// Entradas que usam o áudio de outra (câmera → microfone). Várias podem
     /// usar o mesmo áudio.
     audio_links: HashMap<InputId, InputId>,
+    /// Entradas que levam ao ar o som de outras (título com câmeras nas
+    /// camadas Entrada): enquanto a chave está no ar, esses sons também estão.
+    audio_carry: HashMap<InputId, Vec<InputId>>,
 }
 
 struct Shared {
@@ -298,6 +301,7 @@ impl Mixer {
                 input_sinks: Vec::new(),
                 next_sink_id: 1,
                 audio_links: HashMap::new(),
+                audio_carry: HashMap::new(),
             }),
             preview_out: FrameSlot::new(),
             program_out: FrameSlot::new(),
@@ -355,12 +359,29 @@ impl Mixer {
         }
     }
 
+    /// A entrada `id` leva ao ar o som de `carried` enquanto ela estiver no
+    /// ar (título com câmeras nas camadas Entrada). Cada som continua no canal
+    /// da própria entrada — volume, mudo e medidor dela — e sai uma vez só,
+    /// mesmo que a câmera também esteja no ar sozinha. Lista vazia desliga.
+    pub fn set_audio_carry(&self, id: InputId, carried: Vec<InputId>) {
+        let mut st = self.shared.state.lock();
+        if carried.is_empty() {
+            st.audio_carry.remove(&id);
+        } else if st.audio_carry.get(&id) != Some(&carried) {
+            st.audio_carry.insert(id, carried);
+        }
+    }
+
     /// Remove uma fonte. Se ela estiver no Preview/Program, eles ficam vazios.
     pub fn remove_source(&self, id: InputId) {
         let mut st = self.shared.state.lock();
         st.sources.remove(&id);
         st.audio_links
             .retain(|user, from| *user != id && *from != id);
+        st.audio_carry.remove(&id);
+        for carried in st.audio_carry.values_mut() {
+            carried.retain(|c| *c != id);
+        }
         for ch in &mut st.overlays {
             if ch.input == Some(id) {
                 ch.input = None;
@@ -871,7 +892,14 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
                 .filter(|(_, from)| **from == id)
                 .filter_map(|(user, _)| base.get(user))
                 .sum();
-            (id, src, (own + users).min(1.0))
+            // Título no ar com esta entrada numa camada Entrada: o som vai junto.
+            let carriers: f32 = st
+                .audio_carry
+                .iter()
+                .filter(|(_, carried)| carried.contains(&id))
+                .filter_map(|(carrier, _)| base.get(carrier))
+                .sum();
+            (id, src, (own + users + carriers).min(1.0))
         })
         .collect();
     let audio_links = st
@@ -1430,6 +1458,72 @@ mod tests {
             "{:?}",
             &last.audio[..4]
         );
+    }
+
+    #[test]
+    fn title_carries_audio_of_its_input_layers_while_on_air() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (cam, title, other) = (
+            InputId::from_raw(1),
+            InputId::from_raw(2),
+            InputId::from_raw(3),
+        );
+        // Câmera com som (áudio automático: só toca no ar), sem parar.
+        let cam_src = source(RED);
+        let feeding = Arc::new(AtomicBool::new(true));
+        let feeder = {
+            let audio = cam_src.audio.clone();
+            let feeding = Arc::clone(&feeding);
+            thread::spawn(move || {
+                while feeding.load(Ordering::Relaxed) {
+                    audio.lock().push(&[0.25; 960]);
+                    thread::sleep(Duration::from_millis(7));
+                }
+            })
+        };
+        m.add_source(cam, cam_src);
+        m.add_source(title, source(BLUE));
+        m.add_source(other, source(BLUE));
+        m.set_audio_carry(title, vec![cam]);
+        m.set_preview(Some(title));
+        m.cut();
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        // Título no ar (a câmera não): o som da câmera sai, uma vez só.
+        assert!(wait_until(|| sink.0.lock().last().is_some_and(|t| (t
+            .audio[0]
+            - 0.25)
+            .abs()
+            < 1e-4)));
+        // Desligado: título no ar sem som.
+        m.set_audio_carry(title, Vec::new());
+        sink.0.lock().clear();
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        assert!(
+            sink.0
+                .lock()
+                .last()
+                .is_some_and(|t| t.audio.iter().all(|s| s.abs() < 1e-6)),
+            "sem o som das camadas o título não tem som"
+        );
+        // Ligado de novo e corte para outra entrada: o som sai do ar.
+        m.set_audio_carry(title, vec![cam]);
+        m.set_preview(Some(other));
+        m.cut();
+        sink.0.lock().clear();
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        m.remove_source(cam);
+        feeding.store(false, Ordering::Relaxed);
+        let _ = feeder.join();
+        let ticks = sink.0.lock();
+        assert!(
+            ticks
+                .last()
+                .is_some_and(|t| t.audio.iter().all(|s| s.abs() < 1e-6)),
+            "título fora do ar: sem o som da câmera"
+        );
+        assert!(m.shared.state.lock().audio_carry[&title].is_empty());
     }
 
     #[test]

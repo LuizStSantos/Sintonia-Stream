@@ -128,6 +128,9 @@ pub struct InputInfo {
     pub audio_from: Option<InputId>,
     /// Entradas que usam o áudio desta (ex.: as câmeras deste microfone).
     pub audio_users: Vec<InputId>,
+    /// Título: leva ao ar o som das entradas que aparecem nas camadas Entrada
+    /// do modelo (câmeras lado a lado com o som delas).
+    pub layers_audio: bool,
     /// Caixa recolhida na lista (botão direito no título, como no vMix).
     pub collapsed: bool,
     /// Trecho marcado do vídeo/áudio (Mark In / Mark Out): toca só entre as

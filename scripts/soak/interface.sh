@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com
-# entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play)
+# entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play) e
+# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área)
 # por N minutos. Reprova se o programa fechar sozinho, se aparecer um
 # relatório de travamento ("travamento-*.txt") ou "panicked" no log, ou se a
 # memória crescer demais.
@@ -20,11 +21,18 @@ BIN="${SINTONIA_BIN:-target/release/sintonia-stream}"
 MAX_MEMORIA_MB="${SINTONIA_SOAK_MAX_MEMORIA_MB:-500}"
 TELA="${SINTONIA_SOAK_TELA:-:97}"
 
-# Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar).
+# Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar;
+# "clique x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da janela 1600x900).
+# Composer: o botão fica em (1349,873); a tela do modelo "Terço inferior" vai
+# de (421,254) a (1024,593), com a régua de cima em y=244.
 PASSOS=(
   "key 1" "key space" "espera" "key 2" "key Return" "key 3" "key space"
   "key f" "espera" "key f" "key 1" "key p" "espera" "key p" "key 2"
   "key space" "key 3" "key Return"
+  "clique 1349 873" "espera"
+  "arrasta 590 515 690 415" "arrasta 690 415 590 515"
+  "arrasta 700 244 700 400" "arrasta 700 400 700 660"
+  "arrasta 860 280 1000 350" "clique 1349 873"
 )
 
 [ -x "$BIN" ] || { echo "binário não encontrado: $BIN (rode cargo build --release)"; exit 2; }
@@ -103,8 +111,18 @@ while [ "$(date +%s)" -lt "$FIM" ]; do
   PASSO=$(( PASSO + 1 ))
   if [ "$acao" != "espera" ]; then
     xdotool windowfocus "$JANELA" 2>/dev/null || true
-    # shellcheck disable=SC2086
-    xdotool $acao 2>/dev/null || true
+    read -r tipo x y x2 y2 <<< "$acao"
+    case "$tipo" in
+      clique)
+        xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 click 1 2>/dev/null || true ;;
+      arrasta)
+        xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 mousedown 1 sleep 0.2 \
+          mousemove --window "$JANELA" $(( (x + x2) / 2 )) $(( (y + y2) / 2 )) sleep 0.2 \
+          mousemove --window "$JANELA" "$x2" "$y2" sleep 0.2 mouseup 1 2>/dev/null || true ;;
+      *)
+        # shellcheck disable=SC2086
+        xdotool $acao 2>/dev/null || true ;;
+    esac
   fi
   agora=$(date +%s)
   if [ "$agora" -ge "$PROXIMA_AMOSTRA" ]; then
@@ -143,7 +161,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado (Preview, Quick Play, Cut, FTB, play)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado e mouse (Preview, Quick Play, Cut, FTB, play, Composer)."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }
   echo

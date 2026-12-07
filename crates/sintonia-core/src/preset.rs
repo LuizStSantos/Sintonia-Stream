@@ -240,6 +240,13 @@ pub struct PresetInput {
     pub gain_db: f32,
     #[serde(rename = "canais", skip_serializing_if = "is_stereo")]
     pub channels: ChannelMode,
+    /// Título com o som das entradas das camadas Entrada do modelo.
+    #[serde(rename = "som_das_camadas", skip_serializing_if = "is_false")]
+    pub layers_audio: bool,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -267,6 +274,7 @@ impl Default for PresetInput {
             look: InputLook::default(),
             gain_db: 0.0,
             channels: ChannelMode::Estereo,
+            layers_audio: false,
         }
     }
 }

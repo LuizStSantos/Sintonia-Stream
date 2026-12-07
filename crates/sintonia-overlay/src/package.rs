@@ -251,6 +251,7 @@ mod tests {
                     ..OverlayLayer::new(i as u32 + 1, LayerKind::Image)
                 })
                 .collect(),
+            ..OverlayModel::default()
         }
     }
 

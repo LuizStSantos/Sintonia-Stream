@@ -148,12 +148,23 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   de uma entrada (câmera, VT, NDI…) onde você quiser no modelo — duas câmeras lado a
   lado sobre um fundo, câmera num canto do grafismo, várias de uma vez —, escolhida
   pelo número (como no vMix), com encaixe **Preencher**, **Imagem inteira** ou
-  **Esticar**, forma (retângulo, arredondado, elipse) e **borda** com cor. Cor, chroma
-  key e recorte da entrada valem ali também; o som não vem junto. O modelo vira uma
-  entrada de Título como os outros (Preview, Output, overlay). Ctrl/Shift + clique escolhe várias camadas; **Agrupar**
-  (Ctrl+G) junta camadas para escolher e arrastar juntas, **Desagrupar** (Ctrl+Shift+G)
-  separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as setas fazem o ajuste fino
-  (Shift: passo maior). **Expandir** põe o Composer na tela toda.
+  **Esticar**, forma (retângulo, arredondado, elipse) e **borda** com cor (branca, 1%
+  da altura, já vem ligada). Cor, chroma key e recorte da entrada valem ali também. O
+  modelo vira uma entrada de Título como os outros (Preview, Output, overlay).
+  **Som do título** (engrenagem do título → *Som desta entrada*): **Sem som**, **Das
+  entradas do modelo** (o som das câmeras/VTs das camadas Entrada vai junto quando o
+  título está no ar — inclusive como overlay) ou **uma entrada de som** (um microfone,
+  por exemplo). Cada som continua no seu canal do mixer, com volume e mudo próprios.
+  A tela do Composer tem **fundo quadriculado** (o que é transparente), **réguas** em
+  % e **guias**: arraste da régua de cima (guia horizontal) ou da esquerda (vertical);
+  para tirar, arraste a guia para fora. O **Ímã** gruda as camadas no centro e nas
+  bordas da tela, nas guias e nas outras camadas (linhas magenta); segure **Alt** para
+  soltar sem ímã. Arrastar no vazio faz uma **seleção em área**. As guias ficam salvas
+  no modelo. Ctrl/Shift + clique escolhe várias camadas; **Vincular** (Ctrl+G) junta
+  camadas — uma imagem com outra e um texto, por exemplo — para escolher e arrastar
+  juntas; com uma só escolhida, **Vincular…** mostra a lista para escolher com qual.
+  **Desvincular** (Ctrl+Shift+G) separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as
+  setas fazem o ajuste fino (Shift: passo maior). **Expandir** põe o Composer na tela toda.
   **Exportar…** salva o modelo num arquivo `.sintonia-modelo` com as imagens dentro;
   no outro computador, **Importar…** traz o modelo igual (as imagens vão para a pasta
   de dados do programa) — depois é só **Salvar**.

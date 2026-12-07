@@ -330,7 +330,9 @@ impl OverlayLayer {
                 height: 46.0,
                 input: 1,
                 fill: Some([0xFF, 0xFF, 0xFF, 0xFF]),
-                border: 0.5,
+                // 1% da altura (11 px em 1080p): bem visível, como nos
+                // quadros de câmeras lado a lado.
+                border: 1.0,
                 ..base
             },
             LayerKind::Clock => Self {
@@ -374,6 +376,15 @@ pub struct FieldBinding {
     pub column: String,
 }
 
+/// Guia do Composer: linha de ajuda para alinhar camadas (não vai ao ar).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Guide {
+    /// Vertical (marca uma posição em x) ou horizontal (em y).
+    pub vertical: bool,
+    /// Posição em % da largura (vertical) ou da altura (horizontal).
+    pub pos: f32,
+}
+
 /// Um modelo do Composer (o "desenho" de um título). Vira uma entrada do tipo
 /// Título em "Adicionar entrada"; o texto de cada entrada é editado no Editor de título.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -383,6 +394,9 @@ pub struct OverlayModel {
     pub name: String,
     pub group: String,
     pub layers: Vec<OverlayLayer>,
+    /// Guias do Composer (só ajudam a montar; o desenho no ar não usa).
+    #[serde(rename = "guias", skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<Guide>,
 }
 
 impl Default for OverlayModel {
@@ -392,6 +406,7 @@ impl Default for OverlayModel {
             name: "Novo modelo".into(),
             group: String::new(),
             layers: Vec::new(),
+            guides: Vec::new(),
         }
     }
 }
@@ -809,6 +824,7 @@ fn example_lower_third() -> OverlayModel {
         name: "Terço inferior".into(),
         group: "Exemplos".into(),
         layers: vec![bar, panel, name, role],
+        guides: Vec::new(),
     }
 }
 
@@ -822,6 +838,7 @@ fn example_clock() -> OverlayModel {
             font_size: 3.6,
             ..OverlayLayer::new(1, LayerKind::Clock)
         }],
+        guides: Vec::new(),
     }
 }
 

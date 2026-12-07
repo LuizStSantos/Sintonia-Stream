@@ -296,6 +296,7 @@ impl CaptureInput {
             device: self.device.clone(),
             audio_from: None,
             audio_users: Vec::new(),
+            layers_audio: false,
             collapsed: false,
             mark_in: None,
             mark_out: None,

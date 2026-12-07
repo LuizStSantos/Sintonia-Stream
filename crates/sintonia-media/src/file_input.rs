@@ -466,6 +466,7 @@ impl FileInput {
             device: None,
             audio_from: None,
             audio_users: Vec::new(),
+            layers_audio: false,
             collapsed: false,
             mark_in: self.shared.mark_in().map(Duration::from_nanos),
             mark_out: self.shared.mark_out().map(Duration::from_nanos),

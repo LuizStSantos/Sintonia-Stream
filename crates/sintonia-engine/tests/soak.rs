@@ -71,7 +71,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Overlays 1–4 (Output e só Preview)", overlays),
     ("Títulos e Composer", titulos_e_composer),
     (
-        "Composer: camada Entrada (câmera e logo lado a lado, no ar)",
+        "Composer: camada Entrada (câmera e logo lado a lado, no ar, com som)",
         composer_camada_entrada,
     ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
@@ -450,7 +450,7 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
 /// vai ao ar e sai; o modelo é apagado no fim.
 fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
-    let (cam, logo) = (s.id(CAM_A)?, s.id(LOGO)?);
+    let (cam, logo, mic) = (s.id(CAM_A)?, s.id(LOGO)?, s.id(MIC)?);
     let number = |id: InputId| {
         e.inputs()
             .iter()
@@ -507,9 +507,34 @@ fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
             e.input_frame(title)
                 .is_some_and(|(seq, _)| seq > before + 5)
         })?;
+        // Som das camadas: o título no ar (a câmera A, que tem tom, não) só
+        // soa com o som das entradas do modelo ligado.
+        e.set_muted(mic, true)?;
+        let loud = || {
+            e.mixer_status()
+                .master_levels
+                .iter()
+                .fold(0.0f32, |a, b| a.max(*b))
+        };
+        wait(
+            Duration::from_secs(5),
+            "o título no ar ficar sem som (som das camadas desligado)",
+            || loud() < 0.01,
+        )?;
+        e.set_layers_audio(title, true)?;
+        if !e.inputs().iter().any(|i| i.id == title && i.layers_audio) {
+            bail!("o título não ficou com o som das camadas");
+        }
+        wait(
+            Duration::from_secs(5),
+            "o som da câmera A sair junto com o título no ar",
+            || loud() > 0.02,
+        )?;
+        e.set_layers_audio(title, false)?;
         e.cut_input(cam);
         wait_program(e, cam, "a câmera voltar ao ar")
     })();
+    let _ = e.set_muted(mic, false);
     e.remove_input(title);
     let mut overlays = e.overlay_settings();
     overlays.models.retain(|m| m.id != model_id);

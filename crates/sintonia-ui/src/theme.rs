@@ -186,6 +186,14 @@ pub mod color {
     pub fn stage() -> Color32 {
         Color32::from_rgb(0x2B, 0x33, 0x40)
     }
+    /// Guias do Composer (linhas de ajuda que o operador puxa da régua).
+    pub fn composer_guide() -> Color32 {
+        Color32::from_rgb(0x2E, 0xC4, 0xE8)
+    }
+    /// Linha do ímã: a camada grudou aqui (centro, borda, guia, outra camada).
+    pub fn snap_line() -> Color32 {
+        Color32::from_rgb(0xF0, 0x3C, 0xC8)
+    }
     /// Contorno das camadas não selecionadas no Composer.
     pub fn guide() -> Color32 {
         Color32::from_white_alpha(70)
@@ -218,7 +226,8 @@ pub mod color {
     pub fn social_zone_line() -> Color32 {
         Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 210)
     }
-    /// Xadrez atrás da prévia da entrada (mostra o que ficou transparente).
+    /// Xadrez atrás da prévia da entrada e da tela do Composer (mostra o que
+    /// ficou transparente).
     pub fn checker_dark() -> Color32 {
         Color32::from_rgb(0x3A, 0x3D, 0x42)
     }

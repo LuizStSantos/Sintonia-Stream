@@ -20,6 +20,72 @@ impl SintoniaApp {
             .collect()
     }
 
+    /// Som de um título (modelo do Composer): nenhum, o das entradas que
+    /// aparecem nas camadas Entrada do modelo, ou o de uma entrada de áudio
+    /// (microfone). O som sai no canal da própria entrada, enquanto o título
+    /// estiver no ar.
+    fn title_audio(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
+        #[derive(Clone, Copy, PartialEq)]
+        enum Som {
+            Nenhum,
+            Camadas,
+            De(InputId),
+        }
+        let id = info.id;
+        let current = match (info.layers_audio, info.audio_from) {
+            (true, _) => Som::Camadas,
+            (false, Some(from)) => Som::De(from),
+            (false, None) => Som::Nenhum,
+        };
+        let candidates = self.audio_candidates(info);
+        let label = |som: Som| match som {
+            Som::Nenhum => "Sem som".to_owned(),
+            Som::Camadas => "Das entradas do modelo (camadas Entrada)".to_owned(),
+            Som::De(from) => candidates.iter().find(|(i, _)| *i == from).map_or_else(
+                || "Outra entrada".to_owned(),
+                |(_, t)| format!("Entrada {t}"),
+            ),
+        };
+        field_label(ui, "Som desta entrada");
+        let mut chosen = current;
+        ComboBox::from_id_salt(("som-titulo", id.raw()))
+            .width(ui.available_width())
+            .selected_text(label(current))
+            .show_ui(ui, |ui| {
+                for som in [Som::Nenhum, Som::Camadas]
+                    .into_iter()
+                    .chain(candidates.iter().map(|(i, _)| Som::De(*i)))
+                {
+                    ui.selectable_value(&mut chosen, som, label(som));
+                }
+            });
+        if chosen != current {
+            let result = match chosen {
+                Som::Nenhum => self
+                    .engine
+                    .set_layers_audio(id, false)
+                    .and_then(|()| self.engine.set_audio_source(id, None)),
+                Som::Camadas => self.engine.set_layers_audio(id, true),
+                Som::De(from) => self.engine.set_audio_source(id, Some(from)),
+            };
+            if let Err(e) = result {
+                self.toasts.error(format!("Som do título: {e}"));
+            }
+        }
+        let hint = match chosen {
+            Som::Nenhum => "Só imagem: o título entra no ar sem mexer no som.",
+            Som::Camadas => {
+                "Com o título no ar, o som das câmeras e VTs das camadas Entrada vai \
+                 junto (volume e mudo de cada uma, no mixer)."
+            }
+            Som::De(_) => {
+                "Com o título no ar, o som dessa entrada vai junto (volume e mudo \
+                 dela, no mixer)."
+            }
+        };
+        ui.label(RichText::new(hint).color(color::text_dim()).size(11.5));
+    }
+
     /// "1, 3 e 4": números das entradas, para textos.
     pub(crate) fn input_numbers(&self, ids: &[InputId]) -> String {
         let numbers: Vec<String> = ids
@@ -240,6 +306,8 @@ impl SintoniaApp {
             }
             ui.spacing_mut().item_spacing.y = 6.0;
             self.general_tab(ui, &info, &mut name, &mut open_editor);
+            ui.add_space(6.0);
+            self.title_audio(ui, &info);
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if secondary_button(ui, "Fechar").clicked() {

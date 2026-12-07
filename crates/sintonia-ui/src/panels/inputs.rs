@@ -555,6 +555,7 @@ impl SintoniaApp {
         };
         let audio_note = match info.audio_from.and_then(|id| self.input_title(id)) {
             Some(t) => format!("\nÁudio de: {t}"),
+            None if info.layers_audio => "\nSom: das entradas do modelo".to_owned(),
             None => String::new(),
         };
         let gestures = if info.kind == InputKind::Title {

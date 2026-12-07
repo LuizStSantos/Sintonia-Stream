@@ -951,6 +951,9 @@ impl AudioMixState {
                 continue;
             }
             seen.push(*id);
+            // Canais (esquerdo nos dois, mono…) e ganho de entrada: corrigem a
+            // fonte, então valem também na gravação crua.
+            src.controls.prepare(&mut self.scratch);
             // Cópia crua (antes do volume) para quem grava esta entrada sozinha.
             if wants_raw(id) {
                 let raw = self.raw.entry(*id).or_default();
@@ -1365,6 +1368,37 @@ mod tests {
         assert_eq!(last.video.pixel(0, 0), Some(RED));
         // Somente a fonte `a` (0.5) deve estar no master.
         assert!(last.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
+    }
+
+    #[test]
+    fn left_only_microphone_goes_to_both_sides_with_gain() {
+        use sintonia_core::audio::ChannelMode;
+        let m = Mixer::start(FMT).expect("mixer");
+        let mic = InputId::from_raw(1);
+        let mic_src = source(BLUE);
+        mic_src.controls.set_follow_video(false);
+        mic_src
+            .controls
+            .set_channel_mode(ChannelMode::EsquerdoNosDois);
+        mic_src.controls.set_gain_db(6.0206); // ×2
+        // Só o lado esquerdo tem som (placa com o microfone na entrada 1).
+        let left_only: Vec<f32> = (0..48_000)
+            .map(|i| if i % 2 == 0 { 0.2 } else { 0.0 })
+            .collect();
+        mic_src.audio.lock().push(&left_only);
+        m.add_source(mic, mic_src);
+
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        let ticks = sink.0.lock();
+        let last = ticks.last().expect("ticks");
+        assert!(
+            last.audio.iter().all(|s| (*s - 0.4).abs() < 1e-3),
+            "{:?}",
+            &last.audio[..4]
+        );
     }
 
     #[test]

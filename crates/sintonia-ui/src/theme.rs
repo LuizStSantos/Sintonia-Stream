@@ -218,6 +218,13 @@ pub mod color {
     pub fn social_zone_line() -> Color32 {
         Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 210)
     }
+    /// Xadrez atrás da prévia da entrada (mostra o que ficou transparente).
+    pub fn checker_dark() -> Color32 {
+        Color32::from_rgb(0x3A, 0x3D, 0x42)
+    }
+    pub fn checker_light() -> Color32 {
+        Color32::from_rgb(0x5A, 0x5E, 0x64)
+    }
 }
 
 /// Fonte de títulos (Space Grotesk 600), como o `.brand-title`/`h1` do site.

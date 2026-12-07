@@ -224,6 +224,14 @@ fn vertical_project_records_standing_up() -> anyhow::Result<()> {
         .iter()
         .all(|i| i.has_video)));
     engine.cut_input(cam);
+    // Só grava com as barras já no ar: com a máquina carregada (testes em
+    // paralelo), o primeiro quadro do arquivo ainda podia ser o preto de antes
+    // do Cut.
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .mixer_status()
+        .program
+        == Some(cam)));
+    thread::sleep(Duration::from_millis(300));
     let path = engine.start_recording()?;
     thread::sleep(Duration::from_millis(1200));
     engine.stop_recording();

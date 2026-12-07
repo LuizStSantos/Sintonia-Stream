@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 967 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1043 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 114 arquivos
+- Rust: 117 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 9 arquivos
@@ -33,7 +33,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
-| `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `new` |
+| `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `ChannelMode` |
 | `src/automation.rs` | Automação: regras "quando X, faça Y". | `AutomationSettings` · `AutomationRule` · `Trigger` · `RecordingOrigin` · `TimeTrigger` · `Step` |
 | `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `StreamKind` · `AudioChoice` · `CaptureRequest` |
 | `src/category.rs` | Categorias de entradas (como no vMix): 6 cores — vermelho, verde, laranja, | `CategorySettings` · `label` · `find` · `valid_category` |
@@ -42,6 +42,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `VideoFrame` · `FrameSlot` · `new` · `solid` · `black` · `width` |
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
+| `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
 | `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `Shape` · `TextAlign` · `FontFamily` · `Animation` |
 | `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetProject` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` |
@@ -66,7 +67,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Fachada única usada pela interface. Orquestra: |  |
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
 | `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `Playlist` · `PlaylistStatus` · `PlaylistState` · `new` |
-| `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `info` |
+| `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `look` |
 | `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `rule` · `input_on_air_turns_overlay_on_and_off` · `time_rule_fires_once_at_the_time_in_the_timezone` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `camera_request_can_link_existing_input_directly` · `invalid_requests_are_rejected` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
@@ -104,6 +105,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `overlay` · `overlay_effect` · `blend` · `wipe` |
 | `src/lib.rs` | Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix. |  |
+| `src/look.rs` | Ajustes de imagem de cada entrada — cor, chroma/luma key e posição (zoom, | `LookControl` · `apply` · `sample_color` · `auto_key_color` · `new` · `look` |
 | `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
 | `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `format` · `events` |
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
@@ -167,7 +169,8 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
 | `src/panels/bottom_bar.rs` | Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com | `bottom_bar` · `status_bar` · `collect_photo` |
 | `src/panels/categories.rs` | Categorias de entradas (como no vMix): à esquerda das entradas, "Todas", as | `InputFilter` · `shows` · `category_strip` · `input_search_row` · `empty_filter_text` |
-| `src/panels/input_windows.rs` | Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria). | `audio_candidates` · `input_numbers` · `input_windows` |
+| `src/panels/input_look.rs` | Configurações da entrada (como as *Input Settings* do vMix), numa janela | `PropsTab` · `input_settings_window` · `has_image` |
+| `src/panels/input_windows.rs` | Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria). | `audio_candidates` · `input_numbers` · `input_windows` · `general_tab` · `audio_tab` |
 | `src/panels/inputs.rs` | Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras | `inputs_area` · `drag_ghost` · `input_title` |
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |

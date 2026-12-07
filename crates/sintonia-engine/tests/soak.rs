@@ -31,8 +31,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use parking_lot::Mutex;
+use sintonia_core::audio::ChannelMode;
 use sintonia_core::automation::{Action, AutomationRule, AutomationSettings, Step, Trigger};
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
+use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
@@ -69,6 +71,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Títulos e Composer", titulos_e_composer),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
     ("Categorias, nome, ordem e minimizar", organizacao),
+    (
+        "Configurações da entrada (cor, chroma/luma key, posição)",
+        configuracoes_da_entrada,
+    ),
     ("Áudio: volume, mudo, áudio de outra entrada, master", audio),
     ("Gravação", gravacao),
     (
@@ -294,6 +300,11 @@ impl Soak {
             e.toggle_fade_to_black();
         }
         e.set_tbar(0.0);
+        for input in e.inputs() {
+            if !e.input_look(input.id).is_ok_and(|l| l.is_neutral()) {
+                let _ = e.set_input_look(input.id, InputLook::default());
+            }
+        }
     }
 
     fn mixer_frames(&self) -> u64 {
@@ -497,6 +508,93 @@ fn organizacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
+fn configuracoes_da_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (cam, logo, title) = (s.id(CAM_B)?, s.id(LOGO)?, s.id(LETTERING)?);
+    let alpha_at = |id: InputId, fx: f32, fy: f32| {
+        e.input_frame(id).and_then(|(_, f)| {
+            let x = ((f.width() as f32 * fx) as u32).min(f.width() - 1);
+            let y = ((f.height() as f32 * fy) as u32).min(f.height() - 1);
+            f.pixel(x, y).map(|p| p[3])
+        })
+    };
+    // A imagem escalada pode ter 254 no meio.
+    let opaque = |a: Option<u8>| a.is_some_and(|a| a >= 250);
+    // Conta-gotas e cor automática (as barras têm verde: pode achar ou não).
+    if e.input_sample_color(cam, 0.5, 0.5).is_none() {
+        bail!("conta-gotas não leu a cor da câmera");
+    }
+    let _ = e.input_auto_key_color(cam);
+
+    // Recorte da metade esquerda: a borda esquerda fica transparente.
+    let mut crop = InputLook::default();
+    crop.position.crop[0] = 0.5;
+    e.set_input_look(cam, crop)?;
+    wait(
+        Duration::from_secs(4),
+        "recorte aparecer na câmera",
+        || alpha_at(cam, 0.02, 0.5) == Some(0) && opaque(alpha_at(cam, 0.9, 0.5)),
+    )?;
+
+    // Um ajuste diferente a cada rodada, com a câmera no ar.
+    let mut look = InputLook::default();
+    match s.round % 4 {
+        0 => {
+            look.key.mode = KeyMode::Chroma;
+            look.key.color = KeySettings::GREEN;
+        }
+        1 => {
+            look.key.mode = KeyMode::Luma;
+            look.colour.brightness = 0.1;
+        }
+        2 => look.position = Position::picture_in_picture((s.round / 4 % 4) as u8),
+        _ => {
+            look.position.rotate = 90.0;
+            look.position.mirror = true;
+            look.colour.saturation = 0.0;
+            look.colour.contrast = 1.3;
+        }
+    }
+    e.set_input_look(cam, look)?;
+    if e.input_look(cam)? != look.clamped() {
+        bail!("os ajustes da câmera não ficaram como pedido");
+    }
+    e.set_preview(Some(cam));
+    e.cut();
+    wait_program(e, cam, "câmera com ajustes no ar")?;
+    let before = e.input_frame(cam).map(|(seq, _)| seq);
+    wait(
+        Duration::from_secs(3),
+        "câmera com ajustes seguir rodando",
+        || e.input_frame(cam).map(|(seq, _)| seq) > before,
+    )?;
+
+    // Imagem parada: o ajuste aparece sem quadro novo (redesenho).
+    let mut half = InputLook::default();
+    half.colour.opacity = 0.5;
+    half.position.mirror = true;
+    e.set_input_look(logo, half)?;
+    wait(Duration::from_secs(4), "opacidade na imagem parada", || {
+        alpha_at(logo, 0.5, 0.5).is_some_and(|a| (118..=136).contains(&a))
+    })?;
+
+    // Títulos não têm ajustes (o Composer cuida).
+    if e.set_input_look(title, half).is_ok() {
+        bail!("título aceitou configurações de imagem");
+    }
+
+    // Volta tudo ao normal.
+    e.set_input_look(cam, InputLook::default())?;
+    e.set_input_look(logo, InputLook::default())?;
+    wait(Duration::from_secs(4), "câmera voltar ao normal", || {
+        opaque(alpha_at(cam, 0.02, 0.5))
+    })?;
+    wait(Duration::from_secs(4), "imagem voltar ao normal", || {
+        opaque(alpha_at(logo, 0.5, 0.5))
+    })?;
+    Ok(None)
+}
+
 fn audio(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
     let (b, mic) = (s.id(CAM_B)?, s.id(MIC)?);
@@ -514,6 +612,23 @@ fn audio(s: &mut Soak) -> anyhow::Result<Option<String>> {
         bail!("câmera B não ficou com o áudio do microfone");
     }
     e.set_audio_source(b, None)?;
+    // Aba Áudio: ganho e canais (esquerdo nos dois, mono…).
+    let mode = ChannelMode::ALL[s.round as usize % ChannelMode::ALL.len()];
+    let gain = (s.round % 4) as f32 * 3.0;
+    e.set_channel_mode(mic, mode)?;
+    e.set_audio_gain_db(mic, gain)?;
+    let info = e
+        .inputs()
+        .into_iter()
+        .find(|i| i.id == mic)
+        .context("microfone")?;
+    if info.channel_mode != mode || (info.gain_db - gain).abs() > 0.05 {
+        bail!(
+            "aba Áudio: pediu {mode:?} e {gain} dB, ficou {:?} e {:.2} dB",
+            info.channel_mode,
+            info.gain_db
+        );
+    }
     e.set_master_volume(0.8);
     e.set_master_muted(true);
     e.set_master_muted(false);
@@ -591,19 +706,26 @@ fn vertical(s: &mut Soak) -> anyhow::Result<Option<String>> {
             },
         )?;
     }
-    // Gravação normal + "… vertical" juntas.
-    e.start_recording()?;
+    // Gravação normal + "… vertical" juntas: os dois arquivos, pelo nome.
+    let dir = s.dir.join("gravacoes");
+    clear_dir(&dir);
+    let path = e.start_recording()?;
+    let stem = path
+        .file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .map(|x| format!(".{}", x.to_string_lossy()))
+        .unwrap_or_default();
+    let standing = path.with_file_name(format!("{stem} vertical{ext}"));
     wait_running(|| e.recording_info().state, "gravação com vertical")?;
     thread::sleep(Duration::from_millis(1500));
     e.stop_recording();
-    let dir = s.dir.join("gravacoes");
     wait(Duration::from_secs(15), "os 2 arquivos fecharem", || {
-        let files = files_in(&dir);
-        !e.is_recording()
-            && files.len() == 2
-            && files.iter().all(|(_, size)| *size > 5_000)
-            && files.iter().any(|(n, _)| n.contains("vertical"))
-    })?;
+        !e.is_recording() && file_size(&path) > 5_000 && file_size(&standing) > 5_000
+    })
+    .map_err(|err| anyhow::anyhow!("{err} — na pasta: {:?}", files_in(&dir)))?;
     clear_dir(&dir);
     e.set_vertical_enabled(false)?;
     if e.is_vertical_on() {
@@ -1156,9 +1278,20 @@ fn files_in(dir: &Path) -> Vec<(String, u64)> {
         .unwrap_or_default()
 }
 
+/// Apaga os arquivos da pasta. No Windows um arquivo que a gravação ainda não
+/// soltou não pode ser apagado: tenta de novo por até 5 s, senão o que sobra
+/// atrapalha a contagem da próxima etapa.
 fn clear_dir(dir: &Path) {
-    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let _ = std::fs::remove_file(entry.path());
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let mut left = false;
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            left |= std::fs::remove_file(entry.path()).is_err();
+        }
+        if !left || Instant::now() >= deadline {
+            return;
+        }
+        thread::sleep(Duration::from_millis(100));
     }
 }
 

@@ -15,6 +15,7 @@ pub mod error;
 pub mod format;
 pub mod frame;
 pub mod ids;
+pub mod look;
 pub mod loudness;
 pub mod overlay;
 pub mod preset;

@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use gst::prelude::*;
 use parking_lot::Mutex;
+use sintonia_core::look::InputLook;
 use sintonia_core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
@@ -271,6 +272,24 @@ impl FileInput {
         self.thumbnail.latest_with_seq()
     }
 
+    /// Ajustes de imagem (cor, key, posição) em uso.
+    pub fn look(&self) -> InputLook {
+        self.handle.look.look()
+    }
+
+    /// Muda os ajustes de imagem; o último quadro é redesenhado na hora
+    /// (entrada pausada ou imagem também mostram a mudança).
+    pub fn set_look(&self, look: InputLook) {
+        self.handle
+            .look
+            .set(look, &self.handle.video, Some(&self.thumbnail));
+    }
+
+    /// Último quadro sem ajuste (conta-gotas do chroma key).
+    pub fn raw_frame(&self) -> Option<Arc<VideoFrame>> {
+        self.handle.look.raw_main()
+    }
+
     pub fn state(&self) -> PlaybackState {
         self.shared.state.lock().clone()
     }
@@ -439,6 +458,8 @@ impl FileInput {
             has_audio: self.has_audio(),
             has_video: self.has_video(),
             volume: controls.volume.get(),
+            gain_db: controls.gain_db(),
+            channel_mode: controls.channel_mode(),
             muted: controls.is_muted(),
             audio_follow_video: controls.follows_video(),
             levels: controls.meter.levels(),

@@ -58,6 +58,15 @@ pub struct SintoniaApp {
     /// Propriedades da entrada abertas (id, nome em edição) e onde abrir a janela.
     pub(crate) input_props: Option<(InputId, String)>,
     pub(crate) input_props_pos: Option<egui::Pos2>,
+    /// Aba aberta na janela de propriedades da entrada.
+    pub(crate) input_props_tab: crate::panels::input_look::PropsTab,
+    /// Conta-gotas do chroma key ligado (clique na prévia pega a cor).
+    pub(crate) look_eyedropper: bool,
+    /// Janela de propriedades da entrada ocupando a tela toda.
+    pub(crate) input_props_expanded: bool,
+    /// Pedido de abrir as propriedades de outra entrada (ex.: "Abrir a
+    /// entrada 3", que dá o som desta).
+    pub(crate) props_switch: Option<InputId>,
     /// Painel Overlay, Composer e Fontes de dados.
     pub(crate) overlay: crate::overlay::OverlayUi,
     /// Janela PlayList: aberta, item escolhido na lista e entrada escolhida à esquerda.
@@ -105,6 +114,10 @@ impl SintoniaApp {
             input_monitors: Vec::new(),
             input_props: None,
             input_props_pos: None,
+            input_props_tab: Default::default(),
+            look_eyedropper: false,
+            input_props_expanded: false,
+            props_switch: None,
             overlay: crate::overlay::OverlayUi::default(),
             playlist_open: false,
             playlist_sel: None,
@@ -232,6 +245,10 @@ impl SintoniaApp {
         self.textures.retain_thumbs(&ids);
         let mut full: Vec<InputId> = self.input_monitors.clone();
         full.extend(self.screens.full_inputs());
+        // Prévia grande das propriedades da entrada.
+        if let Some((id, _)) = &self.input_props {
+            full.push(*id);
+        }
         for id in &full {
             self.textures
                 .update_monitor(ctx, *id, self.engine.input_frame(*id));

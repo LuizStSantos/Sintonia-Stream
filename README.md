@@ -90,8 +90,34 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e
-  **engrenagem** (propriedades: nome, áudio de outra entrada, áudio automático,
-  loop, Mark In/Out, volume).
+  **engrenagem** (as configurações da entrada, abaixo).
+- **Configurações da entrada** (como as *Input Settings* do vMix) — na engrenagem, uma
+  janela grande como a do Composer (**Expandir a janela** ocupa a tela toda), com abas
+  **Geral**, **Áudio**, **Cor**, **Chroma key** e **Posição** e prévia ao vivo sobre um
+  xadrez (o xadrez é o que ficou transparente). Entrada só de som (microfone, música)
+  tem só Geral e Áudio, com o medidor grande no centro:
+  - **Geral**: nome, categoria, loop e **Mark In / Mark Out** — **Ver entrada** para no
+    começo do trecho e **Ver saída** toca os 3 s antes do fim, para conferir os pontos;
+    mostra onde entra, onde sai e o tamanho do trecho.
+  - **Áudio**: medidor, **mudo**, **volume**, **ganho** (até +24 dB, para microfone
+    fraco), **canais** — **esquerdo nos dois lados** ou **direito nos dois lados**
+    (microfone ligado só num lado da placa), **mono** e **inverter** —, **áudio
+    automático** e o **áudio de outra entrada** (câmera com o som do microfone; o botão
+    leva às configurações da entrada que dá o som). Ganho e canais valem também no
+    MultiCorder e vão no preset.
+  - **Cor**: brilho, contraste, gama, saturação (0 = preto e branco), ganho de
+    vermelho/verde/azul e opacidade. Duplo clique no nome volta ao padrão.
+  - **Chroma key**: tira o fundo verde ou azul — cor pronta (**Verde**/**Azul**),
+    **Automático** (acha o fundo pelas bordas) ou **Conta-gotas** (clique no fundo, na
+    prévia); tolerância, suavidade e **tirar reflexo** (bordas esverdeadas). **Luma
+    key** tira o que é escuro (letras brancas sobre preto). Numa camada de overlay
+    aparece o que está embaixo.
+  - **Posição**: **num canto** (picture-in-picture, 1 clique), zoom, mover X/Y, girar,
+    recortar cada lado e espelhar.
+  - **Copiar de** outra entrada e **Restaurar** a aba. Vale em tudo que mostra a
+    entrada (Preview, Output, overlay, miniatura, vertical, MultiCorder) e vai no
+    preset. Títulos não têm (o Composer já cuida). Vídeo **entrelaçado** (1080i de
+    placa de captura) é desentrelaçado sozinho.
 - **Categorias** (como no vMix) — à esquerda das entradas: **Todas**, as **6 cores**
   (vermelho, verde, laranja, roxo, ciano, azul) e a **busca** pelo nome ou número.
   Arraste a miniatura de uma entrada até uma cor (ou botão direito → **Categoria**, ou

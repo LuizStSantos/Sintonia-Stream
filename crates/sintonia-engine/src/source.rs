@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use sintonia_core::look::InputLook;
 use sintonia_core::state::InputInfo;
 use sintonia_core::{InputId, VideoFrame};
 use sintonia_media::{CaptureInput, FileInput};
@@ -50,6 +51,33 @@ impl Source {
             Self::File(f) => f.thumbnail(),
             Self::Live(l) => l.thumbnail(),
             Self::Title(t) => t.thumbnail(),
+        }
+    }
+
+    /// Ajustes de imagem (títulos não têm: ficam sempre neutros).
+    pub fn look(&self) -> InputLook {
+        match self {
+            Self::File(f) => f.look(),
+            Self::Live(l) => l.look(),
+            Self::Title(_) => InputLook::default(),
+        }
+    }
+
+    /// `false` para títulos (o Composer já cuida da posição e das cores).
+    pub fn set_look(&self, look: InputLook) -> bool {
+        match self {
+            Self::File(f) => f.set_look(look),
+            Self::Live(l) => l.set_look(look),
+            Self::Title(_) => return false,
+        }
+        true
+    }
+
+    pub fn raw_frame(&self) -> Option<Arc<VideoFrame>> {
+        match self {
+            Self::File(f) => f.raw_frame(),
+            Self::Live(l) => l.raw_frame(),
+            Self::Title(t) => t.source_handle().video.latest(),
         }
     }
 

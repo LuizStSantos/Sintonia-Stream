@@ -116,6 +116,9 @@ pub struct InputInfo {
     pub has_audio: bool,
     pub has_video: bool,
     pub volume: f32,
+    /// Ganho de entrada (dB) e modo dos canais (aba Áudio).
+    pub gain_db: f32,
+    pub channel_mode: crate::audio::ChannelMode,
     pub muted: bool,
     pub audio_follow_video: bool,
     pub levels: [f32; 2],

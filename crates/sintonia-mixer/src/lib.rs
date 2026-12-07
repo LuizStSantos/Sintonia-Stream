@@ -15,6 +15,7 @@
 //! [`VideoFormat`]: sintonia_core::VideoFormat
 
 pub mod compose;
+pub mod look;
 mod loudness;
 mod mixer;
 mod sink;

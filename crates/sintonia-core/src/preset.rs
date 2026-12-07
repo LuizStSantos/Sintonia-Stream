@@ -22,9 +22,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::audio::ChannelMode;
 use crate::automation::AutomationSettings;
 use crate::error::{CoreError, CoreResult};
 use crate::format::VideoFormat;
+use crate::look::InputLook;
 use crate::loudness::{LoudnessMode, LoudnessStandard, LoudnessTarget};
 use crate::overlay::{FieldBinding, OVERLAY_CHANNELS, OverlayChannelConfig};
 use crate::settings::{
@@ -230,6 +232,22 @@ pub struct PresetInput {
     /// Categoria (0–5: vermelho, verde, laranja, roxo, ciano, azul).
     #[serde(rename = "categoria", skip_serializing_if = "Option::is_none")]
     pub category: Option<u8>,
+    /// Configurações da entrada: cor, chroma/luma key e posição.
+    #[serde(rename = "imagem", skip_serializing_if = "InputLook::is_neutral")]
+    pub look: InputLook,
+    /// Ganho de entrada (dB) e canais (aba Áudio).
+    #[serde(rename = "ganho_db", skip_serializing_if = "is_zero")]
+    pub gain_db: f32,
+    #[serde(rename = "canais", skip_serializing_if = "is_stereo")]
+    pub channels: ChannelMode,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_stereo(m: &ChannelMode) -> bool {
+    *m == ChannelMode::Estereo
 }
 
 impl Default for PresetInput {
@@ -246,6 +264,9 @@ impl Default for PresetInput {
             mark_in: None,
             mark_out: None,
             category: None,
+            look: InputLook::default(),
+            gain_db: 0.0,
+            channels: ChannelMode::Estereo,
         }
     }
 }

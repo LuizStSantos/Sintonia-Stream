@@ -7,7 +7,7 @@ use sintonia_engine::core::state::{InputInfo, InputKind};
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, secondary_button};
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, labeled_button, paint_frame, timeline_bar};
+use crate::widgets::{checkbox, labeled_button, paint_frame, radio_value, timeline_bar};
 
 impl SintoniaApp {
     /// Entradas de áudio que podem dar o som para `info` (microfone, música, tom).
@@ -141,18 +141,45 @@ impl SintoniaApp {
                 let _ = self.engine.set_marks(id, None, None);
             }
         });
+        // Conferir os pontos: "Ver entrada" para no começo do trecho; "Ver
+        // saída" toca os últimos 3 segundos até o Mark Out.
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let w = ((ui.available_width() - 6.0) / 2.0).max(80.0);
+            let size = vec2(w, 26.0);
+            let start = info.play_start();
+            if labeled_button(ui, None, "Ver entrada", size, None, info.duration.is_some())
+                .on_hover_text("Vai para o Mark In (ou o começo) e pausa ali")
+                .clicked()
+            {
+                let _ = self.engine.pause(id);
+                let _ = self.engine.seek(id, start);
+            }
+            let end = info.play_end();
+            if labeled_button(ui, None, "Ver saída", size, None, end.is_some())
+                .on_hover_text("Toca os 3 segundos antes do Mark Out (ou do fim)")
+                .clicked()
+                && let Some(end) = end
+            {
+                let from = end
+                    .saturating_sub(std::time::Duration::from_secs(3))
+                    .max(start);
+                let _ = self.engine.seek(id, from);
+                let _ = self.engine.play(id);
+            }
+        });
         let fmt = |d: Option<std::time::Duration>| {
             d.map_or_else(
                 || "—".to_owned(),
                 sintonia_engine::core::time::format_hms_cs,
             )
         };
-        // (O tamanho do trecho aparece no "total" da barra do Preview/Output.)
         let text = if has_marks {
             format!(
-                "Entra {}  ·  Sai {}",
+                "Entra {}  ·  Sai {}  ·  Trecho {}",
                 fmt(Some(info.play_start())),
-                fmt(info.play_end())
+                fmt(info.play_end()),
+                fmt(info.play_length())
             )
         } else {
             "Sem marcas: toca o arquivo inteiro.".to_owned()
@@ -173,6 +200,23 @@ impl SintoniaApp {
         let Some(info) = self.snapshot.inputs.iter().find(|i| i.id == id).cloned() else {
             return;
         };
+        if info.kind != InputKind::Title {
+            // A janela grande (Geral, Áudio, Cor, Chroma key, Posição).
+            if self.input_settings_window(ctx, &info, &mut name) {
+                self.input_props = Some((id, name));
+            } else {
+                self.look_eyedropper = false;
+            }
+            // "Abrir a entrada N" (a que dá o som desta): troca de janela.
+            if let Some(next) = self.props_switch.take()
+                && let Some(other) = self.snapshot.inputs.iter().find(|i| i.id == next)
+            {
+                self.input_props = Some((next, other.title.clone()));
+                self.input_props_tab = crate::panels::input_look::PropsTab::Audio;
+                self.look_eyedropper = false;
+            }
+            return;
+        }
         let mut open = true;
         let mut close = false;
         let mut open_editor = false;
@@ -195,95 +239,7 @@ impl SintoniaApp {
                 ui.disable();
             }
             ui.spacing_mut().item_spacing.y = 6.0;
-            if info.kind == InputKind::Title
-                && ui
-                    .add(
-                        egui::Button::new("Editor de título…")
-                            .min_size(vec2(ui.available_width(), 28.0)),
-                    )
-                    .clicked()
-            {
-                open_editor = true;
-            }
-            field_label(ui, "Nome");
-            let edit = ui.add(
-                egui::TextEdit::singleline(&mut name)
-                    .desired_width(f32::INFINITY)
-                    .char_limit(80),
-            );
-            if edit.changed() && !name.trim().is_empty() {
-                let _ = self.engine.rename_input(id, &name);
-            }
-            self.category_picker(ui, &info);
-            let video_like = info.has_video
-                || matches!(
-                    info.kind,
-                    InputKind::Camera | InputKind::Blackmagic | InputKind::Ndi
-                );
-            if video_like && info.audio_users.is_empty() {
-                ui.add_space(4.0);
-                field_label(ui, "Áudio desta entrada");
-                let candidates = self.audio_candidates(&info);
-                let current = info
-                    .audio_from
-                    .and_then(|from| candidates.iter().find(|(i, _)| *i == from))
-                    .map_or_else(|| "Próprio".to_owned(), |(_, t)| format!("Entrada {t}"));
-                let mut chosen = info.audio_from;
-                ComboBox::from_id_salt(("audio-de", id.raw()))
-                    .width(ui.available_width())
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut chosen, None, "Próprio");
-                        for (cid, title) in &candidates {
-                            ui.selectable_value(
-                                &mut chosen,
-                                Some(*cid),
-                                format!("Entrada {title}"),
-                            );
-                        }
-                    });
-                if chosen != info.audio_from
-                    && let Err(e) = self.engine.set_audio_source(id, chosen)
-                {
-                    self.toasts.error(format!("Áudio: {e}"));
-                }
-            }
-            ui.add_space(4.0);
-            if info.has_audio && info.audio_from.is_none() && info.audio_users.is_empty() {
-                let mut follow = info.audio_follow_video;
-                if checkbox(ui, &mut follow, "Áudio automático (só toca no ar)").changed() {
-                    let _ = self.engine.set_audio_follow_video(id, follow);
-                }
-            }
-            if info.kind.has_timeline() {
-                let mut looping = info.looping;
-                if checkbox(ui, &mut looping, "Repetir (loop)").changed() {
-                    let _ = self.engine.set_looping(id, looping);
-                }
-                self.marks_editor(ui, &info);
-            }
-            if info.has_audio && info.audio_from.is_none() {
-                ui.add_space(4.0);
-                field_label(ui, "Volume");
-                let mut vol = info.volume * 100.0;
-                let slider = egui::Slider::new(&mut vol, 0.0..=200.0)
-                    .suffix(" %")
-                    .fixed_decimals(0);
-                if ui.add(slider).changed() {
-                    let _ = self.engine.set_volume(id, vol / 100.0);
-                }
-            }
-            if !info.audio_users.is_empty() {
-                ui.label(
-                    RichText::new(format!(
-                        "Áudio usado pelas entradas {}: toca enquanto qualquer uma delas \
-                         está no Output, e trocar entre elas não corta o som.",
-                        self.input_numbers(&info.audio_users)
-                    ))
-                    .color(color::text_dim())
-                    .size(12.0),
-                );
-            }
+            self.general_tab(ui, &info, &mut name, &mut open_editor);
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if secondary_button(ui, "Fechar").clicked() {
@@ -297,6 +253,194 @@ impl SintoniaApp {
         }
         if open && !close {
             self.input_props = Some((id, name));
+        } else {
+            self.look_eyedropper = false;
+        }
+    }
+
+    /// Aba Geral: nome, categoria, loop e Mark In/Out.
+    pub(crate) fn general_tab(
+        &mut self,
+        ui: &mut egui::Ui,
+        info: &InputInfo,
+        name: &mut String,
+        open_editor: &mut bool,
+    ) {
+        let id = info.id;
+        if info.kind == InputKind::Title
+            && ui
+                .add(
+                    egui::Button::new("Editor de título…")
+                        .min_size(vec2(ui.available_width(), 28.0)),
+                )
+                .clicked()
+        {
+            *open_editor = true;
+        }
+        field_label(ui, "Nome");
+        let edit = ui.add(
+            egui::TextEdit::singleline(name)
+                .desired_width(f32::INFINITY)
+                .char_limit(80),
+        );
+        if edit.changed() && !name.trim().is_empty() {
+            let _ = self.engine.rename_input(id, name);
+        }
+        self.category_picker(ui, info);
+        if info.kind.has_timeline() {
+            let mut looping = info.looping;
+            if checkbox(ui, &mut looping, "Repetir (loop)").changed() {
+                let _ = self.engine.set_looping(id, looping);
+            }
+            self.marks_editor(ui, info);
+        }
+    }
+
+    /// Aba Áudio: medidor, mudo, volume, ganho, canais (clonar esquerdo ou
+    /// direito nos dois lados, mono, inverter), áudio automático e áudio de
+    /// outra entrada.
+    pub(crate) fn audio_tab(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
+        let id = info.id;
+        let video_like = info.has_video
+            || matches!(
+                info.kind,
+                InputKind::Camera | InputKind::Blackmagic | InputKind::Ndi
+            );
+        if video_like && info.audio_users.is_empty() {
+            field_label(ui, "Áudio desta entrada");
+            let candidates = self.audio_candidates(info);
+            let current = info
+                .audio_from
+                .and_then(|from| candidates.iter().find(|(i, _)| *i == from))
+                .map_or_else(|| "Próprio".to_owned(), |(_, t)| format!("Entrada {t}"));
+            let mut chosen = info.audio_from;
+            ComboBox::from_id_salt(("audio-de", id.raw()))
+                .width(ui.available_width())
+                .selected_text(current)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut chosen, None, "Próprio");
+                    for (cid, title) in &candidates {
+                        ui.selectable_value(&mut chosen, Some(*cid), format!("Entrada {title}"));
+                    }
+                });
+            if chosen != info.audio_from
+                && let Err(e) = self.engine.set_audio_source(id, chosen)
+            {
+                self.toasts.error(format!("Áudio: {e}"));
+            }
+            ui.add_space(4.0);
+        }
+        if let Some(from) = info.audio_from {
+            let number = self
+                .snapshot
+                .inputs
+                .iter()
+                .find(|i| i.id == from)
+                .map(|i| i.number);
+            ui.label(
+                RichText::new(
+                    "Esta entrada usa o áudio de outra: volume, ganho e canais \
+                     são ajustados lá.",
+                )
+                .color(color::text_dim())
+                .size(12.0),
+            );
+            if let Some(n) = number
+                && ui.button(format!("Abrir a entrada {n}")).clicked()
+            {
+                self.props_switch = Some(from);
+            }
+            return;
+        }
+        if !info.has_audio {
+            ui.label(
+                RichText::new("Esta entrada não tem som.")
+                    .color(color::text_dim())
+                    .size(12.0),
+            );
+            return;
+        }
+
+        // Medidor e mudo.
+        ui.horizontal(|ui| {
+            let (rect, _) =
+                ui.allocate_exact_size(vec2(ui.available_width() - 70.0, 14.0), Sense::hover());
+            crate::widgets::paint_horizontal_meter(ui, rect, info.levels);
+            let mut muted = info.muted;
+            let text = if muted { "Mudo" } else { "Som" };
+            if ui
+                .add(
+                    egui::Button::new(text)
+                        .selected(muted)
+                        .min_size(vec2(62.0, 22.0)),
+                )
+                .on_hover_text("Liga e desliga o som desta entrada")
+                .clicked()
+            {
+                muted = !muted;
+                let _ = self.engine.set_muted(id, muted);
+            }
+        });
+        ui.add_space(4.0);
+        field_label(ui, "Volume");
+        let mut vol = info.volume * 100.0;
+        ui.spacing_mut().slider_width = ui.available_width() - 70.0;
+        if ui
+            .add(
+                egui::Slider::new(&mut vol, 0.0..=200.0)
+                    .suffix(" %")
+                    .fixed_decimals(0),
+            )
+            .changed()
+        {
+            let _ = self.engine.set_volume(id, vol / 100.0);
+        }
+        field_label(ui, "Ganho (microfone fraco)");
+        let mut gain = info.gain_db;
+        if ui
+            .add(
+                egui::Slider::new(&mut gain, 0.0..=sintonia_engine::core::audio::MAX_GAIN_DB)
+                    .suffix(" dB")
+                    .fixed_decimals(1),
+            )
+            .on_hover_text("Aumenta o som antes do volume; vale também no MultiCorder.")
+            .changed()
+        {
+            let _ = self.engine.set_audio_gain_db(id, gain);
+        }
+        ui.add_space(6.0);
+        field_label(ui, "Canais");
+        let mut mode = info.channel_mode;
+        for m in sintonia_engine::core::audio::ChannelMode::ALL {
+            radio_value(ui, &mut mode, m, m.label());
+        }
+        if mode != info.channel_mode {
+            let _ = self.engine.set_channel_mode(id, mode);
+        }
+        ui.label(
+            RichText::new(
+                "Microfone ligado só num lado da placa? Use \"Esquerdo nos dois \
+                 lados\" (ou direito) para o som sair dos dois lados.",
+            )
+            .color(color::text_dim())
+            .size(11.5),
+        );
+        ui.add_space(6.0);
+        if info.audio_users.is_empty() {
+            let mut follow = info.audio_follow_video;
+            if checkbox(ui, &mut follow, "Áudio automático (só toca no ar)").changed() {
+                let _ = self.engine.set_audio_follow_video(id, follow);
+            }
+        } else {
+            ui.label(
+                RichText::new(format!(
+                    "Áudio usado pelas entradas {}: toca enquanto qualquer uma delas \
+                     está no Output, e trocar entre elas não corta o som.",
+                    self.input_numbers(&info.audio_users)
+                ))
+                .color(color::text_dim())
+                .size(12.0),
+            );
         }
     }
 

@@ -1,9 +1,11 @@
 //! Ramos comuns a todas as entradas.
 //!
 //! ```text
-//! origem ─┬─ vídeo: queue [imagefreeze] videoconvert videoscale caps(RGBA WxH) tee
-//!         │          ├─ queue appsink(video)      → SourceHandle.video (mixer)
+//! origem ─┬─ vídeo: queue [imagefreeze | videoconvert deinterlace] videoconvert videoscale
+//!         │          caps(RGBA WxH) tee
+//!         │          ├─ queue appsink(video)      → ajustes (cor/key/posição) → SourceHandle.video
 //!         │          └─ queue videorate(10fps) videoscale caps(RGBA 320xN) appsink(thumb)
+//!         │                                       → ajustes → miniatura
 //!         └─ áudio: queue audioconvert audioresample caps(F32 48k 2ch) appsink(audio)
 //!                                                 → SourceHandle.audio (mixer)
 //! ```
@@ -112,6 +114,21 @@ impl Branches {
         } else {
             None
         };
+        // Desentrelaçar (1080i de placa de captura, arquivo entrelaçado). Em
+        // "auto" o vídeo progressivo passa direto, sem custo. O videoconvert
+        // antes só entrega um formato que o deinterlace aceita (em geral passa
+        // direto também). Sem o plugin, segue sem desentrelaçar.
+        let deinterlace = if self.is_image {
+            None
+        } else {
+            match (make("videoconvert"), make("deinterlace")) {
+                (Ok(pre), Ok(d)) => {
+                    d.set_property_from_str("mode", "auto");
+                    Some((pre, d))
+                }
+                _ => None,
+            }
+        };
         let convert = make("videoconvert")?;
         let scale = make("videoscale")?;
         let caps = make("capsfilter")?;
@@ -145,21 +162,25 @@ impl Branches {
             .max_buffers(1)
             .drop(true)
             .build();
+        // Os ajustes da entrada (cor, key, posição) são aplicados aqui, na
+        // thread do GStreamer — nunca na do mixer.
         let slot = Arc::clone(&self.handle.video);
         let slot_preroll = Arc::clone(&slot);
+        let look = Arc::clone(&self.handle.look);
+        let look_preroll = Arc::clone(&look);
         main_sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        slot.publish(Arc::new(frame));
+                        slot.publish(look.main_frame(frame));
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .new_preroll(move |sink| {
                     let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        slot_preroll.publish(Arc::new(frame));
+                        slot_preroll.publish(look_preroll.main_frame(frame));
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
@@ -182,19 +203,21 @@ impl Branches {
             .build();
         let thumb = Arc::clone(&self.thumbnail);
         let thumb_preroll = Arc::clone(&thumb);
+        let look = Arc::clone(&self.handle.look);
+        let look_preroll = Arc::clone(&look);
         thumb_sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        thumb.publish(Arc::new(frame));
+                        thumb.publish(look.thumb_frame(frame));
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .new_preroll(move |sink| {
                     let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        thumb_preroll.publish(Arc::new(frame));
+                        thumb_preroll.publish(look_preroll.thumb_frame(frame));
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
@@ -207,6 +230,9 @@ impl Branches {
         let mut head: Vec<&gst::Element> = vec![&queue];
         if let Some(f) = &freeze {
             head.push(f);
+        }
+        if let Some((pre, d)) = &deinterlace {
+            head.extend([pre, d]);
         }
         head.extend([&convert, &scale, &caps]);
         if let Some((videobox, full)) = &boxed {

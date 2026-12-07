@@ -117,6 +117,9 @@ impl Engine {
                         mark_in: info.mark_in.map(|d| d.as_secs_f64()),
                         mark_out: info.mark_out.map(|d| d.as_secs_f64()),
                         category: e.category,
+                        look: e.input.look(),
+                        gain_db: (info.gain_db * 10.0).round() / 10.0,
+                        channels: info.channel_mode,
                     }
                 })
                 .collect();
@@ -564,9 +567,14 @@ impl Engine {
         }
         let _ = self.set_volume(id, input.volume);
         let _ = self.set_muted(id, input.muted);
+        let _ = self.set_audio_gain_db(id, input.gain_db);
+        let _ = self.set_channel_mode(id, input.channels);
         let _ = self.set_audio_follow_video(id, input.follow_video);
         self.set_input_collapsed(id, input.collapsed);
         self.set_input_category(id, input.category);
+        if !input.look.is_neutral() {
+            let _ = self.set_input_look(id, input.look);
+        }
         if let PresetSource::Titulo {
             texts, bindings, ..
         } = &input.source

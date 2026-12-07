@@ -12,6 +12,7 @@ use sintonia_core::automation::RecordingOrigin;
 use sintonia_core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
+use sintonia_core::look::InputLook;
 use sintonia_core::overlay::{
     DataSourceStatus, FieldBinding, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
 };
@@ -1755,6 +1756,48 @@ impl Engine {
         self.with_input(id, |i| i.set_marks(mark_in, mark_out))
     }
 
+    /// Configurações da entrada (cor, chroma/luma key, posição) em uso.
+    pub fn input_look(&self, id: InputId) -> EngineResult<InputLook> {
+        self.with_input(id, Source::look)
+    }
+
+    /// Muda as configurações da entrada. Valem em tudo que mostra a entrada:
+    /// Preview, Output, camadas de overlay, miniatura e MultiCorder.
+    pub fn set_input_look(&self, id: InputId, look: InputLook) -> EngineResult<()> {
+        if self.with_input(id, |i| i.set_look(look))? {
+            Ok(())
+        } else {
+            Err(EngineError::InvalidCapture(
+                "títulos não têm configurações de imagem (ajuste no Composer)".into(),
+            ))
+        }
+    }
+
+    /// Último quadro da entrada sem os ajustes (conta-gotas do chroma key).
+    pub fn input_raw_frame(&self, id: InputId) -> Option<Arc<VideoFrame>> {
+        self.with_input(id, Source::raw_frame).ok().flatten()
+    }
+
+    /// Cor da entrada no ponto (`x`, `y`) em frações do quadro (0–1), média
+    /// de um quadradinho em volta — o conta-gotas do chroma key. Usa o quadro
+    /// sem ajustes.
+    pub fn input_sample_color(&self, id: InputId, x: f32, y: f32) -> Option<[u8; 3]> {
+        let frame = self.input_raw_frame(id)?;
+        let px = |f: f32, size: u32| (f.clamp(0.0, 1.0) * size as f32) as u32;
+        let (w, h) = (frame.width(), frame.height());
+        sintonia_mixer::look::sample_color(
+            &frame,
+            px(x, w).min(w.saturating_sub(1)),
+            px(y, h).min(h.saturating_sub(1)),
+            (w / 400).max(1),
+        )
+    }
+
+    /// Cor do fundo para o chroma key (a cor forte mais comum nas bordas).
+    pub fn input_auto_key_color(&self, id: InputId) -> Option<[u8; 3]> {
+        sintonia_mixer::look::auto_key_color(&*self.input_raw_frame(id)?)
+    }
+
     /// Renomeia uma entrada (o título aparece na lista, nos monitores e no mixer).
     pub fn rename_input(&self, id: InputId, title: &str) -> EngineResult<()> {
         let title = title.trim();
@@ -1779,6 +1822,21 @@ impl Engine {
                 .volume
                 .set(volume.clamp(0.0, 2.0));
         })
+    }
+
+    /// Ganho de entrada em dB (0 a 24), antes do volume — microfone fraco.
+    pub fn set_audio_gain_db(&self, id: InputId, db: f32) -> EngineResult<()> {
+        self.with_input(id, |i| i.source_handle().controls.set_gain_db(db))
+    }
+
+    /// Como os canais chegam: esquerdo nos dois lados, direito nos dois,
+    /// mono, inverter (aba Áudio da entrada).
+    pub fn set_channel_mode(
+        &self,
+        id: InputId,
+        mode: sintonia_core::audio::ChannelMode,
+    ) -> EngineResult<()> {
+        self.with_input(id, |i| i.source_handle().controls.set_channel_mode(mode))
     }
 
     pub fn set_muted(&self, id: InputId, muted: bool) -> EngineResult<()> {

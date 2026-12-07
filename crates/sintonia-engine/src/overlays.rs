@@ -74,6 +74,7 @@ impl TitleEntry {
             video: input.slot(),
             audio: AudioRing::shared(),
             controls: AudioControls::shared(),
+            look: Default::default(),
         };
         // Título não tem som: nada a misturar no master.
         handle.controls.set_follow_video(true);
@@ -121,6 +122,8 @@ impl TitleEntry {
             has_audio: false,
             has_video: true,
             volume: 1.0,
+            gain_db: 0.0,
+            channel_mode: Default::default(),
             muted: false,
             audio_follow_video: true,
             levels: [0.0, 0.0],

@@ -4,9 +4,10 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 
 use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
 
 use crate::format::AUDIO_FORMAT;
 
@@ -183,6 +184,11 @@ impl LevelMeter {
 pub struct AudioControls {
     /// Ganho linear (1.0 = 0 dB).
     pub volume: AtomicF32,
+    /// Ganho de entrada (linear; 1.0 = 0 dB), antes do volume — para
+    /// microfone fraco. Também vale na gravação do MultiCorder.
+    pub gain: AtomicF32,
+    /// Como os canais chegam (ver [`ChannelMode`]); também vale no MultiCorder.
+    pub channels: AtomicU8,
     /// Entrada silenciada (botão "M" do vMix).
     pub muted: AtomicBool,
     /// Se verdadeiro, o áudio só sai quando a entrada está no Program
@@ -196,6 +202,8 @@ impl Default for AudioControls {
     fn default() -> Self {
         Self {
             volume: AtomicF32::new(1.0),
+            gain: AtomicF32::new(1.0),
+            channels: AtomicU8::new(ChannelMode::Estereo as u8),
             muted: AtomicBool::new(false),
             follow_video: AtomicBool::new(true),
             meter: LevelMeter::default(),
@@ -223,11 +231,147 @@ impl AudioControls {
     pub fn set_follow_video(&self, follow: bool) {
         self.follow_video.store(follow, Ordering::Relaxed);
     }
+
+    /// Ganho de entrada em dB (0 a [`MAX_GAIN_DB`]).
+    pub fn gain_db(&self) -> f32 {
+        20.0 * self.gain.get().max(1e-6).log10()
+    }
+
+    pub fn set_gain_db(&self, db: f32) {
+        let db = if db.is_finite() { db } else { 0.0 };
+        self.gain.set(10f32.powf(db.clamp(0.0, MAX_GAIN_DB) / 20.0));
+    }
+
+    pub fn channel_mode(&self) -> ChannelMode {
+        ChannelMode::from_u8(self.channels.load(Ordering::Relaxed))
+    }
+
+    pub fn set_channel_mode(&self, mode: ChannelMode) {
+        self.channels.store(mode as u8, Ordering::Relaxed);
+    }
+
+    /// Canais e ganho de entrada num bloco intercalado (antes do volume).
+    pub fn prepare(&self, samples: &mut [f32]) {
+        self.channel_mode().apply(samples);
+        let gain = self.gain.get();
+        if gain != 1.0 {
+            for s in samples {
+                *s *= gain;
+            }
+        }
+    }
+}
+
+/// Ganho de entrada máximo (como no vMix).
+pub const MAX_GAIN_DB: f32 = 24.0;
+
+/// Como os canais da entrada chegam ao mix — ex.: microfone ligado só no lado
+/// esquerdo da placa vira som nos dois lados.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum ChannelMode {
+    /// Como vem (esquerdo no esquerdo, direito no direito).
+    #[default]
+    Estereo = 0,
+    /// O esquerdo nos dois lados (o direito é descartado).
+    EsquerdoNosDois = 1,
+    /// O direito nos dois lados (o esquerdo é descartado).
+    DireitoNosDois = 2,
+    /// Os dois somados, iguais nos dois lados.
+    Mono = 3,
+    /// Troca esquerdo e direito.
+    Inverter = 4,
+}
+
+impl ChannelMode {
+    pub const ALL: [Self; 5] = [
+        Self::Estereo,
+        Self::EsquerdoNosDois,
+        Self::DireitoNosDois,
+        Self::Mono,
+        Self::Inverter,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Estereo => "Estéreo (como vem)",
+            Self::EsquerdoNosDois => "Esquerdo nos dois lados",
+            Self::DireitoNosDois => "Direito nos dois lados",
+            Self::Mono => "Mono (os dois somados)",
+            Self::Inverter => "Inverter esquerdo e direito",
+        }
+    }
+
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::EsquerdoNosDois,
+            2 => Self::DireitoNosDois,
+            3 => Self::Mono,
+            4 => Self::Inverter,
+            _ => Self::Estereo,
+        }
+    }
+
+    /// Aplica num bloco estéreo intercalado (E, D, E, D…).
+    pub fn apply(self, samples: &mut [f32]) {
+        if self == Self::Estereo || AUDIO_FORMAT.channels != 2 {
+            return;
+        }
+        for frame in samples.chunks_exact_mut(2) {
+            let (l, r) = (frame[0], frame[1]);
+            let (nl, nr) = match self {
+                Self::Estereo => (l, r),
+                Self::EsquerdoNosDois => (l, l),
+                Self::DireitoNosDois => (r, r),
+                Self::Mono => {
+                    let m = (l + r) * 0.5;
+                    (m, m)
+                }
+                Self::Inverter => (r, l),
+            };
+            frame[0] = nl;
+            frame[1] = nr;
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channel_modes_and_gain() {
+        let block = [0.4, 0.0, 0.2, -0.2];
+        let run = |mode: ChannelMode| {
+            let mut b = block;
+            mode.apply(&mut b);
+            b
+        };
+        assert_eq!(run(ChannelMode::Estereo), block);
+        assert_eq!(run(ChannelMode::EsquerdoNosDois), [0.4, 0.4, 0.2, 0.2]);
+        assert_eq!(run(ChannelMode::DireitoNosDois), [0.0, 0.0, -0.2, -0.2]);
+        assert_eq!(run(ChannelMode::Mono), [0.2, 0.2, 0.0, 0.0]);
+        assert_eq!(run(ChannelMode::Inverter), [0.0, 0.4, -0.2, 0.2]);
+        let c = AudioControls::default();
+        assert_eq!(c.channel_mode(), ChannelMode::Estereo);
+        c.set_channel_mode(ChannelMode::Mono);
+        assert_eq!(c.channel_mode(), ChannelMode::Mono);
+        c.set_gain_db(6.0);
+        assert!((c.gain_db() - 6.0).abs() < 0.01);
+        c.set_gain_db(99.0);
+        assert!((c.gain_db() - MAX_GAIN_DB).abs() < 0.01);
+        c.set_gain_db(f32::NAN);
+        assert!(c.gain_db().abs() < 0.01);
+        let mut b = [0.1f32, 0.3];
+        c.set_channel_mode(ChannelMode::EsquerdoNosDois);
+        c.set_gain_db(20.0);
+        c.prepare(&mut b);
+        assert!(
+            (b[0] - 1.0).abs() < 1e-4 && (b[1] - 1.0).abs() < 1e-4,
+            "{b:?}"
+        );
+    }
 
     #[test]
     fn ring_waits_for_priming_then_delivers() {

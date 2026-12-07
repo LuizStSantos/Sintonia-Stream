@@ -319,9 +319,14 @@ impl SintoniaApp {
                     }
                 };
                 place(ui, "Numa janela", None);
-                place(ui, "Monitor 1", Some(0));
-                place(ui, "Monitor 2", Some(1));
-                place(ui, "Monitor 3", Some(2));
+                // Só os monitores ligados (o principal é o 1). Sem a lista, os 3 de sempre.
+                let count = match self.screens.monitors.len() {
+                    0 => 3,
+                    n => n,
+                };
+                for pos in 0..count {
+                    place(ui, &format!("Monitor {}", pos + 1), Some(pos));
+                }
             });
     }
 

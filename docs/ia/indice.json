@@ -155,10 +155,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 18543,
+   "bytes": 18722,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "dfc5ce6d23eb7bd753b7e7461ce46b239cce5f074333e12c5f9c35b30bf94e1e",
+   "sha256": "494c65394f2db761f1c28da55dcf1916992e27d9bbd20ce27d84dacd82a3b46c",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -11853,10 +11853,10 @@
    "simbolos": []
   },
   "crates/sintonia-ui/src/app.rs": {
-   "bytes": 17673,
+   "bytes": 17718,
    "linguagem": "Rust",
    "resumo": "Aplicativo egui: estado da interface e montagem do layout.",
-   "sha256": "3ea4a342d83d5405c55018ff1b71ce9b072566b851598c808ab1088fc17ca82c",
+   "sha256": "3afada61950e65af7f2eb81b85f71f4357a4f3bf10f5b5d1cfc461d85841c005",
    "simbolos": [
     {
      "linha": 16,
@@ -17840,10 +17840,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/menu_bar.rs": {
-   "bytes": 13619,
+   "bytes": 13837,
    "linguagem": "Rust",
    "resumo": "Barra superior: marca, menus e indicadores de \"no ar\".",
-   "sha256": "d53e2b0aa521c82055da6dcc5b8d3b23007dbc9ce0413de3a7b60a3c01a1c587",
+   "sha256": "25642a3c2b1e42fa0940e91a9d5db6bc816a27ba3d11680a7336a3ef36aebe90",
    "simbolos": [
     {
      "linha": 15,
@@ -17888,7 +17888,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 329,
+     "linha": 334,
      "nome": "on_air_indicators",
      "publico": false,
      "teste": false,
@@ -18057,19 +18057,11 @@
      "texto": "Numa janela"
     },
     {
-     "linha": 322,
-     "texto": "Monitor 1"
+     "linha": 328,
+     "texto": "Monitor {}"
     },
     {
-     "linha": 323,
-     "texto": "Monitor 2"
-    },
-    {
-     "linha": 324,
-     "texto": "Monitor 3"
-    },
-    {
-     "linha": 353,
+     "linha": 358,
      "texto": "AO VIVO"
     }
    ]
@@ -19113,104 +19105,132 @@
    ]
   },
   "crates/sintonia-ui/src/screens.rs": {
-   "bytes": 8909,
+   "bytes": 12699,
    "linguagem": "Rust",
    "resumo": "Telas extras (como a \"Fullscreen\" do vMix): o Output, o Preview, o MultiView",
-   "sha256": "633dc93915b35809bee8466f76f45bfa216121adeb784cf19d6a16343d28bac2",
+   "sha256": "ed8bd8e3d143a4d6cca79d72cb7c2b73a0c76c89a741010178c511f6a84876bb",
    "simbolos": [
     {
-     "linha": 17,
+     "linha": 19,
      "nome": "ScreenSource",
      "publico": true,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 28,
+     "linha": 30,
      "nome": "FullScreen",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 36,
+     "linha": 40,
+     "nome": "MonitorChoice",
+     "publico": true,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 49,
      "nome": "Screens",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 42,
+     "linha": 60,
      "nome": "Default for Screens",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 43,
+     "linha": 61,
      "nome": "default",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 56,
+     "linha": 78,
+     "nome": "ENFORCE_FOR",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 80,
      "nome": "Screens",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 59,
+     "linha": 82,
+     "nome": "refresh_monitors",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 114,
+     "nome": "system_index",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 123,
      "nome": "full_vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 63,
+     "linha": 127,
      "nome": "full_inputs",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 71,
+     "linha": 135,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 72,
+     "linha": 136,
      "nome": "screen_windows",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 100,
+     "linha": 193,
      "nome": "screen_ui",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 133,
+     "linha": 226,
      "nome": "paint_multiview",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 201,
+     "linha": 294,
      "nome": "paint_fit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 206,
+     "linha": 299,
      "nome": "paint_cell",
      "publico": false,
      "teste": false,
@@ -19219,23 +19239,27 @@
    ],
    "textos": [
     {
-     "linha": 76,
+     "linha": 145,
+     "texto": "O monitor escolhido não está ligado: a Tela cheia abriu numa janela."
+    },
+    {
+     "linha": 149,
      "texto": "Sintonia Stream — Tela cheia"
     },
     {
-     "linha": 88,
+     "linha": 181,
      "texto": "Sintonia Stream — MultiView"
     },
     {
-     "linha": 124,
+     "linha": 217,
      "texto": "Duplo clique: tela cheia neste monitor · Esc: sair da tela cheia"
     },
     {
-     "linha": 145,
+     "linha": 238,
      "texto": "PREVIEW  {preview_name}"
     },
     {
-     "linha": 152,
+     "linha": 245,
      "texto": "OUTPUT  {program_name}"
     }
    ]

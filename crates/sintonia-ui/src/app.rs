@@ -374,8 +374,9 @@ impl SintoniaApp {
 }
 
 impl eframe::App for SintoniaApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.screens.refresh_monitors(frame);
         self.snapshot = self.engine.snapshot();
         self.refresh_textures(&ctx);
         self.handle_dropped_files(&ctx);

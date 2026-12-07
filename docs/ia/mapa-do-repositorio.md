@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 913 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 912 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -171,7 +171,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_preset` · `save_preset` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
 | `src/presets.rs` | Presets na interface (como o *Save/Open Preset* do vMix): itens do menu | `PresetUi` · `preset_open_dialog` · `preset_save` · `preset_save_as` · `preset_open` · `preset_new` |
-| `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `Screens` · `full_vertical` · `full_inputs` · `screen_windows` |
+| `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `MonitorChoice` · `Screens` · `refresh_monitors` · `full_vertical` |
 | `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |

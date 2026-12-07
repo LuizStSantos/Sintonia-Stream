@@ -3,6 +3,8 @@
 //! (projetor, TV, segundo monitor) ou em janela. E a janela MultiView: Preview,
 //! Output e as entradas numa grade.
 
+use std::time::{Duration, Instant};
+
 use egui::{
     Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, ViewportBuilder,
     ViewportCommand, ViewportId, pos2, vec2,
@@ -28,15 +30,31 @@ pub(crate) enum ScreenSource {
 pub(crate) struct FullScreen {
     pub open: bool,
     pub source: ScreenSource,
-    /// Monitor (0 = principal, 1 = segundo...); `None` = numa janela comum.
+    /// Posição na lista de monitores (0 = "Monitor 1", o principal);
+    /// `None` = numa janela comum.
     pub monitor: Option<usize>,
 }
 
-#[derive(Debug, Clone, Copy)]
+/// Um monitor ligado no computador.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct MonitorChoice {
+    /// Posição na lista do sistema (a que a janela usa para abrir lá).
+    pub system_index: usize,
+    pub primary: bool,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct Screens {
     pub full: FullScreen,
     /// Janela MultiView aberta.
     pub multiview: bool,
+    /// Monitores ligados: o principal primeiro ("Monitor 1"), depois os outros.
+    pub monitors: Vec<MonitorChoice>,
+    monitors_at: Option<Instant>,
+    /// Tela cheia aberta agora (para reforçar a tela cheia logo ao abrir).
+    shown: Option<(ViewportId, Instant)>,
 }
 
 impl Default for Screens {
@@ -49,11 +67,57 @@ impl Default for Screens {
                 monitor: Some(1),
             },
             multiview: false,
+            monitors: Vec::new(),
+            monitors_at: None,
+            shown: None,
         }
     }
 }
 
+/// Quanto tempo depois de abrir a tela cheia ainda vale insistir.
+const ENFORCE_FOR: Duration = Duration::from_millis(1500);
+
 impl Screens {
+    /// Atualiza a lista de monitores (no máximo a cada 2 s; é uma consulta rápida ao sistema).
+    pub(crate) fn refresh_monitors(&mut self, frame: &eframe::Frame) {
+        if self
+            .monitors_at
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+        {
+            return;
+        }
+        self.monitors_at = Some(Instant::now());
+        let Some(window) = frame.winit_window() else {
+            return;
+        };
+        let primary = window.primary_monitor();
+        let mut list: Vec<MonitorChoice> = window
+            .available_monitors()
+            .enumerate()
+            .map(|(system_index, m)| {
+                let size = m.size();
+                MonitorChoice {
+                    system_index,
+                    primary: primary.as_ref() == Some(&m),
+                    width: size.width,
+                    height: size.height,
+                }
+            })
+            .collect();
+        // O principal é o "Monitor 1"; os outros seguem a ordem do sistema.
+        list.sort_by_key(|m| !m.primary);
+        self.monitors = list;
+    }
+
+    /// Índice do sistema para a posição `pos` da lista ("Monitor pos+1").
+    /// Sem lista (ainda não lida), usa a própria posição.
+    fn system_index(&self, pos: usize) -> Option<usize> {
+        if self.monitors.is_empty() {
+            return Some(pos);
+        }
+        self.monitors.get(pos).map(|m| m.system_index)
+    }
+
     /// Entradas que precisam do quadro em tamanho cheio (não da miniatura).
     /// A tela cheia está mostrando a vertical (precisa do quadro inteiro).
     pub(crate) fn full_vertical(&self) -> bool {
@@ -72,16 +136,45 @@ impl SintoniaApp {
     pub(crate) fn screen_windows(&mut self, ctx: &egui::Context) {
         if self.screens.full.open {
             let full = self.screens.full;
+            // Monitor escolhido que não existe (ex.: "Monitor 2" com um monitor só):
+            // abre numa janela em vez de cobrir a tela do operador.
+            let target = full.monitor.and_then(|pos| self.screens.system_index(pos));
+            if full.monitor.is_some() && target.is_none() {
+                self.screens.full.monitor = None;
+                self.toasts.error(
+                    "O monitor escolhido não está ligado: a Tela cheia abriu numa janela.",
+                );
+            }
             let mut builder = ViewportBuilder::default()
                 .with_title("Sintonia Stream — Tela cheia")
                 .with_inner_size([960.0, 540.0]);
-            if let Some(m) = full.monitor {
+            if let Some(m) = target {
                 builder = builder.with_monitor(m);
             }
-            let id = ViewportId::from_hash_of(("sintonia-tela-cheia", full.monitor));
-            let keep = ctx
-                .show_viewport_immediate(id, builder, |ui, _class| self.screen_ui(ui, full.source));
+            let id = ViewportId::from_hash_of(("sintonia-tela-cheia", target));
+            if self.screens.shown.is_none_or(|(shown, _)| shown != id) {
+                self.screens.shown = Some((id, Instant::now()));
+            }
+            let opened_at = self.screens.shown.map(|(_, t)| t);
+            let keep = ctx.show_viewport_immediate(id, builder, |ui, _class| {
+                // Reforço: alguns sistemas ignoram a tela cheia pedida ao criar a
+                // janela. Logo depois de abrir, se ainda não estiver, pede de novo
+                // (depois disso, o duplo clique/Esc do operador manda).
+                if let (Some(m), Some(at)) = (target, opened_at)
+                    && at.elapsed() < ENFORCE_FOR
+                    && !ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false))
+                {
+                    ui.ctx().send_viewport_cmd(ViewportCommand::SetMonitor(m));
+                    ui.ctx().request_repaint_after(Duration::from_millis(100));
+                }
+                self.screen_ui(ui, full.source)
+            });
             self.screens.full.open = keep;
+            if !keep {
+                self.screens.shown = None;
+            }
+        } else {
+            self.screens.shown = None;
         }
         if self.screens.multiview {
             let builder = ViewportBuilder::default()

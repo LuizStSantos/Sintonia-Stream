@@ -137,8 +137,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   PlayList pelo nome.
 - **Tela cheia e MultiView** — o botão **Tela cheia** (no alto, à direita) manda o
   **Output**, o **Preview**, o **MultiView** ou uma entrada para outro monitor,
-  projetor ou TV (seta: o que mostrar e em qual monitor; "numa janela" + duplo clique
-  também põe em tela cheia; Esc sai). **Exibir → MultiView** abre Preview e Output
+  projetor ou TV (seta: o que mostrar e em qual monitor — a lista mostra só os
+  monitores ligados, e o **Monitor 1** é sempre o principal; "Numa janela" + duplo
+  clique também põe em tela cheia; Esc sai). Se o monitor escolhido não estiver ligado,
+  abre numa janela em vez de cobrir a sua tela. **Exibir → MultiView** abre Preview e Output
   grandes e todas as entradas com tally.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa

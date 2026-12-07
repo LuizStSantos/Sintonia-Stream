@@ -183,22 +183,38 @@ impl SintoniaApp {
                     let resp = kit::card(selected).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
-                            let mut on = rule.enabled;
-                            if crate::widgets::checkbox(ui, &mut on, "").changed() {
-                                toggle = Some(rule.id);
-                            }
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&rule.name).font(theme::forte(13.5)).color(
-                                        if rule.enabled {
-                                            color::text()
-                                        } else {
-                                            color::text_faint()
-                                        },
-                                    ),
-                                )
-                                .truncate(),
-                            );
+                            // Cada regra liga/desliga sozinha (as outras não mudam).
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                let (text, fill) = if rule.enabled {
+                                    ("Ligada", Some(color::preview()))
+                                } else {
+                                    ("Desligada", None)
+                                };
+                                if labeled_button(ui, None, text, vec2(82.0, 22.0), fill, true)
+                                    .on_hover_text(if rule.enabled {
+                                        "Clique para desligar só esta regra"
+                                    } else {
+                                        "Clique para ligar esta regra"
+                                    })
+                                    .clicked()
+                                {
+                                    toggle = Some(rule.id);
+                                }
+                                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&rule.name)
+                                                .font(theme::forte(13.5))
+                                                .color(if rule.enabled {
+                                                    color::text()
+                                                } else {
+                                                    color::text_faint()
+                                                }),
+                                        )
+                                        .truncate(),
+                                    );
+                                });
+                            });
                         });
                         ui.add(
                             egui::Label::new(
@@ -304,6 +320,11 @@ impl SintoniaApp {
                                 .desired_width(320.0)
                                 .char_limit(80),
                         );
+                        ui.add_space(12.0);
+                        crate::widgets::checkbox(ui, &mut rule.enabled, "Regra ligada")
+                            .on_hover_text(
+                                "Desligue só esta regra; as outras continuam funcionando",
+                            );
                     });
                     ui.add_space(10.0);
                     section(ui, "QUANDO");
@@ -744,7 +765,7 @@ fn action_params(
             field_label(ui, "Camada");
             channel_buttons(ui, channel);
         }
-        Action::Output { input, mode } => {
+        Action::Output { input, mode } | Action::TocarNoOutput { input, mode } => {
             field_label(ui, "Entrada");
             input_combo(ui, ("acao-entrada", i), input, inputs);
             ui.add_space(8.0);

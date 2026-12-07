@@ -45,6 +45,16 @@ const SUPERVISE_EVERY: Duration = Duration::from_millis(500);
 /// Intervalo da checagem de espaço em disco durante a gravação.
 const DISK_CHECK_EVERY: Duration = Duration::from_secs(10);
 
+/// Nome de cada destino de transmissão, na ordem ("YouTube da igreja", "Destino 2"…).
+fn destination_names(s: &Settings) -> Vec<String> {
+    s.stream
+        .destinations
+        .iter()
+        .enumerate()
+        .map(|(i, d)| d.label(i))
+        .collect()
+}
+
 /// Espera antes da tentativa `attempt` de reconexão: 2, 4, 8, 16, 30, 30... s.
 fn reconnect_delay(attempt: u32) -> Duration {
     Duration::from_secs((1u64 << attempt.min(5)).min(30))
@@ -286,6 +296,9 @@ impl Engine {
     ///
     /// `settings_path`: onde salvar alterações de configuração (`None` = não persiste).
     pub fn new(mut settings: Settings, settings_path: Option<PathBuf>) -> EngineResult<Self> {
+        // Regras antigas com "Destino N" passam a usar o nome que o destino tem hoje.
+        let names = destination_names(&settings);
+        settings.automation.sync_destination_names(&names, &names);
         settings.normalize();
         sintonia_media::init()?;
         let format = settings.video;
@@ -448,6 +461,10 @@ impl Engine {
             let mut s = self.inner.settings.write();
             let before = s.clone();
             update(&mut s);
+            // Regras da automação seguem o nome dos destinos (renomear, dar nome).
+            let (names_before, names_after) = (destination_names(&before), destination_names(&s));
+            s.automation
+                .sync_destination_names(&names_before, &names_after);
             (before, s.clone())
         };
         self.inner.mixer.set_loudness(after.audio.loudness_config());
@@ -1853,15 +1870,18 @@ impl Engine {
     /// maiúsculas e espaços nas pontas).
     pub fn stream_destination_by_name(&self, name: &str) -> Option<usize> {
         let wanted = name.trim().to_lowercase();
-        self.inner
-            .settings
-            .read()
-            .stream
+        let s = self.inner.settings.read();
+        let count = s.stream.destinations.len();
+        s.stream
             .destinations
             .iter()
             .enumerate()
             .find(|(i, d)| d.label(*i).trim().to_lowercase() == wanted)
             .map(|(i, _)| i)
+            // "Destino 2" continua valendo depois que o destino ganha um nome.
+            .or_else(|| {
+                sintonia_core::automation::destination_number(&wanted).filter(|i| *i < count)
+            })
     }
 
     /// Nomes de todos os destinos ("YouTube da igreja", "Destino 2"...).

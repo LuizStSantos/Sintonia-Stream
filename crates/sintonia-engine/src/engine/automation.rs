@@ -299,10 +299,9 @@ impl Engine {
                 Some(true) if !streaming => events.push(Trigger::TransmissaoParou),
                 _ => {}
             }
-            match st.recording.replace(recording) {
-                Some(false) if recording => events.push(Trigger::GravacaoComecou),
-                Some(true) if !recording => events.push(Trigger::GravacaoParou),
-                _ => {}
+            // "Gravação parou" dispara quando os arquivos ficam prontos (lote).
+            if st.recording.replace(recording) == Some(false) && recording {
+                events.push(Trigger::GravacaoComecou);
             }
             let mut seen = HashMap::with_capacity(inputs.len());
             for info in &inputs {
@@ -403,6 +402,18 @@ impl Engine {
         st.log.truncate(LOG_MAX);
     }
 
+    /// Leva a entrada ao Output do jeito escolhido.
+    fn take(&self, id: InputId, mode: TakeMode) {
+        match mode {
+            TakeMode::Corte => self.cut_input(id),
+            TakeMode::QuickPlay => self.quick_play_input(id),
+            TakeMode::Botao(n) => {
+                self.set_preview(Some(id));
+                self.transition_slot(usize::from(n.clamp(1, 4)) - 1);
+            }
+        }
+    }
+
     /// Faz uma ação. `Ok` traz o que aconteceu, para o registro.
     fn run_action(&self, action: &Action, files: &[PathBuf]) -> Result<String, String> {
         let input = |name: &str| {
@@ -485,15 +496,16 @@ impl Engine {
             }
             Action::Output { input: name, mode } => {
                 let id = input(name)?;
-                match mode {
-                    TakeMode::Corte => self.cut_input(id),
-                    TakeMode::QuickPlay => self.quick_play_input(id),
-                    TakeMode::Botao(n) => {
-                        self.set_preview(Some(id));
-                        self.transition_slot(usize::from((*n).clamp(1, 4)) - 1);
-                    }
-                }
+                self.take(id, *mode);
                 Ok(format!("{name} no Output"))
+            }
+            Action::TocarNoOutput { input: name, mode } => {
+                let id = input(name)?;
+                // Câmeras e imagens não voltam ao início: só entram no ar.
+                let _ = self.restart(id);
+                let _ = self.play(id);
+                self.take(id, *mode);
+                Ok(format!("{name} tocando do início no Output"))
             }
             Action::Preview { input: name } => {
                 self.set_preview(Some(input(name)?));
@@ -676,7 +688,7 @@ fn copy_files(files: &[PathBuf], pasta: &str) -> Result<String, String> {
     }
     if files.is_empty() {
         return Err(
-            "nenhuma gravação terminou ainda (use com o gatilho \"Gravação terminou\")".into(),
+            "nenhuma gravação terminou ainda (use com o gatilho \"Gravação parou\")".into(),
         );
     }
     let dir = Path::new(pasta);
@@ -770,7 +782,9 @@ mod tests {
         ));
         assert!(!triggers_match(
             &Trigger::GravacaoComecou,
-            &Trigger::GravacaoParou
+            &Trigger::GravacaoTerminou {
+                origem: RecordingOrigin::Qualquer
+            }
         ));
         let done = |origem| Trigger::GravacaoTerminou { origem };
         assert!(triggers_match(

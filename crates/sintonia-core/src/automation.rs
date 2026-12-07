@@ -85,6 +85,48 @@ impl AutomationSettings {
     pub fn rule(&self, id: u32) -> Option<&AutomationRule> {
         self.rules.iter().find(|r| r.id == id)
     }
+
+    /// Mantém as ações de transmissão apontando para os destinos pelo nome
+    /// atual. `before`/`after` são os nomes de cada destino (na ordem) antes e
+    /// depois de mudar as configurações; "Destino N" também vale para o N-ésimo.
+    /// Devolve se alguma regra mudou.
+    pub fn sync_destination_names(&mut self, before: &[String], after: &[String]) -> bool {
+        let mut changed = false;
+        for step in self.rules.iter_mut().flat_map(|r| r.steps.iter_mut()) {
+            let (Action::IniciarTransmissao { destination }
+            | Action::PararTransmissao { destination }) = &mut step.action
+            else {
+                continue;
+            };
+            let wanted = destination.trim().to_lowercase();
+            if wanted.is_empty() {
+                continue;
+            }
+            let index = before
+                .iter()
+                .position(|b| b.trim().to_lowercase() == wanted)
+                .or_else(|| destination_number(&wanted));
+            if let Some(name) = index.and_then(|i| after.get(i))
+                && name != destination
+            {
+                destination.clone_from(name);
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+/// "destino 3" → 2 (posição na lista).
+pub fn destination_number(text: &str) -> Option<usize> {
+    let n: usize = text
+        .trim()
+        .to_lowercase()
+        .strip_prefix("destino")?
+        .trim()
+        .parse()
+        .ok()?;
+    n.checked_sub(1)
 }
 
 /// Uma regra: quando `trigger`, faça `steps` (em ordem, com esperas).
@@ -131,8 +173,9 @@ pub enum Trigger {
     TransmissaoComecou,
     TransmissaoParou,
     GravacaoComecou,
-    GravacaoParou,
-    /// Os arquivos de uma gravação ficaram prontos (finalizados no disco).
+    /// A gravação parou e os arquivos ficaram prontos (fechados no disco). O
+    /// antigo "gravacao_parou" (sem origem) abre como este, para qualquer gravação.
+    #[serde(alias = "gravacao_parou")]
     GravacaoTerminou {
         #[serde(default)]
         origem: RecordingOrigin,
@@ -161,12 +204,12 @@ impl RecordingOrigin {
         }
     }
 
-    /// "os arquivos do MultiCorder ficaram prontos".
+    /// "o MultiCorder parou (arquivos prontos)".
     pub const fn describe(self) -> &'static str {
         match self {
-            Self::Qualquer => "os arquivos de uma gravação ficaram prontos",
-            Self::Gravacao => "os arquivos da gravação ficaram prontos",
-            Self::MultiCorder => "os arquivos do MultiCorder ficaram prontos",
+            Self::Qualquer => "uma gravação parou (arquivos prontos)",
+            Self::Gravacao => "a gravação parou (arquivos prontos)",
+            Self::MultiCorder => "o MultiCorder parou (arquivos prontos)",
         }
     }
 
@@ -193,7 +236,6 @@ impl Trigger {
         "Transmissão parou",
         "Gravação começou",
         "Gravação parou",
-        "Gravação terminou (arquivos prontos)",
     ];
 
     /// Índice em [`Trigger::KINDS`].
@@ -206,8 +248,7 @@ impl Trigger {
             Self::TransmissaoComecou => 4,
             Self::TransmissaoParou => 5,
             Self::GravacaoComecou => 6,
-            Self::GravacaoParou => 7,
-            Self::GravacaoTerminou { .. } => 8,
+            Self::GravacaoTerminou { .. } => 7,
         }
     }
 
@@ -221,8 +262,7 @@ impl Trigger {
             4 => Self::TransmissaoComecou,
             5 => Self::TransmissaoParou,
             6 => Self::GravacaoComecou,
-            7 => Self::GravacaoParou,
-            8 => Self::GravacaoTerminou {
+            7 => Self::GravacaoTerminou {
                 origem: RecordingOrigin::default(),
             },
             _ => match self {
@@ -252,7 +292,6 @@ impl Trigger {
             Self::TransmissaoComecou => "a transmissão começou".into(),
             Self::TransmissaoParou => "a transmissão parou".into(),
             Self::GravacaoComecou => "a gravação começou".into(),
-            Self::GravacaoParou => "a gravação parou".into(),
             Self::GravacaoTerminou { origem } => origem.describe().into(),
         }
     }
@@ -500,6 +539,17 @@ pub enum TakeMode {
     Botao(u8),
 }
 
+impl TakeMode {
+    /// " (corte)", "" (Quick Play), " (transição 2)".
+    pub fn suffix(self) -> String {
+        match self {
+            Self::Corte => " (corte)".to_owned(),
+            Self::QuickPlay => String::new(),
+            Self::Botao(n) => format!(" (transição {n})"),
+        }
+    }
+}
+
 /// O que a regra faz.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
@@ -579,6 +629,13 @@ pub enum Action {
         #[serde(default)]
         modelo: crate::vertical::VerticalModel,
     },
+    /// Volta o vídeo ao início, dá play e leva ao Output.
+    TocarNoOutput {
+        #[serde(default)]
+        input: String,
+        #[serde(default)]
+        mode: TakeMode,
+    },
 }
 
 impl Action {
@@ -609,6 +666,7 @@ impl Action {
         "Ligar a saída vertical (9:16)",
         "Desligar a saída vertical",
         "Trocar o modelo da vertical",
+        "Tocar vídeo do início no Output",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -638,6 +696,7 @@ impl Action {
             Self::VerticalLigar => 22,
             Self::VerticalDesligar => 23,
             Self::VerticalModelo { .. } => 24,
+            Self::TocarNoOutput { .. } => 25,
         }
     }
 
@@ -645,6 +704,7 @@ impl Action {
     pub fn input(&self) -> Option<&str> {
         match self {
             Self::Output { input, .. }
+            | Self::TocarNoOutput { input, .. }
             | Self::Preview { input }
             | Self::OverlayLigar { input, .. }
             | Self::Play { input }
@@ -723,6 +783,10 @@ impl Action {
             24 => Self::VerticalModelo {
                 modelo: crate::vertical::VerticalModel::default(),
             },
+            25 => Self::TocarNoOutput {
+                input,
+                mode: TakeMode::default(),
+            },
             _ => Self::FadeToBlack,
         }
     }
@@ -737,12 +801,14 @@ impl Action {
                 format!("Parar transmissão: {destination}")
             }
             Self::Output { input, mode } => {
-                let how = match mode {
-                    TakeMode::Corte => " (corte)".to_owned(),
-                    TakeMode::QuickPlay => String::new(),
-                    TakeMode::Botao(n) => format!(" (transição {n})"),
-                };
-                format!("{} no Output{how}", or_any(input))
+                format!("{} no Output{}", or_any(input), mode.suffix())
+            }
+            Self::TocarNoOutput { input, mode } => {
+                format!(
+                    "Tocar {} do início no Output{}",
+                    or_any(input),
+                    mode.suffix()
+                )
             }
             Self::Preview { input } => format!("{} no Preview", or_any(input)),
             Self::OverlayLigar { channel, input } => {
@@ -983,6 +1049,49 @@ mod tests {
     }
 
     #[test]
+    fn rules_follow_destination_names() {
+        let mut a = AutomationSettings {
+            enabled: true,
+            rules: vec![AutomationRule {
+                id: 1,
+                steps: vec![
+                    Step {
+                        delay_secs: 0.0,
+                        action: Action::IniciarTransmissao {
+                            destination: "Destino 1".into(),
+                        },
+                    },
+                    Step {
+                        delay_secs: 0.0,
+                        action: Action::PararTransmissao {
+                            destination: "Instagram".into(),
+                        },
+                    },
+                ],
+                ..AutomationRule::default()
+            }],
+        };
+        let names = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        // Destino 1 ganhou nome; o 2 foi renomeado.
+        let before = names(&["Destino 1", "Instagram"]);
+        let after = names(&["YouTube da igreja", "Instagram da igreja"]);
+        assert!(a.sync_destination_names(&before, &after));
+        assert_eq!(
+            a.rules[0].steps[0].action.destination(),
+            Some("YouTube da igreja")
+        );
+        assert_eq!(
+            a.rules[0].steps[1].action.destination(),
+            Some("Instagram da igreja")
+        );
+        // Nada mudou: nada a fazer.
+        assert!(!a.sync_destination_names(&after, &after));
+        assert_eq!(destination_number(" Destino 3 "), Some(2));
+        assert_eq!(destination_number("Destino 0"), None);
+        assert_eq!(destination_number("YouTube"), None);
+    }
+
+    #[test]
     fn copy_rule_keeps_the_network_path() {
         let rule = AutomationRule {
             id: 2,
@@ -1007,10 +1116,18 @@ mod tests {
         assert_eq!(back, settings);
         assert_eq!(
             back.rules[0].summary(),
-            r"Quando os arquivos do MultiCorder ficaram prontos → Copiar os arquivos para \\nas-igreja\videos\cultos"
+            r"Quando o MultiCorder parou (arquivos prontos) → Copiar os arquivos para \\nas-igreja\videos\cultos"
         );
         // Sem a origem (escrito à mão): qualquer gravação.
         let t: Trigger = toml::from_str(r#"tipo = "gravacao_terminou""#).expect("ler");
+        assert_eq!(
+            t,
+            Trigger::GravacaoTerminou {
+                origem: RecordingOrigin::Qualquer
+            }
+        );
+        // Regras antigas "Gravação parou" abrem como "Gravação parou (arquivos prontos)".
+        let t: Trigger = toml::from_str(r#"tipo = "gravacao_parou""#).expect("ler");
         assert_eq!(
             t,
             Trigger::GravacaoTerminou {

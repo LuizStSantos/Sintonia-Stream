@@ -236,7 +236,9 @@ fn rule_leaves_a_playlist_ready_without_playing_it() -> anyhow::Result<()> {
         enabled: false,
         rules: vec![rule(
             4,
-            Trigger::GravacaoParou,
+            Trigger::GravacaoTerminou {
+                origem: sintonia_core::automation::RecordingOrigin::Gravacao,
+            },
             vec![(
                 0.0,
                 Action::PlayListEscolher {
@@ -418,6 +420,83 @@ fn finished_recordings_are_copied_to_another_folder() -> anyhow::Result<()> {
         files_in(target)
     );
     engine.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn play_video_from_the_start_on_output_and_destination_names() -> anyhow::Result<()> {
+    let dir = std::env::temp_dir().join(format!("sintonia-auto-tocar-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let vt = dir.join("vt.mkv");
+    testing::write_test_clip(&vt, Duration::from_secs(3), 320, 180)?;
+    let engine = engine()?;
+    let cam = bars(&engine, "Câmera 1")?;
+    let clip = engine.add_file_input(&vt)?;
+    engine.rename_input(clip, "VT Abertura")?;
+    engine.cut_input(cam);
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .inputs()
+        .iter()
+        .any(|i| i.id == clip && i.duration.is_some())));
+    // O VT parado no meio: a ação volta ao início, toca e leva ao Output.
+    engine.seek(clip, Duration::from_millis(2000))?;
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![rule(
+            6,
+            Trigger::TransmissaoComecou,
+            vec![(
+                0.0,
+                Action::TocarNoOutput {
+                    input: "VT Abertura".into(),
+                    mode: TakeMode::Corte,
+                },
+            )],
+        )],
+    })?;
+    engine.run_rule_now(6)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .program
+        == Some(clip)));
+    let info = engine
+        .inputs()
+        .into_iter()
+        .find(|i| i.id == clip)
+        .expect("VT");
+    assert!(
+        info.position
+            .is_some_and(|p| p < Duration::from_millis(1500)),
+        "{:?}",
+        info.position
+    );
+
+    // Destino escolhido como "Destino 1" e depois nomeado: a regra segue o nome.
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![rule(
+            7,
+            Trigger::TransmissaoComecou,
+            vec![(
+                0.0,
+                Action::PararTransmissao {
+                    destination: "Destino 1".into(),
+                },
+            )],
+        )],
+    })?;
+    engine.update_settings(|s| s.stream.destinations[0].name = "YouTube da igreja".into())?;
+    assert_eq!(
+        engine.automation().rules[0].steps[0].action.destination(),
+        Some("YouTube da igreja")
+    );
+    engine.update_settings(|s| s.stream.destinations[0].name = "YouTube".into())?;
+    assert_eq!(
+        engine.automation().rules[0].steps[0].action.destination(),
+        Some("YouTube")
+    );
+    assert_eq!(engine.stream_destination_by_name("Destino 1"), Some(0));
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

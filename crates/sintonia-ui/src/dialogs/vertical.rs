@@ -1,7 +1,7 @@
-//! Janela "Saída vertical (9:16)": liga a vertical, escolhe o modelo (Recorte,
-//! Fundo desfocado, Fundo da marca, Esticar), os ajustes, as camadas de overlay
-//! e a gravação junto. As mudanças aparecem na hora na prévia; Salvar guarda,
-//! Cancelar (ou fechar) volta ao que estava.
+//! Página "Saída vertical" da janela Configurações: liga a vertical, escolhe o
+//! modelo (Recorte, Fundo desfocado, Fundo da marca), os ajustes, as
+//! camadas de overlay e a gravação junto. As mudanças aparecem na hora na
+//! prévia; Salvar (da janela) guarda, Cancelar ou fechar volta ao que estava.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -9,18 +9,19 @@ use std::time::{Duration, Instant};
 use egui::{Color32, CornerRadius, Grid, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use sintonia_engine::core::vertical::{VerticalModel, VerticalPosition, VerticalSettings};
 
-use super::{field_label, primary_button, secondary_button, section};
+use super::{field_label, section};
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::{self, color};
 use crate::widgets::{checkbox, labeled_button, paint_frame};
 
 /// Miniaturas dos modelos: tamanho e de quanto em quanto tempo atualizam.
-const THUMB: (u32, u32) = (72, 128);
+const THUMB: (u32, u32) = (63, 112);
 const THUMB_EVERY: Duration = Duration::from_millis(500);
-const PREVIEW_W: f32 = 270.0;
+/// Largura da prévia ao lado dos ajustes.
+const PREVIEW_W: f32 = 200.0;
 
-pub(crate) struct VerticalDialog {
+pub(crate) struct VerticalPanel {
     /// Como estava ao abrir (Cancelar volta a isto).
     saved: VerticalSettings,
     draft: VerticalSettings,
@@ -31,7 +32,7 @@ pub(crate) struct VerticalDialog {
     picker: crate::picker::Picker,
 }
 
-impl VerticalDialog {
+impl VerticalPanel {
     pub(crate) fn new(saved: VerticalSettings) -> Self {
         Self {
             draft: saved.clone(),
@@ -43,83 +44,69 @@ impl VerticalDialog {
         }
     }
 
-    pub(crate) fn show(&mut self, ctx: &egui::Context, app: &mut SintoniaApp) -> bool {
-        let mut open = true;
-        let mut keep = true;
-        self.live_preview(app);
-        self.refresh_thumbs(ctx, app);
-        egui::Window::new(
-            RichText::new("Saída vertical (9:16)")
-                .font(theme::titulo(16.0))
-                .color(color::text()),
-        )
-        .id(egui::Id::unique("janela-vertical"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
-        .open(&mut open)
-        .collapsible(false)
-        .resizable(false)
-        .fixed_size([940.0, 0.0])
-        .show(ctx, |ui| {
-            // Altura do miolo pela tela (cabe em 1366×768): os ajustes rolam e a
-            // prévia encolhe.
-            let body_h = (ctx.content_rect().height() - 170.0).clamp(360.0, 760.0);
-            let preview_h = (body_h - 50.0).min(PREVIEW_W * 16.0 / 9.0);
-            let preview_w = preview_h * 9.0 / 16.0;
-            ui.horizontal_top(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width() - PREVIEW_W - 24.0);
-                    egui::ScrollArea::vertical()
-                        .id_salt("vertical-ajustes-rolagem")
-                        .max_height(body_h)
-                        .min_scrolled_height(body_h)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| self.body(ui, app));
-                });
-                ui.add_space(12.0);
-                ui.vertical(|ui| {
-                    ui.set_width(PREVIEW_W);
-                    section(ui, "COMO FICA");
-                    let (slot, _) =
-                        ui.allocate_exact_size(vec2(PREVIEW_W, preview_h), Sense::hover());
-                    let rect =
-                        egui::Rect::from_center_size(slot.center(), vec2(preview_w, preview_h));
-                    paint_frame(ui, rect, app.textures.vertical());
-                    ui.painter().rect_stroke(
-                        rect,
-                        CornerRadius::ZERO,
-                        Stroke::new(1.0, color::border()),
-                        StrokeKind::Outside,
-                    );
-                    if app.textures.vertical().is_none() {
-                        ui.painter().text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            "Ligue a saída vertical\npara ver a prévia",
-                            egui::FontId::proportional(13.0),
-                            color::text_dim(),
-                        );
-                    }
-                    ui.add_space(6.0);
-                    let f = app.engine.vertical_format();
-                    ui.label(
-                        RichText::new(format!("Prévia ao vivo · {}×{}", f.width, f.height))
-                            .size(12.0)
-                            .color(color::text_dim()),
-                    );
-                });
-            });
-            super::divider(ui);
-            self.footer(ui, app, &mut keep);
-        });
-        if !open || !keep {
-            // Fechar sem salvar volta ao que estava.
-            if self.shown.is_some() && self.draft != self.saved {
-                let _ = app.engine.try_vertical(&app.engine.vertical());
-            }
-            return false;
+    pub(crate) fn draft(&self) -> &VerticalSettings {
+        &self.draft
+    }
+
+    /// Depois de salvar: o rascunho vira o salvo.
+    pub(crate) fn mark_saved(&mut self) {
+        self.saved = self.draft.clone();
+    }
+
+    /// Fechou sem salvar: a vertical volta ao que estava salvo.
+    pub(crate) fn revert(&self, app: &SintoniaApp) {
+        if self.shown.is_some() && self.draft != self.saved {
+            let _ = app.engine.try_vertical(&app.engine.vertical());
         }
-        true
+    }
+
+    /// A cada quadro com a janela aberta: prévia do rascunho e miniaturas.
+    pub(crate) fn sync(&mut self, ctx: &egui::Context, app: &mut SintoniaApp, visible: bool) {
+        self.live_preview(app);
+        if visible {
+            self.refresh_thumbs(ctx, app);
+        }
+    }
+
+    /// Conteúdo da página: ajustes à esquerda, prévia à direita.
+    pub(crate) fn page(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                // Folga para o espaçamento e a barra de rolagem da página.
+                ui.set_width(ui.available_width() - PREVIEW_W - 40.0);
+                self.body(ui, app);
+            });
+            ui.add_space(14.0);
+            ui.vertical(|ui| {
+                ui.set_width(PREVIEW_W);
+                section(ui, "COMO FICA");
+                let h = PREVIEW_W * 16.0 / 9.0;
+                let (rect, _) = ui.allocate_exact_size(vec2(PREVIEW_W, h), Sense::hover());
+                paint_frame(ui, rect, app.textures.vertical());
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::ZERO,
+                    Stroke::new(1.0, color::border()),
+                    StrokeKind::Outside,
+                );
+                if app.textures.vertical().is_none() {
+                    ui.painter().text(
+                        rect.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "Ligue a saída vertical\npara ver a prévia",
+                        egui::FontId::proportional(13.0),
+                        color::text_dim(),
+                    );
+                }
+                ui.add_space(6.0);
+                let f = app.engine.vertical_format();
+                ui.label(
+                    RichText::new(format!("Prévia ao vivo · {}×{}", f.width, f.height))
+                        .size(12.0)
+                        .color(color::text_dim()),
+                );
+            });
+        });
     }
 
     /// Mostra o rascunho na prévia (sem salvar).
@@ -168,7 +155,8 @@ impl VerticalDialog {
         section(ui, "MODELO");
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let w = (ui.available_width() - 24.0) / 4.0;
+            let n = VerticalModel::ALL.len() as f32;
+            let w = (ui.available_width() - 8.0 * (n - 1.0)) / n;
             for (i, model) in VerticalModel::ALL.into_iter().enumerate() {
                 if model_card(ui, app, i, model, w, self.draft.model == model).clicked() {
                     self.draft.model = model;
@@ -234,25 +222,19 @@ impl VerticalDialog {
             .min_col_width(130.0)
             .show(ui, |ui| {
                 field_label(ui, "Tamanho");
-                ui.label(format!(
-                    "{}×{} (segue o formato do projeto)",
-                    f.width, f.height
-                ));
+                ui.label(format!("{}×{}", f.width, f.height));
                 ui.end_row();
                 field_label(ui, "Destinos 9:16");
-                if vertical.is_empty() {
-                    ui.label(
-                        RichText::new(
-                            "nenhum — em Transmissão, escolha Formato: Vertical 9:16 no destino",
-                        )
-                        .color(color::text_dim()),
-                    );
+                // Textos que quebram linha: nunca alargam a coluna (empurravam a prévia).
+                let text = if vertical.is_empty() {
+                    RichText::new("nenhum (Transmissão → Formato)").color(color::text_dim())
                 } else {
-                    ui.label(vertical.join(", "));
-                }
+                    RichText::new(vertical.join(", "))
+                };
+                ui.add(egui::Label::new(text).wrap());
                 ui.end_row();
                 field_label(ui, "Gravação");
-                checkbox(ui, &mut self.draft.record, "Gravar vertical");
+                checkbox(ui, &mut self.draft.record, "Gravar a vertical");
                 ui.end_row();
                 field_label(ui, "Tela");
                 checkbox(
@@ -345,50 +327,7 @@ impl VerticalDialog {
                     });
                     ui.end_row();
                 }
-                VerticalModel::Esticar => {
-                    field_label(ui, "Sem ajustes");
-                    ui.label(
-                        RichText::new(
-                            "O vídeo inteiro preenche a tela em pé (rostos e letras ficam finos).",
-                        )
-                        .color(color::text_dim()),
-                    );
-                    ui.end_row();
-                }
             });
-    }
-
-    fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(
-                    "Cada destino 9:16 usa mais um encoder: com placa de vídeo quase não pesa; \
-                     só no processador, conte uns 15 a 25% de CPU.",
-                )
-                .size(12.0)
-                .color(color::text_dim()),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, "Salvar").clicked() {
-                    let draft = self.draft.clone();
-                    match app.engine.update_settings(|s| s.vertical = draft) {
-                        Ok(()) => {
-                            self.saved = self.draft.clone();
-                            app.toasts.info(if self.draft.enabled {
-                                "Saída vertical salva."
-                            } else {
-                                "Saída vertical desligada."
-                            });
-                            *keep = false;
-                        }
-                        Err(e) => app.toasts.error(format!("Falha ao salvar: {e}")),
-                    }
-                }
-                if secondary_button(ui, "Cancelar").clicked() {
-                    *keep = false;
-                }
-            });
-        });
     }
 }
 
@@ -401,7 +340,7 @@ fn model_card(
     width: f32,
     selected: bool,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 196.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 202.0), Sense::click());
     let painter = ui.painter_at(rect.expand(1.0));
     let fill = if selected {
         color::program().gamma_multiply(0.16)

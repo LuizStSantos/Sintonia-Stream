@@ -231,15 +231,8 @@ fn run(shared: &Shared, rx: &Receiver<ProgramTick>) {
             } else if !behind {
                 shared
                     .preview
-                    .publish(Arc::new(sintonia_mixer::vertical::render(
-                        &frame,
-                        PREVIEW.0,
-                        PREVIEW.1,
-                        &VerticalSettings {
-                            model: VerticalModel::Esticar,
-                            ..VerticalSettings::default()
-                        },
-                        None,
+                    .publish(Arc::new(sintonia_mixer::vertical::scale(
+                        &frame, PREVIEW.0, PREVIEW.1,
                     )));
             }
             last = Some(frame);

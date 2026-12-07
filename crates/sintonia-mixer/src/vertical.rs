@@ -1,5 +1,5 @@
 //! Saída vertical 9:16: transforma o quadro deitado do Output num quadro em
-//! pé, nos modelos Recorte, Fundo desfocado, Fundo da marca e Esticar.
+//! pé, nos modelos Recorte, Fundo desfocado e Fundo da marca.
 //!
 //! Funções puras sobre quadros RGBA8 (paralelizadas por linha com `rayon`). A
 //! engine chama numa thread própria — nunca na thread do mixer.
@@ -41,9 +41,6 @@ pub fn render(
     let (w, h) = (width.max(2) as usize, height.max(2) as usize);
     let mut out = vec![0u8; w * h * 4];
     match look.model {
-        VerticalModel::Esticar => {
-            scale_into(&mut out, w, h, (0, h), src, Area::whole(src), 1.0);
-        }
         VerticalModel::Recorte => {
             let crop = crop_area(src, w, h, look.crop_center);
             scale_into(&mut out, w, h, (0, h), src, crop, 1.0);
@@ -71,6 +68,15 @@ pub fn render(
             band(&mut out, w, h, src, look);
         }
     }
+    VideoFrame::new(w as u32, h as u32, out)
+        .unwrap_or_else(|_| VideoFrame::black(w as u32, h as u32))
+}
+
+/// Amplia/reduz o quadro inteiro para `width`×`height` (prévia pequena).
+pub fn scale(src: &VideoFrame, width: u32, height: u32) -> VideoFrame {
+    let (w, h) = (width.max(2) as usize, height.max(2) as usize);
+    let mut out = vec![0u8; w * h * 4];
+    scale_into(&mut out, w, h, (0, h), src, Area::whole(src), 1.0);
     VideoFrame::new(w as u32, h as u32, out)
         .unwrap_or_else(|_| VideoFrame::black(w as u32, h as u32))
 }
@@ -331,8 +337,8 @@ mod tests {
     }
 
     #[test]
-    fn stretch_fills_everything() {
-        let out = render(&halves(), 90, 160, &look(VerticalModel::Esticar), None);
+    fn scale_fills_everything() {
+        let out = scale(&halves(), 90, 160);
         assert_eq!(px(&out, 5, 0), [255, 0, 0, 255]);
         assert_eq!(px(&out, 85, 159), [0, 0, 255, 255]);
     }

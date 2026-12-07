@@ -67,36 +67,15 @@ impl SintoniaApp {
             menu_spacing(ui);
             self.preset_menu(ui);
         });
-        ui.menu_button("Configurações", |ui| {
-            menu_spacing(ui);
-            let items = [
-                (
-                    Icon::Gear,
-                    "Configurações gerais…",
-                    Some(command_shortcut(",")),
-                ),
-                (Icon::Headphones, "Áudio e loudness…", None),
-                (Icon::Broadcast, "Transmissão…", None),
-                (Icon::Record, "Gravação…", None),
-                (Icon::Portrait, "Saída vertical (9:16)…", None),
-            ];
-            for (i, (icon, text, shortcut)) in items.into_iter().enumerate() {
-                let mut item = MenuItem::new(text).icon(icon);
-                if let Some(s) = shortcut {
-                    item = item.shortcut(s);
-                }
-                if item.show(ui).clicked() {
-                    ui.close();
-                    match i {
-                        0 => self.open_settings(SettingsPage::Geral),
-                        1 => self.open_settings(SettingsPage::Audio),
-                        2 => self.open_stream_dialog(),
-                        3 => self.open_recording_dialog(),
-                        _ => self.open_vertical_window(),
-                    }
-                }
-            }
-        });
+        // Sem submenu: um clique abre Configurações → Geral (as outras páginas,
+        // inclusive a Saída vertical, ficam na lateral da janela).
+        if ui
+            .button("Configurações")
+            .on_hover_text("Configurações gerais, vídeo, áudio, saída vertical, transições…")
+            .clicked()
+        {
+            self.open_settings(SettingsPage::Geral);
+        }
         ui.menu_button("Overlay", |ui| {
             menu_spacing(ui);
             if MenuItem::new("Camadas de overlay…")

@@ -217,14 +217,19 @@ impl SintoniaApp {
             let (foot, _) = ui.allocate_exact_size(vec2(width, MEDIA_BAR_H), Sense::hover());
             let painter = ui.painter_at(foot);
             painter.rect_filled(foot, CornerRadius::ZERO, color::panel());
+            Icon::Portrait.paint(
+                &painter,
+                Rect::from_center_size(pos2(foot.min.x + 14.0, foot.center().y), vec2(13.0, 13.0)),
+                color::text_dim(),
+            );
             crate::widgets::paint_fit_text(
                 &painter,
-                pos2(foot.min.x + 8.0, foot.center().y),
+                pos2(foot.min.x + 26.0, foot.center().y),
                 egui::Align2::LEFT_CENTER,
                 status.summary.clone(),
                 egui::FontId::proportional(11.5),
                 color::text_dim(),
-                foot.width() - 16.0,
+                foot.width() - 34.0,
             );
         });
     }

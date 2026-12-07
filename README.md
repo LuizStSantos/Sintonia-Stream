@@ -159,15 +159,16 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída
-  vertical (9:16)** escolha o modelo — **Recorte** (corta o meio; dá para mover o
-  recorte), **Fundo desfocado** (imagem inteira com o próprio vídeo borrado atrás),
-  **Fundo da marca** (imagem inteira sobre a sua arte ou cor) ou **Esticar** —, o
+  vertical** (ou na engrenagem do monitor vertical) escolha o modelo — **Recorte**
+  (corta o meio; dá para mover o recorte), **Fundo desfocado** (imagem inteira com o
+  próprio vídeo borrado atrás) ou **Fundo da marca** (imagem inteira sobre a sua arte
+  ou cor) —, o
   desfoque, o escurecimento, a posição do vídeo e quais **camadas de overlay** entram
   na vertical; a prévia muda na hora. Em **Transmissão**, cada destino tem
   **Formato: Horizontal 16:9 ou Vertical 9:16** (ex.: YouTube deitado, Instagram e
   TikTok em pé); um clique em Transmitir põe todos no ar juntos e a lista mostra
   `16:9`/`9:16`. O monitor **Vertical 9:16** fica ao lado do Output (Exibir → Monitor
-  vertical), **Tela cheia → Vertical 9:16** manda para uma TV em pé e **Gravar
+  vertical), **Tela cheia → Vertical 9:16** manda para uma TV em pé e **Gravar a
   vertical** cria o arquivo "… vertical.mp4" junto com a gravação. Na **automação**:
   ligar/desligar a vertical e trocar o modelo (vale na hora, mesmo no ar).
 - **Gravar** — MP4, MKV ou MOV (H.264 + AAC), nome por modelo

@@ -14,6 +14,7 @@ pub(crate) enum SettingsPage {
     Geral,
     Video,
     Audio,
+    Vertical,
     Transicoes,
     Saidas,
     Atalhos,
@@ -22,10 +23,11 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
+        Self::Vertical,
         Self::Transicoes,
         Self::Saidas,
         Self::Atalhos,
@@ -38,6 +40,7 @@ impl SettingsPage {
             Self::Geral => "Geral",
             Self::Video => "Vídeo",
             Self::Audio => "Áudio",
+            Self::Vertical => "Saída vertical",
             Self::Transicoes => "Transições",
             Self::Saidas => "Saídas e encoders",
             Self::Atalhos => "Atalhos",
@@ -56,6 +59,8 @@ pub(crate) struct SettingsDialog {
     audio: AudioSettings,
     interface: InterfaceSettings,
     devices: Vec<String>,
+    /// Página "Saída vertical" (prévia ao vivo do rascunho).
+    vertical: super::vertical::VerticalPanel,
 }
 
 impl SettingsDialog {
@@ -69,13 +74,20 @@ impl SettingsDialog {
             audio: settings.audio.clone(),
             interface: settings.interface.clone(),
             devices,
+            vertical: super::vertical::VerticalPanel::new(settings.vertical.clone()),
         }
     }
 
-    fn save(&self, app: &mut SintoniaApp) -> bool {
+    /// Fechou sem salvar: a vertical volta ao que estava salvo.
+    pub(crate) fn discard(&self, app: &SintoniaApp) {
+        self.vertical.revert(app);
+    }
+
+    fn save(&mut self, app: &mut SintoniaApp) -> bool {
         let (video, qp, tr, ftb) = (self.video, self.quick_play, self.transitions, self.ftb_ms);
         let audio = self.audio.clone();
         let interface = self.interface.clone();
+        let vertical = self.vertical.draft().clone();
         let restart = video != app.engine.format();
         app.light_theme = interface.light_theme;
         app.show_audio_mixer = interface.show_audio_mixer;
@@ -87,8 +99,10 @@ impl SettingsDialog {
             s.ftb_duration_ms = ftb;
             s.audio = audio;
             s.interface = interface;
+            s.vertical = vertical;
         }) {
             Ok(()) => {
+                self.vertical.mark_saved();
                 if restart {
                     app.toasts
                         .info("O novo formato de vídeo vale ao reiniciar o Sintonia Stream.");
@@ -107,6 +121,8 @@ impl SettingsDialog {
     pub(crate) fn show(&mut self, ctx: &egui::Context, app: &mut SintoniaApp) -> bool {
         let mut open = true;
         let mut keep = true;
+        self.vertical
+            .sync(ctx, app, self.page == SettingsPage::Vertical);
         egui::Window::new(
             RichText::new("Configurações")
                 .font(theme::titulo(16.0))
@@ -127,10 +143,14 @@ impl SettingsDialog {
                 .frame(egui::Frame::new().inner_margin(super::FOOTER_MARGIN))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("As mudanças de áudio valem na hora, sem reiniciar.")
-                                .color(color::text_dim()),
-                        );
+                        let note = match self.page {
+                            SettingsPage::Vertical => {
+                                "A prévia mostra as mudanças na hora; Salvar guarda."
+                            }
+                            SettingsPage::Video => "O formato do projeto vale ao reiniciar.",
+                            _ => "As mudanças de áudio valem na hora, sem reiniciar.",
+                        };
+                        ui.label(RichText::new(note).color(color::text_dim()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if primary_button(ui, "Salvar").clicked() && self.save(app) {
                                 keep = false;
@@ -162,6 +182,14 @@ impl SettingsDialog {
                                 SettingsPage::Geral => self.page_general(ui),
                                 SettingsPage::Video => self.page_video(ui, app),
                                 SettingsPage::Audio => self.page_audio(ui, app),
+                                SettingsPage::Vertical => {
+                                    Self::title(
+                                        ui,
+                                        "Saída vertical",
+                                        "9:16 para Instagram, TikTok, Shorts e Kwai",
+                                    );
+                                    self.vertical.page(ui, app);
+                                }
                                 SettingsPage::Transicoes => self.page_transitions(ui),
                                 SettingsPage::Saidas => page_outputs(ui, app),
                                 SettingsPage::Atalhos => page_shortcuts(ui),
@@ -171,7 +199,12 @@ impl SettingsDialog {
                         });
                 });
         });
-        open && keep
+        if !open || !keep {
+            // Fechar sem salvar (depois de Salvar não há diferença): volta ao salvo.
+            self.discard(app);
+            return false;
+        }
+        true
     }
 
     fn nav(&mut self, ui: &mut Ui) {

@@ -16,28 +16,22 @@ pub enum VerticalModel {
     /// Corta o meio (dá para mover o recorte para os lados).
     Recorte,
     /// Imagem inteira; o fundo é o próprio vídeo ampliado e borrado.
+    /// (O antigo "Esticar", que deformava a imagem, abre como este.)
     #[default]
+    #[serde(alias = "esticar")]
     FundoDesfocado,
     /// Imagem inteira sobre uma arte (imagem ou cor) do operador.
     FundoDaMarca,
-    /// Estica para preencher (deforma).
-    Esticar,
 }
 
 impl VerticalModel {
-    pub const ALL: [Self; 4] = [
-        Self::Recorte,
-        Self::FundoDesfocado,
-        Self::FundoDaMarca,
-        Self::Esticar,
-    ];
+    pub const ALL: [Self; 3] = [Self::Recorte, Self::FundoDesfocado, Self::FundoDaMarca];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Recorte => "Recorte",
             Self::FundoDesfocado => "Fundo desfocado",
             Self::FundoDaMarca => "Fundo da marca",
-            Self::Esticar => "Esticar",
         }
     }
 
@@ -46,7 +40,6 @@ impl VerticalModel {
             Self::Recorte => "corta o meio; dá para mover o recorte",
             Self::FundoDesfocado => "imagem inteira; fundo é o próprio vídeo borrado",
             Self::FundoDaMarca => "imagem inteira sobre uma arte sua",
-            Self::Esticar => "preenche tudo, mas deforma",
         }
     }
 
@@ -224,6 +217,12 @@ mod tests {
             v.describe(&VideoFormat::new(1920, 1080, 30, 1)),
             "Fundo desfocado · 1080×1920"
         );
+    }
+
+    #[test]
+    fn old_stretch_model_opens_as_blurred_background() {
+        let v: VerticalSettings = toml::from_str("model = \"esticar\"").expect("ler");
+        assert_eq!(v.model, VerticalModel::FundoDesfocado);
     }
 
     #[test]

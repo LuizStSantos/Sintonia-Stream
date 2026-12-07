@@ -141,9 +141,8 @@ impl SintoniaApp {
             let target = full.monitor.and_then(|pos| self.screens.system_index(pos));
             if full.monitor.is_some() && target.is_none() {
                 self.screens.full.monitor = None;
-                self.toasts.error(
-                    "O monitor escolhido não está ligado: a Tela cheia abriu numa janela.",
-                );
+                self.toasts
+                    .error("O monitor escolhido não está ligado: a Tela cheia abriu numa janela.");
             }
             let mut builder = ViewportBuilder::default()
                 .with_title("Sintonia Stream — Tela cheia")

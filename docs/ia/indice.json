@@ -19105,10 +19105,10 @@
    ]
   },
   "crates/sintonia-ui/src/screens.rs": {
-   "bytes": 12699,
+   "bytes": 12681,
    "linguagem": "Rust",
    "resumo": "Telas extras (como a \"Fullscreen\" do vMix): o Output, o Preview, o MultiView",
-   "sha256": "ed8bd8e3d143a4d6cca79d72cb7c2b73a0c76c89a741010178c511f6a84876bb",
+   "sha256": "5716bb59c00cc5fae2b8f0109abfccdc707308e6af570d6369b980646a84b15b",
    "simbolos": [
     {
      "linha": 19,
@@ -19209,28 +19209,28 @@
      "tipo": "fn"
     },
     {
-     "linha": 193,
+     "linha": 192,
      "nome": "screen_ui",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 226,
+     "linha": 225,
      "nome": "paint_multiview",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 294,
+     "linha": 293,
      "nome": "paint_fit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 299,
+     "linha": 298,
      "nome": "paint_cell",
      "publico": false,
      "teste": false,
@@ -19243,23 +19243,23 @@
      "texto": "O monitor escolhido não está ligado: a Tela cheia abriu numa janela."
     },
     {
-     "linha": 149,
+     "linha": 148,
      "texto": "Sintonia Stream — Tela cheia"
     },
     {
-     "linha": 181,
+     "linha": 180,
      "texto": "Sintonia Stream — MultiView"
     },
     {
-     "linha": 217,
+     "linha": 216,
      "texto": "Duplo clique: tela cheia neste monitor · Esc: sair da tela cheia"
     },
     {
-     "linha": 238,
+     "linha": 237,
      "texto": "PREVIEW  {preview_name}"
     },
     {
-     "linha": 245,
+     "linha": 244,
      "texto": "OUTPUT  {program_name}"
     }
    ]

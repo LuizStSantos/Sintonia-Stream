@@ -448,6 +448,7 @@ impl FileInput {
             collapsed: false,
             mark_in: self.shared.mark_in().map(Duration::from_nanos),
             mark_out: self.shared.mark_out().map(Duration::from_nanos),
+            category: None,
         }
     }
 }

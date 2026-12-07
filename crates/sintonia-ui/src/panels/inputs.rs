@@ -162,11 +162,39 @@ impl SintoniaApp {
                 .frame(mixer_frame)
                 .show(ui, |ui| self.audio_mixer(ui));
         }
+        // Categorias (como no vMix): Todas, as 6 cores e a busca.
+        egui::Panel::left("categorias_entradas")
+            .exact_size(super::categories::STRIP_W)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                if self.locked {
+                    ui.disable();
+                }
+                self.category_strip(ui);
+            });
         egui::CentralPanel::no_frame().show(ui, |ui| {
             if self.locked {
                 ui.disable();
             }
-            let inputs = self.snapshot.inputs.clone();
+            let all = self.snapshot.inputs.clone();
+            let inputs: Vec<InputInfo> = all
+                .iter()
+                .filter(|i| self.input_filter.shows(i))
+                .cloned()
+                .collect();
+            self.input_search_row(ui, inputs.len());
+            if inputs.is_empty() && !all.is_empty() {
+                ui.centered_and_justified(|ui| {
+                    ui.label(
+                        RichText::new(self.empty_filter_text())
+                            .color(color::text_dim())
+                            .size(14.0),
+                    );
+                });
+                return;
+            }
             if inputs.is_empty() {
                 ui.centered_and_justified(|ui| {
                     ui.label(
@@ -282,6 +310,14 @@ impl SintoniaApp {
             CornerRadius::ZERO,
             tally.unwrap_or(color::panel_2()),
         );
+        // Categoria: faixa da cor dela na esquerda da caixa.
+        if let Some(c) = info.category {
+            painter.rect_filled(
+                Rect::from_min_size(rect.min, vec2(3.0, rect.height())),
+                CornerRadius::ZERO,
+                color::category(usize::from(c)),
+            );
+        }
         let fg = if tally.is_some() {
             color::on_color()
         } else {
@@ -794,10 +830,11 @@ impl SintoniaApp {
             .as_ref()
             .is_some_and(|(i, _)| *i == info.id);
         let gear = next(SMALL_W);
-        let look = if props_open {
-            Look::On(color::info())
-        } else {
-            Look::Normal
+        // Com categoria, a engrenagem fica da cor dela (como no vMix).
+        let look = match (props_open, info.category) {
+            (true, _) => Look::On(color::info()),
+            (false, Some(c)) => Look::On(color::category(usize::from(c))),
+            (false, None) => Look::Normal,
         };
         if tile_button(ui, gear, id.with("props"), Face::Icon(Icon::Gear), look)
             .on_hover_text("Propriedades da entrada")
@@ -976,6 +1013,10 @@ impl SintoniaApp {
             ui.close();
             self.renaming = Some((info.id, info.title.clone()));
         }
+        ui.menu_button("Categoria", |ui| {
+            menu_spacing(ui);
+            self.category_menu(ui, info);
+        });
         let label = if info.collapsed {
             "Abrir a caixa"
         } else {
@@ -993,6 +1034,30 @@ impl SintoniaApp {
         {
             ui.close();
             self.engine.remove_input(info.id);
+        }
+    }
+
+    /// Itens "Nenhuma" e as 6 cores (com o nome dado a cada uma).
+    fn category_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
+        let names = self.engine.categories();
+        if MenuItem::new("Nenhuma")
+            .selected(info.category.is_none())
+            .show(ui)
+            .clicked()
+        {
+            ui.close();
+            self.engine.set_input_category(info.id, None);
+        }
+        for c in 0..sintonia_engine::core::category::CATEGORY_COUNT {
+            let label = names.label(c);
+            if MenuItem::new(&label)
+                .swatch(color::category(c), info.category == Some(c as u8))
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.engine.set_input_category(info.id, Some(c as u8));
+            }
         }
     }
 

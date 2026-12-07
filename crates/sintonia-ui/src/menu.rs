@@ -5,7 +5,7 @@
 //! direita. Assim textos nunca ficam desalinhados nem encostam uns nos outros,
 //! e a largura do menu acompanha o item mais largo.
 
-use egui::{Align2, CornerRadius, FontId, Rect, Response, Sense, Ui, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, FontId, Rect, Response, Sense, Ui, pos2, vec2};
 
 use crate::icons::Icon;
 use crate::theme::color;
@@ -26,6 +26,8 @@ enum Mark {
     Toggle(bool),
     /// Marca de opção escolhida (lista de opções exclusivas).
     Selected(bool),
+    /// Quadradinho de cor (categorias), com a marca quando escolhido.
+    Swatch(Color32, bool),
 }
 
 /// Item de menu. Monte com os construtores e chame [`MenuItem::show`].
@@ -55,6 +57,12 @@ impl<'a> MenuItem<'a> {
 
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.mark = Mark::Selected(selected);
+        self
+    }
+
+    /// Quadradinho de cor na coluna da esquerda (escolhido = com a marca).
+    pub(crate) fn swatch(mut self, fill: Color32, selected: bool) -> Self {
+        self.mark = Mark::Swatch(fill, selected);
         self
     }
 
@@ -131,6 +139,13 @@ impl<'a> MenuItem<'a> {
             ),
             Mark::Selected(true) => Icon::Check.paint(painter, mark_rect, color::selected()),
             Mark::Selected(false) => {}
+            Mark::Swatch(fill, selected) => {
+                let r = mark_rect.shrink(1.0);
+                painter.rect_filled(r, CornerRadius::same(3), fill);
+                if selected {
+                    Icon::Check.paint(painter, r.shrink(1.5), color::on_color());
+                }
+            }
             Mark::Toggle(on) => crate::widgets::paint_check_box(
                 painter,
                 mark_rect.shrink(0.5),

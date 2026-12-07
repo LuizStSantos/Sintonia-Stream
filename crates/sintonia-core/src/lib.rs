@@ -10,6 +10,7 @@
 pub mod audio;
 pub mod automation;
 pub mod capture;
+pub mod category;
 pub mod error;
 pub mod format;
 pub mod frame;

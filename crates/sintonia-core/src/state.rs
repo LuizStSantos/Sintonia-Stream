@@ -131,6 +131,8 @@ pub struct InputInfo {
     /// marcas; o fim (ou a volta do loop) é na marca de saída.
     pub mark_in: Option<Duration>,
     pub mark_out: Option<Duration>,
+    /// Categoria (0–5), como no vMix.
+    pub category: Option<u8>,
 }
 
 impl InputInfo {

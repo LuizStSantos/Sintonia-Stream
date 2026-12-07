@@ -130,6 +130,7 @@ impl TitleEntry {
             collapsed: false,
             mark_in: None,
             mark_out: None,
+            category: None,
         }
     }
 

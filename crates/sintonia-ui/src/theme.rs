@@ -139,6 +139,28 @@ pub mod color {
     pub fn info() -> Color32 {
         paleta().azul
     }
+    /// Cor de cada categoria de entradas (vermelho, verde, laranja, roxo,
+    /// ciano, azul — as do vMix), um pouco mais escuras no tema claro.
+    pub fn category(index: usize) -> Color32 {
+        const ESCURO: [Color32; 6] = [
+            Color32::from_rgb(0xE5, 0x48, 0x4D),
+            Color32::from_rgb(0x3D, 0xB8, 0x6B),
+            Color32::from_rgb(0xF0, 0x8C, 0x2A),
+            Color32::from_rgb(0xA0, 0x6B, 0xE8),
+            Color32::from_rgb(0x2C, 0xC4, 0xD6),
+            Color32::from_rgb(0x3E, 0x8B, 0xF0),
+        ];
+        const CLARO: [Color32; 6] = [
+            Color32::from_rgb(0xC8, 0x2E, 0x33),
+            Color32::from_rgb(0x1F, 0x8A, 0x4C),
+            Color32::from_rgb(0xC2, 0x66, 0x0E),
+            Color32::from_rgb(0x7C, 0x48, 0xC9),
+            Color32::from_rgb(0x0E, 0x8E, 0x9E),
+            Color32::from_rgb(0x1F, 0x63, 0xC9),
+        ];
+        let set = if super::tema_claro() { CLARO } else { ESCURO };
+        set[index % set.len()]
+    }
     /// Texto sobre fundos coloridos (vermelho/verde/âmbar): sempre claro.
     pub fn on_color() -> Color32 {
         Color32::from_rgb(0xF0, 0xF1, 0xF3)

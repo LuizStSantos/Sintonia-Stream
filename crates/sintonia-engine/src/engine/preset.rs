@@ -116,6 +116,7 @@ impl Engine {
                         collapsed: e.collapsed,
                         mark_in: info.mark_in.map(|d| d.as_secs_f64()),
                         mark_out: info.mark_out.map(|d| d.as_secs_f64()),
+                        category: e.category,
                     }
                 })
                 .collect();
@@ -565,6 +566,7 @@ impl Engine {
         let _ = self.set_muted(id, input.muted);
         let _ = self.set_audio_follow_video(id, input.follow_video);
         self.set_input_collapsed(id, input.collapsed);
+        self.set_input_category(id, input.category);
         if let PresetSource::Titulo {
             texts, bindings, ..
         } = &input.source

@@ -83,6 +83,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e
   **engrenagem** (propriedades: nome, áudio de outra entrada, áudio automático,
   loop, Mark In/Out, volume).
+- **Categorias** (como no vMix) — à esquerda das entradas: **Todas**, as **6 cores**
+  (vermelho, verde, laranja, roxo, ciano, azul) e a **busca** pelo nome ou número.
+  Arraste a miniatura de uma entrada até uma cor (ou botão direito → **Categoria**, ou
+  a engrenagem) para pô-la ali; clique na cor para ver só aquelas entradas; botão
+  direito na cor dá um nome (ex.: "Câmeras", "VTs"). A engrenagem da entrada fica da
+  cor da categoria. As categorias vão no preset.
 - **Overlays** (como no vMix) — **qualquer entrada** vai por cima do Output numa das
   **4 camadas** pelos botões **1–4** da caixa dela: clique coloca/tira do Output;
   **botão direito** mostra só no **Preview** e ela entra no Output na próxima

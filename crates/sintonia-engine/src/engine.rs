@@ -138,6 +138,8 @@ struct InputEntry {
     origin: PresetSource,
     /// Caixa recolhida na lista.
     collapsed: bool,
+    /// Categoria (cor), como no vMix.
+    category: Option<u8>,
 }
 
 struct ActiveOutput {
@@ -1066,6 +1068,7 @@ impl Engine {
                 bindings: BTreeMap::new(),
             },
             collapsed: false,
+            category: None,
         });
         id
     }
@@ -1177,6 +1180,7 @@ impl Engine {
                 path: path.to_owned(),
             },
             collapsed: false,
+            category: None,
         });
         id
     }
@@ -1518,6 +1522,7 @@ impl Engine {
             audio_from: None,
             origin: prepared.recipe.clone(),
             collapsed: false,
+            category: None,
         });
         if let Some(from) = prepared.audio_from
             && let Err(e) = self.set_audio_source(id, Some(from))
@@ -1634,6 +1639,7 @@ impl Engine {
                     .map(|u| u.input.id())
                     .collect();
                 info.collapsed = e.collapsed;
+                info.category = e.category;
                 info
             })
             .collect()
@@ -1649,6 +1655,25 @@ impl Engine {
             .find(|e| e.input.id() == id)
         {
             e.collapsed = collapsed;
+        }
+    }
+
+    /// Nomes das categorias de entradas (sem copiar as configurações inteiras).
+    pub fn categories(&self) -> sintonia_core::category::CategorySettings {
+        self.inner.settings.read().categories.clone()
+    }
+
+    /// Põe a entrada numa categoria (0–5: vermelho, verde, laranja, roxo, ciano,
+    /// azul) ou tira (`None`). Uma categoria inexistente vira `None`.
+    pub fn set_input_category(&self, id: InputId, category: Option<u8>) {
+        if let Some(e) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+        {
+            e.category = sintonia_core::category::valid_category(category);
         }
     }
 

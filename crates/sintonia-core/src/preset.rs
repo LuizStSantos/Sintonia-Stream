@@ -85,6 +85,9 @@ pub struct PresetProject {
     pub loudness_mode: LoudnessMode,
     /// Saída vertical 9:16 (modelo, fundo, camadas, gravar junto).
     pub vertical: crate::vertical::VerticalSettings,
+    /// Nomes das categorias de entradas.
+    #[serde(rename = "categorias")]
+    pub categories: crate::category::CategorySettings,
 }
 
 impl Default for PresetProject {
@@ -120,6 +123,7 @@ impl PresetProject {
             loudness_target: s.audio.custom_target,
             loudness_mode: s.audio.loudness_mode,
             vertical: s.vertical.clone(),
+            categories: s.categories.clone(),
         }
     }
 
@@ -173,6 +177,7 @@ impl PresetProject {
         s.audio.custom_target = self.loudness_target;
         s.audio.loudness_mode = self.loudness_mode;
         s.vertical = self.vertical.clone();
+        s.categories = self.categories.clone();
         if let Some(bg) = &self.vertical.background
             && !bg.exists()
         {
@@ -222,6 +227,9 @@ pub struct PresetInput {
     pub mark_in: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark_out: Option<f64>,
+    /// Categoria (0–5: vermelho, verde, laranja, roxo, ciano, azul).
+    #[serde(rename = "categoria", skip_serializing_if = "Option::is_none")]
+    pub category: Option<u8>,
 }
 
 impl Default for PresetInput {
@@ -237,6 +245,7 @@ impl Default for PresetInput {
             collapsed: false,
             mark_in: None,
             mark_out: None,
+            category: None,
         }
     }
 }
@@ -480,6 +489,7 @@ mod tests {
                     volume: 0.8,
                     mark_in: Some(2.5),
                     mark_out: Some(30.0),
+                    category: Some(2),
                     ..PresetInput::default()
                 },
                 PresetInput {

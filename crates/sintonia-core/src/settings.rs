@@ -43,6 +43,8 @@ pub struct Settings {
     pub automation: crate::automation::AutomationSettings,
     /// Saída vertical 9:16 (redes sociais).
     pub vertical: crate::vertical::VerticalSettings,
+    /// Nomes das categorias de entradas (cores).
+    pub categories: crate::category::CategorySettings,
 }
 
 /// Presets abertos/salvos recentemente.
@@ -178,6 +180,7 @@ impl Default for Settings {
             presets: PresetSettings::default(),
             automation: crate::automation::AutomationSettings::default(),
             vertical: crate::vertical::VerticalSettings::default(),
+            categories: crate::category::CategorySettings::default(),
         }
     }
 }

@@ -67,6 +67,10 @@ pub(crate) enum Icon {
     Unlink,
     /// Tela em pé (saída vertical 9:16).
     Portrait,
+    /// Todas as entradas (grade 2×2).
+    Grid,
+    /// Buscar (lupa).
+    Search,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -484,6 +488,19 @@ impl Icon {
                     StrokeKind::Inside,
                 );
                 painter.line_segment([p(0.44, 0.8), p(0.56, 0.8)], stroke);
+            }
+            Self::Grid => {
+                for (x, y) in [(0.14, 0.14), (0.54, 0.14), (0.14, 0.54), (0.54, 0.54)] {
+                    painter.rect_filled(
+                        Rect::from_min_max(p(x, y), p(x + 0.32, y + 0.32)),
+                        CornerRadius::same(1),
+                        color,
+                    );
+                }
+            }
+            Self::Search => {
+                painter.circle_stroke(p(0.42, 0.42), s * 0.26, stroke);
+                painter.line_segment([p(0.61, 0.61), p(0.86, 0.86)], Stroke::new(w * 1.3, color));
             }
             Self::Monitor => {
                 painter.rect_stroke(

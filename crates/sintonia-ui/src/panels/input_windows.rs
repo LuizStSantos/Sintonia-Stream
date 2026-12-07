@@ -34,6 +34,70 @@ impl SintoniaApp {
         }
     }
 
+    /// Categoria da entrada: "Nenhuma" e as 6 cores (como no vMix).
+    fn category_picker(&self, ui: &mut egui::Ui, info: &InputInfo) {
+        use sintonia_engine::core::category::CATEGORY_COUNT;
+        field_label(ui, "Categoria");
+        let names = self.engine.categories();
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            let size = vec2(28.0, 24.0);
+            let none = info.category.is_none();
+            let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+            ui.painter().rect_stroke(
+                r,
+                egui::CornerRadius::same(4),
+                egui::Stroke::new(
+                    if none { 2.0 } else { 1.0 },
+                    if none { color::text() } else { color::border() },
+                ),
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().line_segment(
+                [
+                    r.left_bottom() + vec2(7.0, -6.0),
+                    r.right_top() + vec2(-7.0, 6.0),
+                ],
+                egui::Stroke::new(1.5, color::text_faint()),
+            );
+            if resp.on_hover_text("Nenhuma").clicked() {
+                self.engine.set_input_category(info.id, None);
+            }
+            for c in 0..CATEGORY_COUNT {
+                let chosen = info.category == Some(c as u8);
+                let (r, resp) = ui.allocate_exact_size(size, Sense::click());
+                let fill = color::category(c);
+                ui.painter().rect_filled(
+                    r,
+                    egui::CornerRadius::same(4),
+                    if chosen || resp.hovered() {
+                        fill
+                    } else {
+                        fill.gamma_multiply(0.6)
+                    },
+                );
+                if chosen {
+                    ui.painter().rect_stroke(
+                        r,
+                        egui::CornerRadius::same(4),
+                        egui::Stroke::new(2.0, color::text()),
+                        egui::StrokeKind::Inside,
+                    );
+                }
+                if resp.on_hover_text(names.label(c)).clicked() {
+                    self.engine.set_input_category(info.id, Some(c as u8));
+                }
+            }
+        });
+        if let Some(c) = info.category {
+            ui.label(
+                RichText::new(names.label(usize::from(c)))
+                    .size(11.5)
+                    .color(color::text_dim()),
+            );
+        }
+    }
+
     /// Mark In / Mark Out (como no vMix): o trecho do vídeo que toca. Marca na
     /// posição atual; a linha do tempo mostra a entrada (verde) e a saída
     /// (vermelha).
@@ -150,6 +214,7 @@ impl SintoniaApp {
             if edit.changed() && !name.trim().is_empty() {
                 let _ = self.engine.rename_input(id, &name);
             }
+            self.category_picker(ui, &info);
             let video_like = info.has_video
                 || matches!(
                     info.kind,

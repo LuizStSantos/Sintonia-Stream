@@ -43,6 +43,8 @@ pub struct SintoniaApp {
     pub(crate) egui_ctx: egui::Context,
     /// Janela de escolha de arquivos aberta fora da thread da interface.
     pub(crate) picker: crate::picker::Picker,
+    /// Filtro da área de entradas (categoria e busca).
+    pub(crate) input_filter: crate::panels::categories::InputFilter,
     /// Entrada sendo renomeada: (id, texto em edição).
     pub(crate) renaming: Option<(sintonia_engine::core::InputId, String)>,
     /// Controles travados (cadeado da barra inferior).
@@ -95,6 +97,7 @@ impl SintoniaApp {
             egui_ctx: cc.egui_ctx.clone(),
             picker: crate::picker::Picker::default(),
             renaming: None,
+            input_filter: Default::default(),
             locked: false,
             photo_rx: None,
             input_monitors: Vec::new(),

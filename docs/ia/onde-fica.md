@@ -100,5 +100,6 @@ relativos a `crates/sintonia-ui/src/`.
 | Checagem completa (fmt, clippy, testes, mapa) | `scripts/verificar.sh` |
 | `.zip` portátil do Windows (a partir do Linux) | `scripts/build-windows.sh`; plugins incluídos em `scripts/package/gstreamer_portatil.py` |
 | CI e releases | `.github/workflows/` (`ci.yml`, `release.yml`, `version.yml`) |
+| Soak (teste longo de tudo; recurso novo = etapa nova) | engine: `crates/sintonia-engine/tests/soak.rs` (`ETAPAS`, saúde por rodada, vigia de travamento); tela: `scripts/soak/interface.sh` (`PASSOS`); workflow: `.github/workflows/soak.yml` |
 | Mídia sintética para testes | `crates/sintonia-media/src/testing.rs` |
 | Logs em arquivo, relatório de travamento, aviso "fechou sem querer" | `apps/sintonia-stream/src/main.rs` (`init_logging`, `install_crash_report`, `mark_running`); aviso: `dialogs/mod.rs` → `crash_notice_dialog`; menu Ajuda → Abrir pasta de logs em `panels/menu_bar.rs` | pasta: `Settings::logs_dir` (core); avisos do GStreamer no log: `sintonia-media/src/lib.rs` → `forward_gstreamer_log` |

@@ -18,12 +18,12 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 ## Linguagens
 
-- Rust: 113 arquivos
+- Rust: 114 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
-- Shell: 8 arquivos
+- Shell: 9 arquivos
 - Outro: 7 arquivos
-- YAML: 5 arquivos
+- YAML: 6 arquivos
 - Python: 3 arquivos
 - Desktop: 1 arquivos
 - PowerShell: 1 arquivos
@@ -74,6 +74,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `tests/multicorder_playlist.rs` | MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência). | `temp_dir` · `wait_until` · `settings` · `generator` · `multicorder_records_each_marked_input_and_output` · `multicorder_without_marked_inputs_is_an_error` |
 | `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `any_input_on_overlay_preview_then_output_with_channel_effect` |
 | `tests/presets.rs` | Presets: salvar a produção num arquivo e abrir de novo (exige GStreamer). | `temp_dir` · `settings` · `next_event` · `save` · `save_and_open_the_daily_production` · `missing_vt_is_reported_and_the_rest_opens` |
+| `tests/soak.rs` | Soak: liga quase tudo da engine e repete por vários minutos, procurando | `soak` · `new` · `id` · `wait_media_ready` · `tidy` · `mixer_frames` |
 | `tests/vertical.rs` | Saída vertical 9:16 de verdade: prévia, gravação "… vertical", destino 9:16 | `wait_until` · `temp_dir` · `settings` · `bars` · `vertical_preview_and_recording_next_to_the_normal_one` · `rule` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
@@ -237,6 +238,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `workflows/ci.yml` | Integração contínua do Sintonia Stream. |  |
 | `workflows/pr-titulo.yml` | O título do PR vira a mensagem do squash-merge, e o CHANGELOG é gerado a |  |
 | `workflows/release.yml` | Compila e publica o Sintonia Stream para Windows, macOS e Linux. |  |
+| `workflows/soak.yml` | Soak: deixa o Sintonia Stream rodando bastante tempo, usando tudo, para achar |  |
 | `workflows/version.yml` | Versionamento: sobe a versão (SemVer), gera o CHANGELOG a partir dos |  |
 
 ## `docs/`
@@ -272,4 +274,5 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |
 | `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
 | `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
+| `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` |
 | `verificar.sh` | Mesmas verificações do CI: formatação, lint, testes e mapa do repositório. |  |

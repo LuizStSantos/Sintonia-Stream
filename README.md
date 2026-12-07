@@ -266,7 +266,13 @@ cargo run -- -i video.mp4 -i logo.png --program 1 --preview 2   # abre já com e
 cargo run -- --preset "Culto de domingo.sintonia"               # abre já com um preset
 ./scripts/verificar.sh                                           # fmt + clippy + testes (igual ao CI)
 ./scripts/build-windows.sh                                       # .zip portátil do Windows a partir do Linux
+SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture  # soak da engine
+./scripts/soak/interface.sh 5                                    # soak da tela (Xvfb)
 ```
+
+**Soak**: o workflow *Soak* roda todo domingo (e sob demanda) o programa ligado
+usando tudo ao mesmo tempo por 30 min, em Linux e Windows, e reprova se algo travar,
+falhar ou vazar memória. Todo recurso novo ganha uma etapa nele (ver `CONTRIBUTING.md`).
 
 macOS e Windows: veja `CONTRIBUTING.md` (scripts de instalação do GStreamer oficial).
 Opções de linha de comando: `sintonia-stream --help`. Logs detalhados: `--log debug`
@@ -283,7 +289,7 @@ crates/sintonia-output   stream RTMP/SRT e gravação (GStreamer)
 crates/sintonia-engine   fachada usada pela interface
 crates/sintonia-ui       interface egui com a identidade do Sintonia
 .claude/agents           agentes de IA por área (arquitetura, entradas, mixer, saídas, interface, QA, release)
-.github/workflows        CI (3 sistemas), Release e Versionar
+.github/workflows        CI (3 sistemas), Soak, Release e Versionar
 docs/                    arquitetura e decisões (ADRs)
 ```
 

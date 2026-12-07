@@ -17,6 +17,25 @@
 4. Abra o PR usando o modelo; o título também segue Conventional Commits.
 5. Mudança visual? Anexe prints (tema escuro e claro).
 
+## Soak (teste longo)
+
+O workflow **Soak** (`.github/workflows/soak.yml`) roda todo domingo e sob demanda
+(Actions → Soak → Run workflow, com a duração em minutos). Ele deixa o programa
+ligado usando tudo ao mesmo tempo e reprova se algo travar, falhar, vazar memória
+ou threads, ou se uma entrada sumir:
+
+- **Engine** — `crates/sintonia-engine/tests/soak.rs` repete em rodadas cada recurso
+  (entradas, transições, FTB, overlays, títulos, Mark In/Out, áudio, gravação,
+  transmissão SRT, vertical, MultiCorder, PlayLists, automação, presets, Externa,
+  Composer, configurações), em Linux e Windows (macOS opcional). Local:
+  `SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture`.
+- **Interface** — `scripts/soak/interface.sh [minutos]` abre o programa numa tela
+  virtual (Xvfb) e opera pelo teclado; guarda telas, log e memória.
+
+**Regra: todo recurso novo ganha uma etapa no soak no mesmo PR** — uma função em
+`ETAPAS` do `soak.rs` que usa o recurso de verdade, confere o resultado e deixa tudo
+como encontrou (se for só de tela, um passo em `PASSOS` do `interface.sh`).
+
 ## Versões
 
 Ninguém edita a versão na mão: use **Actions → Versionar** (patch/minor/major).

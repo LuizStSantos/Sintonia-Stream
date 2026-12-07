@@ -36,10 +36,10 @@
    "simbolos": []
   },
   ".claude/agents/qa-sintonia-stream.md": {
-   "bytes": 1736,
+   "bytes": 1964,
    "linguagem": "Markdown",
    "resumo": "",
-   "sha256": "05c37d8d5945345ac74d940aabe6256d594eb406ab68458ed9aa8361582b2760",
+   "sha256": "95c0734110b75615e081ef6f72f7ef938f2136782a45d42ee8107bf8d2a38a54",
    "simbolos": []
   },
   ".claude/agents/release-multiplataforma.md": {
@@ -112,6 +112,13 @@
    "sha256": "bbf5bcce516d7a71f5d891434797a75ef603aa4728f9dfaaa2253a58db02a2c2",
    "simbolos": []
   },
+  ".github/workflows/soak.yml": {
+   "bytes": 5159,
+   "linguagem": "YAML",
+   "resumo": "Soak: deixa o Sintonia Stream rodando bastante tempo, usando tudo, para achar",
+   "sha256": "4654d589d2de8632986d949433d7ba88f4627cd2b84935b97f4ae73802012e80",
+   "simbolos": []
+  },
   ".github/workflows/version.yml": {
    "bytes": 2531,
    "linguagem": "YAML",
@@ -134,17 +141,17 @@
    "simbolos": []
   },
   "CLAUDE.md": {
-   "bytes": 3897,
+   "bytes": 4356,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream — guia para a IA",
-   "sha256": "624c703faee75d2e1abf347d157523e310f66f2c5992deee8b5732dc79d05ee4",
+   "sha256": "d67c489e45d97eaf8f5068fd2834ad30402259b8c495499efd447ca893844d64",
    "simbolos": []
   },
   "CONTRIBUTING.md": {
-   "bytes": 1308,
+   "bytes": 2460,
    "linguagem": "Markdown",
    "resumo": "Como contribuir",
-   "sha256": "32cc17b5bc8c000ec08d554c72a958f82a261e3cefb53c82283bfad721e8abf7",
+   "sha256": "ee7261b8e52ec1ec0e3ee4f953caaadf0da978b23af87ffe4f97967444b3f82c",
    "simbolos": []
   },
   "Cargo.toml": {
@@ -155,10 +162,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 21456,
+   "bytes": 21924,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "aff4dc526344937fcae1c5a7c635b63ff0b9b0dea92a944d945f83e50065f7c5",
+   "sha256": "2b49ce973cb6aececc0491b863cecb41cb9ec33f8dc9f7cc5acf3c98458151c4",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -7843,6 +7850,413 @@
     {
      "linha": 255,
      "nome": "dragging_an_input_over_another_takes_its_number",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    }
+   ]
+  },
+  "crates/sintonia-engine/tests/soak.rs": {
+   "bytes": 40071,
+   "linguagem": "Rust",
+   "resumo": "Soak: liga quase tudo da engine e repete por vários minutos, procurando",
+   "sha256": "10f766a60fb7c540e812789a87c7f3d4fee27620edee80c8a53fa39ea66951ef",
+   "simbolos": [
+    {
+     "linha": 44,
+     "nome": "CAM_A",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 45,
+     "nome": "CAM_B",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 46,
+     "nome": "MIC",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 47,
+     "nome": "VT",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 48,
+     "nome": "LOGO",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 49,
+     "nome": "LETTERING",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 50,
+     "nome": "SRT",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 52,
+     "nome": "STREAM_KEY",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 54,
+     "nome": "Etapa",
+     "publico": false,
+     "teste": false,
+     "tipo": "type"
+    },
+    {
+     "linha": 58,
+     "nome": "ETAPAS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 93,
+     "nome": "soak",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 166,
+     "nome": "Soak",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 178,
+     "nome": "Soak",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 179,
+     "nome": "new",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 264,
+     "nome": "id",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 271,
+     "nome": "wait_media_ready",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 283,
+     "nome": "tidy",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 299,
+     "nome": "mixer_frames",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 306,
+     "nome": "abrir_e_fechar",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 334,
+     "nome": "cortes_e_transicoes",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 364,
+     "nome": "fade_to_black",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 379,
+     "nome": "overlays",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 408,
+     "nome": "titulos_e_composer",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 432,
+     "nome": "midia",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 474,
+     "nome": "organizacao",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 500,
+     "nome": "audio",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 529,
+     "nome": "gravacao",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 542,
+     "nome": "transmissao_srt",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 579,
+     "nome": "vertical",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 615,
+     "nome": "multicorder",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 637,
+     "nome": "playlists",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 668,
+     "nome": "automacao",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 738,
+     "nome": "presets",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 763,
+     "nome": "externa",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 793,
+     "nome": "pacote_de_modelos",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 813,
+     "nome": "configuracoes",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 847,
+     "nome": "Stat",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 857,
+     "nome": "Stat",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 858,
+     "nome": "record",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 879,
+     "nome": "Health",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 884,
+     "nome": "Sample",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 894,
+     "nome": "Health",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 895,
+     "nome": "check",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 940,
+     "nome": "last_line",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 954,
+     "nome": "verdict",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 980,
+     "nome": "report",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1067,
+     "nome": "watchdog",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1090,
+     "nome": "env_num",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1097,
+     "nome": "wait",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1108,
+     "nome": "wait_program",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1115,
+     "nome": "wait_running",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1127,
+     "nome": "next_preset_event",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1138,
+     "nome": "is_error",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1142,
+     "nome": "file_size",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1146,
+     "nome": "files_in",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1159,
+     "nome": "clear_dir",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1166,
+     "nome": "proc_status",
      "publico": false,
      "teste": false,
      "tipo": "fn"
@@ -21722,6 +22136,28 @@
    "resumo": "Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml.",
    "sha256": "afce874571029b3f1747b5e76fa396dbb7b5cb31d2cae93059b44c13ac0269e8",
    "simbolos": []
+  },
+  "scripts/soak/interface.sh": {
+   "bytes": 5926,
+   "linguagem": "Shell",
+   "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
+   "sha256": "b8cd79d0b953ab7b817b78f12647ca3b3643bd64a42c4f6fd42c1471424f7e95",
+   "simbolos": [
+    {
+     "linha": 63,
+     "nome": "limpar",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 87,
+     "nome": "memoria_mb",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    }
+   ]
   },
   "scripts/verificar.sh": {
    "bytes": 357,

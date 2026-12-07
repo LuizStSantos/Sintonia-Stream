@@ -40,6 +40,9 @@ ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atuali
 - `cargo run -- -i video.mp4 -i logo.png` — roda o app já com entradas
 - `cargo test --workspace` — testes (os de mídia geram arquivos sintéticos com GStreamer)
 - `./scripts/verificar.sh` — o mesmo que o CI (mapa, fmt, clippy `-D warnings`, testes). Rode antes de entregar.
+- `SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture`
+  — soak da engine (tudo em rodadas); `scripts/soak/interface.sh 5` — soak da tela no Xvfb.
+  O workflow **Soak** roda os dois todo domingo e sob demanda.
 - `./scripts/build-windows.sh` — `.zip` portátil do Windows a partir do Linux.
 - `./scripts/ci/instalar-gstreamer-linux.sh` — dependências no Ubuntu/Debian.
 
@@ -55,3 +58,5 @@ ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atuali
 8. Commits e títulos de PR em **Conventional Commits** (`feat:`, `fix:`…) — o CHANGELOG sai deles.
 9. Versão única em `[workspace.package]` do `Cargo.toml` da raiz (use o workflow **Versionar**).
 10. Mudou o uso? Atualize `README.md` (e `docs/` se for estrutural).
+11. **Recurso novo entra no soak**: uma etapa em `ETAPAS` de `crates/sintonia-engine/tests/soak.rs`
+    (ou, se for só de tela, um passo em `scripts/soak/interface.sh`), no mesmo PR do recurso.

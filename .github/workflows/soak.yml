@@ -1,0 +1,138 @@
+# Soak: deixa o Sintonia Stream rodando bastante tempo, usando tudo, para achar
+# travamentos, vazamentos (memória, threads, entradas) e recursos que se
+# atrapalham quando ligados juntos.
+#
+# - Engine: crates/sintonia-engine/tests/soak.rs — todas as funções em rodadas
+#   (entradas, cortes/transições, FTB, overlays, títulos, Mark In/Out, áudio,
+#   gravação, transmissão SRT, vertical, MultiCorder, PlayLists, automação,
+#   presets, Externa, Composer, configurações). Linux e Windows (macOS se pedir).
+# - Interface: o programa aberto numa tela virtual (Xvfb), operado pelo teclado
+#   (scripts/soak/interface.sh).
+#
+# Roda todo domingo e sob demanda (Actions → Soak → Run workflow).
+# REGRA: recurso novo = etapa nova no soak (ver CONTRIBUTING.md).
+name: Soak
+
+on:
+  schedule:
+    # Domingo 05:17 UTC (02:17 em Brasília).
+    - cron: "17 5 * * 0"
+  workflow_dispatch:
+    inputs:
+      minutos:
+        description: Duração de cada soak (minutos)
+        default: "30"
+      sistemas:
+        description: Onde rodar o soak da engine
+        type: choice
+        options: [linux-windows, todos, linux]
+        default: linux-windows
+
+concurrency:
+  group: soak
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Mantenha igual ao rust-toolchain.toml.
+  RUST_TOOLCHAIN: "1.97.0"
+  # GStreamer oficial usado no Windows e no macOS.
+  GSTREAMER_VERSION: "1.28.9"
+  MINUTOS: ${{ inputs.minutos || '30' }}
+
+jobs:
+  engine:
+    name: Engine (${{ matrix.nome }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.sistemas == 'todos' && '[{"nome":"Linux","os":"ubuntu-24.04"},{"nome":"Windows","os":"windows-latest"},{"nome":"macOS","os":"macos-latest"}]' || inputs.sistemas == 'linux' && '[{"nome":"Linux","os":"ubuntu-24.04"}]' || '[{"nome":"Linux","os":"ubuntu-24.04"},{"nome":"Windows","os":"windows-latest"}]') }}
+    env:
+      GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: soak-${{ matrix.nome }}
+
+      - name: Cache do instalador do GStreamer
+        if: runner.os != 'Linux'
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../gst-cache
+          key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
+
+      - name: GStreamer (Linux)
+        if: runner.os == 'Linux'
+        run: ./scripts/ci/instalar-gstreamer-linux.sh
+      - name: GStreamer (macOS)
+        if: runner.os == 'macOS'
+        run: ./scripts/ci/instalar-gstreamer-macos.sh "$GSTREAMER_VERSION"
+      - name: GStreamer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/instalar-gstreamer-windows.ps1 -Versao $env:GSTREAMER_VERSION
+
+      - name: Build
+        run: cargo test -p sintonia-engine --release --locked --test soak --no-run
+      - name: Soak da engine (${{ env.MINUTOS }} min)
+        shell: bash
+        env:
+          SINTONIA_SOAK_MINUTOS: ${{ env.MINUTOS }}
+          SINTONIA_SOAK_RELATORIO: ${{ github.workspace }}/soak-engine.md
+        run: cargo test -p sintonia-engine --release --locked --test soak -- --ignored --nocapture
+      - name: Relatório
+        if: always()
+        shell: bash
+        run: |
+          if [ -f soak-engine.md ]; then
+            { echo "# ${{ matrix.nome }}"; cat soak-engine.md; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "# ${{ matrix.nome }}: o soak não gerou relatório (veja o log)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-engine-${{ matrix.nome }}
+          path: soak-engine.md
+          if-no-files-found: ignore
+
+  interface:
+    name: Interface (Linux, tela virtual)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: soak-interface
+      - name: GStreamer e bibliotecas do Linux
+        run: ./scripts/ci/instalar-gstreamer-linux.sh
+      - name: Tela virtual (Xvfb, xdotool, ImageMagick)
+        run: sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick
+      - name: Build
+        run: cargo build --release --locked -p sintonia-stream
+      - name: Soak da interface (${{ env.MINUTOS }} min)
+        run: ./scripts/soak/interface.sh "$MINUTOS" soak-interface
+      - name: Relatório
+        if: always()
+        run: cat soak-interface/relatorio.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soak-interface
+          path: |
+            soak-interface/relatorio.md
+            soak-interface/memoria.csv
+            soak-interface/programa.log
+            soak-interface/tela-*.png
+            soak-interface/logs/
+          if-no-files-found: ignore

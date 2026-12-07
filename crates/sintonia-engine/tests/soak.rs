@@ -1,0 +1,1180 @@
+//! Soak: liga quase tudo da engine e repete por vários minutos, procurando
+//! travamentos, vazamentos (memória, threads, entradas) e regressões entre os
+//! recursos (ex.: transmitir + gravar + vertical + MultiCorder ao mesmo tempo).
+//!
+//! Não roda no `cargo test` comum (é `#[ignore]`). Para rodar:
+//!
+//! ```text
+//! SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture
+//! ```
+//!
+//! O workflow **Soak** do GitHub (`.github/workflows/soak.yml`) roda isto
+//! agendado e sob demanda, em Linux e Windows (macOS opcional).
+//!
+//! **Regra: recurso novo na engine = etapa nova em [`ETAPAS`]** (e, se for só
+//! de tela, um passo no `scripts/soak/interface.sh`). Uma etapa exercita o
+//! recurso de verdade, confere o resultado e deixa tudo como encontrou.
+//!
+//! Variáveis:
+//! - `SINTONIA_SOAK_MINUTOS` — duração (padrão 2; sempre pelo menos 2 rodadas);
+//! - `SINTONIA_SOAK_RELATORIO` — arquivo Markdown com o relatório;
+//! - `SINTONIA_SOAK_MAX_MEMORIA_MB` — crescimento de memória aceito (padrão 400);
+//! - `SINTONIA_SOAK_MAX_THREADS` — crescimento de threads aceito (padrão 80);
+//! - `SINTONIA_SOAK_TRAVOU_S` — uma etapa parada há mais que isso = travou (padrão 180).
+
+use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, bail};
+use parking_lot::Mutex;
+use sintonia_core::automation::{Action, AutomationRule, AutomationSettings, Step, Trigger};
+use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
+use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
+use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
+use sintonia_core::state::{OutputState, PlaybackState};
+use sintonia_core::vertical::VerticalModel;
+use sintonia_core::{InputId, TransitionConfig, TransitionKind, VideoFormat};
+use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent};
+use sintonia_media::testing;
+
+const CAM_A: &str = "Câmera A";
+const CAM_B: &str = "Câmera B";
+const MIC: &str = "Microfone";
+const VT: &str = "VT Abertura";
+const LOGO: &str = "Logo";
+const LETTERING: &str = "Lettering";
+const SRT: &str = "Retorno SRT";
+/// Chave de mentira: não pode aparecer em nada que a interface mostra.
+const STREAM_KEY: &str = "chave-secreta-do-soak-8231";
+
+type Etapa = fn(&mut Soak) -> anyhow::Result<Option<String>>;
+
+/// Cada recurso, na ordem em que roda a cada rodada. `Ok(Some(motivo))` =
+/// ignorada neste computador (ex.: sem plugin SRT).
+const ETAPAS: &[(&str, Etapa)] = &[
+    (
+        "Abrir e fechar entradas (vídeo, imagem, gerador)",
+        abrir_e_fechar,
+    ),
+    (
+        "Cut, Quick Play, transições 1–4 e T-bar",
+        cortes_e_transicoes,
+    ),
+    ("Fade To Black", fade_to_black),
+    ("Overlays 1–4 (Output e só Preview)", overlays),
+    ("Títulos e Composer", titulos_e_composer),
+    ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
+    ("Categorias, nome, ordem e minimizar", organizacao),
+    ("Áudio: volume, mudo, áudio de outra entrada, master", audio),
+    ("Gravação", gravacao),
+    (
+        "Transmissão SRT (chave escondida) + entrada SRT",
+        transmissao_srt,
+    ),
+    (
+        "Saída vertical 9:16 (3 modelos + gravação vertical)",
+        vertical,
+    ),
+    ("MultiCorder", multicorder),
+    ("PlayLists", playlists),
+    ("Automação (regras e executar agora)", automacao),
+    ("Presets: salvar e abrir", presets),
+    ("Externa (NDI/SDI)", externa),
+    ("Composer: exportar e importar modelos", pacote_de_modelos),
+    ("Configurações: áreas seguras e categorias", configuracoes),
+];
+
+#[test]
+#[ignore = "longo: rode com --ignored (workflow Soak)"]
+fn soak() -> anyhow::Result<()> {
+    let minutes: f64 = env_num("SINTONIA_SOAK_MINUTOS", 2.0);
+    let max_mem_mb: f64 = env_num("SINTONIA_SOAK_MAX_MEMORIA_MB", 400.0);
+    let max_threads: f64 = env_num("SINTONIA_SOAK_MAX_THREADS", 80.0);
+    let hang_s: f64 = env_num("SINTONIA_SOAK_TRAVOU_S", 180.0);
+    let report_path = std::env::var_os("SINTONIA_SOAK_RELATORIO").map(PathBuf::from);
+    let deadline = Instant::now() + Duration::from_secs_f64(minutes * 60.0);
+
+    let mut soak = Soak::new()?;
+    let current = Arc::new(Mutex::new(("preparação".to_owned(), Instant::now())));
+    watchdog(
+        current.clone(),
+        Duration::from_secs_f64(hang_s),
+        report_path.clone(),
+    );
+
+    let mut stats: Vec<Stat> = ETAPAS.iter().map(|_| Stat::default()).collect();
+    let mut health = Health::default();
+    let started = Instant::now();
+    while soak.round < 2 || Instant::now() < deadline {
+        soak.round += 1;
+        for ((name, step), stat) in ETAPAS.iter().zip(stats.iter_mut()) {
+            *current.lock() = ((*name).to_owned(), Instant::now());
+            let t0 = Instant::now();
+            let result = step(&mut soak);
+            let took = t0.elapsed();
+            stat.record(soak.round, took, &result);
+            match result {
+                Ok(None) => println!("[{}] ok {name} ({took:.1?})", soak.round),
+                Ok(Some(why)) => println!("[{}] ignorada {name}: {why}", soak.round),
+                Err(e) => {
+                    println!("[{}] FALHOU {name}: {e:#}", soak.round);
+                    // Volta a um estado conhecido para a próxima etapa.
+                    soak.tidy();
+                }
+            }
+        }
+        *current.lock() = ("verificação da rodada".to_owned(), Instant::now());
+        health.check(&soak);
+        soak.last_frames = soak.mixer_frames();
+        println!(
+            "[{}] rodada ok em {:.0?} · {}",
+            soak.round,
+            started.elapsed(),
+            health.last_line()
+        );
+    }
+    *current.lock() = ("encerramento".to_owned(), Instant::now());
+
+    let problems = health.verdict(max_mem_mb, max_threads);
+    let failures: usize = stats.iter().map(|s| s.failures).sum();
+    let report = report(&soak, &stats, &health, &problems, started.elapsed());
+    println!("{report}");
+    if let Some(path) = &report_path {
+        std::fs::write(path, &report).context("salvar o relatório")?;
+    }
+    soak.engine.shutdown();
+    let _ = std::fs::remove_dir_all(&soak.dir);
+    if failures > 0 || !problems.is_empty() {
+        bail!(
+            "soak reprovado: {failures} falha(s) em etapas; {}",
+            if problems.is_empty() {
+                "saúde ok".to_owned()
+            } else {
+                problems.join("; ")
+            }
+        );
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------------ montagem
+
+struct Soak {
+    engine: Engine,
+    dir: PathBuf,
+    round: u32,
+    clip: PathBuf,
+    image: PathBuf,
+    /// Entradas que ficam abertas o tempo todo (pelo título).
+    base: Vec<&'static str>,
+    srt: Option<String>,
+    last_frames: u64,
+}
+
+impl Soak {
+    fn new() -> anyhow::Result<Self> {
+        let dir = std::env::temp_dir().join(format!("sintonia-soak-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let clip = dir.join("vinheta.mkv");
+        let image = dir.join("logo.png");
+        testing::write_test_clip(&clip, Duration::from_secs(4), 320, 180)?;
+        testing::write_test_image(&image, 160, 160, "ball")?;
+
+        let port = 21_000 + (std::process::id() % 9_000) as u16;
+        let mut s = Settings {
+            video: VideoFormat::new(320, 180, 30, 1),
+            ..Settings::default()
+        };
+        // O soak não toca o áudio do computador.
+        s.audio.monitor.enabled = false;
+        s.recording.directory = dir.join("gravacoes");
+        s.recording.container = RecordingContainer::Mkv;
+        s.recording.encoder.video_bitrate_kbps = 600;
+        s.multicorder.directory = dir.join("multicorder");
+        s.multicorder.container = RecordingContainer::Mkv;
+        s.multicorder.encoder.video_bitrate_kbps = 500;
+        s.multicorder.inputs = vec![CAM_A.into(), CAM_B.into()];
+        s.multicorder.include_output = true;
+        s.vertical.record = true;
+        let d = &mut s.stream.destinations[0];
+        d.enabled = true;
+        d.name = "SRT local".into();
+        d.protocol = StreamProtocol::Srt;
+        d.url = format!("srt://127.0.0.1:{port}");
+        d.stream_key = STREAM_KEY.into();
+        d.auto_reconnect = true;
+        d.encoder.video_bitrate_kbps = 600;
+        let engine = Engine::new(s, None)?;
+
+        let gen_ = |title: &str, video: bool, tone: bool| {
+            engine.add_capture_input(&CaptureRequest {
+                video: video.then_some(VideoChoice::ColorBars),
+                audio: if tone {
+                    AudioChoice::Tone
+                } else {
+                    AudioChoice::None
+                },
+                title: Some(title.into()),
+            })
+        };
+        gen_(CAM_A, true, true)?;
+        gen_(CAM_B, true, false)?;
+        gen_(MIC, false, true)?;
+        let vt = engine.add_file_input(&clip)?;
+        engine.rename_input(vt, VT)?;
+        let logo = engine.add_file_input(&image)?;
+        engine.rename_input(logo, LOGO)?;
+        let model = engine.overlay_settings().models[0].id;
+        let title = engine.add_title_input(model)?;
+        engine.rename_input(title, LETTERING)?;
+        let mut base = vec![CAM_A, CAM_B, MIC, VT, LOGO, LETTERING];
+        // Recebe a própria transmissão: testa a entrada SRT e a saída juntas.
+        let srt = match engine.add_capture_input(&CaptureRequest {
+            video: Some(VideoChoice::Url(format!(
+                "srt://127.0.0.1:{port}?mode=listener"
+            ))),
+            audio: AudioChoice::Embedded,
+            title: Some(SRT.into()),
+        }) {
+            Ok(_) => {
+                base.push(SRT);
+                None
+            }
+            Err(e) => Some(format!("sem SRT neste computador ({e})")),
+        };
+        let soak = Self {
+            engine,
+            dir,
+            round: 0,
+            clip,
+            image,
+            base,
+            srt,
+            last_frames: 0,
+        };
+        soak.wait_media_ready(Duration::from_secs(30))?;
+        Ok(soak)
+    }
+
+    fn id(&self, title: &str) -> anyhow::Result<InputId> {
+        self.engine
+            .input_by_title(title)
+            .with_context(|| format!("entrada \"{title}\" sumiu"))
+    }
+
+    /// As entradas de vídeo/áudio da base já abriram.
+    fn wait_media_ready(&self, timeout: Duration) -> anyhow::Result<()> {
+        wait(timeout, "entradas da base abrirem", || {
+            let inputs = self.engine.inputs();
+            [CAM_A, CAM_B, VT, LOGO, LETTERING].iter().all(|t| {
+                inputs
+                    .iter()
+                    .any(|i| i.title == *t && i.has_video && !is_error(&i.state))
+            }) && inputs.iter().any(|i| i.title == MIC && i.has_audio)
+        })
+    }
+
+    /// Depois de uma falha: para o que estiver ligado e volta ao básico.
+    fn tidy(&self) {
+        let e = &self.engine;
+        e.stop_recording();
+        e.stop_multicorder();
+        e.stop_streaming();
+        e.stop_external();
+        e.playlist_stop();
+        e.overlay_out_all();
+        let _ = e.set_automation_enabled(false);
+        let _ = e.set_vertical_enabled(false);
+        if e.mixer_status().ftb_active {
+            e.toggle_fade_to_black();
+        }
+        e.set_tbar(0.0);
+    }
+
+    fn mixer_frames(&self) -> u64 {
+        self.engine.mixer_status().stats.frame_count
+    }
+}
+
+// ------------------------------------------------------------------ etapas
+
+fn abrir_e_fechar(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let before = e.inputs().len();
+    let clip = e.add_file_input(&s.clip)?;
+    let image = e.add_file_input(&s.image)?;
+    let bars = e.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::ColorBars),
+        audio: AudioChoice::Tone,
+        title: Some(format!("Gerador {}", s.round)),
+    })?;
+    wait(Duration::from_secs(15), "entradas novas abrirem", || {
+        let inputs = e.inputs();
+        [clip, image, bars].iter().all(|id| {
+            inputs
+                .iter()
+                .any(|i| i.id == *id && i.has_video && e.input_thumbnail(*id).is_some())
+        })
+    })?;
+    for id in [clip, image, bars] {
+        e.remove_input(id);
+    }
+    let after = e.inputs().len();
+    if after != before {
+        bail!("eram {before} entradas e ficaram {after}");
+    }
+    Ok(None)
+}
+
+fn cortes_e_transicoes(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (a, b) = (s.id(CAM_A)?, s.id(CAM_B)?);
+    e.set_preview(Some(b));
+    e.cut();
+    wait_program(e, b, "Cut")?;
+    let mut target = a;
+    for slot in 0..4 {
+        e.set_preview(Some(target));
+        e.transition_slot(slot);
+        wait_program(e, target, &format!("transição {}", slot + 1))?;
+        target = if target == a { b } else { a };
+    }
+    e.set_preview(Some(target));
+    e.quick_play();
+    wait_program(e, target, "Quick Play")?;
+    let other = if target == a { b } else { a };
+    e.set_preview(Some(other));
+    for p in [0.2, 0.45, 0.7, 0.9, 1.0] {
+        e.set_tbar(p);
+        thread::sleep(Duration::from_millis(40));
+    }
+    e.set_tbar(0.0);
+    wait_program(e, other, "T-bar")?;
+    e.set_preview(Some(target));
+    e.transition(TransitionConfig::new(TransitionKind::Zoom, 200));
+    wait_program(e, target, "transição direta")?;
+    Ok(None)
+}
+
+fn fade_to_black(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    e.toggle_fade_to_black();
+    wait(Duration::from_secs(8), "FTB escurecer", || {
+        let m = e.mixer_status();
+        m.ftb_active && m.ftb_level >= 0.99
+    })?;
+    e.toggle_fade_to_black();
+    wait(Duration::from_secs(8), "FTB voltar", || {
+        let m = e.mixer_status();
+        !m.ftb_active && m.ftb_level <= 0.01
+    })
+    .map(|()| None)
+}
+
+fn overlays(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (logo, title) = (s.id(LOGO)?, s.id(LETTERING)?);
+    for ch in 0..4 {
+        e.overlay_toggle_input(ch, if ch % 2 == 0 { title } else { logo });
+    }
+    wait(Duration::from_secs(8), "as 4 camadas entrarem", || {
+        e.mixer_status()
+            .overlays
+            .iter()
+            .all(|o| o.input.is_some() && o.level >= 0.99)
+    })?;
+    e.overlay_out(1);
+    e.overlay_out_all();
+    wait(Duration::from_secs(8), "as camadas saírem", || {
+        e.mixer_status().overlays.iter().all(|o| o.input.is_none())
+    })?;
+    // Só no Preview: entra na próxima transição.
+    e.overlay_preview_toggle(0, logo);
+    if e.mixer_status().overlays[0].preview != Some(logo) {
+        bail!("overlay só no Preview não ficou marcado");
+    }
+    e.overlay_preview_toggle(0, logo);
+    if e.mixer_status().overlays[0].preview.is_some() {
+        bail!("overlay só no Preview não desmarcou");
+    }
+    Ok(None)
+}
+
+fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let title = s.id(LETTERING)?;
+    let fields = e.title_fields(title).context("campos do título")?;
+    let field = fields.fields.first().context("modelo sem campos")?.clone();
+    let text = format!("Rodada {}", s.round);
+    let mut typed = BTreeMap::new();
+    typed.insert(field.clone(), text.clone());
+    e.set_title_text(title, typed);
+    wait(Duration::from_secs(5), "o texto do título mudar", || {
+        e.title_fields(title)
+            .is_some_and(|f| f.values.get(&field) == Some(&text))
+    })?;
+    let model = e.overlay_settings().models[0].clone();
+    let before = e.composer_frame().map_or(0, |(seq, _)| seq);
+    let mut values = HashMap::new();
+    values.insert(field, text);
+    e.composer_render(model, values);
+    wait(Duration::from_secs(5), "o Composer desenhar", || {
+        e.composer_frame().is_some_and(|(seq, _)| seq > before)
+    })?;
+    Ok(None)
+}
+
+fn midia(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let vt = s.id(VT)?;
+    let (mark_in, mark_out) = (Duration::from_millis(600), Duration::from_millis(2600));
+    e.set_looping(vt, true)?;
+    e.set_marks(vt, Some(mark_in), Some(mark_out))?;
+    e.restart(vt)?;
+    e.play(vt)?;
+    let info = |e: &Engine| e.inputs().into_iter().find(|i| i.id == vt);
+    wait(
+        Duration::from_secs(6),
+        "o VT tocar dentro das marcas",
+        || {
+            info(e).is_some_and(|i| {
+                i.state == PlaybackState::Playing
+                    && i.position.is_some_and(|p| {
+                        p + Duration::from_millis(100) >= mark_in
+                            && p <= mark_out + Duration::from_millis(150)
+                    })
+            })
+        },
+    )?;
+    e.seek(vt, Duration::from_millis(1500))?;
+    e.pause(vt)?;
+    e.toggle_play(vt)?;
+    // Com loop e Mark Out, passa do fim do trecho e volta ao Mark In.
+    thread::sleep(Duration::from_millis(1800));
+    let i = info(e).context("VT sumiu")?;
+    if i.position
+        .is_some_and(|p| p > mark_out + Duration::from_millis(300))
+    {
+        bail!("passou do Mark Out: {:?}", i.position);
+    }
+    e.set_marks(vt, None, None)?;
+    let i = info(e).context("VT sumiu")?;
+    if i.mark_in.is_some() || i.mark_out.is_some() {
+        bail!("as marcas não limparam");
+    }
+    e.pause(vt)?;
+    Ok(None)
+}
+
+fn organizacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let vt = s.id(VT)?;
+    let category = (s.round % 7 != 6).then_some((s.round % 7) as u8);
+    e.set_input_category(vt, category);
+    let got = e
+        .inputs()
+        .into_iter()
+        .find(|i| i.id == vt)
+        .map(|i| i.category);
+    if got != Some(category) {
+        bail!("categoria {category:?} virou {got:?}");
+    }
+    e.rename_input(vt, "VT temporário")?;
+    e.rename_input(vt, VT)?;
+    let index = e.inputs().iter().position(|i| i.id == vt).context("VT")?;
+    e.move_input(vt, 0);
+    if e.inputs().first().map(|i| i.id) != Some(vt) {
+        bail!("mover para o começo não funcionou");
+    }
+    e.move_input(vt, index);
+    e.set_input_collapsed(vt, true);
+    e.set_input_collapsed(vt, false);
+    Ok(None)
+}
+
+fn audio(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (b, mic) = (s.id(CAM_B)?, s.id(MIC)?);
+    e.set_volume(mic, 0.5 + (s.round % 5) as f32 * 0.1)?;
+    e.set_muted(mic, true)?;
+    e.set_muted(mic, false)?;
+    e.set_audio_follow_video(mic, s.round.is_multiple_of(2))?;
+    e.set_audio_source(b, Some(mic))?;
+    let linked = e
+        .inputs()
+        .into_iter()
+        .find(|i| i.id == b)
+        .and_then(|i| i.audio_from);
+    if linked != Some(mic) {
+        bail!("câmera B não ficou com o áudio do microfone");
+    }
+    e.set_audio_source(b, None)?;
+    e.set_master_volume(0.8);
+    e.set_master_muted(true);
+    e.set_master_muted(false);
+    e.set_master_volume(1.0);
+    e.reset_loudness();
+    let m = e.mixer_status();
+    if m.master_levels.iter().any(|l| !l.is_finite()) {
+        bail!("nível do master inválido: {:?}", m.master_levels);
+    }
+    Ok(None)
+}
+
+fn gravacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let path = e.start_recording()?;
+    wait_running(|| e.recording_info().state, "gravação começar")?;
+    thread::sleep(Duration::from_secs(2));
+    e.stop_recording();
+    wait(Duration::from_secs(15), "o arquivo fechar", || {
+        !e.is_recording() && file_size(&path) > 10_000
+    })?;
+    clear_dir(&s.dir.join("gravacoes"));
+    Ok(None)
+}
+
+fn transmissao_srt(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    if let Some(why) = &s.srt {
+        return Ok(Some(why.clone()));
+    }
+    let e = &s.engine;
+    let input = s.id(SRT)?;
+    e.start_stream_destination(0)?;
+    let result = (|| {
+        wait_running(
+            || e.stream_infos()[0].state.clone(),
+            "a transmissão SRT entrar",
+        )?;
+        wait(Duration::from_secs(20), "a entrada SRT receber", || {
+            e.inputs()
+                .iter()
+                .any(|i| i.id == input && i.has_video && i.state == PlaybackState::Playing)
+        })?;
+        thread::sleep(Duration::from_secs(2));
+        // A chave nunca aparece no que a interface mostra.
+        let info = &e.stream_infos()[0];
+        let shown = format!("{} {:?}", info.detail, info.note);
+        if shown.contains(STREAM_KEY) {
+            bail!("a chave de transmissão apareceu na tela: {shown}");
+        }
+        if let OutputState::Error(err) = &info.state {
+            bail!("transmissão com erro: {err}");
+        }
+        Ok(())
+    })();
+    e.stop_stream_destination(0);
+    result?;
+    wait(Duration::from_secs(10), "a transmissão parar", || {
+        !e.stream_infos()[0].state.is_active()
+    })?;
+    Ok(None)
+}
+
+fn vertical(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    e.set_vertical_enabled(true)?;
+    for model in VerticalModel::ALL {
+        e.set_vertical_model(model)?;
+        let before = e.vertical_preview().map_or(0, |(seq, _)| seq);
+        wait(
+            Duration::from_secs(8),
+            &format!("a vertical desenhar ({})", model.label()),
+            || {
+                e.vertical_preview()
+                    .is_some_and(|(seq, _)| seq > before + 2)
+            },
+        )?;
+    }
+    // Gravação normal + "… vertical" juntas.
+    e.start_recording()?;
+    wait_running(|| e.recording_info().state, "gravação com vertical")?;
+    thread::sleep(Duration::from_millis(1500));
+    e.stop_recording();
+    let dir = s.dir.join("gravacoes");
+    wait(Duration::from_secs(15), "os 2 arquivos fecharem", || {
+        let files = files_in(&dir);
+        !e.is_recording()
+            && files.len() == 2
+            && files.iter().all(|(_, size)| *size > 5_000)
+            && files.iter().any(|(n, _)| n.contains("vertical"))
+    })?;
+    clear_dir(&dir);
+    e.set_vertical_enabled(false)?;
+    if e.is_vertical_on() {
+        bail!("a vertical não desligou");
+    }
+    Ok(None)
+}
+
+fn multicorder(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let n = e.start_multicorder()?;
+    if n != 3 {
+        e.stop_multicorder();
+        bail!("MultiCorder abriu {n} gravações (esperava 3: A, B e Output)");
+    }
+    thread::sleep(Duration::from_millis(1500));
+    e.stop_multicorder();
+    let dir = s.dir.join("multicorder");
+    wait(
+        Duration::from_secs(15),
+        "os arquivos do MultiCorder",
+        || {
+            let files = files_in(&dir);
+            !e.is_multicorder() && files.len() == 3 && files.iter().all(|(_, size)| *size > 5_000)
+        },
+    )?;
+    clear_dir(&dir);
+    Ok(None)
+}
+
+fn playlists(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (a, b) = (s.id(CAM_A)?, s.id(CAM_B)?);
+    e.playlist_select(0);
+    e.set_playlist_options(PlaylistOptions::default());
+    let item = |input, kind| PlaylistItem {
+        input,
+        duration_secs: 0.6,
+        transition: TransitionConfig::new(kind, 150),
+        from_start: true,
+    };
+    e.set_playlist_items(vec![
+        item(a, TransitionKind::Cut),
+        item(b, TransitionKind::Fade),
+    ]);
+    e.playlist_start(0);
+    wait_program(e, b, "PlayList chegar ao 2º item")?;
+    wait(Duration::from_secs(5), "a PlayList acabar", || {
+        e.playlist().current.is_none()
+    })?;
+    // Lista com nome: criar, usar e apagar.
+    let index = e.playlist_add(&format!("Intervalo {}", s.round));
+    e.set_playlist_items(vec![PlaylistItem::new(a)]);
+    if e.playlists().len() < 2 {
+        bail!("a PlayList nova não apareceu");
+    }
+    e.playlist_remove(index);
+    e.playlist_select(0);
+    Ok(None)
+}
+
+fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (a, b, vt) = (s.id(CAM_A)?, s.id(CAM_B)?, s.id(VT)?);
+    let rule = |id, trigger, action| AutomationRule {
+        id,
+        name: format!("Regra {id}"),
+        enabled: true,
+        trigger,
+        steps: vec![Step {
+            delay_secs: 0.0,
+            action,
+        }],
+    };
+    e.cut_input(a);
+    wait_program(e, a, "câmera A no ar")?;
+    e.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![
+            rule(
+                1,
+                Trigger::EntrouNoAr {
+                    input: CAM_B.into(),
+                },
+                Action::OverlayLigar {
+                    channel: 4,
+                    input: LOGO.into(),
+                },
+            ),
+            rule(
+                2,
+                Trigger::SaiuDoAr {
+                    input: CAM_B.into(),
+                },
+                Action::OverlayDesligar { channel: 4 },
+            ),
+            rule(
+                3,
+                Trigger::TransmissaoComecou,
+                Action::Preview { input: VT.into() },
+            ),
+        ],
+    })?;
+    e.cut_input(b);
+    wait(Duration::from_secs(5), "a regra ligar o overlay 4", || {
+        e.mixer_status().overlays[3].input.is_some()
+    })?;
+    e.cut_input(a);
+    wait(Duration::from_secs(5), "a regra tirar o overlay 4", || {
+        e.mixer_status().overlays[3].input.is_none()
+    })?;
+    e.run_rule_now(3)?;
+    wait(
+        Duration::from_secs(5),
+        "\"executar agora\" pôr o VT no Preview",
+        || e.mixer_status().preview == Some(vt),
+    )?;
+    e.set_automation_enabled(false)?;
+    let failed: Vec<String> = e
+        .automation_status()
+        .log
+        .iter()
+        .filter(|l| !l.ok)
+        .map(|l| format!("{}: {}", l.rule, l.text))
+        .collect();
+    if !failed.is_empty() {
+        bail!("ações da automação falharam: {failed:?}");
+    }
+    Ok(None)
+}
+
+fn presets(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let path = s.dir.join("Soak.sintonia");
+    e.request_save_preset(&path);
+    match next_preset_event(e)? {
+        PresetEvent::Saved { .. } => {}
+        other => bail!("salvar: {other:?}"),
+    }
+    let count = e.inputs().len();
+    e.request_open_preset(&path);
+    match next_preset_event(e)? {
+        PresetEvent::Opened { problems, .. } if problems.is_empty() => {}
+        other => bail!("abrir: {other:?}"),
+    }
+    s.wait_media_ready(Duration::from_secs(30))?;
+    let now = e.inputs().len();
+    if now != count {
+        bail!("eram {count} entradas e o preset abriu {now}");
+    }
+    for title in &s.base {
+        s.id(title)?;
+    }
+    Ok(None)
+}
+
+fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    e.update_settings(|c| {
+        c.external.ndi_enabled = true;
+        c.external.sdi_enabled = true;
+    })?;
+    let result = match e.start_external() {
+        Ok(_) => {
+            thread::sleep(Duration::from_millis(500));
+            e.stop_external();
+            None
+        }
+        Err(err) => {
+            let text = err.to_string();
+            if !(text.contains("NDI") || text.contains("SDI")) {
+                bail!("erro sem explicar o que falta: {text}");
+            }
+            Some(format!("sem NDI/SDI neste computador ({text})"))
+        }
+    };
+    if e.is_external() {
+        bail!("a Externa ficou ligada");
+    }
+    e.update_settings(|c| {
+        c.external.ndi_enabled = false;
+        c.external.sdi_enabled = false;
+    })?;
+    Ok(result)
+}
+
+fn pacote_de_modelos(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_engine::model_package::{MODEL_EXTENSION, export_models, import_models};
+    let models = s.engine.overlay_settings().models;
+    let file = s.dir.join(format!("modelos.{MODEL_EXTENSION}"));
+    let images = s.dir.join("imagens-importadas");
+    let exported = export_models(&models, &file)?;
+    if exported.models != models.len() {
+        bail!("exportou {} de {} modelos", exported.models, models.len());
+    }
+    let back = import_models(&file, &images)?;
+    let names = |m: &[sintonia_core::overlay::OverlayModel]| {
+        m.iter().map(|x| x.name.clone()).collect::<Vec<_>>()
+    };
+    if names(&back) != names(&models) {
+        bail!("importou {:?}, esperava {:?}", names(&back), names(&models));
+    }
+    let _ = std::fs::remove_file(&file);
+    Ok(None)
+}
+
+fn configuracoes(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let mode = SafeAreaMode::ALL[s.round as usize % SafeAreaMode::ALL.len()];
+    e.update_settings(|c| {
+        c.interface.safe_areas.mode = mode;
+        c.interface.safe_areas.vertical_guide = s.round.is_multiple_of(2);
+        c.categories.names[0] = format!("Câmeras {}", s.round);
+    })?;
+    let saved = e.settings();
+    if saved.interface.safe_areas.mode != mode
+        || saved.categories.label(0) != format!("Câmeras {}", s.round)
+    {
+        bail!("as configurações não ficaram");
+    }
+    // A guia da vertical sempre cai dentro do quadro.
+    for model in VerticalModel::ALL {
+        let mut look = e.vertical();
+        look.model = model;
+        look.crop_center = (s.round * 37 % 101) as u8;
+        let m = VerticalMapping::new(&e.format(), &look);
+        for r in [m.visible, m.placed] {
+            let inside =
+                r.x >= -1e-4 && r.y >= -1e-4 && r.x + r.w <= 1.0 + 1e-4 && r.y + r.h <= 1.0 + 1e-4;
+            if !inside {
+                bail!("guia da vertical fora do quadro: {r:?} ({})", model.label());
+            }
+        }
+    }
+    Ok(None)
+}
+
+// ------------------------------------------------------------------ saúde
+
+#[derive(Default)]
+struct Stat {
+    runs: usize,
+    failures: usize,
+    skipped: usize,
+    total: Duration,
+    max: Duration,
+    first_error: Option<(u32, String)>,
+    skip_reason: Option<String>,
+}
+
+impl Stat {
+    fn record(&mut self, round: u32, took: Duration, result: &anyhow::Result<Option<String>>) {
+        self.runs += 1;
+        self.total += took;
+        self.max = self.max.max(took);
+        match result {
+            Ok(None) => {}
+            Ok(Some(why)) => {
+                self.skipped += 1;
+                self.skip_reason.get_or_insert_with(|| why.clone());
+            }
+            Err(e) => {
+                self.failures += 1;
+                self.first_error
+                    .get_or_insert_with(|| (round, format!("{e:#}")));
+            }
+        }
+    }
+}
+
+/// Amostra por rodada: quadros do mixer, memória e threads (estas no Linux).
+#[derive(Default)]
+struct Health {
+    samples: Vec<Sample>,
+    problems: Vec<String>,
+}
+
+struct Sample {
+    round: u32,
+    frames: u64,
+    dropped: u64,
+    fps: f32,
+    rss_mb: Option<f64>,
+    threads: Option<u64>,
+    inputs: usize,
+}
+
+impl Health {
+    fn check(&mut self, soak: &Soak) {
+        let e = &soak.engine;
+        let m = e.mixer_status();
+        let frames = m.stats.frame_count;
+        // O mixer nunca para de desenhar.
+        if frames <= soak.last_frames {
+            self.problems.push(format!(
+                "rodada {}: o mixer parou de desenhar ({frames} quadros)",
+                soak.round
+            ));
+        }
+        // As entradas da base continuam abertas e sem erro.
+        let inputs = e.inputs();
+        for title in &soak.base {
+            match inputs.iter().find(|i| i.title == *title) {
+                None => self
+                    .problems
+                    .push(format!("rodada {}: a entrada {title} sumiu", soak.round)),
+                Some(i) if is_error(&i.state) && *title != SRT => self.problems.push(format!(
+                    "rodada {}: {title} com erro: {:?}",
+                    soak.round, i.state
+                )),
+                Some(_) => {}
+            }
+        }
+        if inputs.len() != soak.base.len() {
+            self.problems.push(format!(
+                "rodada {}: {} entradas abertas (esperava {})",
+                soak.round,
+                inputs.len(),
+                soak.base.len()
+            ));
+        }
+        let (rss_mb, threads) = proc_status();
+        self.samples.push(Sample {
+            round: soak.round,
+            frames,
+            dropped: m.stats.dropped_frames,
+            fps: m.stats.fps,
+            rss_mb,
+            threads,
+            inputs: inputs.len(),
+        });
+    }
+
+    fn last_line(&self) -> String {
+        self.samples.last().map_or_else(String::new, |s| {
+            format!(
+                "{} quadros · {:.1} fps · {} descartados · memória {} · threads {}",
+                s.frames,
+                s.fps,
+                s.dropped,
+                s.rss_mb.map_or("n/d".into(), |m| format!("{m:.0} MB")),
+                s.threads.map_or("n/d".into(), |t| t.to_string())
+            )
+        })
+    }
+
+    /// Problemas da execução inteira: os das rodadas + vazamentos.
+    fn verdict(&self, max_mem_mb: f64, max_threads: f64) -> Vec<String> {
+        let mut out = self.problems.clone();
+        // Base: depois da 1ª rodada (caches e pipelines já aquecidos).
+        let (Some(base), Some(last)) = (self.samples.get(1), self.samples.last()) else {
+            return out;
+        };
+        if let (Some(a), Some(b)) = (base.rss_mb, last.rss_mb)
+            && b - a > max_mem_mb
+        {
+            out.push(format!(
+                "memória cresceu {:.0} MB (de {a:.0} para {b:.0}; limite {max_mem_mb:.0})",
+                b - a
+            ));
+        }
+        if let (Some(a), Some(b)) = (base.threads, last.threads)
+            && (b as f64 - a as f64) > max_threads
+        {
+            out.push(format!(
+                "threads cresceram {} (de {a} para {b}; limite {max_threads:.0})",
+                b - a
+            ));
+        }
+        out
+    }
+}
+
+fn report(
+    soak: &Soak,
+    stats: &[Stat],
+    health: &Health,
+    problems: &[String],
+    took: Duration,
+) -> String {
+    let failures: usize = stats.iter().map(|s| s.failures).sum();
+    let ok = failures == 0 && problems.is_empty();
+    let mut r = String::new();
+    let _ = writeln!(
+        r,
+        "## Soak da engine — {}\n",
+        if ok { "aprovado" } else { "REPROVADO" }
+    );
+    let _ = writeln!(
+        r,
+        "{} rodadas em {:.1} min · {} · {}\n",
+        soak.round,
+        took.as_secs_f64() / 60.0,
+        std::env::consts::OS,
+        health.last_line()
+    );
+    let _ = writeln!(r, "| Etapa | Rodou | Falhou | Ignorada | Média | Máx. |");
+    let _ = writeln!(r, "|---|---:|---:|---:|---:|---:|");
+    for ((name, _), s) in ETAPAS.iter().zip(stats) {
+        let avg = s
+            .total
+            .checked_div(s.runs.max(1) as u32)
+            .unwrap_or_default();
+        let _ = writeln!(
+            r,
+            "| {name} | {} | {} | {} | {avg:.1?} | {:.1?} |",
+            s.runs, s.failures, s.skipped, s.max
+        );
+    }
+    let notes: Vec<String> = ETAPAS
+        .iter()
+        .zip(stats)
+        .filter_map(|((name, _), s)| {
+            s.first_error
+                .as_ref()
+                .map(|(round, e)| format!("- **{name}** (rodada {round}): {e}"))
+                .or_else(|| {
+                    s.skip_reason
+                        .as_ref()
+                        .map(|w| format!("- {name}: ignorada — {w}"))
+                })
+        })
+        .collect();
+    if !notes.is_empty() {
+        let _ = writeln!(r, "\n### Falhas e etapas ignoradas\n\n{}", notes.join("\n"));
+    }
+    if !problems.is_empty() {
+        let _ = writeln!(
+            r,
+            "\n### Saúde\n\n{}",
+            problems
+                .iter()
+                .map(|p| format!("- {p}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+    }
+    let _ = writeln!(r, "\n### Por rodada\n");
+    let _ = writeln!(
+        r,
+        "| Rodada | Quadros | fps | Descartados | Memória | Threads | Entradas |"
+    );
+    let _ = writeln!(r, "|---:|---:|---:|---:|---:|---:|---:|");
+    for s in &health.samples {
+        let _ = writeln!(
+            r,
+            "| {} | {} | {:.1} | {} | {} | {} | {} |",
+            s.round,
+            s.frames,
+            s.fps,
+            s.dropped,
+            s.rss_mb.map_or("n/d".into(), |m| format!("{m:.0} MB")),
+            s.threads.map_or("n/d".into(), |t| t.to_string()),
+            s.inputs
+        );
+    }
+    r
+}
+
+/// Se uma etapa ficar parada tempo demais, é travamento: registra e encerra.
+fn watchdog(current: Arc<Mutex<(String, Instant)>>, limit: Duration, report: Option<PathBuf>) {
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            let (name, since) = current.lock().clone();
+            if since.elapsed() > limit {
+                let text = format!(
+                    "## Soak da engine — TRAVOU\n\nA etapa **{name}** ficou parada por mais de \
+                     {} s (sem responder). Veja o log acima dela.\n",
+                    limit.as_secs()
+                );
+                eprintln!("{text}");
+                if let Some(path) = &report {
+                    let _ = std::fs::write(path, &text);
+                }
+                std::process::exit(3);
+            }
+        }
+    });
+}
+
+// ------------------------------------------------------------------ ajudas
+
+fn env_num(name: &str, default: f64) -> f64 {
+    std::env::var(name)
+        .ok()
+        .and_then(|v| v.trim().replace(',', ".").parse().ok())
+        .unwrap_or(default)
+}
+
+fn wait(timeout: Duration, what: &str, mut cond: impl FnMut() -> bool) -> anyhow::Result<()> {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if cond() {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    bail!("esperou {timeout:?} por {what}")
+}
+
+fn wait_program(e: &Engine, id: InputId, what: &str) -> anyhow::Result<()> {
+    wait(Duration::from_secs(6), what, || {
+        let m = e.mixer_status();
+        m.program == Some(id) && m.transition.is_none()
+    })
+}
+
+fn wait_running(state: impl Fn() -> OutputState, what: &str) -> anyhow::Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < deadline {
+        match state() {
+            OutputState::Running { .. } => return Ok(()),
+            OutputState::Error(e) => bail!("{what}: {e}"),
+            _ => thread::sleep(Duration::from_millis(25)),
+        }
+    }
+    bail!("esperou 20 s por {what}")
+}
+
+fn next_preset_event(e: &Engine) -> anyhow::Result<PresetEvent> {
+    let deadline = Instant::now() + Duration::from_secs(40);
+    while Instant::now() < deadline {
+        if let Some(ev) = e.take_preset_events().into_iter().next() {
+            return Ok(ev);
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    bail!("o preset não terminou em 40 s")
+}
+
+fn is_error(state: &PlaybackState) -> bool {
+    matches!(state, PlaybackState::Error(_))
+}
+
+fn file_size(path: &Path) -> u64 {
+    std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+}
+
+fn files_in(dir: &Path) -> Vec<(String, u64)> {
+    std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.filter_map(Result::ok)
+                .map(|e| {
+                    let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                    (e.file_name().to_string_lossy().into_owned(), size)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn clear_dir(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let _ = std::fs::remove_file(entry.path());
+    }
+}
+
+/// Memória (MB) e threads do processo — só no Linux (`/proc/self/status`).
+fn proc_status() -> (Option<f64>, Option<u64>) {
+    let Ok(text) = std::fs::read_to_string("/proc/self/status") else {
+        return (None, None);
+    };
+    let field = |name: &str| {
+        text.lines()
+            .find(|l| l.starts_with(name))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse::<u64>().ok())
+    };
+    (
+        field("VmRSS:").map(|kb| kb as f64 / 1024.0),
+        field("Threads:"),
+    )
+}

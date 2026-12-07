@@ -15,3 +15,4 @@ Roteiro (Linux):
 4. Prints: `DISPLAY=:99 import -window root print.png`; cliques: `DISPLAY=:99 xdotool mousemove X Y click 1`.
 5. Verifique no mínimo: Preview/Output e tally; Quick Play, Cut, as 4 transições e a T-bar; FTB; auto play ao entrar no ar e auto pause ao sair; seek/loop; medidores e mixer de áudio (M e A); Gravar (arquivo abre e tem duração correta: `gst-discoverer-1.0 arquivo.mp4`); Transmitir para RTMP local (nginx-rtmp em Docker ou `ffmpeg -listen 1 -i rtmp://127.0.0.1/live/teste -c copy saida.flv`); erro claro com servidor desligado; tema claro; diálogos de configuração.
 6. Relate cada item como OK / FALHOU com o caminho do print. Não declare sucesso sem ter visto o print.
+7. Teste longo: `SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture` (engine) e `scripts/soak/interface.sh 5` (tela). Recurso novo sem etapa no soak = item FALHOU no relatório.

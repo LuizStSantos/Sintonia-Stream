@@ -58,6 +58,7 @@ ureq = "3"
 
 # Infra
 anyhow = "1"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }

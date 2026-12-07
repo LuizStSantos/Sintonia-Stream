@@ -201,6 +201,12 @@ impl Settings {
             .map(|dirs| dirs.data_local_dir().join("logs"))
     }
 
+    /// Pasta das imagens dos modelos do Composer importados de outro computador.
+    pub fn model_images_dir() -> Option<PathBuf> {
+        directories::ProjectDirs::from("br", "Sintonia", "Sintonia Stream")
+            .map(|dirs| dirs.data_local_dir().join("modelos"))
+    }
+
     /// Carrega do disco. Se o arquivo não existir, devolve o padrão.
     pub fn load(path: &Path) -> CoreResult<Self> {
         let text = match fs::read_to_string(path) {

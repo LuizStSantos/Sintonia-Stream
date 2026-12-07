@@ -8,7 +8,7 @@ mod editor;
 mod sources;
 
 use sintonia_engine::core::InputId;
-use sintonia_engine::core::overlay::{OverlaySettings, Rgba};
+use sintonia_engine::core::overlay::{OverlayModel, OverlaySettings, Rgba};
 
 use crate::app::SintoniaApp;
 use crate::picker::Picker;
@@ -32,6 +32,31 @@ pub(crate) struct OverlayUi {
     selected_source: Option<u32>,
     /// Escolha de imagem do Composer (fora da thread da UI).
     picker: Picker,
+    /// Para que serve a janela de arquivos aberta pelo Composer.
+    pick: ComposerPick,
+    /// Exportação/importação de modelos rodando fora da thread da UI.
+    package_job: Option<std::sync::mpsc::Receiver<PackageOutcome>>,
+}
+
+/// O que a janela de arquivos do Composer está escolhendo.
+#[derive(Default)]
+enum ComposerPick {
+    /// Imagem da camada escolhida.
+    #[default]
+    Image,
+    /// Onde salvar este modelo (como está no rascunho).
+    Export(Box<OverlayModel>),
+    /// Arquivo de modelo para trazer.
+    Import,
+}
+
+/// Fim de uma exportação ou importação.
+enum PackageOutcome {
+    Exported {
+        name: String,
+        result: Result<sintonia_engine::model_package::Exported, String>,
+    },
+    Imported(Result<Vec<OverlayModel>, String>),
 }
 
 impl OverlayUi {

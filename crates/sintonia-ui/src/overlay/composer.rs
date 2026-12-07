@@ -14,7 +14,7 @@ use sintonia_engine::core::overlay::{
     Shape, TextAlign,
 };
 
-use super::{from_color32, to_color32};
+use super::{ComposerPick, PackageOutcome, from_color32, to_color32};
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
@@ -199,16 +199,23 @@ impl SintoniaApp {
             .take()
             .unwrap_or_else(|| engine.overlay_settings());
         let before = draft.clone();
-        // Imagem escolhida na janela do sistema.
-        if let Some(path) = self
-            .overlay
-            .picker
-            .take()
-            .and_then(|p| p.into_iter().next())
-            && let Some(layer) = self.composer_layer_mut(&mut draft)
-        {
-            layer.image = Some(path);
+        // Arquivo escolhido na janela do sistema: imagem da camada, ou
+        // exportar/importar modelo.
+        if let Some(paths) = self.overlay.picker.take() {
+            let pick = std::mem::take(&mut self.overlay.pick);
+            if let Some(path) = paths.into_iter().next() {
+                match pick {
+                    ComposerPick::Image => {
+                        if let Some(layer) = self.composer_layer_mut(&mut draft) {
+                            layer.image = Some(path);
+                        }
+                    }
+                    ComposerPick::Export(model) => self.export_model(ctx, *model, path),
+                    ComposerPick::Import => self.import_models(ctx, path),
+                }
+            }
         }
+        self.package_results(&mut draft);
         if self
             .overlay
             .composer
@@ -262,9 +269,14 @@ impl SintoniaApp {
                 .fixed_rect(ctx.content_rect().shrink(8.0))
                 .resizable(false)
         } else {
+            // Cabe em telas baixas (1366×768): nada fica escondido embaixo.
+            let screen = ctx.content_rect();
             egui::Window::new(title)
                 .id(egui::Id::unique("janela-composer"))
-                .default_size([1260.0, 720.0])
+                .default_size([
+                    1260.0_f32.min(screen.width() - 24.0),
+                    720.0_f32.min(screen.height() - 120.0),
+                ])
                 .min_size([1000.0, 580.0])
                 .pivot(Align2::CENTER_CENTER)
                 .default_pos(ctx.content_rect().center())
@@ -273,9 +285,16 @@ impl SintoniaApp {
         window.collapsible(false).open(&mut open).show(ctx, |ui| {
             let h = ui.available_height().max(500.0);
             ui.horizontal_top(|ui| {
-                ui.allocate_ui_with_layout(vec2(LIST_W, h), Layout::top_down(Align::Min), |ui| {
-                    self.composer_models(ui, &mut draft);
-                });
+                // Tamanho exato: se a coluna passasse de `h`, a janela cresceria
+                // um pouco a cada quadro até sair da tela.
+                let (rect, _) = ui.allocate_exact_size(vec2(LIST_W, h), Sense::hover());
+                let mut column = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(rect)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                column.set_clip_rect(rect.expand(2.0).intersect(ui.clip_rect()));
+                self.composer_models(&mut column, &mut draft);
                 ui.separator();
                 let gaps = ui.spacing().item_spacing.x * 3.0 + 12.0;
                 let center_w = (ui.available_width() - INSPECTOR_W - gaps).max(420.0);
@@ -357,7 +376,7 @@ impl SintoniaApp {
     fn composer_models(&mut self, ui: &mut Ui, draft: &mut OverlaySettings) {
         section(ui, "MODELOS");
         ui.add_space(4.0);
-        let list_h = (ui.available_height() - 110.0).max(80.0);
+        let list_h = (ui.available_height() - 156.0).max(80.0);
         ScrollArea::vertical()
             .id_salt("composer-modelos")
             .max_height(list_h)
@@ -375,6 +394,38 @@ impl SintoniaApp {
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             let w = ui.available_width();
             let current = self.overlay.composer.model;
+            // Levar o modelo para outro computador (arquivo com as imagens dentro).
+            let free = !self.overlay.picker.busy() && self.overlay.package_job.is_none();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let half = vec2((w - 6.0) / 2.0, 28.0);
+                let model = current.and_then(|id| draft.model(id)).cloned();
+                if ui
+                    .add_enabled(
+                        free && model.is_some(),
+                        egui::Button::new("Exportar…").min_size(half),
+                    )
+                    .on_hover_text(
+                        "Salva este modelo num arquivo (com as imagens dentro) para \
+                         abrir em outro computador",
+                    )
+                    .clicked()
+                    && let Some(model) = model
+                {
+                    let name = model.name.clone();
+                    self.overlay.pick = ComposerPick::Export(Box::new(model));
+                    self.overlay.picker.save_model(ui.ctx(), name);
+                }
+                if ui
+                    .add_enabled(free, egui::Button::new("Importar…").min_size(half))
+                    .on_hover_text("Traz um modelo exportado em outro computador")
+                    .clicked()
+                {
+                    self.overlay.pick = ComposerPick::Import;
+                    self.overlay.picker.pick_model(ui.ctx());
+                }
+            });
+            ui.add_space(2.0);
             if self.overlay.composer.confirm_delete {
                 ui.horizontal(|ui| {
                     if ui.button("Não").clicked() {
@@ -427,6 +478,141 @@ impl SintoniaApp {
                 self.overlay.composer.select_model(Some(id));
             }
         });
+    }
+
+    /// Grava o modelo num arquivo `.sintonia-modelo`, fora da thread da UI.
+    fn export_model(&mut self, ctx: &egui::Context, model: OverlayModel, path: PathBuf) {
+        self.package_job(ctx, move || {
+            let result =
+                sintonia_engine::model_package::export_models(std::slice::from_ref(&model), &path)
+                    .map_err(|e| e.to_string());
+            PackageOutcome::Exported {
+                name: model.name,
+                result,
+            }
+        });
+    }
+
+    /// Lê um arquivo de modelo (as imagens vão para a pasta de dados do
+    /// programa), fora da thread da UI.
+    fn import_models(&mut self, ctx: &egui::Context, path: PathBuf) {
+        self.package_job(ctx, move || {
+            let images = sintonia_engine::core::settings::Settings::model_images_dir()
+                .unwrap_or_else(|| {
+                    path.parent()
+                        .map_or_else(std::env::temp_dir, std::path::Path::to_path_buf)
+                        .join("Imagens dos modelos")
+                });
+            PackageOutcome::Imported(
+                sintonia_engine::model_package::import_models(&path, &images)
+                    .map_err(|e| e.to_string()),
+            )
+        });
+    }
+
+    fn package_job(
+        &mut self,
+        ctx: &egui::Context,
+        job: impl FnOnce() -> PackageOutcome + Send + 'static,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sintonia-modelo".into())
+            .spawn(move || {
+                let _ = tx.send(job());
+                ctx.request_repaint();
+            });
+        match spawned {
+            Ok(_) => self.overlay.package_job = Some(rx),
+            Err(e) => self.toasts.error(format!("Modelo: {e}")),
+        }
+    }
+
+    /// Resultado da exportação/importação: aviso e, ao importar, os modelos
+    /// entram no rascunho (com ids novos; "Salvar" guarda).
+    fn package_results(&mut self, draft: &mut OverlaySettings) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(rx) = &self.overlay.package_job else {
+            return;
+        };
+        let outcome = match rx.try_recv() {
+            Ok(outcome) => outcome,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.overlay.package_job = None;
+                return;
+            }
+        };
+        self.overlay.package_job = None;
+        let plural = |n: usize, one: &str, many: &str| {
+            if n == 1 {
+                format!("1 {one}")
+            } else {
+                format!("{n} {many}")
+            }
+        };
+        match outcome {
+            PackageOutcome::Exported {
+                name,
+                result: Ok(report),
+            } => {
+                let mut text = format!("Modelo \"{name}\" exportado");
+                if report.images > 0 {
+                    text.push_str(&format!(
+                        " com {} dentro",
+                        plural(report.images, "imagem", "imagens")
+                    ));
+                }
+                text.push('.');
+                if report.missing.is_empty() {
+                    self.toasts.info(text);
+                } else {
+                    let names: Vec<String> = report
+                        .missing
+                        .iter()
+                        .map(|p| {
+                            p.file_name().map_or_else(
+                                || p.display().to_string(),
+                                |n| n.to_string_lossy().into_owned(),
+                            )
+                        })
+                        .collect();
+                    self.toasts.error(format!(
+                        "{text} Ficaram de fora (não encontradas): {}.",
+                        names.join(", ")
+                    ));
+                }
+            }
+            PackageOutcome::Exported {
+                name,
+                result: Err(e),
+            } => self.toasts.error(format!("Exportar \"{name}\": {e}")),
+            PackageOutcome::Imported(Ok(models)) => {
+                let count = models.len();
+                let mut first = None;
+                for mut model in models {
+                    model.id = draft.next_model_id();
+                    if draft.models.iter().any(|m| m.name == model.name) {
+                        model.name = format!("{} (importado)", model.name);
+                    }
+                    first.get_or_insert(model.id);
+                    draft.models.push(model);
+                }
+                self.overlay.composer.select_model(first);
+                self.toasts.info(format!(
+                    "{} — clique em Salvar para guardar.",
+                    if count == 1 {
+                        "Modelo importado".to_owned()
+                    } else {
+                        format!("{count} modelos importados")
+                    }
+                ));
+            }
+            PackageOutcome::Imported(Err(e)) => {
+                self.toasts.error(format!("Importar modelo: {e}"));
+            }
+        }
     }
 
     /// Centro: nome do modelo, botões de camada, a tela e o rodapé (Salvar).
@@ -931,6 +1117,7 @@ impl SintoniaApp {
             });
         if pick_image {
             let ctx = self.egui_ctx.clone();
+            self.overlay.pick = ComposerPick::Image;
             self.overlay.picker.pick_image(&ctx);
         }
     }

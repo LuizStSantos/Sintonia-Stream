@@ -3059,15 +3059,19 @@ name = "sintonia-overlay"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "base64",
  "chrono",
  "crossbeam-channel",
  "csv",
  "image",
  "parking_lot 0.13.0",
  "quick-xml",
+ "serde",
  "serde_json",
  "sintonia-core",
+ "thiserror 2.0.21",
  "tiny-skia",
+ "toml",
  "tracing",
  "ureq",
 ]

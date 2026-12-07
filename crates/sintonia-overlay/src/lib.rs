@@ -7,6 +7,8 @@
 //! - [`TitleInput`]: entrada do tipo Título (um modelo com seus textos), que vai
 //!   para o Preview, o Output ou uma camada de overlay como qualquer entrada;
 //! - [`StillRenderer`]: desenho parado para a tela do Composer, fora da UI;
+//! - [`package`]: exportar/importar modelos (arquivo `.sintonia-modelo` com as
+//!   imagens dentro), para levar o Composer para outro computador;
 //! - [`DataHub`]: fontes de dados (CSV/Google Sheets, RSS/Atom, JSON) com a linha
 //!   selecionada de cada uma, que preenche os campos `{nome}` dos títulos.
 //!
@@ -15,6 +17,7 @@
 pub mod data;
 mod fonts;
 mod hub;
+pub mod package;
 mod render;
 mod still;
 mod title;

@@ -11,14 +11,18 @@ publish.workspace = true
 [dependencies]
 sintonia-core.workspace = true
 ab_glyph.workspace = true
+base64.workspace = true
 chrono.workspace = true
 crossbeam-channel.workspace = true
 csv.workspace = true
 image = { workspace = true, features = ["jpeg"] }
 parking_lot.workspace = true
 quick-xml.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 tiny-skia.workspace = true
+toml.workspace = true
 tracing.workspace = true
 ureq.workspace = true
 

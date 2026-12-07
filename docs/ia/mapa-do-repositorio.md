@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 929 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 943 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 108 arquivos
+- Rust: 109 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
 - Shell: 8 arquivos
@@ -129,6 +129,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/fonts.rs` | Fontes embutidas (as mesmas da interface do Sintonia). | `Fonts` · `get` · `font` |
 | `src/hub.rs` | Atualiza as fontes de dados numa thread própria (nunca na UI) e guarda os | `DataHub` · `start` · `set_sources` · `refresh` · `version` · `status` |
 | `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |
+| `src/package.rs` | Levar modelos do Composer para outro computador: um arquivo | `PackageError` · `Exported` · `export_models` · `import_models` |
 | `src/render.rs` | Desenho de um modelo do Composer num quadro RGBA transparente. | `Phase` · `Renderer` · `in_duration` · `out_duration` · `has_motion` · `clock_key` |
 | `src/still.rs` | Prévia de um modelo (parado, já todo na tela) desenhada fora da thread da UI. | `StillRenderer` · `start` · `request` · `slot` |
 | `src/title.rs` | Entrada de título: um modelo do Composer desenhado numa thread própria, | `TitleInput` · `start` · `slot` · `thumbnail` · `model` · `values` |

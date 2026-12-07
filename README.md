@@ -107,6 +107,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   (Ctrl+G) junta camadas para escolher e arrastar juntas, **Desagrupar** (Ctrl+Shift+G)
   separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as setas fazem o ajuste fino
   (Shift: passo maior). **Expandir** põe o Composer na tela toda.
+  **Exportar…** salva o modelo num arquivo `.sintonia-modelo` com as imagens dentro;
+  no outro computador, **Importar…** traz o modelo igual (as imagens vão para a pasta
+  de dados do programa) — depois é só **Salvar**.
 - **Automação** (menu **Automação**) — regras **"quando X, faça Y"**. *Quando*: num
   **horário** com **fuso** (Brasília, Manaus, Lisboa, Nova York… qualquer fuso IANA,
   com horário de verão automático) em dias da semana ou numa data só; quando uma

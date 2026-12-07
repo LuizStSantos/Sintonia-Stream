@@ -54,6 +54,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Adicionar Entrada → Título | `dialogs/add_input.rs` → `title_tab`, `add_title` | `Engine::add_title_input` |
 | Editor de título (texto, Ao vivo, campo ligado a fonte, ◀ ▶ linhas) | `overlay/editor.rs` → `title_editor_window`, `binding_combos` | `Engine::title_fields`, `set_title_text`, `set_title_binding`, `data_next_row` |
 | Composer (modelos: camadas, tela com arrastar, inspetor) | `overlay/composer.rs` → `composer_window`, `composer_center`, `composer_inspector` | desenho da tela: `Engine::composer_render` → `StillRenderer`; botão na barra de baixo: `panels/bottom_bar.rs` → `bottom_icons` |
+| Composer: Exportar…/Importar… modelo (arquivo `.sintonia-modelo` com as imagens dentro) | `overlay/composer.rs` → `composer_models`, `export_model`, `import_models`, `package_results`; janelas: `picker.rs` → `save_model`, `pick_model` | `sintonia-overlay/src/package.rs` (`export_models`, `import_models`; reexportado como `sintonia_engine::model_package`); pasta das imagens: `Settings::model_images_dir` |
 | Composer: seleção múltipla, agrupar, duplicar, atalhos, Expandir | `overlay/composer.rs` → `ComposerState::pick`, `composer_apply` (`SelectionAction`) | regras puras: `OverlayModel::{group_layers, ungroup_layers, duplicate_layers, move_layers, remove_layers}` em `sintonia-core/src/overlay.rs` |
 | Fontes de dados (CSV/Google Sheets, RSS, JSON; linha selecionada, avançar sozinho) | `overlay/sources.rs` → `sources_window`, `source_detail` | `sintonia-overlay/src/hub.rs` (`DataHub`), leitura em `data.rs` |
 

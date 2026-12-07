@@ -35,3 +35,5 @@ pub use playlist::{Playlist, PlaylistItem, PlaylistOptions, PlaylistStatus};
 
 // Reexporta os tipos de domínio para que a UI dependa só da engine + core.
 pub use sintonia_core as core;
+/// Exportar/importar modelos do Composer (E/S de disco: fora da thread da UI).
+pub use sintonia_overlay::package as model_package;

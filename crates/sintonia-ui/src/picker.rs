@@ -8,6 +8,20 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use sintonia_engine::core::preset::PRESET_EXTENSION;
+use sintonia_engine::model_package::MODEL_EXTENSION;
+
+/// Garante a extensão no fim do nome escolhido ("Culto" → "Culto.sintonia").
+fn with_extension(path: PathBuf, ext: &str) -> PathBuf {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(ext))
+    {
+        return path;
+    }
+    let mut s = path.into_os_string();
+    s.push(format!(".{ext}"));
+    PathBuf::from(s)
+}
 
 /// Um pedido de escolha em andamento (no máximo um por vez).
 #[derive(Default)]
@@ -75,19 +89,33 @@ impl Picker {
                 .set_directory(start)
                 .set_file_name(format!("{name}.{PRESET_EXTENSION}"));
             pollster::block_on(dialog.save_file())
-                .map(|f| {
-                    let p = f.path().to_path_buf();
-                    let ok = p
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case(PRESET_EXTENSION));
-                    vec![if ok {
-                        p
-                    } else {
-                        let mut s = p.into_os_string();
-                        s.push(format!(".{PRESET_EXTENSION}"));
-                        PathBuf::from(s)
-                    }]
-                })
+                .map(|f| vec![with_extension(f.path().to_path_buf(), PRESET_EXTENSION)])
+                .unwrap_or_default()
+        });
+    }
+
+    /// Escolha de um arquivo de modelo do Composer para importar.
+    pub(crate) fn pick_model(&mut self, ctx: &egui::Context) {
+        self.spawn(ctx, || {
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title("Importar modelo do Composer")
+                .add_filter("Modelo do Sintonia", &[MODEL_EXTENSION])
+                .add_filter("Todos os arquivos", &["*"]);
+            pollster::block_on(dialog.pick_file())
+                .map(|f| vec![f.path().to_path_buf()])
+                .unwrap_or_default()
+        });
+    }
+
+    /// Onde salvar um modelo exportado (sempre com a extensão `.sintonia-modelo`).
+    pub(crate) fn save_model(&mut self, ctx: &egui::Context, name: String) {
+        self.spawn(ctx, move || {
+            let dialog = rfd::AsyncFileDialog::new()
+                .set_title("Exportar modelo do Composer")
+                .add_filter("Modelo do Sintonia", &[MODEL_EXTENSION])
+                .set_file_name(format!("{name}.{MODEL_EXTENSION}"));
+            pollster::block_on(dialog.save_file())
+                .map(|f| vec![with_extension(f.path().to_path_buf(), MODEL_EXTENSION)])
                 .unwrap_or_default()
         });
     }

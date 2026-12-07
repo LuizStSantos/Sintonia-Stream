@@ -16,6 +16,7 @@ path = "src/main.rs"
 sintonia-core.workspace = true
 sintonia-engine.workspace = true
 sintonia-ui.workspace = true
+chrono.workspace = true
 clap.workspace = true
 rfd.workspace = true
 tracing.workspace = true

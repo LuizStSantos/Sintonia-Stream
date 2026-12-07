@@ -14,6 +14,10 @@ use crate::toasts::Toasts;
 
 /// Estado da interface.
 pub struct SintoniaApp {
+    /// Avisar (até o operador fechar) que a última execução não fechou normalmente.
+    pub(crate) crash_notice: bool,
+    /// Pasta dos logs (Ajuda → Abrir pasta de logs).
+    pub(crate) logs_dir: Option<std::path::PathBuf>,
     pub(crate) engine: Arc<Engine>,
     pub(crate) snapshot: EngineSnapshot,
     pub(crate) textures: TextureCache,
@@ -75,12 +79,19 @@ impl std::fmt::Debug for SintoniaApp {
 }
 
 impl SintoniaApp {
-    pub fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        engine: Arc<Engine>,
+        start: crate::StartInfo,
+    ) -> Self {
         let interface = engine.settings().interface;
         cc.egui_ctx.set_fonts(theme::fontes());
         theme::aplicar(&cc.egui_ctx, interface.light_theme);
         let snapshot = engine.snapshot();
+        let toasts = Toasts::default();
         Self {
+            crash_notice: start.closed_unexpectedly,
+            logs_dir: start.logs_dir,
             egui_ctx: cc.egui_ctx.clone(),
             picker: crate::picker::Picker::default(),
             renaming: None,
@@ -103,7 +114,7 @@ impl SintoniaApp {
             engine,
             snapshot,
             textures: TextureCache::default(),
-            toasts: Toasts::default(),
+            toasts,
             dialogs: Dialogs::default(),
             tbar: 0.0,
             show_audio_mixer: interface.show_audio_mixer,

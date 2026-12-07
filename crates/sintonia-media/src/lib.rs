@@ -43,9 +43,52 @@ pub const REQUIRED_ELEMENTS: &[&str] = &[
 /// Inicializa o GStreamer (idempotente).
 pub fn init() -> MediaResult<()> {
     gst::init().map_err(|e| MediaError::Init(e.to_string()))?;
+    forward_gstreamer_log();
     register_bundled_plugins();
     tracing::info!(version = %gstreamer_version(), "GStreamer inicializado");
     Ok(())
+}
+
+/// Avisos e erros do GStreamer vão para o log do Sintonia (e para o arquivo de
+/// log), para entender travamentos de placas, drivers e codecs. Quem definiu
+/// `GST_DEBUG` continua com o nível que escolheu. No máximo 20 linhas por
+/// segundo, para um aviso repetido não encher o disco.
+fn forward_gstreamer_log() {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    if std::env::var_os("GST_DEBUG").is_none() {
+        gst::log::set_default_threshold(gst::DebugLevel::Warning);
+    }
+    let window: Mutex<(Instant, u32)> = Mutex::new((Instant::now(), 0));
+    gst::log::add_log_function(
+        move |category, level, file, _function, line, _object, message| {
+            if level > gst::DebugLevel::Warning {
+                return;
+            }
+            {
+                let Ok(mut w) = window.lock() else { return };
+                if w.0.elapsed() >= Duration::from_secs(1) {
+                    *w = (Instant::now(), 0);
+                }
+                w.1 += 1;
+                if w.1 > 20 {
+                    return;
+                }
+            }
+            let text = message.get().map(|m| m.to_string()).unwrap_or_default();
+            let place = format!(
+                "{}:{line}",
+                file.as_str().rsplit(['/', '\\']).next().unwrap_or("")
+            );
+            if level == gst::DebugLevel::Error {
+                tracing::error!(target: "gstreamer", categoria = category.name(), local = %place, "{text}");
+            } else {
+                tracing::warn!(target: "gstreamer", categoria = category.name(), local = %place, "{text}");
+            }
+        },
+    );
+    gst::log::remove_default_log_function();
 }
 
 /// Pacotes portáteis (ex.: `.zip` do Windows) trazem os plugins do GStreamer

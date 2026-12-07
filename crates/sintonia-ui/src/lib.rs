@@ -71,11 +71,24 @@ fn egui_glow_config() -> eframe::egui_glow::GlowConfiguration {
     }
 }
 
+/// O que o executável sabe ao abrir e a interface precisa mostrar.
+#[derive(Debug, Clone, Default)]
+pub struct StartInfo {
+    /// Pasta dos logs (Ajuda → Abrir pasta de logs).
+    pub logs_dir: Option<std::path::PathBuf>,
+    /// A última execução terminou sem fechar normalmente (travou ou foi derrubada).
+    pub closed_unexpectedly: bool,
+}
+
 /// Abre a janela principal e bloqueia até ela ser fechada.
-pub fn run(engine: Arc<Engine>, icon: Option<egui::IconData>) -> eframe::Result<()> {
+pub fn run(
+    engine: Arc<Engine>,
+    icon: Option<egui::IconData>,
+    start: StartInfo,
+) -> eframe::Result<()> {
     eframe::run_native(
         sintonia_engine::core::PRODUCT_NAME,
         native_options(icon),
-        Box::new(move |cc| Ok(Box::new(SintoniaApp::new(cc, engine)))),
+        Box::new(move |cc| Ok(Box::new(SintoniaApp::new(cc, engine, start)))),
     )
 }

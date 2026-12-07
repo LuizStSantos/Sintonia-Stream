@@ -180,6 +180,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **foto do Output** em PNG, **cadeado** que trava os controles contra clique
   acidental e linha de status com formato, FPS, render, **CPU**, quadros perdidos e
   loudness do master.
+- **Logs e travamentos** — tudo o que acontece vai para um arquivo por dia (os últimos
+  14 dias ficam guardados), junto com os avisos do GStreamer (placas, drivers,
+  codecs). Se uma parte do programa der erro grave, sai um relatório
+  "travamento-….txt"; se o programa fechar sozinho, na próxima vez ele avisa.
+  **Ajuda → Abrir pasta de logs** (Windows: `%LOCALAPPDATA%\Sintonia\Sintonia
+  Stream\data\logs`).
 - **Tema escuro e claro** (menu Exibir), atalhos de teclado e diagnóstico do
   GStreamer (Ajuda → Diagnóstico).
 

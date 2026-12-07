@@ -192,6 +192,15 @@ impl Settings {
             .map(|dirs| dirs.config_dir().join("settings.toml"))
     }
 
+    /// Pasta dos logs (um arquivo por dia) e dos relatórios de travamento:
+    /// - Windows: `%LOCALAPPDATA%\Sintonia\Sintonia Stream\data\logs`
+    /// - Linux: `~/.local/share/sintoniastream/logs`
+    /// - macOS: `~/Library/Application Support/br.Sintonia.Sintonia-Stream/logs`
+    pub fn logs_dir() -> Option<PathBuf> {
+        directories::ProjectDirs::from("br", "Sintonia", "Sintonia Stream")
+            .map(|dirs| dirs.data_local_dir().join("logs"))
+    }
+
     /// Carrega do disco. Se o arquivo não existir, devolve o padrão.
     pub fn load(path: &Path) -> CoreResult<Self> {
         let text = match fs::read_to_string(path) {

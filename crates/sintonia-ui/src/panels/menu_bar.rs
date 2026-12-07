@@ -198,6 +198,17 @@ impl SintoniaApp {
                 ui.close();
                 self.open_settings(SettingsPage::Diagnostico);
             }
+            if let Some(dir) = self.logs_dir.clone()
+                && MenuItem::new("Abrir pasta de logs")
+                    .icon(Icon::Folder)
+                    .show(ui)
+                    .on_hover_text("Registros de cada dia e relatórios de travamento")
+                    .clicked()
+            {
+                ui.close();
+                let _ = std::fs::create_dir_all(&dir);
+                crate::platform::open_folder(&dir);
+            }
             ui.separator();
             if MenuItem::new("Sobre o Sintonia Stream")
                 .icon(Icon::Info)

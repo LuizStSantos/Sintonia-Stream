@@ -96,6 +96,49 @@ impl SintoniaApp {
         self.dialogs.settings = Some(SettingsDialog::new(&self.engine.settings(), page, devices));
     }
 
+    /// Ao abrir depois de a última execução não ter fechado normalmente.
+    fn crash_notice_dialog(&mut self, ctx: &egui::Context) {
+        if !self.crash_notice {
+            return;
+        }
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("aviso-fechou-sozinho")).show(ctx, |ui| {
+            ui.set_width(460.0);
+            ui.label(
+                RichText::new("O Sintonia Stream fechou sem querer da última vez")
+                    .font(theme::titulo(16.0))
+                    .color(color::text()),
+            );
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(
+                    "O que aconteceu antes de fechar ficou registrado na pasta de logs. \
+                     Se for mandar para o suporte, envie o arquivo do dia e o \
+                     \"travamento-…\" se houver.",
+                )
+                .color(color::text_dim()),
+            );
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if primary_button(ui, "OK").clicked() {
+                        close = true;
+                    }
+                    if let Some(dir) = self.logs_dir.clone()
+                        && secondary_button(ui, "Abrir pasta de logs").clicked()
+                    {
+                        let _ = std::fs::create_dir_all(&dir);
+                        crate::platform::open_folder(&dir);
+                        close = true;
+                    }
+                });
+            });
+        });
+        if close {
+            self.crash_notice = false;
+        }
+    }
+
     /// Janelinha "Renomear entrada" (Enter confirma, Esc cancela).
     fn rename_dialog(&mut self, ctx: &egui::Context) {
         let Some((id, mut text)) = self.renaming.take() else {
@@ -150,6 +193,7 @@ impl SintoniaApp {
 
     pub(crate) fn show_dialogs(&mut self, ctx: &egui::Context) {
         self.rename_dialog(ctx);
+        self.crash_notice_dialog(ctx);
         // Esc fecha a janela aberta (como Cancelar), a não ser que um menu/lista
         // esteja aberto ou um campo de texto esteja em edição — aí o Esc é deles.
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))

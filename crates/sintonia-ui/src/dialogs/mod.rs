@@ -400,74 +400,96 @@ pub(crate) fn quality_combo(
     gear
 }
 
-/// Campos avançados de qualidade.
+/// Campos avançados de qualidade (painel de largura toda, fora de grades).
 pub(crate) fn advanced_quality(ui: &mut Ui, id: &str, enc: &mut EncoderSettings) {
     egui::Frame::new()
         .fill(color::bg())
         .stroke(Stroke::new(1.0, color::border()))
         .corner_radius(8)
-        .inner_margin(egui::Margin::same(10))
+        .inner_margin(egui::Margin::symmetric(14, 10))
         .show(ui, |ui| {
-            egui::Grid::new(id)
-                .num_columns(4)
-                .spacing([12.0, 6.0])
-                .show(ui, |ui| {
-                    field_label(ui, "Vídeo");
-                    ui.add(
-                        egui::DragValue::new(&mut enc.video_bitrate_kbps)
-                            .range(300..=100_000)
-                            .speed(50)
-                            .suffix(" kbps"),
-                    );
-                    field_label(ui, "Áudio");
-                    ComboBox::from_id_salt((id, "abitrate"))
-                        .width(100.0)
-                        .selected_text(format!("{} kbps", enc.audio_bitrate_kbps))
-                        .show_ui(ui, |ui| {
-                            for b in [96, 128, 160, 192, 256, 320] {
-                                ui.selectable_value(
-                                    &mut enc.audio_bitrate_kbps,
-                                    b,
-                                    format!("{b} kbps"),
-                                );
-                            }
-                        });
-                    ui.end_row();
-                    field_label(ui, "Resolução");
-                    let label = enc
-                        .output_height
-                        .map_or("Igual ao projeto".to_owned(), |h| format!("{h}p"));
-                    ComboBox::from_id_salt((id, "height"))
-                        .width(130.0)
-                        .selected_text(label)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut enc.output_height, None, "Igual ao projeto");
-                            for h in [1080u32, 720, 540, 480, 360] {
-                                ui.selectable_value(
-                                    &mut enc.output_height,
-                                    Some(h),
-                                    format!("{h}p"),
-                                );
-                            }
-                        });
-                    field_label(ui, "Keyframe");
-                    ui.add(
-                        egui::DragValue::new(&mut enc.keyframe_interval_s)
-                            .range(1..=10)
-                            .suffix(" s"),
-                    );
-                    ui.end_row();
-                    field_label(ui, "Preset x264");
-                    ComboBox::from_id_salt((id, "preset"))
-                        .width(130.0)
-                        .selected_text(enc.preset.x264_name())
-                        .show_ui(ui, |ui| {
-                            for p in EncoderPreset::ALL {
-                                ui.selectable_value(&mut enc.preset, p, p.x264_name());
-                            }
-                        });
-                    ui.end_row();
-                });
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("QUALIDADE AVANÇADA")
+                    .size(11.0)
+                    .color(color::text_dim()),
+            );
+            ui.add_space(6.0);
+            let label = |ui: &mut Ui, text: &str| {
+                ui.allocate_ui_with_layout(
+                    vec2(84.0, 24.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(84.0);
+                        ui.label(RichText::new(text).color(color::text_dim()));
+                    },
+                );
+            };
+            ui.horizontal(|ui| {
+                label(ui, "Vídeo");
+                ui.add_sized(
+                    vec2(110.0, 24.0),
+                    egui::DragValue::new(&mut enc.video_bitrate_kbps)
+                        .range(300..=100_000)
+                        .speed(50)
+                        .suffix(" kbps"),
+                );
+                ui.add_space(24.0);
+                label(ui, "Áudio");
+                ComboBox::from_id_salt((id, "abitrate"))
+                    .width(110.0)
+                    .selected_text(format!("{} kbps", enc.audio_bitrate_kbps))
+                    .show_ui(ui, |ui| {
+                        for b in [96, 128, 160, 192, 256, 320] {
+                            ui.selectable_value(
+                                &mut enc.audio_bitrate_kbps,
+                                b,
+                                format!("{b} kbps"),
+                            );
+                        }
+                    });
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                label(ui, "Resolução");
+                let current = enc
+                    .output_height
+                    .map_or("Igual ao projeto".to_owned(), |h| format!("{h}p"));
+                ComboBox::from_id_salt((id, "height"))
+                    .width(110.0)
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut enc.output_height, None, "Igual ao projeto");
+                        for h in [2160u32, 1440, 1080, 720, 540, 480, 360] {
+                            ui.selectable_value(&mut enc.output_height, Some(h), format!("{h}p"));
+                        }
+                    });
+                ui.add_space(24.0);
+                label(ui, "Keyframe");
+                ui.add_sized(
+                    vec2(110.0, 24.0),
+                    egui::DragValue::new(&mut enc.keyframe_interval_s)
+                        .range(1..=10)
+                        .suffix(" s"),
+                );
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                label(ui, "Preset x264");
+                ComboBox::from_id_salt((id, "preset"))
+                    .width(110.0)
+                    .selected_text(enc.preset.x264_name())
+                    .show_ui(ui, |ui| {
+                        for p in EncoderPreset::ALL {
+                            ui.selectable_value(&mut enc.preset, p, p.x264_name());
+                        }
+                    });
+                ui.label(
+                    RichText::new("só vale no encoder de software (x264)")
+                        .size(11.5)
+                        .color(color::text_faint()),
+                );
+            });
         });
 }
 

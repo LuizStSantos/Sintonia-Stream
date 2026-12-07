@@ -188,11 +188,6 @@ impl RecordingDialog {
                     self.advanced = !self.advanced;
                 }
                 ui.end_row();
-                if self.advanced {
-                    ui.label("");
-                    advanced_quality(ui, "rec_advanced", &mut self.draft.encoder);
-                    ui.end_row();
-                }
                 field_label(ui, "Encoder");
                 encoder_combo(
                     ui,
@@ -203,6 +198,10 @@ impl RecordingDialog {
                 );
                 ui.end_row();
             });
+        if self.advanced {
+            ui.add_space(8.0);
+            advanced_quality(ui, "rec_advanced", &mut self.draft.encoder);
+        }
 
         super::divider(ui);
         section(ui, "OPÇÕES");

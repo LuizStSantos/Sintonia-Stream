@@ -115,10 +115,12 @@ impl MultiCorderDialog {
                     .iter()
                     .find_map(|(_, i)| i.state.elapsed());
                 let w = card_w;
+                // Só o que é ao vivo: câmeras, Blackmagic, NDI e Stream/URL.
                 let mut cards: Vec<Card<'_>> = app
                     .snapshot
                     .inputs
                     .iter()
+                    .filter(|i| i.kind.multicorder_records())
                     .map(|i| Card {
                         title: i.title.clone(),
                         subtitle: format!("{} · {}", i.number, i.kind.label()),
@@ -204,11 +206,6 @@ impl MultiCorderDialog {
                     self.advanced = !self.advanced;
                 }
                 ui.end_row();
-                if self.advanced {
-                    ui.label("");
-                    advanced_quality(ui, "mc-avancado", &mut self.draft.encoder);
-                    ui.end_row();
-                }
                 field_label(ui, "Encoder");
                 encoder_combo(ui, "mc-encoder", &mut self.draft.encoder, &choices, field_w);
                 ui.end_row();
@@ -251,6 +248,10 @@ impl MultiCorderDialog {
                 });
                 ui.end_row();
             });
+        if self.advanced {
+            ui.add_space(8.0);
+            advanced_quality(ui, "mc-avancado", &mut self.draft.encoder);
+        }
         ui.add_space(4.0);
         ui.label(
             RichText::new(

@@ -543,15 +543,15 @@ impl StreamDialog {
                 self.advanced = !self.advanced;
             }
             ui.end_row();
-            if self.advanced {
-                ui.label("");
-                advanced_quality(ui, "stream_advanced", &mut dest.encoder);
-                ui.end_row();
-            }
             field_label(ui, "Encoder");
             encoder_combo(ui, "stream_encoder", &mut dest.encoder, &choices, field_w);
             ui.end_row();
         });
+        // Fora da grade: o painel tem a altura dele (dentro, ficava por cima do Encoder).
+        if self.advanced {
+            ui.add_space(8.0);
+            advanced_quality(ui, "stream_advanced", &mut dest.encoder);
+        }
         ui.add_space(8.0);
     }
 

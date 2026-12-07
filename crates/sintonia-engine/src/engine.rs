@@ -673,7 +673,12 @@ impl Engine {
         let chosen: Vec<(InputId, String, usize)> = self
             .inputs()
             .into_iter()
-            .filter(|i| mc.inputs.contains(&i.title) && (i.has_video || i.has_audio))
+            .filter(|i| {
+                // O gerador de barras também (conferência de sinal e testes).
+                mc.inputs.contains(&i.title)
+                    && (i.kind.multicorder_records() || i.kind == InputKind::Generator)
+                    && (i.has_video || i.has_audio)
+            })
             .map(|i| (i.id, i.title, i.number))
             .collect();
         if chosen.is_empty() && !mc.include_output {

@@ -69,6 +69,15 @@ impl InputKind {
         )
     }
 
+    /// O MultiCorder grava só o que é ao vivo e não volta: câmeras, placas
+    /// Blackmagic, NDI e streams (arquivos, títulos e imagens já existem).
+    pub const fn multicorder_records(self) -> bool {
+        matches!(
+            self,
+            Self::Camera | Self::Blackmagic | Self::Ndi | Self::Stream
+        )
+    }
+
     /// Tem linha do tempo (barra de progresso, seek, loop).
     pub const fn has_timeline(self) -> bool {
         matches!(self, Self::Video | Self::Audio)

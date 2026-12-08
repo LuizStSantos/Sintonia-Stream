@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use gst::prelude::*;
-use sintonia_core::capture::{CaptureDevice, DeviceCategory};
+use sintonia_core::capture::{CaptureDevice, DeviceCategory, device_monitor_lock};
 
 /// Referência opaca a um dispositivo do GStreamer (cria o elemento de origem).
 #[derive(Debug, Clone)]
@@ -36,7 +36,12 @@ impl DeviceWatcher {
                 tracing::warn!(class, "filtro do monitor de dispositivos recusado");
             }
         }
-        if let Err(e) = monitor.start() {
+        // Provedores únicos no processo: um monitor liga/desliga por vez.
+        let started = {
+            let _lock = device_monitor_lock();
+            monitor.start()
+        };
+        if let Err(e) = started {
             // Sem provedores (ex.: nenhum plugin de captura): a lista fica vazia.
             tracing::warn!("monitor de dispositivos não iniciou: {e}");
         }
@@ -57,6 +62,7 @@ impl DeviceWatcher {
 
 impl Drop for DeviceWatcher {
     fn drop(&mut self) {
+        let _lock = device_monitor_lock();
         self.monitor.stop();
     }
 }

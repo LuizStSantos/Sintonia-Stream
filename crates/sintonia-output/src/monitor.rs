@@ -15,6 +15,7 @@ use gst::prelude::*;
 use parking_lot::Mutex;
 use sintonia_core::AUDIO_FORMAT;
 use sintonia_core::audio::AtomicF32;
+use sintonia_core::capture::device_monitor_lock;
 use sintonia_mixer::{ProgramSink, ProgramTick};
 
 use crate::encoder::set_prop;
@@ -32,40 +33,64 @@ const SINKS: &[&str] = &[
     "autoaudiosink",
 ];
 
-/// Lista os dispositivos de saída de áudio (nomes amigáveis).
-pub fn audio_output_devices() -> Vec<String> {
+/// Saídas de áudio achadas na última busca (`None`: ainda não buscou).
+static OUTPUTS: Mutex<Option<Vec<gst::Device>>> = Mutex::new(None);
+
+/// Procura as saídas de áudio agora e guarda a lista. Pode levar segundos
+/// (liga um monitor de dispositivos): nunca na thread da interface.
+pub fn probe_audio_outputs() -> Vec<String> {
     let monitor = gst::DeviceMonitor::new();
     monitor.add_filter(Some("Audio/Sink"), None);
-    if monitor.start().is_err() {
-        return Vec::new();
-    }
-    let mut names: Vec<String> = monitor
-        .devices()
+    let found: Vec<gst::Device> = {
+        // Provedores do GStreamer são únicos no processo: um monitor por vez.
+        let _lock = device_monitor_lock();
+        if monitor.start().is_err() {
+            Vec::new()
+        } else {
+            let list = monitor.devices().into_iter().collect();
+            monitor.stop();
+            list
+        }
+    };
+    *OUTPUTS.lock() = Some(found);
+    audio_output_devices()
+}
+
+/// Nomes das saídas de áudio da última busca, em ordem e sem repetição. Não
+/// espera: vazio enquanto [`probe_audio_outputs`] não rodou.
+pub fn audio_output_devices() -> Vec<String> {
+    let mut names: Vec<String> = OUTPUTS
+        .lock()
         .iter()
+        .flatten()
         .map(|d| d.display_name().to_string())
         .collect();
-    monitor.stop();
     names.sort();
     names.dedup();
     names
 }
 
+/// Saída de áudio pelo nome, da última busca (busca agora só se nunca buscou:
+/// ao abrir o programa com uma saída escolhida).
+fn find_output(name: &str) -> Option<gst::Device> {
+    if OUTPUTS.lock().is_none() {
+        probe_audio_outputs();
+    }
+    OUTPUTS
+        .lock()
+        .iter()
+        .flatten()
+        .find(|d| d.display_name() == name)
+        .cloned()
+}
+
 /// Cria o elemento de saída: o dispositivo pedido, ou o padrão do sistema.
 fn make_sink(device: Option<&str>) -> OutputResult<gst::Element> {
     if let Some(name) = device {
-        let monitor = gst::DeviceMonitor::new();
-        monitor.add_filter(Some("Audio/Sink"), None);
-        if monitor.start().is_ok() {
-            let found = monitor
-                .devices()
-                .into_iter()
-                .find(|d| d.display_name() == name);
-            monitor.stop();
-            if let Some(dev) = found
-                && let Ok(el) = dev.create_element(None)
-            {
-                return Ok(el);
-            }
+        if let Some(dev) = find_output(name)
+            && let Ok(el) = dev.create_element(None)
+        {
+            return Ok(el);
         }
         tracing::warn!(
             device = name,

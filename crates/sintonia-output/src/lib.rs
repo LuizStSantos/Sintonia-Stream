@@ -22,5 +22,5 @@ pub use encoder::{
     select_audio_encoder, select_video_encoder,
 };
 pub use error::{OutputError, OutputResult};
-pub use monitor::{AudioMonitor, MonitorFeeder, audio_output_devices};
+pub use monitor::{AudioMonitor, MonitorFeeder, audio_output_devices, probe_audio_outputs};
 pub use pipeline::{OutputConfig, OutputFeeder, OutputPipeline, OutputTarget};

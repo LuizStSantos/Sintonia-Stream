@@ -3,9 +3,25 @@
 //! Descrição neutra (sem GStreamer): a interface lista [`CaptureDevice`]s e
 //! monta um [`CaptureRequest`]; a engine traduz para os elementos de cada SO.
 
+use parking_lot::{Mutex, MutexGuard};
+
 use crate::camera::{CameraMode, CameraSetting};
 use crate::ids::InputId;
 use crate::state::InputKind;
+
+/// Trava do processo inteiro para ligar e desligar monitores de dispositivos.
+///
+/// Os provedores de dispositivos do GStreamer (WASAPI, Media Foundation, KS,
+/// DeckLink, V4L2, PulseAudio…) são objetos únicos no processo, usados por
+/// todos os monitores: o das câmeras e microfones (`sintonia-media`) e o das
+/// saídas de áudio (`sintonia-output`). Ligar e desligar o mesmo provedor em
+/// duas threads ao mesmo tempo corrompia o heap no Windows; quem chama
+/// `start`/`stop` de um monitor segura esta trava. Ligar pode levar segundos:
+/// nunca na thread da interface.
+pub fn device_monitor_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock()
+}
 
 /// Grupo de dispositivos, como nas abas da janela "Adicionar Entrada".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

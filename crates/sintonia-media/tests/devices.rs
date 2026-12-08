@@ -22,6 +22,7 @@ fn device_watchers_start_and_stop_in_parallel() {
         })
         .collect();
     for t in threads {
-        t.join().expect("a thread do monitor não pode entrar em pânico");
+        t.join()
+            .expect("a thread do monitor não pode entrar em pânico");
     }
 }

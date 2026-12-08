@@ -423,6 +423,8 @@ impl Engine {
                     {
                         *inner.devices.lock() = Some(watcher);
                     }
+                    // A lista das Configurações (saída de áudio no PC) já pronta.
+                    sintonia_output::probe_audio_outputs();
                 });
             if let Err(e) = spawned {
                 tracing::warn!("não foi possível procurar dispositivos: {e}");
@@ -1314,6 +1316,7 @@ impl Engine {
                 {
                     *inner.devices.lock() = Some(watcher);
                 }
+                sintonia_output::probe_audio_outputs();
             });
         if let Err(e) = spawned {
             tracing::warn!("não foi possível procurar dispositivos: {e}");
@@ -2387,8 +2390,18 @@ impl Engine {
 
     // ------------------------------------------------------------ monitor de áudio
 
-    /// Dispositivos de saída de áudio do computador.
+    /// Dispositivos de saída de áudio do computador, da última busca (não
+    /// bloqueia: serve para a interface). Pede uma busca nova em segundo plano,
+    /// para a próxima vez já mostrar o que foi plugado depois.
     pub fn audio_output_devices(&self) -> Vec<String> {
+        let spawned = thread::Builder::new()
+            .name("sintonia-saidas-audio".into())
+            .spawn(|| {
+                sintonia_output::probe_audio_outputs();
+            });
+        if let Err(e) = spawned {
+            tracing::warn!("não foi possível procurar as saídas de áudio: {e}");
+        }
         sintonia_output::audio_output_devices()
     }
 

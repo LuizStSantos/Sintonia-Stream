@@ -6,20 +6,37 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
-## 0.1.0 — 2026-12-01
-- **Primeira versão.** Workspace Rust + GStreamer com crates separadas
-  (`core`, `mixer`, `media`, `output`, `engine`, `ui`) e o app `sintonia-stream`.
-- **Entradas de arquivo**: vídeo, imagem e áudio (arrastar e soltar ou
-  "Adicionar Entrada"), com miniatura, play/pause, seek, loop e medidor de áudio.
-- **Preview / Output** no estilo de switcher: Quick Play, Cut, 4 transições
-  configuráveis (Fade, Wipe, Slide, Zoom), **T-bar** e **Fade To Black**.
-- **Áudio**: mixer com Master e um canal por entrada, volume, mute e
-  "áudio automático" (segue o vídeo); auto play/pause ao entrar/sair do ar.
-- **Transmitir**: até 3 destinos simultâneos (RTMP/RTMPS e SRT; atalhos para
-  YouTube, Twitch e Facebook) com encoder de software (x264) ou hardware
-  (NVENC, Quick Sync, VideoToolbox, Media Foundation, VA-API).
-- **Gravar**: MP4, MKV ou MOV (H.264 + AAC).
-- **Identidade visual do Sintonia**: cores, fontes (Space Grotesk, IBM Plex),
-  ícone e tema claro/escuro iguais aos do Sintonia e do Sintonia Teleprompter.
-- CI para Linux, Windows e macOS; workflows de Release (pacotes dos 3
-  sistemas) e de Versionamento (SemVer + CHANGELOG automático).
+## 0.1.0 — 2026-12-08
+**Primeira versão.** Switcher de vídeo ao vivo em Rust + GStreamer, no layout de
+produção do vMix e com a identidade visual do Sintonia (temas escuro e claro).
+
+- **Entradas**: arquivos de vídeo, imagem (qualquer tamanho e proporção) e áudio;
+  câmeras USB/virtuais com tamanho, fps e formato escolhidos; **Blackmagic
+  DeckLink** (formato e conexão); **NDI**; microfones e placas de som; captura de
+  tela; streams **SRT, RTMP, HLS, RTSP, HTTP e UDP**; gerador; **Navegador**
+  (Chromium embutido, Windows e Linux); som de outra entrada para qualquer entrada.
+- **Caixa e configurações da entrada** no modelo do vMix: Mark In/Out, loop,
+  categorias por cor, arrastar para reordenar, aba Áudio, e a **ação do clique**
+  (Preview, Cut, Quick Play, efeito próprio ou Overlay 1–4).
+- **Preview / Output**: Quick Play, Cut, 4 transições configuráveis, **T-bar**,
+  **Fade To Black**, barra de tempo e áreas seguras.
+- **Overlays 1–4** com qualquer entrada, trava de camada e **títulos** do
+  Composer (camadas de texto, imagem e entrada; fontes de dados como Google
+  Sheets; exportar/importar modelos).
+- **Áudio**: mixer com Master e canal por entrada, "segue o vídeo", áudio
+  compartilhado entre câmeras, **loudness** (EBU R128 e outros) com limitador,
+  e retorno nos fones/caixas do computador.
+- **Transmitir** para até 5 destinos (RTMP/RTMPS e SRT) com reconexão
+  automática; **Gravar** em MP4, MKV ou MOV, com divisão de arquivos e gravação
+  limpa (sem as camadas escolhidas); **MultiCorder** (cada entrada num arquivo);
+  **Externa** por NDI e SDI.
+- **Saída vertical 9:16** para redes sociais (prévia, gravação e destinos próprios).
+- **PlayLists** com nome (respeitam o Mark In/Out), **Tela cheia** e **MultiView**.
+- **Automação** "quando X, faça Y" (horários com fuso, entrada no ar, fim da
+  gravação, copiar arquivos para pasta/NAS, trocar a tela cheia e mais).
+- **Presets**: salvar e abrir a base do dia (entradas, overlays, PlayLists).
+- **Controle remoto (API)**: HTTP/WebSocket próprio e compatibilidade com a API
+  do vMix, com senha.
+- Logs diários em arquivo e relatório de travamento.
+- Pacotes: Windows portátil (.zip, GStreamer embutido), macOS (.dmg universal) e
+  Linux (.deb e .tar.gz).

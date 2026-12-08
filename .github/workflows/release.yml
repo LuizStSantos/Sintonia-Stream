@@ -16,7 +16,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/teste-release]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -198,6 +198,7 @@ jobs:
   publicar:
     name: Publicar Release
     needs: [versao, build]
+    if: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

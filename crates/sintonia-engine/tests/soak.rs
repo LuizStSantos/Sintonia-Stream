@@ -106,7 +106,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         vertical,
     ),
     ("MultiCorder", multicorder),
-    ("PlayLists", playlists),
+    ("PlayLists (com Mark In/Out do VT)", playlists),
     ("Automação (regras e executar agora)", automacao),
     ("Presets: salvar e abrir", presets),
     ("Externa (NDI/SDI)", externa),
@@ -1172,6 +1172,42 @@ fn playlists(s: &mut Soak) -> anyhow::Result<Option<String>> {
     wait(Duration::from_secs(5), "a PlayList acabar", || {
         e.playlist().current.is_none()
     })?;
+    // VT com Mark In/Out no automático: toca só o trecho marcado e segue.
+    let vt = s.id(VT)?;
+    let (mark_in, mark_out) = (Duration::from_millis(1000), Duration::from_millis(2200));
+    e.set_marks(vt, Some(mark_in), Some(mark_out))?;
+    e.set_playlist_items(vec![
+        PlaylistItem {
+            duration_secs: 0.0,
+            ..item(vt, TransitionKind::Cut)
+        },
+        item(a, TransitionKind::Cut),
+    ]);
+    e.playlist_start(0);
+    let result = (|| {
+        wait_program(e, vt, "PlayList pôr o VT marcado no ar")?;
+        let started = Instant::now();
+        while e.mixer_status().program == Some(vt) && started.elapsed() < Duration::from_secs(5) {
+            let pos = e
+                .inputs()
+                .into_iter()
+                .find(|i| i.id == vt)
+                .and_then(|i| i.position);
+            if pos.is_some_and(|p| p > mark_out + Duration::from_millis(300)) {
+                bail!("a PlayList passou do Mark Out: {pos:?}");
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        wait_program(e, a, "PlayList sair do VT no Mark Out")?;
+        let took = started.elapsed();
+        if took < Duration::from_millis(700) {
+            bail!("o VT marcado saiu cedo demais ({took:?})");
+        }
+        Ok(())
+    })();
+    e.playlist_stop();
+    e.set_marks(vt, None, None)?;
+    result?;
     // Lista com nome: criar, usar e apagar.
     let index = e.playlist_add(&format!("Intervalo {}", s.round));
     e.set_playlist_items(vec![PlaylistItem::new(a)]);

@@ -27,19 +27,37 @@ const LIST_H: f32 = 300.0;
 const ROW_H: f32 = 52.0;
 const THUMB: egui::Vec2 = egui::Vec2::new(64.0, 36.0);
 
-/// Tempo de um item como a engine calcula (para a barra de progresso).
+/// Tempo de um item como a engine calcula (para a barra de progresso): o
+/// definido no item ou, no automático, só o trecho do Mark In ao Mark Out.
 fn item_total(item: &PlaylistItem, info: Option<&InputInfo>) -> Duration {
     if item.duration_secs > 0.0 {
         return Duration::from_secs_f32(item.duration_secs);
     }
-    info.and_then(|i| i.duration)
+    info.and_then(InputInfo::play_length)
         .filter(|d| !d.is_zero())
         .unwrap_or(Duration::from_secs(10))
 }
 
-fn time_label(item: &PlaylistItem) -> String {
+/// O vídeo tem Mark In ou Mark Out.
+fn has_marks(info: Option<&InputInfo>) -> bool {
+    info.is_some_and(|i| i.mark_in.is_some() || i.mark_out.is_some())
+}
+
+fn short_time(d: Duration) -> String {
+    if d.as_secs() < 60 {
+        format!("{:.0} s", d.as_secs_f32())
+    } else {
+        format_hms(d)
+    }
+}
+
+fn time_label(item: &PlaylistItem, info: Option<&InputInfo>) -> String {
     if item.duration_secs > 0.0 {
         format!("{:.0} s", item.duration_secs)
+    } else if has_marks(info)
+        && let Some(len) = info.and_then(InputInfo::play_length)
+    {
+        format!("In/Out · {}", short_time(len))
     } else {
         "Auto".into()
     }
@@ -572,15 +590,19 @@ impl SintoniaApp {
         // Etiquetas: tempo, transição, do início.
         let y = rect.min.y + 36.0;
         let mut cx = x;
-        let time_tone = if item.duration_secs > 0.0 {
+        let time_tone = if item.duration_secs > 0.0 || has_marks(info.as_ref()) {
             color::info()
         } else {
             color::text_dim()
         };
-        cx = kit::paint_chip(&painter, pos2(cx, y), &time_label(item), time_tone)
-            .max
-            .x
-            + 6.0;
+        cx = kit::paint_chip(
+            &painter,
+            pos2(cx, y),
+            &time_label(item, info.as_ref()),
+            time_tone,
+        )
+        .max
+        .x + 6.0;
         cx = kit::paint_chip(
             &painter,
             pos2(cx, y),
@@ -590,7 +612,12 @@ impl SintoniaApp {
         .max
         .x + 6.0;
         if item.from_start && info.as_ref().is_some_and(|inf| inf.kind.has_timeline()) {
-            kit::paint_chip(&painter, pos2(cx, y), "do início", color::text_dim());
+            let start = if info.as_ref().is_some_and(|inf| inf.mark_in.is_some()) {
+                "do Mark In"
+            } else {
+                "do início"
+            };
+            kit::paint_chip(&painter, pos2(cx, y), start, color::text_dim());
         }
         // Tempo restante do item no ar.
         if current && let Some(r) = status.remaining {
@@ -647,7 +674,7 @@ impl SintoniaApp {
                 ui.add(egui::Label::new(RichText::new(title).color(color::text_dim())).truncate());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     checkbox(ui, &mut item.from_start, "Do início").on_hover_text(
-                        "Vídeo volta ao começo ao entrar (senão continua de onde parou)",
+                        "Vídeo volta ao começo (ou ao Mark In) ao entrar; senão continua de onde parou",
                     );
                     ui.add_space(10.0);
                     ui.add_enabled(
@@ -674,7 +701,10 @@ impl SintoniaApp {
                             .max_decimals(1)
                             .suffix(" s"),
                     )
-                    .on_hover_text("0 = a duração do vídeo (imagem, câmera ou título: 10 s)");
+                    .on_hover_text(
+                        "0 = a duração do vídeo, só do Mark In ao Mark Out se marcados \
+                         (imagem, câmera ou título: 10 s)",
+                    );
                     field_label(ui, "Tempo no ar");
                 });
             });

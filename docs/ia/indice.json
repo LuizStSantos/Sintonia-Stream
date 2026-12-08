@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 30672,
+   "bytes": 30864,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "309b82b53388b7ea7be5a83737181614ab1585432ed4451e4db27ff7a1cfe898",
+   "sha256": "3328791622d5d7fe4c1e2b28f46d8c05df0532e54c4453e1aaaeb1096c2f18c4",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -11274,10 +11274,10 @@
    ]
   },
   "crates/sintonia-engine/tests/multicorder_playlist.rs": {
-   "bytes": 9456,
+   "bytes": 11790,
    "linguagem": "Rust",
    "resumo": "MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência).",
-   "sha256": "fc06e86673ef1f7492d425e0920e51e143929ccc0e336ddd65684d1005c6ed8b",
+   "sha256": "e044a98864002de07a8d776891379d693e4be35a51abda0b4901ccb0234c2eae",
    "simbolos": [
     {
      "linha": 12,
@@ -11338,6 +11338,13 @@
     {
      "linha": 216,
      "nome": "several_named_playlists_pick_and_run",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 283,
+     "nome": "playlist_plays_only_the_marked_part_of_a_video",
      "publico": false,
      "teste": false,
      "tipo": "fn"
@@ -11473,10 +11480,10 @@
    ]
   },
   "crates/sintonia-engine/tests/soak.rs": {
-   "bytes": 79879,
+   "bytes": 81285,
    "linguagem": "Rust",
    "resumo": "Soak: liga quase tudo da engine e repete por vários minutos, procurando",
-   "sha256": "abf89a85270407620d50685715c636e4ae3b57926c78a2fbbd562964c1956a54",
+   "sha256": "235c63b797b6cd74c889c517a4831e1e4b96d9149ffceda4a95237e5451cbc30",
    "simbolos": [
     {
      "linha": 47,
@@ -11759,280 +11766,280 @@
      "tipo": "fn"
     },
     {
-     "linha": 1186,
+     "linha": 1222,
      "nome": "automacao",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1273,
+     "linha": 1309,
      "nome": "presets",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1298,
+     "linha": 1334,
      "nome": "externa",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1328,
+     "linha": 1364,
      "nome": "pacote_de_modelos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1348,
+     "linha": 1384,
      "nome": "configuracoes",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1382,
+     "linha": 1418,
      "nome": "navegador",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1501,
+     "linha": 1537,
      "nome": "camada_travada",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1502,
+     "linha": 1538,
      "nome": "CH",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1621,
+     "linha": 1657,
      "nome": "camera_formato",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1725,
+     "linha": 1761,
      "nome": "Stat",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1735,
+     "linha": 1771,
      "nome": "Stat",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1736,
+     "linha": 1772,
      "nome": "record",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1758,
+     "linha": 1794,
      "nome": "Health",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1763,
+     "linha": 1799,
      "nome": "Sample",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1773,
+     "linha": 1809,
      "nome": "Health",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1774,
+     "linha": 1810,
      "nome": "check",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1819,
+     "linha": 1855,
      "nome": "last_line",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1833,
+     "linha": 1869,
      "nome": "verdict",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1859,
+     "linha": 1895,
      "nome": "report",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1946,
+     "linha": 1982,
      "nome": "watchdog",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1975,
+     "linha": 2011,
      "nome": "MediaMtx",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1980,
+     "linha": 2016,
      "nome": "MtxPath",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1989,
+     "linha": 2025,
      "nome": "MediaMtx",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1990,
+     "linha": 2026,
      "nome": "from_env",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1999,
+     "linha": 2035,
      "nome": "api",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2022,
+     "linha": 2058,
      "nome": "online",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2056,
+     "linha": 2092,
      "nome": "kick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2070,
+     "linha": 2106,
      "nome": "env_num",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2077,
+     "linha": 2113,
      "nome": "wait",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2088,
+     "linha": 2124,
      "nome": "wait_program",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2095,
+     "linha": 2131,
      "nome": "wait_running",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2107,
+     "linha": 2143,
      "nome": "next_preset_event",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2118,
+     "linha": 2154,
      "nome": "is_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2122,
+     "linha": 2158,
      "nome": "file_size",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2126,
+     "linha": 2162,
      "nome": "files_in",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2142,
+     "linha": 2178,
      "nome": "clear_dir",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2159,
+     "linha": 2195,
      "nome": "proc_status",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2176,
+     "linha": 2212,
      "nome": "digitos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2182,
+     "linha": 2218,
      "nome": "memoria_mb",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2210,
+     "linha": 2246,
      "nome": "processos_do_navegador",
      "publico": false,
      "teste": false,
@@ -25972,10 +25979,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/panels/playlist.rs": {
-   "bytes": 29108,
+   "bytes": 30067,
    "linguagem": "Rust",
    "resumo": "Janela PlayList (engrenagem ao lado do botão), como no vMix: várias listas",
-   "sha256": "4d6b67a2a72e5e4735a0c04685f4efbcd0e87d9b255679d4de0063e35a855f3e",
+   "sha256": "d08df1588ac8cbb2e7430edd37e88374f722a055d00b39a97a07988c0947c4ce",
    "simbolos": [
     {
      "linha": 24,
@@ -26013,98 +26020,112 @@
      "tipo": "const"
     },
     {
-     "linha": 31,
+     "linha": 32,
      "nome": "item_total",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 40,
+     "linha": 42,
+     "nome": "has_marks",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 46,
+     "nome": "short_time",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 54,
      "nome": "time_label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 48,
+     "linha": 66,
      "nome": "transition_label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 60,
+     "linha": 78,
      "nome": "audio_only",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 64,
+     "linha": 82,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 65,
+     "linha": 83,
      "nome": "playlist_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 146,
+     "linha": 164,
      "nome": "playlist_lists_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 250,
+     "linha": 268,
      "nome": "playlist_status_card",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 346,
+     "linha": 364,
      "nome": "playlist_available",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 431,
+     "linha": 449,
      "nome": "playlist_items",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 491,
+     "linha": 509,
      "nome": "playlist_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 626,
+     "linha": 653,
      "nome": "playlist_item_editor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 685,
+     "linha": 715,
      "nome": "playlist_transport",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 718,
+     "linha": 748,
      "nome": "playlist_pick_valid",
      "publico": true,
      "teste": false,
@@ -26113,187 +26134,187 @@
    ],
    "textos": [
     {
-     "linha": 44,
+     "linha": 60,
+     "texto": "In/Out · {}"
+    },
+    {
+     "linha": 62,
      "texto": "Auto"
     },
     {
-     "linha": 50,
+     "linha": 68,
      "texto": "Cut"
     },
     {
-     "linha": 74,
+     "linha": 92,
      "texto": "PlayList"
     },
     {
-     "linha": 118,
+     "linha": 136,
      "texto": "Repetir"
     },
     {
-     "linha": 119,
+     "linha": 137,
      "texto": "Ao acabar, recomeça do primeiro item"
     },
     {
-     "linha": 123,
+     "linha": 141,
      "texto": "Limpar overlays ao iniciar"
     },
     {
-     "linha": 125,
+     "linha": 143,
      "texto": "Modo manual"
     },
     {
-     "linha": 126,
+     "linha": 144,
      "texto": "Não avança sozinha: espera o Próximo"
     },
     {
-     "linha": 130,
+     "linha": 148,
      "texto": "Começar do item escolhido"
     },
     {
-     "linha": 157,
+     "linha": 175,
      "texto": "nome da PlayList"
     },
     {
-     "linha": 174,
+     "linha": 192,
      "texto": "Cancelar"
     },
     {
-     "linha": 181,
+     "linha": 199,
      "texto": "Renomear: {e}"
     },
     {
-     "linha": 215,
+     "linha": 233,
      "texto": "Nova"
     },
     {
-     "linha": 216,
+     "linha": 234,
      "texto": "Cria uma PlayList vazia (depois dê o nome em Renomear)"
     },
     {
-     "linha": 223,
+     "linha": 241,
      "texto": "Renomear"
     },
     {
-     "linha": 226,
+     "linha": 244,
      "texto": "Duplicar"
     },
     {
-     "linha": 230,
+     "linha": 248,
      "texto": "Confirmar"
     },
     {
-     "linha": 232,
+     "linha": 250,
      "texto": "Excluir"
     },
     {
-     "linha": 235,
+     "linha": 253,
      "texto": "Exclui esta PlayList (clique de novo para confirmar)"
     },
     {
-     "linha": 279,
+     "linha": 297,
      "texto": "Item {} de {n} · {now}"
     },
     {
-     "linha": 291,
+     "linha": 309,
      "texto": "Parar"
     },
     {
-     "linha": 296,
+     "linha": 314,
      "texto": "Parar a PlayList que está tocando"
     },
     {
-     "linha": 303,
+     "linha": 321,
      "texto": "Tocando agora: {name}"
     },
     {
-     "linha": 322,
+     "linha": 340,
      "texto": "próximo: {next}"
     },
     {
-     "linha": 360,
+     "linha": 378,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 361,
+     "linha": 379,
      "texto": "Adicione entradas para montar a PlayList."
     },
     {
-     "linha": 421,
+     "linha": 439,
      "texto": "Pôr no fim da PlayList"
     },
     {
-     "linha": 443,
+     "linha": 461,
      "texto": "Tirar da lista"
     },
     {
-     "linha": 448,
+     "linha": 466,
      "texto": "Descer"
     },
     {
-     "linha": 454,
+     "linha": 472,
      "texto": "Subir"
     },
     {
-     "linha": 479,
+     "linha": 497,
      "texto": "A PlayList está vazia"
     },
     {
-     "linha": 480,
+     "linha": 498,
      "texto": "Clique no + de uma entrada à esquerda (ou dê duplo clique nela)."
     },
     {
-     "linha": 559,
+     "linha": 577,
      "texto": "entrada fechada"
     },
     {
-     "linha": 593,
+     "linha": 616,
+     "texto": "do Mark In"
+    },
+    {
+     "linha": 618,
      "texto": "do início"
     },
     {
-     "linha": 616,
+     "linha": 643,
      "texto": "Clique: ajustar · duplo clique: tocar a partir daqui"
     },
     {
-     "linha": 632,
+     "linha": 659,
      "texto": "Escolha um item da PlayList para ajustar o tempo e a transição."
     },
     {
-     "linha": 646,
+     "linha": 673,
      "texto": "Item {}"
     },
     {
-     "linha": 649,
+     "linha": 676,
      "texto": "Do início"
     },
     {
-     "linha": 650,
-     "texto": "Vídeo volta ao começo ao entrar (senão continua de onde parou)"
-    },
-    {
-     "linha": 658,
+     "linha": 685,
      "texto": " ms"
     },
     {
-     "linha": 668,
+     "linha": 695,
      "texto": "Transição"
     },
     {
-     "linha": 677,
-     "texto": "0 = a duração do vídeo (imagem, câmera ou título: 10 s)"
-    },
-    {
-     "linha": 678,
+     "linha": 708,
      "texto": "Tempo no ar"
     },
     {
-     "linha": 691,
+     "linha": 721,
      "texto": "Anterior"
     },
     {
-     "linha": 697,
+     "linha": 727,
      "texto": "Iniciar"
     },
     {
-     "linha": 711,
+     "linha": 741,
      "texto": "Próximo"
     }
    ]

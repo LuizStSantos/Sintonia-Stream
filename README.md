@@ -241,7 +241,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   na engrenagem, escolha a lista no alto e use **Nova**, **Renomear**, **Duplicar** e
   **Excluir**. Em cada lista: entradas disponíveis → lista (seta ou duplo clique), tempo
   no ar de cada item (0 = a duração do vídeo; imagem/câmera/título: 10 s), transição e
-  "do início"; **Repetir**, **Limpar overlays ao iniciar**, **Modo manual** e **Começar do
+  "do início". **Vídeo com Mark In/Out** toca na PlayList **só o trecho marcado**: entra
+  no Mark In, sai no Mark Out e passa para o próximo (a etiqueta do item mostra
+  "In/Out" e o tamanho do trecho); **Repetir**, **Limpar overlays ao iniciar**, **Modo manual** e **Começar do
   item escolhido**; Iniciar, Anterior, Próximo e Parar. Iniciar outra lista troca a que
   está tocando. O botão PlayList da barra de baixo inicia/para a lista escolhida e mostra
   o nome da que toca. O preset salva todas as listas, e a automação pode iniciar uma

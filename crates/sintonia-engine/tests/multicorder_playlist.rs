@@ -276,3 +276,58 @@ fn several_named_playlists_pick_and_run() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+/// Material com Mark In/Out na PlayList: toca só o trecho (do In ao Out) e
+/// o tempo "Auto" do item é o do trecho, não o do arquivo inteiro.
+#[test]
+fn playlist_plays_only_the_marked_part_of_a_video() -> anyhow::Result<()> {
+    let dir = temp_dir("lista-marcas");
+    std::fs::create_dir_all(&dir)?;
+    let clip = dir.join("materia.mkv");
+    sintonia_media::testing::write_test_clip(&clip, Duration::from_secs(8), 320, 180)?;
+    let engine = Engine::new(settings(&dir), None)?;
+    let vt = engine.add_file_input(&clip)?;
+    let b = generator(&engine, "B", false)?;
+    let info = |id| engine.inputs().into_iter().find(|i| i.id == id);
+    assert!(wait_until(Duration::from_secs(5), || info(vt)
+        .is_some_and(|i| i.duration.is_some())));
+    let (mark_in, mark_out) = (Duration::from_secs(3), Duration::from_millis(5500));
+    engine.set_marks(vt, Some(mark_in), Some(mark_out))?;
+    let cut = TransitionConfig::new(TransitionKind::Cut, 0);
+    let auto = |input| PlaylistItem {
+        input,
+        duration_secs: 0.0,
+        transition: cut,
+        from_start: true,
+    };
+    engine.set_playlist_items(vec![auto(vt), auto(b)]);
+    let start = Instant::now();
+    engine.playlist_start(0);
+    assert_eq!(engine.mixer_status().program, Some(vt));
+    // Começa no Mark In.
+    assert!(wait_until(Duration::from_secs(3), || info(vt)
+        .and_then(|i| i.position)
+        .is_some_and(
+            |p| p >= mark_in && p < mark_in + Duration::from_secs(1)
+        )));
+    // Enquanto o vídeo está no ar, nunca passa do Mark Out.
+    while engine.mixer_status().program == Some(vt) && start.elapsed() < Duration::from_secs(8) {
+        if let Some(p) = info(vt).and_then(|i| i.position) {
+            assert!(
+                p <= mark_out + Duration::from_millis(300),
+                "passou do Mark Out: {p:?}"
+            );
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    // Passa para o próximo depois do trecho (2,5 s), não do arquivo (8 s).
+    let took = start.elapsed();
+    assert_eq!(engine.mixer_status().program, Some(b));
+    assert!(
+        took >= Duration::from_secs(2) && took < Duration::from_millis(4500),
+        "o item durou {took:?}; o trecho marcado tem 2,5 s"
+    );
+    engine.playlist_stop();
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

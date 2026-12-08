@@ -1,0 +1,8 @@
+# Windows: runtime do C embutido no executável (/MT), sem depender do
+# VCRUNTIME140.dll ("Visual C++ Redistributable"), que nem todo Windows tem.
+# O libcef.dll e o wrapper C++ do CEF já são /MT.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

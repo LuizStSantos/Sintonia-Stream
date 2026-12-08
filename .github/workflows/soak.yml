@@ -6,6 +6,8 @@
 #   (entradas, cortes/transições, FTB, overlays, títulos, Mark In/Out, áudio,
 #   gravação, transmissão SRT, vertical, MultiCorder, PlayLists, automação,
 #   presets, Externa, Composer, configurações). Linux e Windows (macOS se pedir).
+#   As transmissões vão para um MediaMTX de verdade (scripts/soak/mediamtx.sh):
+#   RTMP, SRT e vertical juntos, retorno RTMP/RTSP e reconexão.
 # - Interface: o programa aberto numa tela virtual (Xvfb), operado pelo teclado
 #   (scripts/soak/interface.sh).
 #
@@ -38,6 +40,8 @@ env:
   RUST_TOOLCHAIN: "1.97.0"
   # GStreamer oficial usado no Windows e no macOS.
   GSTREAMER_VERSION: "1.28.9"
+  # Servidor das transmissões no soak (github.com/bluenviron/mediamtx).
+  MEDIAMTX_VERSION: "1.21.4"
   MINUTOS: ${{ inputs.minutos || '30' }}
 
 jobs:
@@ -85,7 +89,15 @@ jobs:
         env:
           SINTONIA_SOAK_MINUTOS: ${{ env.MINUTOS }}
           SINTONIA_SOAK_RELATORIO: ${{ github.workspace }}/soak-engine.md
-        run: cargo test -p sintonia-engine --release --locked --test soak -- --ignored --nocapture
+        run: |
+          # Servidor de verdade para as transmissões (RTMP, SRT) e os retornos.
+          # No mesmo passo do teste: fica no ar enquanto ele roda.
+          if ./scripts/soak/mediamtx.sh "$RUNNER_TEMP/mediamtx" "$MEDIAMTX_VERSION"; then
+            export SINTONIA_SOAK_MEDIAMTX=127.0.0.1
+          else
+            echo "::warning::o MediaMTX não subiu: a etapa de transmissão para ele fica de fora"
+          fi
+          cargo test -p sintonia-engine --release --locked --test soak -- --ignored --nocapture
       - name: Relatório
         if: always()
         shell: bash
@@ -99,7 +111,9 @@ jobs:
         if: always()
         with:
           name: soak-engine-${{ matrix.nome }}
-          path: soak-engine.md
+          path: |
+            soak-engine.md
+            ${{ runner.temp }}/mediamtx/mediamtx.log
           if-no-files-found: ignore
 
   interface:

@@ -844,7 +844,6 @@ impl SintoniaApp {
             self.input_props = if props_open {
                 None
             } else {
-                self.input_props_pos = Some(gear.left_bottom() + vec2(0.0, 6.0));
                 Some((info.id, info.title.clone()))
             };
         }

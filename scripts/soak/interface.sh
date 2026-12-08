@@ -24,7 +24,9 @@ TELA="${SINTONIA_SOAK_TELA:-:97}"
 # Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar;
 # "clique x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da janela 1600x900).
 # Composer: o botão fica em (1349,873); a tela do modelo "Terço inferior" vai
-# de (421,254) a (1024,593), com a régua de cima em y=244.
+# de (421,254) a (1024,593), com a régua de cima em y=244. Engrenagem do título
+# (entrada 4) em (963,722): na janela grande, aba Áudio em (337,290), Fechar em
+# (1285,765).
 PASSOS=(
   "key 1" "key space" "espera" "key 2" "key Return" "key 3" "key space"
   "key f" "espera" "key f" "key 1" "key p" "espera" "key p" "key 2"
@@ -33,6 +35,7 @@ PASSOS=(
   "arrasta 590 515 690 415" "arrasta 690 415 590 515"
   "arrasta 700 244 700 400" "arrasta 700 400 700 660"
   "arrasta 860 280 1000 350" "clique 1349 873"
+  "clique 963 722" "espera" "clique 337 290" "espera" "clique 1285 765"
 )
 
 [ -x "$BIN" ] || { echo "binário não encontrado: $BIN (rode cargo build --release)"; exit 2; }
@@ -53,6 +56,42 @@ gst-launch-1.0 -q -e videotestsrc num-buffers=300 pattern=ball \
   ! h264parse ! mp4mux ! filesink location="$SAIDA/midia/camera.mp4"
 gst-launch-1.0 -q videotestsrc num-buffers=1 pattern=snow \
   ! video/x-raw,width=400,height=400 ! pngenc ! filesink location="$SAIDA/midia/logo.png"
+
+# As 3 mídias e um título (modelo "Terço inferior" do Composer), pelo preset.
+cat > "$SAIDA/entradas.sintonia" <<EOF
+version = 1
+
+[[inputs]]
+title = "vt"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "$SAIDA/midia/vt.mp4"
+
+[[inputs]]
+title = "camera"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "$SAIDA/midia/camera.mp4"
+
+[[inputs]]
+title = "logo"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "$SAIDA/midia/logo.png"
+
+[[inputs]]
+title = "Terço inferior"
+volume = 1.0
+[inputs.source]
+tipo = "titulo"
+model = 1
+[inputs.source.texts]
+nome = "Soak da interface"
+cargo = "Sintonia Stream"
+EOF
 
 cat > "$SAIDA/configuracoes.toml" <<'EOF'
 [interface]
@@ -76,8 +115,7 @@ trap limpar EXIT
 sleep 2
 
 echo "== abrindo o Sintonia Stream"
-"$BIN" --settings "$SAIDA/configuracoes.toml" \
-  -i "$SAIDA/midia/vt.mp4" -i "$SAIDA/midia/camera.mp4" -i "$SAIDA/midia/logo.png" \
+"$BIN" --settings "$SAIDA/configuracoes.toml" --preset "$SAIDA/entradas.sintonia" \
   > "$SAIDA/programa.log" 2>&1 &
 APP=$!
 

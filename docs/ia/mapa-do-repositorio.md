@@ -14,14 +14,14 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1063 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1066 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
 - Rust: 119 arquivos
 - Markdown: 19 arquivos
 - TOML: 14 arquivos
-- Shell: 9 arquivos
+- Shell: 10 arquivos
 - Outro: 7 arquivos
 - YAML: 6 arquivos
 - Python: 3 arquivos
@@ -280,4 +280,5 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
 | `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
 | `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` |
+| `soak/mediamtx.sh` | Sobe um servidor MediaMTX local para o soak transmitir de verdade (RTMP, |  |
 | `verificar.sh` | Mesmas verificações do CI: formatação, lint, testes e mapa do repositório. |  |

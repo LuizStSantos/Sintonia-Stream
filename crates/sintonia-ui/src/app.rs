@@ -55,9 +55,8 @@ pub struct SintoniaApp {
     pub(crate) photo_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// Entradas com janela de monitor aberta.
     pub(crate) input_monitors: Vec<InputId>,
-    /// Propriedades da entrada abertas (id, nome em edição) e onde abrir a janela.
+    /// Propriedades da entrada abertas (id, nome em edição).
     pub(crate) input_props: Option<(InputId, String)>,
-    pub(crate) input_props_pos: Option<egui::Pos2>,
     /// Aba aberta na janela de propriedades da entrada.
     pub(crate) input_props_tab: crate::panels::input_look::PropsTab,
     /// Conta-gotas do chroma key ligado (clique na prévia pega a cor).
@@ -113,7 +112,6 @@ impl SintoniaApp {
             photo_rx: None,
             input_monitors: Vec::new(),
             input_props: None,
-            input_props_pos: None,
             input_props_tab: Default::default(),
             look_eyedropper: false,
             input_props_expanded: false,

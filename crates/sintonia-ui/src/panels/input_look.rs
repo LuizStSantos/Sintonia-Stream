@@ -14,7 +14,7 @@ use egui::{
 };
 use sintonia_engine::core::InputId;
 use sintonia_engine::core::look::{InputLook, KeyMode, KeySettings, Position};
-use sintonia_engine::core::state::InputInfo;
+use sintonia_engine::core::state::{InputInfo, InputKind};
 
 use crate::app::SintoniaApp;
 use crate::dialogs::secondary_button;
@@ -60,8 +60,10 @@ impl PropsTab {
         }
     }
 
-    const fn subtitle(self) -> &'static str {
+    const fn subtitle(self, title: bool) -> &'static str {
         match self {
+            Self::Geral if title => "Nome, categoria, textos",
+            Self::Audio if title => "Som que vai junto no ar",
             Self::Geral => "Nome, categoria, Mark In/Out",
             Self::Audio => "Volume, ganho, canais",
             Self::Cor => "Brilho, contraste, saturação",
@@ -72,8 +74,8 @@ impl PropsTab {
 }
 
 impl SintoniaApp {
-    /// Janela grande de propriedades de uma entrada com vídeo. Devolve `false`
-    /// quando o operador fechou.
+    /// Janela grande de propriedades de uma entrada (vídeo, som ou título).
+    /// Devolve `false` quando o operador fechou.
     pub(crate) fn input_settings_window(
         &mut self,
         ctx: &egui::Context,
@@ -82,7 +84,10 @@ impl SintoniaApp {
     ) -> bool {
         let id = info.id;
         let image = has_image(info);
-        if !image && self.input_props_tab.is_image() {
+        let title_input = info.kind == InputKind::Title;
+        // Título: cor, key e posição se ajustam no Composer; só Geral e Áudio.
+        let look_tabs = image && !title_input;
+        if !look_tabs && self.input_props_tab.is_image() {
             self.input_props_tab = PropsTab::Geral;
         }
         let mut open = true;
@@ -137,13 +142,13 @@ impl SintoniaApp {
                         .layout(Layout::top_down(Align::Min)),
                 );
                 column.set_clip_rect(rect.expand(2.0).intersect(ui.clip_rect()));
-                self.settings_side(&mut column, id, image);
+                self.settings_side(&mut column, id, look_tabs, title_input);
                 ui.separator();
                 let gaps = ui.spacing().item_spacing.x * 3.0 + 12.0;
                 let center_w = (ui.available_width() - PANEL_W - gaps).max(320.0);
                 ui.allocate_ui_with_layout(vec2(center_w, h), Layout::top_down(Align::Min), |ui| {
                     if image {
-                        self.look_stage(ui, id, vec2(center_w, h));
+                        self.look_stage(ui, id, vec2(center_w, h), title_input);
                     } else {
                         audio_stage(ui, info, vec2(center_w, h));
                     }
@@ -163,9 +168,12 @@ impl SintoniaApp {
 
     /// Coluna da esquerda: as abas e, embaixo, Copiar de / Restaurar tudo /
     /// Expandir.
-    fn settings_side(&mut self, ui: &mut Ui, id: InputId, image: bool) {
+    fn settings_side(&mut self, ui: &mut Ui, id: InputId, look_tabs: bool, title_input: bool) {
         ui.add_space(2.0);
-        for tab in PropsTab::ALL.into_iter().filter(|t| image || !t.is_image()) {
+        for tab in PropsTab::ALL
+            .into_iter()
+            .filter(|t| look_tabs || !t.is_image())
+        {
             let selected = self.input_props_tab == tab;
             let (rect, response) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
@@ -203,7 +211,7 @@ impl SintoniaApp {
                 &painter,
                 pos2(rect.min.x + 14.0, rect.min.y + 35.0),
                 Align2::LEFT_CENTER,
-                tab.subtitle(),
+                tab.subtitle(title_input),
                 egui::FontId::proportional(11.0),
                 color::text_faint(),
                 rect.width() - 20.0,
@@ -226,7 +234,7 @@ impl SintoniaApp {
             if ui.add(egui::Button::new(expand).min_size(full)).clicked() {
                 self.input_props_expanded = !self.input_props_expanded;
             }
-            if !image {
+            if !look_tabs {
                 return;
             }
             let Ok(before) = self.engine.input_look(id) else {
@@ -277,7 +285,7 @@ impl SintoniaApp {
 
     /// Centro: a prévia grande. Conta-gotas (Chroma key) e arrastar/zoom
     /// (Posição) acontecem aqui.
-    fn look_stage(&mut self, ui: &mut Ui, id: InputId, size: egui::Vec2) {
+    fn look_stage(&mut self, ui: &mut Ui, id: InputId, size: egui::Vec2, title_input: bool) {
         let Ok(before) = self.engine.input_look(id) else {
             return;
         };
@@ -369,6 +377,10 @@ impl SintoniaApp {
                 let _ = response.on_hover_cursor(egui::CursorIcon::Grab);
                 "Arraste a imagem para mover · roda do mouse: zoom · duplo clique: volta ao centro."
             }
+            _ if title_input => {
+                "Prévia ao vivo do título. O xadrez é o que fica transparente (no \
+                 overlay, aparece o que está embaixo). Posição e cores: no Composer."
+            }
             _ => "A prévia já mostra os ajustes. O xadrez é o que ficou transparente.",
         };
         ui.add_space(6.0);
@@ -382,6 +394,7 @@ impl SintoniaApp {
         let id = info.id;
         let tab = self.input_props_tab;
         let footer = 46.0;
+        let mut open_other = false;
         egui::ScrollArea::vertical()
             .id_salt(("controles-entrada", id.raw()))
             .max_height(h - footer)
@@ -395,8 +408,7 @@ impl SintoniaApp {
                 );
                 ui.add_space(2.0);
                 if tab == PropsTab::Geral {
-                    let mut open_editor = false;
-                    self.general_tab(ui, info, name, &mut open_editor);
+                    open_other = self.general_tab(ui, info, name);
                 } else if tab == PropsTab::Audio {
                     self.audio_tab(ui, info);
                 } else {
@@ -413,7 +425,7 @@ impl SintoniaApp {
                     self.store_look(id, before, look);
                 }
             });
-        let mut close = false;
+        let mut close = open_other;
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             if tab.is_image()
@@ -782,7 +794,6 @@ fn paint_placement(painter: &egui::Painter, img: Rect, p: &Position) {
 
 /// Entrada com imagem (arquivo de vídeo/foto, câmera, Blackmagic, NDI…)?
 pub(crate) fn has_image(info: &InputInfo) -> bool {
-    use sintonia_engine::core::state::InputKind;
     info.has_video
         || matches!(
             info.kind,

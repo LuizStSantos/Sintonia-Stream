@@ -5,7 +5,7 @@ use sintonia_engine::core::InputId;
 use sintonia_engine::core::state::{InputInfo, InputKind};
 
 use crate::app::SintoniaApp;
-use crate::dialogs::{field_label, secondary_button};
+use crate::dialogs::field_label;
 use crate::theme::{self, color};
 use crate::widgets::{checkbox, labeled_button, paint_frame, radio_value, timeline_bar};
 
@@ -84,6 +84,19 @@ impl SintoniaApp {
             }
         };
         ui.label(RichText::new(hint).color(color::text_dim()).size(11.5));
+        if let Som::De(from) = chosen
+            && let Some(n) = self
+                .snapshot
+                .inputs
+                .iter()
+                .find(|i| i.id == from)
+                .map(|i| i.number)
+        {
+            ui.add_space(4.0);
+            if ui.button(format!("Abrir a entrada {n}")).clicked() {
+                self.props_switch = Some(from);
+            }
+        }
     }
 
     /// "1, 3 e 4": números das entradas, para textos.
@@ -266,84 +279,54 @@ impl SintoniaApp {
         let Some(info) = self.snapshot.inputs.iter().find(|i| i.id == id).cloned() else {
             return;
         };
-        if info.kind != InputKind::Title {
-            // A janela grande (Geral, Áudio, Cor, Chroma key, Posição).
-            if self.input_settings_window(ctx, &info, &mut name) {
-                self.input_props = Some((id, name));
-            } else {
-                self.look_eyedropper = false;
-            }
-            // "Abrir a entrada N" (a que dá o som desta): troca de janela.
-            if let Some(next) = self.props_switch.take()
-                && let Some(other) = self.snapshot.inputs.iter().find(|i| i.id == next)
-            {
-                self.input_props = Some((next, other.title.clone()));
-                self.input_props_tab = crate::panels::input_look::PropsTab::Audio;
-                self.look_eyedropper = false;
-            }
-            return;
-        }
-        let mut open = true;
-        let mut close = false;
-        let mut open_editor = false;
-        let pos = self
-            .input_props_pos
-            .unwrap_or_else(|| ctx.content_rect().center());
-        egui::Window::new(
-            RichText::new(format!("Propriedades da entrada {}", info.number))
-                .font(theme::titulo(15.0))
-                .color(color::text()),
-        )
-        .id(egui::Id::unique(("propriedades-entrada", id.raw())))
-        .default_pos(pos)
-        .collapsible(false)
-        .resizable(false)
-        .fixed_size([300.0, 0.0])
-        .open(&mut open)
-        .show(ctx, |ui| {
-            if self.locked {
-                ui.disable();
-            }
-            ui.spacing_mut().item_spacing.y = 6.0;
-            self.general_tab(ui, &info, &mut name, &mut open_editor);
-            ui.add_space(6.0);
-            self.title_audio(ui, &info);
-            ui.add_space(8.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if secondary_button(ui, "Fechar").clicked() {
-                    close = true;
-                }
-            });
-        });
-        if open_editor {
-            self.open_title_editor(id);
-            close = true;
-        }
-        if open && !close {
+        // A janela grande (Geral, Áudio e, com imagem, Cor, Chroma key e
+        // Posição) para todas: vídeo, câmera, som e título.
+        if self.input_settings_window(ctx, &info, &mut name) {
             self.input_props = Some((id, name));
         } else {
             self.look_eyedropper = false;
         }
+        // "Abrir a entrada N" (a que dá o som desta): troca de janela.
+        if let Some(next) = self.props_switch.take()
+            && let Some(other) = self.snapshot.inputs.iter().find(|i| i.id == next)
+        {
+            self.input_props = Some((next, other.title.clone()));
+            self.input_props_tab = crate::panels::input_look::PropsTab::Audio;
+            self.look_eyedropper = false;
+        }
     }
 
-    /// Aba Geral: nome, categoria, loop e Mark In/Out.
+    /// Aba Geral: nome, categoria, loop e Mark In/Out (título: Editor de
+    /// título e o modelo no Composer). Devolve `true` para fechar a janela
+    /// (abriu outra no lugar).
     pub(crate) fn general_tab(
         &mut self,
         ui: &mut egui::Ui,
         info: &InputInfo,
         name: &mut String,
-        open_editor: &mut bool,
-    ) {
+    ) -> bool {
         let id = info.id;
-        if info.kind == InputKind::Title
-            && ui
-                .add(
-                    egui::Button::new("Editor de título…")
-                        .min_size(vec2(ui.available_width(), 28.0)),
-                )
+        let mut close = false;
+        if info.kind == InputKind::Title {
+            let full = vec2(ui.available_width(), 28.0);
+            if ui
+                .add(egui::Button::new("Editor de título…").min_size(full))
+                .on_hover_text("Os textos do título e as fontes de dados.")
                 .clicked()
-        {
-            *open_editor = true;
+            {
+                self.open_title_editor(id);
+                close = true;
+            }
+            if ui
+                .add(egui::Button::new("Abrir o modelo no Composer").min_size(full))
+                .on_hover_text("Posição, cores, camadas e animação do modelo deste título.")
+                .clicked()
+            {
+                let model = self.engine.title_fields(id).map(|f| f.model_id);
+                self.open_composer(model);
+                close = true;
+            }
+            ui.add_space(4.0);
         }
         field_label(ui, "Nome");
         let edit = ui.add(
@@ -362,6 +345,7 @@ impl SintoniaApp {
             }
             self.marks_editor(ui, info);
         }
+        close
     }
 
     /// Aba Áudio: medidor, mudo, volume, ganho, canais (clonar esquerdo ou
@@ -369,6 +353,10 @@ impl SintoniaApp {
     /// outra entrada.
     pub(crate) fn audio_tab(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
         let id = info.id;
+        if info.kind == InputKind::Title {
+            self.title_audio(ui, info);
+            return;
+        }
         let video_like = info.has_video
             || matches!(
                 info.kind,

@@ -29,6 +29,11 @@ ou threads, ou se uma entrada sumir:
   transmissão SRT, vertical, MultiCorder, PlayLists, automação, presets, Externa,
   Composer, configurações), em Linux e Windows (macOS opcional). Local:
   `SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture`.
+- **Saídas no MediaMTX** — o workflow sobe um MediaMTX (`scripts/soak/mediamtx.sh`,
+  versão em `MEDIAMTX_VERSION`) e a etapa de transmissão manda RTMP, SRT e vertical
+  juntos, confere no servidor (API) que chegam vídeo e som, lê de volta pelas entradas
+  RTMP e RTSP e derruba o RTMP para ver a reconexão. Local: rode o script e depois o
+  soak com `SINTONIA_SOAK_MEDIAMTX=127.0.0.1`; sem essa variável a etapa fica de fora.
 - **Interface** — `scripts/soak/interface.sh [minutos]` abre o programa numa tela
   virtual (Xvfb) e opera pelo teclado; guarda telas, log e memória.
 

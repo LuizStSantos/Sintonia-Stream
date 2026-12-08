@@ -95,7 +95,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   janela grande como a do Composer (**Expandir a janela** ocupa a tela toda), com abas
   **Geral**, **Áudio**, **Cor**, **Chroma key** e **Posição** e prévia ao vivo sobre um
   xadrez (o xadrez é o que ficou transparente). Entrada só de som (microfone, música)
-  tem só Geral e Áudio, com o medidor grande no centro:
+  tem só Geral e Áudio, com o medidor grande no centro. **Título** (modelo do Composer)
+  usa a mesma janela, com a prévia ao vivo do título: **Geral** traz o **Editor de
+  título…** e **Abrir o modelo no Composer** (posição e cores do título se ajustam lá);
+  **Áudio** é o *Som desta entrada* (abaixo, em Títulos):
   - **Geral**: nome, categoria, loop e **Mark In / Mark Out** — **Ver entrada** para no
     começo do trecho e **Ver saída** toca os 3 s antes do fim, para conferir os pontos;
     mostra onde entra, onde sai e o tamanho do trecho.
@@ -151,7 +154,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Esticar**, forma (retângulo, arredondado, elipse) e **borda** com cor (branca, 1%
   da altura, já vem ligada). Cor, chroma key e recorte da entrada valem ali também. O
   modelo vira uma entrada de Título como os outros (Preview, Output, overlay).
-  **Som do título** (engrenagem do título → *Som desta entrada*): **Sem som**, **Das
+  **Som do título** (engrenagem do título → aba **Áudio**): **Sem som**, **Das
   entradas do modelo** (o som das câmeras/VTs das camadas Entrada vai junto quando o
   título está no ar — inclusive como overlay) ou **uma entrada de som** (um microfone,
   por exemplo). Cada som continua no seu canal do mixer, com volume e mudo próprios.
@@ -311,11 +314,14 @@ cargo run -- --preset "Culto de domingo.sintonia"               # abre já com u
 ./scripts/build-windows.sh                                       # .zip portátil do Windows a partir do Linux
 SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture  # soak da engine
 ./scripts/soak/interface.sh 5                                    # soak da tela (Xvfb)
+./scripts/soak/mediamtx.sh /tmp/mediamtx                         # servidor MediaMTX para o soak transmitir
 ```
 
 **Soak**: o workflow *Soak* roda todo domingo (e sob demanda) o programa ligado
 usando tudo ao mesmo tempo por 30 min, em Linux e Windows, e reprova se algo travar,
-falhar ou vazar memória. Todo recurso novo ganha uma etapa nele (ver `CONTRIBUTING.md`).
+falhar ou vazar memória. As transmissões vão para um servidor **MediaMTX** de verdade
+(RTMP, SRT e vertical juntos, retorno pelas entradas RTMP e RTSP e reconexão quando o
+servidor derruba). Todo recurso novo ganha uma etapa nele (ver `CONTRIBUTING.md`).
 
 macOS e Windows: veja `CONTRIBUTING.md` (scripts de instalação do GStreamer oficial).
 Opções de linha de comando: `sintonia-stream --help`. Logs detalhados: `--log debug`

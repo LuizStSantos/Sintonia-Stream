@@ -42,7 +42,9 @@ ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atuali
 - `./scripts/verificar.sh` — o mesmo que o CI (mapa, fmt, clippy `-D warnings`, testes). Rode antes de entregar.
 - `SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- --ignored --nocapture`
   — soak da engine (tudo em rodadas); `scripts/soak/interface.sh 5` — soak da tela no Xvfb.
-  O workflow **Soak** roda os dois todo domingo e sob demanda.
+  Transmissões de verdade: `scripts/soak/mediamtx.sh` sobe um MediaMTX e
+  `SINTONIA_SOAK_MEDIAMTX=127.0.0.1` liga a etapa dele. O workflow **Soak** roda tudo todo
+  domingo e sob demanda.
 - `./scripts/build-windows.sh` — `.zip` portátil do Windows a partir do Linux.
 - `./scripts/ci/instalar-gstreamer-linux.sh` — dependências no Ubuntu/Debian.
 

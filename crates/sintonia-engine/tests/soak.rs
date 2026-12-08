@@ -39,7 +39,7 @@ use sintonia_core::overlay::{Animation, LayerKind, OverlayLayer, OverlayModel, V
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
-use sintonia_core::vertical::VerticalModel;
+use sintonia_core::vertical::{StreamFormat, VerticalModel};
 use sintonia_core::{InputId, TransitionConfig, TransitionKind, VideoFormat};
 use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent};
 use sintonia_media::testing;
@@ -51,8 +51,16 @@ const VT: &str = "VT Abertura";
 const LOGO: &str = "Logo";
 const LETTERING: &str = "Lettering";
 const SRT: &str = "Retorno SRT";
+const RETORNO_RTMP: &str = "Retorno RTMP (MediaMTX)";
+const RETORNO_RTSP: &str = "Retorno RTSP (MediaMTX)";
 /// Chave de mentira: não pode aparecer em nada que a interface mostra.
 const STREAM_KEY: &str = "chave-secreta-do-soak-8231";
+/// Destinos 2, 3 e 4 (índices 1–3) no MediaMTX: RTMP, SRT e RTMP vertical.
+/// No RTMP a chave vira o fim do caminho; no SRT, o `streamid`.
+const MTX_RTMP_KEY: &str = "chave-rtmp-soak-4471";
+const MTX_SRT_KEY: &str = "chave-srt-soak-9012";
+const MTX_VERTICAL_KEY: &str = "chave-vertical-soak-3307";
+const MTX_DESTINOS: [usize; 3] = [1, 2, 3];
 
 type Etapa = fn(&mut Soak) -> anyhow::Result<Option<String>>;
 
@@ -85,6 +93,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     (
         "Transmissão SRT (chave escondida) + entrada SRT",
         transmissao_srt,
+    ),
+    (
+        "MediaMTX: RTMP, SRT e vertical juntos, retorno RTMP/RTSP e reconexão",
+        transmissao_mediamtx,
     ),
     (
         "Saída vertical 9:16 (3 modelos + gravação vertical)",
@@ -183,6 +195,8 @@ struct Soak {
     /// Entradas que ficam abertas o tempo todo (pelo título).
     base: Vec<&'static str>,
     srt: Option<String>,
+    /// Servidor de verdade para as transmissões (ver [`MediaMtx`]).
+    mediamtx: Option<MediaMtx>,
     last_frames: u64,
 }
 
@@ -220,6 +234,45 @@ impl Soak {
         d.stream_key = STREAM_KEY.into();
         d.auto_reconnect = true;
         d.encoder.video_bitrate_kbps = 600;
+        let mediamtx = MediaMtx::from_env();
+        if let Some(mtx) = &mediamtx {
+            for (i, name, protocol, url, key, format) in [
+                (
+                    1,
+                    "MediaMTX RTMP",
+                    StreamProtocol::Rtmp,
+                    format!("rtmp://{}:1935/sintonia", mtx.host),
+                    MTX_RTMP_KEY.to_owned(),
+                    StreamFormat::Horizontal,
+                ),
+                (
+                    2,
+                    "MediaMTX SRT",
+                    StreamProtocol::Srt,
+                    format!("srt://{}:8890", mtx.host),
+                    format!("publish:sintonia/{MTX_SRT_KEY}"),
+                    StreamFormat::Horizontal,
+                ),
+                (
+                    3,
+                    "MediaMTX vertical",
+                    StreamProtocol::Rtmp,
+                    format!("rtmp://{}:1935/sintonia", mtx.host),
+                    MTX_VERTICAL_KEY.to_owned(),
+                    StreamFormat::Vertical,
+                ),
+            ] {
+                let d = &mut s.stream.destinations[i];
+                d.enabled = true;
+                d.name = name.into();
+                d.protocol = protocol;
+                d.url = url;
+                d.stream_key = key;
+                d.format = format;
+                d.auto_reconnect = true;
+                d.encoder.video_bitrate_kbps = 500;
+            }
+        }
         let engine = Engine::new(s, None)?;
 
         let gen_ = |title: &str, video: bool, tone: bool| {
@@ -266,6 +319,7 @@ impl Soak {
             image,
             base,
             srt,
+            mediamtx,
             last_frames: 0,
         };
         soak.wait_media_ready(Duration::from_secs(30))?;
@@ -791,6 +845,156 @@ fn transmissao_srt(s: &mut Soak) -> anyhow::Result<Option<String>> {
     wait(Duration::from_secs(10), "a transmissão parar", || {
         !e.stream_infos()[0].state.is_active()
     })?;
+    Ok(None)
+}
+
+/// Transmite de verdade para o MediaMTX: RTMP, SRT e RTMP vertical (9:16)
+/// juntos; confere no servidor que chegam vídeo e som e que os dados
+/// continuam chegando; lê de volta pelo Sintonia (entradas RTMP e RTSP); o
+/// servidor derruba o RTMP e o destino tem de voltar sozinho (reconexão).
+fn transmissao_mediamtx(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let Some(mtx) = &s.mediamtx else {
+        return Ok(Some(
+            "sem MediaMTX (defina SINTONIA_SOAK_MEDIAMTX; o workflow Soak sobe um com \
+             scripts/soak/mediamtx.sh)"
+                .into(),
+        ));
+    };
+    let e = &s.engine;
+    let rtmp_path = format!("sintonia/{MTX_RTMP_KEY}");
+    let srt_path = format!("sintonia/{MTX_SRT_KEY}");
+    let vertical_path = format!("sintonia/{MTX_VERTICAL_KEY}");
+    let paths = [
+        (rtmp_path.as_str(), "o RTMP"),
+        (srt_path.as_str(), "o SRT"),
+        (vertical_path.as_str(), "o RTMP vertical"),
+    ];
+    let mut started = Ok(());
+    for i in MTX_DESTINOS {
+        if let Err(err) = e.start_stream_destination(i) {
+            started = Err(anyhow::anyhow!("destino {}: {err}", i + 1));
+            break;
+        }
+    }
+    let result = started.and_then(|()| {
+        for i in MTX_DESTINOS {
+            wait_running(
+                || e.stream_infos()[i].state.clone(),
+                &format!("o destino {} entrar", i + 1),
+            )?;
+        }
+        // O servidor recebe os três, cada um com vídeo e som.
+        for (path, what) in paths {
+            wait(
+                Duration::from_secs(20),
+                &format!("o MediaMTX receber {what} (vídeo e som)"),
+                || {
+                    mtx.online(path)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|p| p.tracks >= 2 && p.bytes > 0)
+                },
+            )?;
+        }
+        // E os dados continuam chegando.
+        for (path, what) in paths {
+            let before = mtx.online(path)?.map_or(0, |p| p.bytes);
+            wait(
+                Duration::from_secs(10),
+                &format!("mais dados d{what} no MediaMTX"),
+                || {
+                    mtx.online(path)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|p| p.bytes > before + 5_000)
+                },
+            )?;
+        }
+        // Lê de volta pelo Sintonia: entrada RTMP e entrada RTSP.
+        let open = |url: String, title: &str| {
+            e.add_capture_input(&CaptureRequest {
+                video: Some(VideoChoice::Url(url)),
+                audio: AudioChoice::Embedded,
+                title: Some(title.into()),
+            })
+        };
+        let back_rtmp = open(
+            format!("rtmp://{}:1935/{rtmp_path}", mtx.host),
+            RETORNO_RTMP,
+        )?;
+        let back_rtsp = match open(format!("rtsp://{}:8554/{srt_path}", mtx.host), RETORNO_RTSP) {
+            Ok(id) => id,
+            Err(err) => {
+                e.remove_input(back_rtmp);
+                return Err(err.into());
+            }
+        };
+        let back = wait(
+            Duration::from_secs(25),
+            "os retornos RTMP e RTSP tocarem",
+            || {
+                let inputs = e.inputs();
+                [back_rtmp, back_rtsp].iter().all(|id| {
+                    inputs
+                        .iter()
+                        .any(|i| i.id == *id && i.has_video && i.state == PlaybackState::Playing)
+                })
+            },
+        );
+        e.remove_input(back_rtmp);
+        e.remove_input(back_rtsp);
+        back?;
+        // A chave nunca aparece no que a interface mostra.
+        for (i, info) in e.stream_infos().iter().enumerate() {
+            let shown = format!("{} {:?}", info.detail, info.note);
+            for key in [MTX_RTMP_KEY, MTX_SRT_KEY, MTX_VERTICAL_KEY] {
+                if shown.contains(key) {
+                    bail!("a chave do destino {} apareceu na tela: {shown}", i + 1);
+                }
+            }
+        }
+        // Reconexão: o servidor derruba o RTMP e o destino volta sozinho.
+        let first = mtx
+            .online(&rtmp_path)?
+            .context("o RTMP sumiu do MediaMTX antes da reconexão")?;
+        mtx.kick(&first)?;
+        wait(
+            Duration::from_secs(45),
+            "o destino RTMP reconectar sozinho depois que o servidor derrubou",
+            || {
+                mtx.online(&rtmp_path)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|p| p.source_id != first.source_id && p.tracks >= 2)
+            },
+        )?;
+        wait(
+            Duration::from_secs(15),
+            "o destino RTMP voltar ao ar",
+            || matches!(e.stream_infos()[1].state, OutputState::Running { .. }),
+        )?;
+        Ok(())
+    });
+    for i in MTX_DESTINOS {
+        e.stop_stream_destination(i);
+    }
+    // O destino vertical liga a saída vertical; volta como estava.
+    let vertical_off = e.set_vertical_enabled(false);
+    result?;
+    vertical_off?;
+    wait(Duration::from_secs(10), "as transmissões pararem", || {
+        let infos = e.stream_infos();
+        MTX_DESTINOS.iter().all(|i| !infos[*i].state.is_active())
+    })?;
+    wait(
+        Duration::from_secs(15),
+        "o MediaMTX ver o fim das transmissões",
+        || {
+            paths
+                .iter()
+                .all(|(path, _)| mtx.online(path).is_ok_and(|p| p.is_none()))
+        },
+    )?;
     Ok(None)
 }
 
@@ -1328,6 +1532,107 @@ fn watchdog(current: Arc<Mutex<(String, Instant)>>, limit: Duration, report: Opt
 }
 
 // ------------------------------------------------------------------ ajudas
+
+// ------------------------------------------------------------------ MediaMTX
+
+/// Servidor MediaMTX para transmitir de verdade e ler de volta. Endereço em
+/// `SINTONIA_SOAK_MEDIAMTX` (ex.: `127.0.0.1`); o workflow Soak sobe um com
+/// `scripts/soak/mediamtx.sh`. Portas padrão do MediaMTX: RTMP 1935, RTSP
+/// 8554, SRT 8890 e a API (ligada com `MTX_API=yes`) 9997.
+struct MediaMtx {
+    host: String,
+}
+
+/// Um caminho no ar no MediaMTX.
+struct MtxPath {
+    /// Quem publica: tipo ("rtmpConn", "srtConn"...) e id (para derrubar).
+    source_type: String,
+    source_id: String,
+    /// Faixas (vídeo, som) e bytes recebidos.
+    tracks: usize,
+    bytes: u64,
+}
+
+impl MediaMtx {
+    fn from_env() -> Option<Self> {
+        let host = std::env::var("SINTONIA_SOAK_MEDIAMTX").ok()?;
+        let host = host.trim();
+        (!host.is_empty()).then(|| Self {
+            host: host.to_owned(),
+        })
+    }
+
+    /// Pedido à API (HTTP/1.0, sem biblioteca): (código, corpo).
+    fn api(&self, method: &str, path: &str) -> anyhow::Result<(u16, String)> {
+        use std::io::{Read, Write};
+        let mut conn = std::net::TcpStream::connect((self.host.as_str(), 9997))
+            .with_context(|| format!("API do MediaMTX em {}:9997", self.host))?;
+        conn.set_read_timeout(Some(Duration::from_secs(5)))?;
+        conn.set_write_timeout(Some(Duration::from_secs(5)))?;
+        write!(
+            conn,
+            "{method} /v3/{path} HTTP/1.0\r\nHost: {}\r\nContent-Length: 0\r\n\r\n",
+            self.host
+        )?;
+        let mut raw = String::new();
+        conn.read_to_string(&mut raw)?;
+        let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((raw.as_str(), ""));
+        let status = head
+            .split_whitespace()
+            .nth(1)
+            .and_then(|code| code.parse().ok())
+            .unwrap_or(0);
+        Ok((status, body.to_owned()))
+    }
+
+    /// O caminho, se alguém está publicando nele agora.
+    fn online(&self, name: &str) -> anyhow::Result<Option<MtxPath>> {
+        let (status, body) = self.api("GET", &format!("paths/get/{name}"))?;
+        if status == 404 {
+            return Ok(None);
+        }
+        if status != 200 {
+            bail!("API do MediaMTX respondeu {status}: {body}");
+        }
+        let v: serde_json::Value = serde_json::from_str(&body)
+            .with_context(|| format!("resposta da API do MediaMTX: {body}"))?;
+        // "online" nas versões novas; "ready" nas antigas.
+        let on = v["online"]
+            .as_bool()
+            .or_else(|| v["ready"].as_bool())
+            .unwrap_or(false);
+        if !on {
+            return Ok(None);
+        }
+        let text = |x: &serde_json::Value| x.as_str().unwrap_or_default().to_owned();
+        Ok(Some(MtxPath {
+            source_type: text(&v["source"]["type"]),
+            source_id: text(&v["source"]["id"]),
+            tracks: v["tracks2"]
+                .as_array()
+                .or_else(|| v["tracks"].as_array())
+                .map_or(0, Vec::len),
+            bytes: v["inboundBytes"]
+                .as_u64()
+                .or_else(|| v["bytesReceived"].as_u64())
+                .unwrap_or(0),
+        }))
+    }
+
+    /// Derruba quem está publicando no caminho (como uma queda de rede).
+    fn kick(&self, path: &MtxPath) -> anyhow::Result<()> {
+        let kind = match path.source_type.as_str() {
+            "rtmpConn" => "rtmpconns",
+            "srtConn" => "srtconns",
+            other => bail!("não sei derrubar uma conexão \"{other}\" no MediaMTX"),
+        };
+        let (status, body) = self.api("POST", &format!("{kind}/kick/{}", path.source_id))?;
+        if status != 200 {
+            bail!("MediaMTX não derrubou a conexão ({status}): {body}");
+        }
+        Ok(())
+    }
+}
 
 fn env_num(name: &str, default: f64) -> f64 {
     std::env::var(name)

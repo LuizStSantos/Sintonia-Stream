@@ -2997,6 +2997,7 @@ dependencies = [
  "fs4",
  "image",
  "parking_lot 0.13.0",
+ "serde_json",
  "sintonia-core",
  "sintonia-media",
  "sintonia-mixer",

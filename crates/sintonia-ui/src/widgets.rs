@@ -543,7 +543,7 @@ pub(crate) fn paint_frame(
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, color::video_black());
     let tex = texture?;
-    let [w, h] = tex.size();
+    let [w, h] = tex.resolution();
     let target = fit_aspect(rect, w as f32 / h.max(1) as f32);
     painter.image(
         tex.id(),

@@ -38,7 +38,7 @@ gst-video = { package = "gstreamer-video", version = "0.25", features = ["v1_20"
 gst-audio = { package = "gstreamer-audio", version = "0.25", features = ["v1_20"] }
 
 # Interface
-eframe = { version = "0.37", default-features = false, features = [
+eframe = { version = "0.38", default-features = false, features = [
     # Ctrl+C / Ctrl+V / Ctrl+X nos campos de texto (área de transferência do sistema).
     "clipboard",
     "default_fonts",
@@ -46,9 +46,9 @@ eframe = { version = "0.37", default-features = false, features = [
     "wayland",
     "x11",
 ] }
-egui = "0.37"
+egui = "0.38"
 rfd = "0.18"
-pollster = "0.4"
+pollster = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 
@@ -57,7 +57,7 @@ ab_glyph = "0.2"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 csv = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
-quick-xml = "0.41"
+quick-xml = "0.42"
 ureq = "3"
 
 # API de controle remoto (HTTP/WebSocket e TCP no formato do vMix)

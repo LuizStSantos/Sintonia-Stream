@@ -4,7 +4,7 @@
 miniaturas), ser rápida e igual nos três sistemas, e ter a cara dos outros
 produtos Sintonia.
 
-**Decisão.** `eframe/egui 0.37` (renderer glow), layout de switcher (Preview |
+**Decisão.** `eframe/egui` (0.38 hoje, começou na 0.37; renderer glow), layout de switcher (Preview |
 transições | Output, entradas embaixo) e o tema do Sintonia: paleta do site
 (escuro/claro), fontes Space Grotesk + IBM Plex embutidas, ícone oficial e
 ícones vetoriais desenhados (sem depender de fontes de emoji).

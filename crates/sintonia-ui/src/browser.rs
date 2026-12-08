@@ -194,7 +194,7 @@ impl SintoniaApp {
         let pagina = match (estado.largura, estado.altura, textura) {
             (l, a, _) if l > 0 && a > 0 => vec2(l as f32, a as f32),
             (_, _, Some(t)) => {
-                let [l, a] = t.size();
+                let [l, a] = t.resolution();
                 vec2(l as f32, a as f32)
             }
             _ => vec2(16.0, 9.0),

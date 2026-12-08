@@ -4,7 +4,6 @@
 //! colunas e [`MAX_VALUE_CHARS`] caracteres por valor. Endereços com chave na
 //! URL nunca vão para o log nem para a mensagem de erro.
 
-use std::borrow::Cow;
 use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
@@ -270,7 +269,7 @@ pub fn parse_rss(text: &str) -> Result<Records, String> {
             .map_err(|_| "o feed não é um XML válido".to_owned())?;
         match event {
             Event::Start(e) => {
-                let name = String::from_utf8_lossy(e.local_name().as_ref()).into_owned();
+                let name = e.local_name().as_ref().to_owned();
                 if current.is_none() && (name == "item" || name == "entry") {
                     current = Some(Vec::new());
                     depth_in_item = 0;
@@ -286,7 +285,7 @@ pub fn parse_rss(text: &str) -> Result<Records, String> {
                 // Atom: <link href="..."/>
                 if let Some(item) = current.as_mut()
                     && depth_in_item == 0
-                    && e.local_name().as_ref() == b"link"
+                    && e.local_name().as_ref() == "link"
                     && let Ok(Some(href)) = e.try_get_attribute("href")
                     && let Ok(v) = href.normalized_value(quick_xml::XmlVersion::Implicit1_0)
                     && !item.iter().any(|(k, _)| k == "link")
@@ -296,21 +295,21 @@ pub fn parse_rss(text: &str) -> Result<Records, String> {
             }
             Event::Text(t) => {
                 if field.is_some() && depth_in_item == 1 {
-                    value.push_str(&t.decode().unwrap_or(Cow::Borrowed("")));
+                    value.push_str(&t.xml10_content());
                 }
             }
             Event::CData(t) => {
                 if field.is_some() && depth_in_item == 1 {
-                    value.push_str(&t.decode().unwrap_or(Cow::Borrowed("")));
+                    value.push_str(&t.xml10_content());
                 }
             }
             Event::GeneralRef(r) => {
                 if field.is_some() && depth_in_item == 1 {
                     if let Ok(Some(c)) = r.resolve_char_ref() {
                         value.push(c);
-                    } else if let Ok(name) = r.decode() {
+                    } else {
                         value.push_str(
-                            quick_xml::escape::resolve_predefined_entity(&name).unwrap_or(""),
+                            quick_xml::escape::resolve_predefined_entity(r.as_ref()).unwrap_or(""),
                         );
                     }
                 }

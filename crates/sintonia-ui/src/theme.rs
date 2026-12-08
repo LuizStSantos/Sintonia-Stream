@@ -321,7 +321,7 @@ pub fn aplicar(ctx: &egui::Context, claro: bool) {
     v.extreme_bg_color = p.bg;
     v.text_edit_bg_color = Some(if claro { p.panel } else { p.bg });
     v.faint_bg_color = p.panel_2;
-    v.code_bg_color = p.panel_2;
+    v.code.bg_color = p.panel_2;
     v.hyperlink_color = p.azul;
     v.warn_fg_color = p.ambar;
     v.error_fg_color = p.vermelho;

@@ -95,42 +95,42 @@
    "bytes": 2838,
    "linguagem": "YAML",
    "resumo": "Integração contínua do Sintonia Stream.",
-   "sha256": "339b68499df05e4a42921f95d31f523cfbb3eef4929c7f973c7582c9eae569f8",
+   "sha256": "e804f5e19afd78ae7eee4eb8a94865b21cc4516767afcb82aba4ba5747644d6d",
    "simbolos": []
   },
   ".github/workflows/navegador.yml": {
    "bytes": 4438,
    "linguagem": "YAML",
    "resumo": "Compila o auxiliar da entrada Navegador (apps/sintonia-navegador: o Chromium",
-   "sha256": "6816199451141fff1665bbe7d1e4fdac3f5825810ccbab597630e9f8bc1dd587",
+   "sha256": "ecdc1336bd81e84a6eae244650f5cff45423df9c9aa3566889b7f4713c1445e2",
    "simbolos": []
   },
   ".github/workflows/pr-titulo.yml": {
    "bytes": 481,
    "linguagem": "YAML",
    "resumo": "O título do PR vira a mensagem do squash-merge, e o CHANGELOG é gerado a",
-   "sha256": "b704b1f938078c8c7d845cecb5e5d4d91f0a3ca7b3d46423fa5c6401da4333eb",
+   "sha256": "81ae41b5b11ae20fa44e4aea45d5606b0f7d8dff2a4e6e68cd644e230c8e4499",
    "simbolos": []
   },
   ".github/workflows/release.yml": {
    "bytes": 9734,
    "linguagem": "YAML",
    "resumo": "Compila e publica o Sintonia Stream para Windows, macOS e Linux.",
-   "sha256": "c16906a6191efb967b4cf2ab1509ceb9f7e7533770f1d2952231592e8d47ed12",
+   "sha256": "54d205851b33c1b468c693f1879e1239f0061bf448ba4b5f3fff60675ea5b6b1",
    "simbolos": []
   },
   ".github/workflows/soak.yml": {
    "bytes": 6904,
    "linguagem": "YAML",
    "resumo": "Soak: deixa o Sintonia Stream rodando bastante tempo, usando tudo, para achar",
-   "sha256": "46695b8553fa27553a5cb9c7790cb96fbbdde240953330b26f95cea31d85e8dd",
+   "sha256": "f68caf4eceefc54c6c50533e729288a6e1af3bf000da6b11906cd18288d57ea0",
    "simbolos": []
   },
   ".github/workflows/version.yml": {
    "bytes": 2531,
    "linguagem": "YAML",
    "resumo": "Versionamento: sobe a versão (SemVer), gera o CHANGELOG a partir dos",
-   "sha256": "0e1599f59a3f842263feea7a7c3d6412d41480b0f3a17037878aca6245a88621",
+   "sha256": "25d95adceed78add5090858e176d797634950163c05fba3807c56cf7f09e1aed",
    "simbolos": []
   },
   ".gitignore": {
@@ -151,7 +151,7 @@
    "bytes": 4939,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream — guia para a IA",
-   "sha256": "8b809bef46f112ee10c73edce586abbc08bae9641fb6af09db80c5f4aff3c890",
+   "sha256": "865862cf98a34fb8bdbcda0a45944198bd8bb2444fd4e41f4f58313de8d8e9dd",
    "simbolos": []
   },
   "CONTRIBUTING.md": {
@@ -162,10 +162,10 @@
    "simbolos": []
   },
   "Cargo.toml": {
-   "bytes": 3708,
+   "bytes": 3706,
    "linguagem": "TOML",
    "resumo": "O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com",
-   "sha256": "a7a3d52d478ec603a02b05bc8c231e4429711c374d16c41a8b6a6e222029850d",
+   "sha256": "2192447146f34356bd6b6654843c53184223e5974ca7dee178c4991c854e4b29",
    "simbolos": []
   },
   "README.md": {
@@ -16532,195 +16532,195 @@
    ]
   },
   "crates/sintonia-overlay/src/data.rs": {
-   "bytes": 22727,
+   "bytes": 22609,
    "linguagem": "Rust",
    "resumo": "Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON.",
-   "sha256": "899545e69d37a1f2dabbf41dd529fe11399e4e2b7a714bf431bf9cdf64a82f20",
+   "sha256": "829cc21427ed7a9fdf014fd0a9e353bca11a5a6fb5267967c8931e048dcad138",
    "simbolos": [
     {
-     "linha": 20,
+     "linha": 19,
      "nome": "MAX_BYTES",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 21,
+     "linha": 20,
      "nome": "TIMEOUT",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 24,
+     "linha": 23,
      "nome": "fetch",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 51,
+     "linha": 50,
      "nome": "read_address",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 69,
+     "linha": 68,
      "nome": "http_get",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 96,
+     "linha": 95,
      "nome": "google_sheets_csv_url",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 124,
+     "linha": 123,
      "nome": "clip",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 135,
+     "linha": 134,
      "nome": "finish",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 167,
+     "linha": 166,
      "nome": "google_sheets_gviz_url",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 175,
+     "linha": 174,
      "nome": "column_letter",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 189,
+     "linha": 188,
      "nome": "looks_like_data",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 206,
+     "linha": 205,
      "nome": "parse_csv",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 212,
+     "linha": 211,
      "nome": "parse_csv_with",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 257,
+     "linha": 256,
      "nome": "parse_rss",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 372,
+     "linha": 371,
      "nome": "strip_html",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 398,
+     "linha": 397,
      "nome": "parse_json",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 451,
+     "linha": 450,
      "nome": "flatten",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 467,
+     "linha": 466,
      "nome": "scalar_text",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 478,
+     "linha": 477,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 482,
+     "linha": 481,
      "nome": "csv_with_semicolon_and_bom",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 491,
+     "linha": 490,
      "nome": "csv_rejects_html_page",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 497,
+     "linha": 496,
      "nome": "csv_limits_and_duplicate_columns",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 509,
+     "linha": 508,
      "nome": "sheet_without_header_row_gets_letter_columns",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 537,
+     "linha": 536,
      "nome": "google_sheets_link_becomes_csv_export",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 556,
+     "linha": 555,
      "nome": "rss_and_atom",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 578,
+     "linha": 577,
      "nome": "json_pointer_and_flatten",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 593,
+     "linha": 592,
      "nome": "local_csv_file",
      "publico": false,
      "teste": true,
@@ -18674,10 +18674,10 @@
    ]
   },
   "crates/sintonia-ui/src/browser.rs": {
-   "bytes": 21972,
+   "bytes": 21978,
    "linguagem": "Rust",
    "resumo": "Janela \"Interagir\" da entrada Navegador: barra de endereço, voltar,",
-   "sha256": "132001c7685b596acddc99816ab8d503691228a3a7d0eca32a8ec1c11da73059",
+   "sha256": "8513f1d1e53482d20a26755210f217d5ca51d735d19264de859cac7e7424c3e2",
    "simbolos": [
     {
      "linha": 23,
@@ -21893,10 +21893,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/kit.rs": {
-   "bytes": 7975,
+   "bytes": 7981,
    "linguagem": "Rust",
    "resumo": "Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de",
-   "sha256": "ffb9e73ca4ea57b803f3c6a9d8849344dd9f8b143ff152a5cc17885eca22164b",
+   "sha256": "126af59c5e1341ff5568e991ca3194547fb81b414ecf1172c019fc6ff0345118",
    "simbolos": [
     {
      "linha": 14,
@@ -27626,7 +27626,7 @@
    "bytes": 13360,
    "linguagem": "Rust",
    "resumo": "Identidade visual do Sintonia aplicada ao Sintonia Stream.",
-   "sha256": "3a1a6c2bf9a3dc78be41d6b4ffff8f4d1704acf2f9ca67f5076f6f339d3182cd",
+   "sha256": "6d589abcb14e9b1173869f8a00b1d5671906a93c53b208b393027d388f8de0df",
    "simbolos": [
     {
      "linha": 25,
@@ -28118,10 +28118,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/widgets.rs": {
-   "bytes": 25086,
+   "bytes": 25092,
    "linguagem": "Rust",
    "resumo": "Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia.",
-   "sha256": "9cdc54a292914ff29a324ee08908caea489b7a14821d3a789184733b95ee79b8",
+   "sha256": "b97b6b55461205a1c1b4e6a0c461eea75eea314ecb5d3f32529a12aff225f920",
    "simbolos": [
     {
      "linha": 16,
@@ -28375,10 +28375,10 @@
    "simbolos": []
   },
   "docs/adr/0003-interface-egui.md": {
-   "bytes": 813,
+   "bytes": 837,
    "linguagem": "Markdown",
    "resumo": "0003 — Interface em egui com a identidade do Sintonia",
-   "sha256": "711dce76c49f6ebb120ad1dbba8d9f4f863427d3d89b2a4942cea43cf5d3464c",
+   "sha256": "dd246e34be292d95246028779b4a90d690264bdba97203862ee632e1a5139614",
    "simbolos": []
   },
   "docs/adr/0004-api-controle-remoto.md": {

@@ -122,7 +122,7 @@ pub(crate) fn video_thumb(
     painter.rect_filled(rect, radius, color::video_black());
     match texture {
         Some(tex) => {
-            let [w, h] = tex.size();
+            let [w, h] = tex.resolution();
             let aspect = w as f32 / h.max(1) as f32;
             let size = if rect.width() / rect.height() > aspect {
                 vec2(rect.height() * aspect, rect.height())

@@ -1,7 +1,7 @@
 # Sintonia Stream — guia para a IA
 
 Switcher de vídeo ao vivo multiplataforma (Windows, macOS, Linux) em **Rust +
-GStreamer**, interface **eframe/egui 0.37** no layout clássico de produção
+GStreamer**, interface **eframe/egui 0.38** no layout clássico de produção
 (estilo vMix) com a **identidade visual do Sintonia** (a mesma do Sintonia
 Teleprompter). Público: operadores de produção/transmissão no Brasil — **toda
 a interface, mensagens e documentação em português do Brasil**.

@@ -52,7 +52,7 @@ jobs:
       publicar: ${{ steps.v.outputs.publicar }}
       sha: ${{ steps.v.outputs.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
@@ -97,7 +97,7 @@ jobs:
     env:
       GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.versao.outputs.sha }}
       - uses: dtolnay/rust-toolchain@master
@@ -109,7 +109,7 @@ jobs:
           key: release-${{ matrix.nome }}
       - name: Cache do instalador do GStreamer
         if: runner.os != 'Linux'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../gst-cache
           key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
@@ -117,7 +117,7 @@ jobs:
       # Pasta navegador/ pronta (auxiliar + Chromium), do workflow Navegador.
       - name: Navegador embutido
         if: runner.os != 'macOS'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: navegador-${{ runner.os }}
           path: dist/navegador
@@ -185,7 +185,7 @@ jobs:
           cp -R dist/navegador dist/sintonia-stream/navegador
           tar -C dist -czf sintonia-stream-linux-x64.tar.gz sintonia-stream
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sintonia-stream-${{ runner.os }}
           path: |
@@ -200,11 +200,11 @@ jobs:
     needs: [versao, build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.versao.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: pacotes
           # Só os pacotes (as pastas navegador-* já estão dentro deles).

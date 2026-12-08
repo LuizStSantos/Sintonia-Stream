@@ -65,7 +65,7 @@ jobs:
     env:
       GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -75,7 +75,7 @@ jobs:
 
       - name: Cache do instalador do GStreamer
         if: runner.os != 'Linux'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../gst-cache
           key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
@@ -96,7 +96,7 @@ jobs:
       - name: Navegador embutido (do workflow Navegador)
         if: runner.os != 'macOS'
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: navegador-${{ runner.os }}
           path: ${{ runner.temp }}/navegador
@@ -131,7 +131,7 @@ jobs:
           else
             echo "# ${{ matrix.nome }}: o soak não gerou relatório (veja o log)" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: soak-engine-${{ matrix.nome }}
@@ -145,7 +145,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -163,7 +163,7 @@ jobs:
       - name: Relatório
         if: always()
         run: cat soak-interface/relatorio.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: soak-interface

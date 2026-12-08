@@ -83,7 +83,7 @@ jobs:
           V="$(grep -A1 '^name = "cef-dll-sys"' apps/sintonia-navegador/Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
           echo "versao=$V" >> "$GITHUB_OUTPUT"
       - name: Cache do CEF
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../cef
           key: cef-${{ runner.os }}-${{ steps.cef.outputs.versao }}

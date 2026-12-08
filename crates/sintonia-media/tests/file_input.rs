@@ -214,8 +214,21 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
     let mut real = 0usize;
     let mut next = Duration::from_millis(500);
     while start.elapsed() < Duration::from_millis(3000) {
-        real += handle.audio.lock().pull(&mut buf);
-        thread::sleep(Duration::from_millis(33));
+        // Leva tudo o que já chegou, um bloco de cada vez, sem esvaziar o
+        // buffer (puxar a menos faz ele escorvar de novo). Assim a conta não
+        // depende de quantas voltas o laço dá: no Mac do CI, um sleep de
+        // 33 ms às vezes dura bem mais.
+        {
+            let mut ring = handle.audio.lock();
+            while ring.available_frames() >= 1600 {
+                let got = ring.pull(&mut buf);
+                if got == 0 {
+                    break; // ainda escorvando
+                }
+                real += got;
+            }
+        }
+        thread::sleep(Duration::from_millis(20));
         if start.elapsed() >= next {
             windows.push(real);
             real = 0;

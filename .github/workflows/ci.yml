@@ -90,5 +90,6 @@ jobs:
 
       - name: Build
         run: cargo build --workspace --all-targets --locked
+      # --no-fail-fast: uma falha não esconde as dos outros binários de teste.
       - name: Testes
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast

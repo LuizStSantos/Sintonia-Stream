@@ -67,6 +67,8 @@ pub struct Estado {
     pub entradas: Vec<EntradaEstado>,
     /// Camadas 1–4: entrada no Output e entrada só no Preview.
     pub overlays: [(Option<usize>, Option<usize>); OVERLAY_CHANNELS],
+    /// Camadas travadas nas Configurações (os comandos de overlay recusam).
+    pub travadas: [bool; OVERLAY_CHANNELS],
     /// Botões de transição 1–4.
     pub transicoes: [(TransitionKind, u32); 4],
     pub gravando: bool,
@@ -99,6 +101,7 @@ impl Estado {
         for (slot, layer) in overlays.iter_mut().zip(mixer.overlays.iter()) {
             *slot = (layer.input.and_then(numero), layer.preview.and_then(numero));
         }
+        let travadas = mixer.overlays.map(|o| o.locked);
         let entradas = snap
             .inputs
             .iter()
@@ -166,6 +169,7 @@ impl Estado {
             fade_to_black: mixer.ftb_active,
             entradas,
             overlays,
+            travadas,
             transicoes,
             gravando: engine.is_recording(),
             transmitindo: engine.is_streaming(),
@@ -221,7 +225,12 @@ impl Estado {
             .iter()
             .enumerate()
             .map(|(i, (no_ar, preview))| {
-                json!({"camada": i + 1, "entrada": no_ar, "preview": preview})
+                json!({
+                    "camada": i + 1,
+                    "entrada": no_ar,
+                    "preview": preview,
+                    "travada": self.travadas[i],
+                })
             })
             .collect();
         let transicoes: Vec<Value> = self

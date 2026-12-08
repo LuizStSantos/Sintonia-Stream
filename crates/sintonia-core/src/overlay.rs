@@ -721,6 +721,11 @@ pub struct OverlayChannelConfig {
     pub effect_ms: u32,
     /// Tempo no ar antes de sair sozinha (s; 0 = até tirar).
     pub duration_secs: u32,
+    /// Travada (Configurações → Camadas de overlay): o operador, na tela ou pela API, não
+    /// põe nem tira nada nela, nem mexe nos textos do título que está nela;
+    /// só a automação (põe e tira) e a PlayList (tira ao começar). O "Tirar
+    /// todas" do operador passa por cima dela.
+    pub locked: bool,
 }
 
 impl Default for OverlayChannelConfig {
@@ -729,6 +734,7 @@ impl Default for OverlayChannelConfig {
             effect: crate::TransitionKind::Fade,
             effect_ms: 500,
             duration_secs: 0,
+            locked: false,
         }
     }
 }

@@ -50,6 +50,11 @@ impl SintoniaApp {
         let mut open = true;
         let mut close = false;
         let title = self.input_title(editor.id).unwrap_or_default();
+        // Título numa camada travada: só a automação muda os textos.
+        let locked_layer =
+            self.snapshot.mixer.overlays.iter().position(|o| {
+                o.locked && (o.input == Some(editor.id) || o.preview == Some(editor.id))
+            });
         egui::Window::new(
             RichText::new(format!("Editor de título — {title}"))
                 .font(theme::titulo(16.0))
@@ -124,11 +129,27 @@ impl SintoniaApp {
                 });
             });
             ui.add_space(8.0);
+            if let Some(ch) = locked_layer {
+                ui.label(
+                    RichText::new(format!(
+                        "Na camada {}, que está travada: só a automação muda os textos \
+                         (destrave em Configurações → Camadas de overlay).",
+                        ch + 1
+                    ))
+                    .color(color::warning()),
+                );
+                ui.add_space(6.0);
+            }
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     vec2(FIELDS_W, 360.0),
                     Layout::top_down(Align::Min),
-                    |ui| self.editor_fields(ui, editor.id, &fields, &mut typed_now),
+                    |ui| {
+                        if locked_layer.is_some() {
+                            ui.disable();
+                        }
+                        self.editor_fields(ui, editor.id, &fields, &mut typed_now);
+                    },
                 );
                 ui.add_space(12.0);
                 ui.allocate_ui_with_layout(
@@ -150,15 +171,22 @@ impl SintoniaApp {
                     if secondary_button(ui, "Fechar").clicked() {
                         close = true;
                     }
-                    if !editor.live && primary_button(ui, "Aplicar").clicked() {
-                        self.engine.set_title_text(editor.id, typed_now.clone());
+                    if !editor.live
+                        && locked_layer.is_none()
+                        && primary_button(ui, "Aplicar").clicked()
+                        && let Err(e) = self.engine.set_title_text(editor.id, typed_now.clone())
+                    {
+                        self.toasts.error(format!("Título: {e}"));
                     }
                 });
             });
         });
         let changed = editor.typed.as_ref() != Some(&typed_now);
-        if changed && editor.live {
-            self.engine.set_title_text(editor.id, typed_now.clone());
+        if changed
+            && editor.live
+            && let Err(e) = self.engine.set_title_text(editor.id, typed_now.clone())
+        {
+            self.toasts.error(format!("Título: {e}"));
         }
         editor.typed = Some(typed_now);
         if open && !close {
@@ -268,15 +296,17 @@ impl SintoniaApp {
                         ui.selectable_value(&mut column, c.clone(), c);
                     }
                 });
-            if column != b.column {
-                self.engine.set_title_binding(
+            if column != b.column
+                && let Err(e) = self.engine.set_title_binding(
                     id,
                     field,
                     Some(FieldBinding {
                         source: b.source,
                         column,
                     }),
-                );
+                )
+            {
+                self.toasts.error(format!("Título: {e}"));
             }
         }
         let mut source = binding.map(|b| b.source);
@@ -308,7 +338,9 @@ impl SintoniaApp {
                     .unwrap_or_else(|| field.to_owned());
                 FieldBinding { source: s, column }
             });
-            self.engine.set_title_binding(id, field, new);
+            if let Err(e) = self.engine.set_title_binding(id, field, new) {
+                self.toasts.error(format!("Título: {e}"));
+            }
         }
         if sources.is_empty() && binding.is_none() {
             ui.label(

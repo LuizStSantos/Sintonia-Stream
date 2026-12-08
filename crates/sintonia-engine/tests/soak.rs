@@ -117,6 +117,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Câmera: sinal recebido, tamanho, fps e formato (troca com a entrada aberta)",
         camera_formato,
     ),
+    (
+        "Overlay: camada travada (só a automação e a PlayList mexem)",
+        camada_travada,
+    ),
 ];
 
 #[test]
@@ -409,7 +413,7 @@ fn abrir_e_fechar(s: &mut Soak) -> anyhow::Result<Option<String>> {
         })
     })?;
     for id in [clip, image, bars] {
-        e.remove_input(id);
+        e.remove_input(id)?;
     }
     let after = e.inputs().len();
     if after != before {
@@ -467,7 +471,7 @@ fn overlays(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
     let (logo, title) = (s.id(LOGO)?, s.id(LETTERING)?);
     for ch in 0..4 {
-        e.overlay_toggle_input(ch, if ch % 2 == 0 { title } else { logo });
+        e.overlay_toggle_input(ch, if ch % 2 == 0 { title } else { logo })?;
     }
     wait(Duration::from_secs(8), "as 4 camadas entrarem", || {
         e.mixer_status()
@@ -475,17 +479,17 @@ fn overlays(s: &mut Soak) -> anyhow::Result<Option<String>> {
             .iter()
             .all(|o| o.input.is_some() && o.level >= 0.99)
     })?;
-    e.overlay_out(1);
+    e.overlay_out(1)?;
     e.overlay_out_all();
     wait(Duration::from_secs(8), "as camadas saírem", || {
         e.mixer_status().overlays.iter().all(|o| o.input.is_none())
     })?;
     // Só no Preview: entra na próxima transição.
-    e.overlay_preview_toggle(0, logo);
+    e.overlay_preview_toggle(0, logo)?;
     if e.mixer_status().overlays[0].preview != Some(logo) {
         bail!("overlay só no Preview não ficou marcado");
     }
-    e.overlay_preview_toggle(0, logo);
+    e.overlay_preview_toggle(0, logo)?;
     if e.mixer_status().overlays[0].preview.is_some() {
         bail!("overlay só no Preview não desmarcou");
     }
@@ -500,7 +504,7 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let text = format!("Rodada {}", s.round);
     let mut typed = BTreeMap::new();
     typed.insert(field.clone(), text.clone());
-    e.set_title_text(title, typed);
+    e.set_title_text(title, typed)?;
     wait(Duration::from_secs(5), "o texto do título mudar", || {
         e.title_fields(title)
             .is_some_and(|f| f.values.get(&field) == Some(&text))
@@ -606,7 +610,7 @@ fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
         wait_program(e, cam, "a câmera voltar ao ar")
     })();
     let _ = e.set_muted(mic, false);
-    e.remove_input(title);
+    e.remove_input(title)?;
     let mut overlays = e.overlay_settings();
     overlays.models.retain(|m| m.id != model_id);
     e.save_overlay_settings(overlays)?;
@@ -942,7 +946,7 @@ fn transmissao_mediamtx(s: &mut Soak) -> anyhow::Result<Option<String>> {
         let back_rtsp = match open(format!("rtsp://{}:8554/{srt_path}", mtx.host), RETORNO_RTSP) {
             Ok(id) => id,
             Err(err) => {
-                e.remove_input(back_rtmp);
+                let _ = e.remove_input(back_rtmp);
                 return Err(err.into());
             }
         };
@@ -978,8 +982,8 @@ fn transmissao_mediamtx(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 situacao(back_rtsp)
             )
         });
-        e.remove_input(back_rtmp);
-        e.remove_input(back_rtsp);
+        e.remove_input(back_rtmp)?;
+        e.remove_input(back_rtsp)?;
         back?;
         // A chave nunca aparece no que a interface mostra.
         for (i, info) in e.stream_infos().iter().enumerate() {
@@ -1409,7 +1413,7 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
             titulo("pronto")
         })
     })();
-    e.remove_input(id);
+    e.remove_input(id)?;
     result?;
     if e.browser_state(id).is_some() {
         bail!("a entrada Navegador continuou aberta depois de removida");
@@ -1418,6 +1422,126 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
     if after != before {
         bail!("eram {before} entradas e ficaram {after}");
     }
+    Ok(None)
+}
+
+/// Camada de overlay travada: o operador (tela e API) não põe, não tira, não
+/// muda o título nem fecha a entrada que está nela; "Tirar todas" passa por
+/// cima. A automação põe e tira; a PlayList (tirar overlays ao começar) tira.
+fn camada_travada(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    const CH: usize = 3;
+    let e = &s.engine;
+    let (logo, title, vt) = (s.id(LOGO)?, s.id(LETTERING)?, s.id(VT)?);
+    let layer = || e.mixer_status().overlays[CH];
+    e.overlay_out_all();
+    wait(Duration::from_secs(5), "a camada 4 esvaziar", || {
+        layer().input.is_none()
+    })?;
+    e.update_settings(|c| c.overlays.channels[CH].locked = true)?;
+    let saved = e.automation();
+    let rule = |id, action| AutomationRule {
+        id,
+        name: format!("Trava {id}"),
+        enabled: true,
+        trigger: Trigger::TransmissaoComecou,
+        steps: vec![Step {
+            delay_secs: 0.0,
+            action,
+        }],
+    };
+    e.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![
+            rule(
+                1,
+                Action::OverlayLigar {
+                    channel: 4,
+                    input: LETTERING.into(),
+                },
+            ),
+            rule(2, Action::OverlayDesligar { channel: 4 }),
+        ],
+    })?;
+    let result = (|| {
+        if !layer().locked || !e.overlay_locked(CH) {
+            bail!("a camada 4 não aparece travada");
+        }
+        if e.overlay_toggle_input(CH, logo).is_ok()
+            || e.overlay_preview_toggle(CH, logo).is_ok()
+            || e.overlay_in(CH, logo).is_ok()
+        {
+            bail!("o operador conseguiu pôr algo na camada travada");
+        }
+        thread::sleep(Duration::from_millis(200));
+        if layer().input.is_some() || layer().preview.is_some() {
+            bail!("a camada travada recebeu algo do operador");
+        }
+        // A automação põe.
+        e.run_rule_now(1)?;
+        wait(
+            Duration::from_secs(5),
+            "a automação pôr o título",
+            || layer().input == Some(title) && !layer().leaving,
+        )?;
+        // O operador não tira, nem pelo "Tirar todas".
+        if e.overlay_out(CH).is_ok() {
+            bail!("o operador conseguiu tirar a camada travada");
+        }
+        e.overlay_out_all();
+        thread::sleep(Duration::from_millis(300));
+        if layer().input != Some(title) || layer().leaving {
+            bail!("\"Tirar todas\" tirou a camada travada");
+        }
+        // O título nela também fica travado e a entrada não fecha.
+        if e.input_locked_layer(title) != Some(CH) {
+            bail!("o título não aparece na camada travada");
+        }
+        if e.set_title_text(title, BTreeMap::new()).is_ok() {
+            bail!("mudou o texto do título da camada travada");
+        }
+        if e.remove_input(title).is_ok() {
+            bail!("fechou a entrada que estava na camada travada");
+        }
+        // A automação tira.
+        e.run_rule_now(2)?;
+        wait(
+            Duration::from_secs(5),
+            "a automação tirar o título",
+            || layer().input.is_none(),
+        )?;
+        // A PlayList que tira os overlays ao começar também tira a travada.
+        e.run_rule_now(1)?;
+        wait(Duration::from_secs(5), "a automação pôr de novo", || {
+            layer().input == Some(title) && !layer().leaving
+        })?;
+        e.playlist_select(0);
+        e.set_playlist_options(PlaylistOptions {
+            clear_overlays: true,
+            ..PlaylistOptions::default()
+        });
+        e.set_playlist_items(vec![PlaylistItem::new(vt)]);
+        e.playlist_start(0);
+        let cleared = wait(
+            Duration::from_secs(5),
+            "a PlayList tirar a camada travada",
+            || layer().input.is_none(),
+        );
+        e.playlist_stop();
+        e.set_playlist_options(PlaylistOptions::default());
+        cleared
+    })();
+    e.set_automation(saved)?;
+    e.update_settings(|c| c.overlays.channels[CH].locked = false)?;
+    result?;
+    // Destravada: o operador volta a mexer.
+    e.overlay_toggle_input(CH, logo)?;
+    wait(Duration::from_secs(5), "o operador pôr o logo", || {
+        layer().input == Some(logo)
+    })?;
+    e.overlay_out(CH)?;
+    wait(Duration::from_secs(5), "o operador tirar o logo", || {
+        layer().input.is_none()
+    })?;
     Ok(None)
 }
 
@@ -1520,7 +1644,7 @@ fn camera_formato(s: &mut Soak) -> anyhow::Result<Option<String>> {
             },
         )
     })();
-    e.remove_input(id);
+    e.remove_input(id)?;
     result?;
     Ok(None)
 }

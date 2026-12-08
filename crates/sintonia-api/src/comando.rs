@@ -526,16 +526,17 @@ impl Comando {
                 };
                 engine.set_preview(Some(inputs[i].id));
             }
-            Self::OverlayEntra { camada, entrada } => {
-                engine.overlay_in(camada - 1, entrada.achar(engine)?);
-            }
-            Self::OverlaySai { camada } => engine.overlay_out(camada - 1),
-            Self::OverlayAlterna { camada, entrada } => {
-                engine.overlay_toggle_input(camada - 1, entrada.achar(engine)?);
-            }
-            Self::OverlayPreview { camada, entrada } => {
-                engine.overlay_preview_toggle(camada - 1, entrada.achar(engine)?);
-            }
+            // Camada travada: a engine recusa (só a automação mexe nela).
+            Self::OverlayEntra { camada, entrada } => engine
+                .overlay_in(camada - 1, entrada.achar(engine)?)
+                .map_err(erro)?,
+            Self::OverlaySai { camada } => engine.overlay_out(camada - 1).map_err(erro)?,
+            Self::OverlayAlterna { camada, entrada } => engine
+                .overlay_toggle_input(camada - 1, entrada.achar(engine)?)
+                .map_err(erro)?,
+            Self::OverlayPreview { camada, entrada } => engine
+                .overlay_preview_toggle(camada - 1, entrada.achar(engine)?)
+                .map_err(erro)?,
             Self::OverlaysSaem => engine.overlay_out_all(),
             Self::Tocar(e) => engine.play(id(e)?).map_err(erro)?,
             Self::Pausar(e) => engine.pause(id(e)?).map_err(erro)?,
@@ -634,7 +635,7 @@ impl Comando {
                     .clone();
                 let mut typed: BTreeMap<String, String> = fields.typed;
                 typed.insert(field, valor.clone());
-                engine.set_title_text(input, typed);
+                engine.set_title_text(input, typed).map_err(erro)?;
             }
             Self::Navegador { entrada, acao } => {
                 use sintonia_core::navegador::{Comando as Pagina, completar_url};

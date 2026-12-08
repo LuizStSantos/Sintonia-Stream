@@ -64,15 +64,15 @@ fn photos_with_other_aspect_ratios_open_as_input_and_overlay() -> anyhow::Result
             assert_eq!(side[3], 0, "{name}: borda deveria ser transparente");
         }
         // Como overlay: entra na camada 1 sem erro.
-        engine.overlay_toggle_input(0, id);
+        engine.overlay_toggle_input(0, id)?;
         assert!(wait_until(Duration::from_secs(2), || engine
             .snapshot()
             .mixer
             .overlays[0]
             .input
             == Some(id)));
-        engine.overlay_out(0);
-        engine.remove_input(id);
+        engine.overlay_out(0)?;
+        engine.remove_input(id)?;
     }
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

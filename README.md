@@ -154,6 +154,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   Vídeo numa camada **toca sozinho** ao entrar (recomeça se já tinha acabado) e pausa
   ao sair, como no Output. O mesmo título pode ficar em duas camadas: tirar de uma não
   o apaga da outra.
+  - **Camada travada** (*Configurações → Camadas de overlay*, uma ou várias): só a
+    **automação** põe ou tira algo nela, e a **PlayList** (opção de tirar os overlays ao
+    começar) também tira. O operador não mexe — os botões 1–4 da camada ficam apagados e,
+    com algo no ar, acesos meio foscos; **Tirar todas do ar** passa por cima; a **API**
+    recebe erro; os textos do título que está nela não mudam; e a entrada que está nela
+    não pode ser fechada (aparece o aviso). As saídas continuam iguais. Vai nas
+    configurações e no preset.
 - **Títulos** — *Adicionar Entrada → Título* cria uma entrada a partir de um modelo
   do **Composer** (terço inferior, relógio, letreiro…). O texto se edita no **Editor
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar

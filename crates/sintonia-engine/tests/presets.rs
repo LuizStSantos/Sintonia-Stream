@@ -78,7 +78,7 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     if let Some(v) = texts.values_mut().next() {
         *v = "Maria Silva".into();
     }
-    engine.set_title_text(title, texts.clone());
+    engine.set_title_text(title, texts.clone())?;
 
     engine.rename_input(file, "VT Abertura")?;
     engine.set_looping(file, true)?;

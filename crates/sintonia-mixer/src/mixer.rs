@@ -126,6 +126,7 @@ impl OverlayChannel {
             } else {
                 0
             },
+            locked: false,
         }
     }
 

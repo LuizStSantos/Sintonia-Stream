@@ -311,6 +311,7 @@ pub(crate) mod tests {
                 titulo,
             ],
             overlays: [(Some(3), None), (None, None), (None, None), (None, None)],
+            travadas: [false; 4],
             transicoes: [
                 (TransitionKind::Fade, 500),
                 (TransitionKind::Wipe, 1000),

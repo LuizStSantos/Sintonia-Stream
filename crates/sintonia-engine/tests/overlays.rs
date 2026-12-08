@@ -62,7 +62,7 @@ fn title_is_an_input_that_goes_on_overlay_channels() -> anyhow::Result<()> {
     let mut typed = BTreeMap::new();
     typed.insert("nome".to_owned(), "Ana Ribeiro".to_owned());
     typed.insert("cargo".to_owned(), "Secretária".to_owned());
-    engine.set_title_text(title, typed);
+    engine.set_title_text(title, typed)?;
     let fields = engine.title_fields(title).expect("campos");
     assert_eq!(
         fields.values.get("nome").map(String::as_str),
@@ -74,7 +74,7 @@ fn title_is_an_input_that_goes_on_overlay_channels() -> anyhow::Result<()> {
         .program_frame()
         .is_some()));
     assert_eq!(lit(engine.program_frame()), 0);
-    engine.overlay_toggle_input(1, title);
+    engine.overlay_toggle_input(1, title)?;
     assert!(wait_until(Duration::from_secs(3), || lit(
         engine.program_frame()
     ) > 200));
@@ -83,7 +83,7 @@ fn title_is_an_input_that_goes_on_overlay_channels() -> anyhow::Result<()> {
     assert_eq!(lit(engine.preview_frame()), 0);
 
     // De novo: animação de saída do título e depois a camada esvazia.
-    engine.overlay_toggle_input(1, title);
+    engine.overlay_toggle_input(1, title)?;
     assert!(wait_until(Duration::from_secs(4), || engine
         .snapshot()
         .mixer
@@ -128,7 +128,7 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
             source: 1,
             column: "nome".into(),
         }),
-    );
+    )?;
     let nome = || {
         let _ = engine.snapshot();
         engine
@@ -142,7 +142,7 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
     engine.data_prev_row(1);
     assert_eq!(nome().as_deref(), Some("Ana Ribeiro"));
     // Desligado da fonte: volta ao texto digitado.
-    engine.set_title_binding(title, "nome", None);
+    engine.set_title_binding(title, "nome", None)?;
     assert_eq!(nome().as_deref(), Some("Nome"));
     Ok(())
 }
@@ -159,7 +159,7 @@ fn any_input_on_overlay_preview_then_output_with_channel_effect() -> anyhow::Res
         title: Some("Barras".into()),
     })?;
     // Clique direito no 1: só no Preview.
-    engine.overlay_preview_toggle(0, bars);
+    engine.overlay_preview_toggle(0, bars)?;
     assert!(wait_until(Duration::from_secs(5), || lit(
         engine.preview_frame()
     ) > 1000));
@@ -201,14 +201,14 @@ fn taking_title_off_one_channel_keeps_it_visible_on_another() -> anyhow::Result<
         o.input == Some(title) && !o.leaving
     };
     // Camada 2 com outra entrada, que não atrapalha.
-    engine.overlay_toggle_input(1, logo);
+    engine.overlay_toggle_input(1, logo)?;
     for round in 0..3 {
         // Título na 4 e, antes de tirar de lá, também na 1.
-        engine.overlay_toggle_input(3, title);
-        engine.overlay_toggle_input(0, title);
+        engine.overlay_toggle_input(3, title)?;
+        engine.overlay_toggle_input(0, title)?;
         thread::sleep(Duration::from_millis(300));
         // Desliga a 4.
-        engine.overlay_toggle_input(3, title);
+        engine.overlay_toggle_input(3, title)?;
         assert!(
             wait_until(Duration::from_secs(4), || engine.snapshot().mixer.overlays
                 [3]
@@ -230,7 +230,7 @@ fn taking_title_off_one_channel_keeps_it_visible_on_another() -> anyhow::Result<
             "rodada {round}: camada 1 ligada mas o título sumiu"
         );
         // Tira da 1 (agora com animação) e recomeça.
-        engine.overlay_toggle_input(0, title);
+        engine.overlay_toggle_input(0, title)?;
         assert!(wait_until(Duration::from_secs(4), || engine
             .snapshot()
             .mixer
@@ -262,14 +262,14 @@ fn video_on_overlay_channel_plays_and_pauses_by_itself() -> anyhow::Result<()> {
     assert!(wait_until(Duration::from_secs(5), || state()
         == Some(PlaybackState::Paused)));
 
-    engine.overlay_toggle_input(2, video);
+    engine.overlay_toggle_input(2, video)?;
     assert!(
         wait_until(Duration::from_secs(3), || state()
             == Some(PlaybackState::Playing)),
         "o vídeo não tocou ao entrar na camada 3: {:?}",
         state()
     );
-    engine.overlay_toggle_input(2, video);
+    engine.overlay_toggle_input(2, video)?;
     assert!(
         wait_until(Duration::from_secs(3), || state()
             == Some(PlaybackState::Paused)),
@@ -277,5 +277,76 @@ fn video_on_overlay_channel_plays_and_pauses_by_itself() -> anyhow::Result<()> {
         state()
     );
     let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn locked_channel_only_moves_by_automation() -> anyhow::Result<()> {
+    use sintonia_core::automation::{Action, AutomationRule, AutomationSettings, Step, Trigger};
+    let mut s = settings();
+    s.overlays.channels[3].locked = true;
+    let engine = Engine::new(s, None)?;
+    let model = engine.overlay_settings().models[0].id;
+    let title = engine.add_title_input(model)?;
+    engine.rename_input(title, "Patrocínio")?;
+    let layer = || engine.mixer_status().overlays[3];
+    assert!(layer().locked);
+
+    // O operador (tela/API) não põe.
+    assert!(engine.overlay_toggle_input(3, title).is_err());
+    assert!(engine.overlay_preview_toggle(3, title).is_err());
+    assert!(engine.overlay_in(3, title).is_err());
+    assert!(layer().input.is_none() && layer().preview.is_none());
+
+    // A automação põe.
+    let rule = |id, action| AutomationRule {
+        id,
+        name: format!("Regra {id}"),
+        enabled: true,
+        trigger: Trigger::TransmissaoComecou,
+        steps: vec![Step {
+            delay_secs: 0.0,
+            action,
+        }],
+    };
+    engine.set_automation(AutomationSettings {
+        enabled: false,
+        rules: vec![
+            rule(
+                1,
+                Action::OverlayLigar {
+                    channel: 4,
+                    input: "Patrocínio".into(),
+                },
+            ),
+            rule(2, Action::OverlayDesligarTodas),
+        ],
+    })?;
+    engine.run_rule_now(1)?;
+    assert!(wait_until(Duration::from_secs(3), || layer().input == Some(title)));
+
+    // Operador não tira; "Tirar todas" passa por cima; título e entrada travados.
+    assert!(engine.overlay_out(3).is_err());
+    engine.overlay_out_all();
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(layer().input, Some(title));
+    assert!(!layer().leaving);
+    assert_eq!(engine.input_locked_layer(title), Some(3));
+    assert!(engine.set_title_text(title, BTreeMap::new()).is_err());
+    assert!(engine.remove_input(title).is_err());
+
+    // "Tirar todas" da automação tira também a travada.
+    engine.run_rule_now(2)?;
+    assert!(wait_until(Duration::from_secs(5), || layer()
+        .input
+        .is_none()));
+
+    // Destravada: volta ao normal.
+    engine.update_settings(|c| c.overlays.channels[3].locked = false)?;
+    assert!(!layer().locked);
+    engine.overlay_toggle_input(3, title)?;
+    assert!(wait_until(Duration::from_secs(3), || layer().input == Some(title)));
+    engine.overlay_out(3)?;
+    engine.remove_input(title)?;
     Ok(())
 }

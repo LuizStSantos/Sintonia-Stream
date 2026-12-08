@@ -653,15 +653,30 @@ impl SintoniaApp {
             for (i, layer) in layers.iter().enumerate() {
                 let busy = layer.is_busy();
                 let name = layer.input.map(|id| self.input_label(Some(id)));
-                let fill = busy.then(color::program);
+                // Travada: apagada; no ar, acesa meio fosca. Sem clique.
+                let fill = match (busy, layer.locked) {
+                    (true, true) => Some(color::program().gamma_multiply(0.4)),
+                    (true, false) => Some(color::program()),
+                    (false, _) => None,
+                };
                 let tip = match (&name, &preview_name) {
+                    (Some(n), _) if layer.locked => format!(
+                        "Camada {} travada: {n} no ar — só a automação ou a PlayList tira \
+                         (destrave em Configurações → Camadas de overlay)",
+                        i + 1
+                    ),
+                    _ if layer.locked => format!(
+                        "Camada {} travada: só a automação põe ou tira \
+                         (destrave em Configurações → Camadas de overlay)",
+                        i + 1
+                    ),
                     (Some(n), _) => format!("Camada {}: {n} no ar — clique para tirar", i + 1),
                     (None, Some(p)) => {
                         format!("Camada {} livre — clique para pôr {p} (Preview)", i + 1)
                     }
                     (None, None) => format!("Camada {} livre", i + 1),
                 };
-                let enabled = busy || preview.is_some();
+                let enabled = !layer.locked && (busy || preview.is_some());
                 if crate::widgets::labeled_button(
                     ui,
                     None,
@@ -673,10 +688,15 @@ impl SintoniaApp {
                 .on_hover_text(tip)
                 .clicked()
                 {
-                    if busy {
-                        self.engine.overlay_out(i);
+                    let result = if busy {
+                        self.engine.overlay_out(i)
                     } else if let Some(id) = preview {
-                        self.engine.overlay_toggle_input(i, id);
+                        self.engine.overlay_toggle_input(i, id)
+                    } else {
+                        Ok(())
+                    };
+                    if let Err(e) = result {
+                        self.toasts.error(format!("Overlay: {e}"));
                     }
                 }
             }

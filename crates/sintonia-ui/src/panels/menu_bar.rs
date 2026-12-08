@@ -112,7 +112,12 @@ impl SintoniaApp {
                 self.open_sources();
             }
             ui.separator();
-            let busy = self.snapshot.mixer.overlays.iter().any(|o| o.is_busy());
+            let busy = self
+                .snapshot
+                .mixer
+                .overlays
+                .iter()
+                .any(|o| o.is_busy() && !o.locked);
             if MenuItem::new("Tirar todos os overlays do ar")
                 .show(ui)
                 .clicked()

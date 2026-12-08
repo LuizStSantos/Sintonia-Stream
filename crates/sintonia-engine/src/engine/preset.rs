@@ -279,7 +279,7 @@ impl Engine {
             .map(|e| e.input.id())
             .collect();
         for id in ids {
-            self.remove_input(id);
+            self.remove_input_now(id);
         }
     }
 
@@ -610,10 +610,10 @@ impl Engine {
         } = &input.source
         {
             if !texts.is_empty() {
-                self.set_title_text(id, texts.clone());
+                self.set_title_text_now(id, texts.clone());
             }
             for (field, binding) in bindings {
-                self.set_title_binding(id, field, Some(binding.clone()));
+                self.set_title_binding_now(id, field, Some(binding.clone()));
             }
         }
     }

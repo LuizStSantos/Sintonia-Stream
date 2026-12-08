@@ -40,6 +40,8 @@ enum Look {
     On(Color32),
     /// Sem efeito para esta entrada (ex.: Loop numa câmera).
     Disabled,
+    /// Ligado, mas meio fosco e sem clique (camada de overlay travada).
+    Faded(Color32),
 }
 
 /// O que aparece no botão: texto (com versão curta se não couber) ou ícone.
@@ -59,14 +61,20 @@ fn tile_button(
     face: Face<'_>,
     look: Look,
 ) -> egui::Response {
-    let sense = if look == Look::Disabled {
+    let inert = matches!(look, Look::Disabled | Look::Faded(_));
+    let sense = if inert {
         Sense::hover()
     } else {
         Sense::click()
     };
     let response = ui.interact(rect, id, sense);
-    let hovered = response.hovered() && look != Look::Disabled;
+    let hovered = response.hovered() && !inert;
     let (fill, stroke, fg) = match look {
+        Look::Faded(c) => (
+            c.gamma_multiply(0.4),
+            c.gamma_multiply(0.6),
+            color::on_color().gamma_multiply(0.75),
+        ),
         Look::On(c) => (
             if hovered { c.gamma_multiply(0.85) } else { c },
             c,
@@ -611,8 +619,9 @@ impl SintoniaApp {
         )
         .on_hover_text("Fechar esta entrada")
         .clicked()
+            && let Err(e) = self.engine.remove_input(info.id)
         {
-            self.engine.remove_input(info.id);
+            self.toasts.error(format!("Não fechou: {e}"));
         }
         if tile_button(
             ui,
@@ -679,6 +688,38 @@ impl SintoniaApp {
             let state = self.snapshot.mixer.overlays[ch];
             let on_output = state.input == Some(info.id);
             let on_preview = state.preview == Some(info.id);
+            // Camada travada: o operador só olha (só a automação e a PlayList mexem).
+            if state.locked {
+                let (look, tip) = if on_output && has_picture {
+                    (
+                        Look::Faded(color::program()),
+                        format!(
+                            "No ar na camada {}, que está travada: só a automação ou a PlayList tira \
+                             (destrave em Configurações → Camadas de overlay)",
+                            ch + 1
+                        ),
+                    )
+                } else {
+                    (
+                        Look::Disabled,
+                        format!(
+                            "Camada {} travada: só a automação põe ou tira \
+                             (destrave em Configurações → Camadas de overlay)",
+                            ch + 1
+                        ),
+                    )
+                };
+                let label = (ch + 1).to_string();
+                let _ = tile_button(
+                    ui,
+                    r,
+                    id.with(("camada", ch)),
+                    Face::Text(&label, &label),
+                    look,
+                )
+                .on_hover_text(tip);
+                continue;
+            }
             let look = if !has_picture {
                 Look::Disabled
             } else if on_output && !state.leaving {
@@ -714,10 +755,15 @@ impl SintoniaApp {
                 look,
             )
             .on_hover_text(tip);
-            if resp.clicked() {
-                self.engine.overlay_toggle_input(ch, info.id);
+            let result = if resp.clicked() {
+                self.engine.overlay_toggle_input(ch, info.id)
             } else if resp.secondary_clicked() {
-                self.engine.overlay_preview_toggle(ch, info.id);
+                self.engine.overlay_preview_toggle(ch, info.id)
+            } else {
+                Ok(())
+            };
+            if let Err(e) = result {
+                self.toasts.error(format!("Overlay: {e}"));
             }
         }
         let fixed = 2.0 * (SMALL_W + GAP);
@@ -1044,7 +1090,9 @@ impl SintoniaApp {
             .clicked()
         {
             ui.close();
-            self.engine.remove_input(info.id);
+            if let Err(e) = self.engine.remove_input(info.id) {
+                self.toasts.error(format!("Não fechou: {e}"));
+            }
         }
     }
 

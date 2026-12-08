@@ -194,8 +194,18 @@ impl Engine {
         self.inner.finished.lock().last.clone()
     }
 
-    /// Liga a entrada na camada de overlay `channel` (0 a 3), se ainda não estiver.
-    pub fn overlay_in(&self, channel: usize, id: InputId) {
+    /// Liga a entrada na camada de overlay `channel` (0 a 3), se ainda não
+    /// estiver. Recusa numa camada travada (é o caminho da API).
+    pub fn overlay_in(&self, channel: usize, id: InputId) -> EngineResult<()> {
+        if self.inner.layer_locked(channel) {
+            return Err(EngineError::LayerLocked(channel + 1));
+        }
+        self.overlay_in_auto(channel, id);
+        Ok(())
+    }
+
+    /// Automação: liga mesmo numa camada travada (ela é a única que pode).
+    fn overlay_in_auto(&self, channel: usize, id: InputId) {
         let on = self
             .inner
             .mixer
@@ -517,16 +527,18 @@ impl Engine {
             } => {
                 let id = input(name)?;
                 let (ch, n) = layer(*channel);
-                self.overlay_in(ch, id);
+                self.overlay_in_auto(ch, id);
                 Ok(format!("{name} na camada {n}"))
             }
             Action::OverlayDesligar { channel } => {
                 let (ch, n) = layer(*channel);
-                self.overlay_out(ch);
+                // A automação tira mesmo de uma camada travada.
+                self.inner.overlay_out(ch);
                 Ok(format!("camada {n} tirada"))
             }
             Action::OverlayDesligarTodas => {
-                self.overlay_out_all();
+                // A automação tira também as camadas travadas.
+                self.inner.overlay_out_everything();
                 Ok("todas as camadas tiradas".into())
             }
             Action::Play { input: name } => {

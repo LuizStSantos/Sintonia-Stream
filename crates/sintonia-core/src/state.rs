@@ -274,6 +274,8 @@ pub struct OverlayLayerStatus {
     pub preview: Option<InputId>,
     /// Há quanto tempo está no ar (s).
     pub on_air_secs: u64,
+    /// Travada nas Configurações: só a automação e a PlayList mexem (preenchido pela engine).
+    pub locked: bool,
 }
 
 impl OverlayLayerStatus {

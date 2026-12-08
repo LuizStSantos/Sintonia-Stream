@@ -172,7 +172,7 @@ fn playlist_plays_items_in_order_and_stops_or_loops() -> anyhow::Result<()> {
     assert!(engine.playlist().current.is_none());
 
     // Fechar uma entrada tira os itens dela.
-    engine.remove_input(a);
+    engine.remove_input(a)?;
     assert_eq!(engine.playlist().items.len(), 1);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

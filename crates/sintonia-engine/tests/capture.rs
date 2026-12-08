@@ -109,7 +109,7 @@ fn camera_uses_microphone_audio_only_when_on_air() -> anyhow::Result<()> {
     assert!(master_peak(&engine) < 0.15, "áudio dobrado");
 
     // Remover o microfone desfaz o vínculo.
-    engine.remove_input(mic);
+    engine.remove_input(mic)?;
     assert_eq!(info(cam).audio_from, None);
     assert!(!info(cam).has_audio);
     Ok(())

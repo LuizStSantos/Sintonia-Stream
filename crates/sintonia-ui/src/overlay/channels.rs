@@ -87,7 +87,12 @@ impl SintoniaApp {
             });
             ui.add_space(10.0);
             ui.horizontal(|ui| {
-                let busy = self.snapshot.mixer.overlays.iter().any(|o| o.is_busy());
+                let busy = self
+                    .snapshot
+                    .mixer
+                    .overlays
+                    .iter()
+                    .any(|o| o.is_busy() && !o.locked);
                 if labeled_button(
                     ui,
                     Some(Icon::TextT),
@@ -185,13 +190,22 @@ impl SintoniaApp {
                 );
                 ui.label(RichText::new(format!("Camada {}", ch + 1)).font(theme::forte(13.5)));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if state.is_busy()
+                    if state.locked {
+                        // Travada: só a automação põe ou tira; a PlayList também tira.
+                        ui.label(RichText::new("Travada").color(color::text_dim()))
+                            .on_hover_text(
+                                "Só a automação põe ou tira nesta camada (a PlayList também \
+                                 tira); a tela, a API e \"Tirar todas do ar\" não mexem. \
+                                 Destrave em Configurações → Camadas de overlay.",
+                            );
+                    } else if state.is_busy()
                         && ui
                             .add(egui::Button::new("Tirar").min_size(vec2(56.0, 26.0)))
                             .on_hover_text("Tira esta camada do Output (com o efeito)")
                             .clicked()
+                        && let Err(e) = self.engine.overlay_out(ch)
                     {
-                        self.engine.overlay_out(ch);
+                        self.toasts.error(format!("Overlay: {e}"));
                     }
                     kit::status_pill(ui, &label, tone, state.is_busy() && !state.leaving);
                 });

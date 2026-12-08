@@ -2,6 +2,7 @@
 
 use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Ui, pos2, vec2};
 use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
+use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
 use sintonia_engine::core::settings::{AudioSettings, InterfaceSettings, Settings};
 use sintonia_engine::core::{TransitionConfig, TransitionKind, VideoFormat};
 
@@ -16,6 +17,7 @@ pub(crate) enum SettingsPage {
     Audio,
     Vertical,
     Transicoes,
+    Overlay,
     Saidas,
     Api,
     Atalhos,
@@ -24,12 +26,13 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
         Self::Vertical,
         Self::Transicoes,
+        Self::Overlay,
         Self::Saidas,
         Self::Api,
         Self::Atalhos,
@@ -44,6 +47,7 @@ impl SettingsPage {
             Self::Audio => "Áudio",
             Self::Vertical => "Saída vertical",
             Self::Transicoes => "Transições",
+            Self::Overlay => "Camadas de overlay",
             Self::Saidas => "Saídas e encoders",
             Self::Api => "Controle remoto (API)",
             Self::Atalhos => "Atalhos",
@@ -59,6 +63,8 @@ pub(crate) struct SettingsDialog {
     quick_play: TransitionConfig,
     transitions: [TransitionConfig; 4],
     ftb_ms: u32,
+    /// Camadas de overlay 1–4 travadas (só a automação põe e tira; a PlayList tira).
+    overlay_locks: [bool; OVERLAY_CHANNELS],
     audio: AudioSettings,
     interface: InterfaceSettings,
     devices: Vec<String>,
@@ -76,6 +82,7 @@ impl SettingsDialog {
             quick_play: settings.quick_play,
             transitions: settings.transitions,
             ftb_ms: settings.ftb_duration_ms,
+            overlay_locks: settings.overlays.channels.map(|c| c.locked),
             audio: settings.audio.clone(),
             interface: settings.interface.clone(),
             devices,
@@ -95,6 +102,7 @@ impl SettingsDialog {
         let interface = self.interface.clone();
         let vertical = self.vertical.draft().clone();
         let api = self.api.draft.clone();
+        let locks = self.overlay_locks;
         let restart = video != app.engine.format();
         app.light_theme = interface.light_theme;
         app.show_audio_mixer = interface.show_audio_mixer;
@@ -104,6 +112,9 @@ impl SettingsDialog {
             s.quick_play = qp;
             s.transitions = tr;
             s.ftb_duration_ms = ftb;
+            for (c, locked) in s.overlays.channels.iter_mut().zip(locks) {
+                c.locked = locked;
+            }
             s.audio = audio;
             s.interface = interface;
             s.vertical = vertical;
@@ -200,6 +211,7 @@ impl SettingsDialog {
                                     self.vertical.page(ui, app);
                                 }
                                 SettingsPage::Transicoes => self.page_transitions(ui),
+                                SettingsPage::Overlay => self.page_overlay(ui, app),
                                 SettingsPage::Saidas => page_outputs(ui, app),
                                 SettingsPage::Api => {
                                     Self::title(
@@ -571,6 +583,37 @@ impl SettingsDialog {
                     .suffix(" LU"),
             );
         });
+    }
+
+    /// Travar camadas de overlay: o operador (tela e API) não mexe; só a
+    /// automação e a PlayList.
+    fn page_overlay(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        Self::title(ui, "Camadas de overlay", "travar para só a automação mexer");
+        section(ui, "CAMADAS TRAVADAS");
+        ui.label(
+            RichText::new(
+                "Numa camada travada só a automação põe ou tira; a PlayList (opção de tirar \
+                 os overlays ao começar) também tira. Na tela e \
+                 pela API ninguém mexe nela: os botões 1–4 ficam apagados (acesos meio \
+                 foscos quando ela está no ar), \"Tirar todas do ar\" passa por cima, os \
+                 textos do título que está nela não mudam e a entrada que está nela não \
+                 pode ser fechada. As saídas continuam iguais. Vai junto no preset.",
+            )
+            .color(color::text_dim()),
+        );
+        ui.add_space(8.0);
+        for (ch, locked) in self.overlay_locks.iter_mut().enumerate() {
+            let layer = app.snapshot.mixer.overlays[ch];
+            ui.horizontal(|ui| {
+                crate::widgets::checkbox(ui, locked, &format!("Travar a camada {}", ch + 1));
+                let now = match (layer.input, layer.preview) {
+                    (Some(id), _) => format!("no ar: {}", app.input_label(Some(id))),
+                    (None, Some(id)) => format!("só no Preview: {}", app.input_label(Some(id))),
+                    (None, None) => "vazia".to_owned(),
+                };
+                ui.label(RichText::new(now).size(12.0).color(color::text_dim()));
+            });
+        }
     }
 
     fn page_transitions(&mut self, ui: &mut Ui) {

@@ -548,7 +548,7 @@ impl Engine {
         self.inner.overlay_tick();
         EngineSnapshot {
             inputs: self.inputs(),
-            mixer: self.inner.mixer.status(),
+            mixer: self.mixer_status(),
             streams: self.stream_infos(),
             recording: self.recording_info(),
             monitor: self.monitor_info(),
@@ -839,7 +839,8 @@ impl Engine {
             pl.selected().options.clear_overlays
         };
         if clear {
-            self.overlay_out_all();
+            // A PlayList, como a automação, tira também as camadas travadas.
+            self.inner.overlay_out_everything();
         }
         self.inner.play_playlist_item(from);
     }
@@ -1019,9 +1020,46 @@ impl Engine {
 
     // ---- camadas de overlay (como no vMix)
 
+    // Camada travada (Configurações → Camadas de overlay): os métodos públicos abaixo são
+    // os do operador (tela e API) e recusam mexer nela; a automação usa os
+    // caminhos internos (`Inner::overlay_out`, `mixer.overlay_in`).
+
+    /// A camada `channel` (0 a 3) está travada: só a automação (e a PlayList, que tira) mexe nela.
+    pub fn overlay_locked(&self, channel: usize) -> bool {
+        self.inner.layer_locked(channel)
+    }
+
+    /// Camada travada (0 a 3) em que a entrada está, no Output ou só no Preview.
+    pub fn input_locked_layer(&self, id: InputId) -> Option<usize> {
+        self.inner.input_locked_layer(id)
+    }
+
+    fn check_layer(&self, channel: usize) -> EngineResult<()> {
+        if self.inner.layer_locked(channel) {
+            return Err(EngineError::LayerLocked(channel + 1));
+        }
+        Ok(())
+    }
+
+    /// Erro se a entrada estiver numa camada travada (remover, textos do título).
+    fn check_input_unlocked(&self, id: InputId) -> EngineResult<()> {
+        match self.inner.input_locked_layer(id) {
+            Some(ch) => Err(EngineError::InputInLockedLayer {
+                title: self
+                    .inputs()
+                    .into_iter()
+                    .find(|i| i.id == id)
+                    .map_or_else(|| "A entrada".to_owned(), |i| i.title),
+                layer: ch + 1,
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// Botão 1–4 da entrada (clique esquerdo): entra na camada do Output com o
     /// efeito dela; se já está, sai (títulos fazem a animação de saída antes).
-    pub fn overlay_toggle_input(&self, channel: usize, id: InputId) {
+    pub fn overlay_toggle_input(&self, channel: usize, id: InputId) -> EngineResult<()> {
+        self.check_layer(channel)?;
         let on_air = self
             .inner
             .mixer
@@ -1033,23 +1071,31 @@ impl Engine {
         } else {
             self.inner.mixer.overlay_in(channel, id);
         }
+        Ok(())
     }
 
     /// Botão 1–4 da entrada (clique direito): só no Preview; entra no Output
     /// na próxima transição.
-    pub fn overlay_preview_toggle(&self, channel: usize, id: InputId) {
+    pub fn overlay_preview_toggle(&self, channel: usize, id: InputId) -> EngineResult<()> {
+        self.check_layer(channel)?;
         self.inner.mixer.overlay_preview_toggle(channel, id);
+        Ok(())
     }
 
     /// Tira a camada `channel` (0 a 3) do ar.
-    pub fn overlay_out(&self, channel: usize) {
+    pub fn overlay_out(&self, channel: usize) -> EngineResult<()> {
+        self.check_layer(channel)?;
         self.inner.overlay_out(channel);
+        Ok(())
     }
 
-    /// Tira todas as camadas do ar.
+    /// Tira todas as camadas do ar, menos as travadas (botão, menu e API). A
+    /// automação e a PlayList tiram também as travadas (`overlay_out_everything`).
     pub fn overlay_out_all(&self) {
         for ch in 0..OVERLAY_CHANNELS {
-            self.inner.overlay_out(ch);
+            if !self.inner.layer_locked(ch) {
+                self.inner.overlay_out(ch);
+            }
         }
     }
 
@@ -1102,8 +1148,16 @@ impl Engine {
         Some(entry.input.as_title()?.fields(&self.inner.overlays.data))
     }
 
-    /// Troca o texto digitado dos campos de um título (aparece na hora).
-    pub fn set_title_text(&self, id: InputId, typed: BTreeMap<String, String>) {
+    /// Troca o texto digitado dos campos de um título (aparece na hora). Recusa
+    /// se o título estiver numa camada travada.
+    pub fn set_title_text(&self, id: InputId, typed: BTreeMap<String, String>) -> EngineResult<()> {
+        self.check_input_unlocked(id)?;
+        self.set_title_text_now(id, typed);
+        Ok(())
+    }
+
+    /// Sem olhar a trava (abrir preset: as entradas acabaram de nascer).
+    pub(crate) fn set_title_text_now(&self, id: InputId, typed: BTreeMap<String, String>) {
         let data = &self.inner.overlays.data;
         if let Some(t) = self
             .inner
@@ -1117,8 +1171,26 @@ impl Engine {
         }
     }
 
-    /// Liga (ou desliga, com `None`) um campo do título a uma coluna de fonte de dados.
-    pub fn set_title_binding(&self, id: InputId, field: &str, binding: Option<FieldBinding>) {
+    /// Liga (ou desliga, com `None`) um campo do título a uma coluna de fonte
+    /// de dados. Recusa se o título estiver numa camada travada.
+    pub fn set_title_binding(
+        &self,
+        id: InputId,
+        field: &str,
+        binding: Option<FieldBinding>,
+    ) -> EngineResult<()> {
+        self.check_input_unlocked(id)?;
+        self.set_title_binding_now(id, field, binding);
+        Ok(())
+    }
+
+    /// Sem olhar a trava (abrir preset).
+    pub(crate) fn set_title_binding_now(
+        &self,
+        id: InputId,
+        field: &str,
+        binding: Option<FieldBinding>,
+    ) {
         let data = &self.inner.overlays.data;
         if let Some(t) = self
             .inner
@@ -1657,7 +1729,7 @@ impl Engine {
         if let Some(from) = prepared.audio_from
             && let Err(e) = self.set_audio_source(id, Some(from))
         {
-            self.remove_input(id);
+            self.remove_input_now(id);
             return Err(e);
         }
         Ok(id)
@@ -1734,8 +1806,16 @@ impl Engine {
         Ok(())
     }
 
-    /// Fecha e remove uma entrada.
-    pub fn remove_input(&self, id: InputId) {
+    /// Fecha e remove uma entrada. Recusa (com o aviso) se ela estiver numa
+    /// camada de overlay travada.
+    pub fn remove_input(&self, id: InputId) -> EngineResult<()> {
+        self.check_input_unlocked(id)?;
+        self.remove_input_now(id);
+        Ok(())
+    }
+
+    /// Remove sem olhar a trava (abrir preset, entrada que falhou ao abrir).
+    pub(crate) fn remove_input_now(&self, id: InputId) {
         // Quem usava o áudio desta entrada volta ao próprio; e se ela usava o
         // áudio de outra, a outra volta a soar sozinha.
         let users: Vec<InputId> = self
@@ -2200,7 +2280,12 @@ impl Engine {
     }
 
     pub fn mixer_status(&self) -> MixerStatus {
-        self.inner.mixer.status()
+        let mut status = self.inner.mixer.status();
+        let channels = self.inner.settings.read().overlays.channels;
+        for (o, c) in status.overlays.iter_mut().zip(channels) {
+            o.locked = c.locked;
+        }
+        status
     }
 
     pub fn preview_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
@@ -3183,7 +3268,38 @@ impl Inner {
     /// então a camada sai (com o efeito dela). Se o mesmo título continua
     /// noutra camada, sai só com o efeito da camada: o desenho do título é um
     /// só, e animar a saída o apagaria da outra camada também.
-    fn overlay_out(&self, channel: usize) {
+    /// Automação e PlayList: tira todas as camadas, travadas inclusive.
+    pub(crate) fn overlay_out_everything(&self) {
+        for ch in 0..OVERLAY_CHANNELS {
+            self.overlay_out(ch);
+        }
+    }
+
+    /// Camada travada nas Configurações.
+    pub(crate) fn layer_locked(&self, channel: usize) -> bool {
+        self.settings
+            .read()
+            .overlays
+            .channels
+            .get(channel)
+            .is_some_and(|c| c.locked)
+    }
+
+    /// Camada travada (0 a 3) em que a entrada está, no Output ou no Preview.
+    pub(crate) fn input_locked_layer(&self, id: InputId) -> Option<usize> {
+        let channels = self.settings.read().overlays.channels;
+        self.mixer
+            .overlays()
+            .iter()
+            .enumerate()
+            .find(|(ch, o)| {
+                channels.get(*ch).is_some_and(|c| c.locked)
+                    && (o.input == Some(id) || o.preview == Some(id))
+            })
+            .map(|(ch, _)| ch)
+    }
+
+    pub(crate) fn overlay_out(&self, channel: usize) {
         let Some(input) = self.mixer.overlays().get(channel).and_then(|o| o.input) else {
             return;
         };

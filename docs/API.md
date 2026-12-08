@@ -85,7 +85,7 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
 | `overlay_sai` | `camada` | Tira a camada do ar |
 | `overlay_alterna` | `camada`, `entrada` | Entra ou sai (como o botão 1–4 da entrada) |
 | `overlay_preview` | `camada`, `entrada` | Camada só no Preview (entra na próxima transição) |
-| `overlays_saem` | — | Tira todas as camadas |
+| `overlays_saem` | — | Tira todas as camadas (menos as travadas) |
 | `tocar` / `pausar` / `tocar_pausar` / `reiniciar` | `entrada?` | Vídeo |
 | `posicao` | `entrada?`, `ms` | Vai para o ponto |
 | `loop` | `entrada?`, `ligado?` | Loop |
@@ -102,6 +102,11 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
 | `navegar` | `entrada?`, `url` | Entrada Navegador: abre o endereço (sem `https://` também vale) |
 | `navegador_voltar` / `navegador_avancar` / `navegador_recarregar` | `entrada?` | Entrada Navegador |
 
+**Camada travada** (Configurações → Camadas de overlay; `"travada": true` no estado): a API não
+mexe nela — `overlay_entra`, `overlay_sai`, `overlay_alterna` e `overlay_preview` respondem com
+erro, `overlays_saem` passa por cima, e `texto` recusa mudar o título que está nela. Só a
+automação põe ou tira algo numa camada travada; a PlayList (tirar overlays ao começar) também tira. Na camada vMix vale o mesmo.
+
 ### Estado (`GET /api/v1/estado`)
 
 ```json
@@ -116,7 +121,7 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
     {"numero": 3, "titulo": "Terço inferior", "tipo": "titulo",
      "textos": {"nome": "Ana Lima", "cargo": "Pastora"}, "…": "…"}
   ],
-  "overlays": [{"camada": 1, "entrada": 3, "preview": null}, "…"],
+  "overlays": [{"camada": 1, "entrada": 3, "preview": null, "travada": false}, "…"],
   "transicoes": [{"botao": 1, "efeito": "fade", "duracao_ms": 500}, "…"],
   "gravando": false, "transmitindo": true,
   "destinos": [{"numero": 1, "nome": "YouTube da igreja", "estado": "no_ar", "no_ar": true}],

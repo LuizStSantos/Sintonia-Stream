@@ -50,4 +50,16 @@ pub enum EngineError {
 
     #[error("{0}")]
     Multiple(String),
+
+    #[error(
+        "a camada de overlay {0} está travada: só a automação mexe nela \
+         (destrave em Configurações → Camadas de overlay)"
+    )]
+    LayerLocked(usize),
+
+    #[error(
+        "\"{title}\" está na camada de overlay {layer}, que está travada: só a automação \
+         mexe nela (destrave em Configurações → Camadas de overlay)"
+    )]
+    InputInLockedLayer { title: String, layer: usize },
 }

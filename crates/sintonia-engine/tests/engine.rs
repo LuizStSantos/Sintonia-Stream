@@ -126,7 +126,7 @@ fn removing_input_on_air_goes_black() -> anyhow::Result<()> {
     let id = engine.add_file_input(&image)?;
     engine.cut_input(id);
     assert_eq!(engine.mixer_status().program, Some(id));
-    engine.remove_input(id);
+    engine.remove_input(id)?;
     assert_eq!(engine.mixer_status().program, None);
     assert!(engine.inputs().is_empty());
     let _ = std::fs::remove_dir_all(dir);

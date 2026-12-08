@@ -16,6 +16,8 @@ use crate::toasts::Toasts;
 pub struct SintoniaApp {
     /// Avisar (até o operador fechar) que a última execução não fechou normalmente.
     pub(crate) crash_notice: bool,
+    /// Avisa o programa que a janela fechou (vigia do fechamento).
+    on_exit: Option<fn()>,
     /// Pasta dos logs (Ajuda → Abrir pasta de logs).
     pub(crate) logs_dir: Option<std::path::PathBuf>,
     pub(crate) engine: Arc<Engine>,
@@ -109,6 +111,7 @@ impl SintoniaApp {
         Self {
             crash_notice: start.closed_unexpectedly,
             logs_dir: start.logs_dir,
+            on_exit: start.on_exit,
             egui_ctx: cc.egui_ctx.clone(),
             picker: crate::picker::Picker::default(),
             renaming: None,
@@ -406,6 +409,13 @@ impl SintoniaApp {
 }
 
 impl eframe::App for SintoniaApp {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        tracing::info!("janela principal fechada");
+        if let Some(on_exit) = self.on_exit {
+            on_exit();
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.screens.refresh_monitors(frame);

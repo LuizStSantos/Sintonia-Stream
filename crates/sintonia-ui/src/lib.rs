@@ -80,6 +80,8 @@ pub struct StartInfo {
     pub logs_dir: Option<std::path::PathBuf>,
     /// A última execução terminou sem fechar normalmente (travou ou foi derrubada).
     pub closed_unexpectedly: bool,
+    /// Chamada quando a janela principal fecha (antes de liberar a interface).
+    pub on_exit: Option<fn()>,
 }
 
 /// Abre a janela principal e bloqueia até ela ser fechada.

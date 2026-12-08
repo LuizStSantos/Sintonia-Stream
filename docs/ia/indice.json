@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 31535,
+   "bytes": 31669,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "8b80abe69046bdb024c8c3294f8abdd6b54ed4174358a2874c43e242c2e515c9",
+   "sha256": "7d57302ec8fb1b4c4fda1e2586ffc56254aeb8e748fbae2d38200910aae47c27",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -816,69 +816,118 @@
    ]
   },
   "apps/sintonia-stream/src/main.rs": {
-   "bytes": 9651,
+   "bytes": 12910,
    "linguagem": "Rust",
    "resumo": "Sintonia Stream — ponto de entrada do aplicativo.",
-   "sha256": "e6a0e1e52af224ffc548ce31219e727b920730fb33642a8d5501e5780cd61000",
+   "sha256": "0db25f827c0529a3adeb49f998839b834daaa216ffe309c08fc916a2bcc35392",
    "simbolos": [
     {
-     "linha": 20,
+     "linha": 22,
      "nome": "LOG_DAYS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 22,
+     "linha": 24,
      "nome": "RUNNING_MARK",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 27,
+     "linha": 30,
+     "nome": "SHUTDOWN_LIMIT",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 33,
+     "nome": "SHUTDOWN_STEP",
+     "publico": false,
+     "teste": false,
+     "tipo": "static"
+    },
+    {
+     "linha": 38,
      "nome": "Cli",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 54,
+     "linha": 65,
      "nome": "init_logging",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 92,
+     "linha": 103,
      "nome": "remove_old_logs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 116,
+     "linha": 127,
      "nome": "install_crash_report",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 148,
+     "linha": 159,
      "nome": "mark_running",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 169,
+     "linha": 180,
+     "nome": "shutdown_step",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 189,
+     "nome": "watch_shutdown",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 190,
+     "nome": "ARMED",
+     "publico": false,
+     "teste": false,
+     "tipo": "static"
+    },
+    {
+     "linha": 212,
+     "nome": "end_process",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 218,
+     "nome": "CREATE_NO_WINDOW",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 236,
      "nome": "fatal",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 179,
+     "linha": 246,
      "nome": "main",
      "publico": false,
      "teste": false,
@@ -16523,10 +16572,10 @@
    ]
   },
   "crates/sintonia-output/tests/recording.rs": {
-   "bytes": 8115,
+   "bytes": 8875,
    "linguagem": "Rust",
    "resumo": "Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC).",
-   "sha256": "e8676e3020d2ac74b6b7e71babd67f78ca43b935bd95ce71348e00bbe318908e",
+   "sha256": "ad46f11d2b4fff8b33b4c537e097159a1a23d228b877d7d5381b3136b7ac6fe5",
    "simbolos": [
     {
      "linha": 15,
@@ -16543,63 +16592,77 @@
      "tipo": "fn"
     },
     {
-     "linha": 23,
+     "linha": 36,
+     "nome": "one_at_a_time",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 37,
+     "nome": "LOCK",
+     "publico": false,
+     "teste": false,
+     "tipo": "static"
+    },
+    {
+     "linha": 42,
      "nome": "temp_dir",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 29,
+     "linha": 48,
      "nome": "wait_until",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 41,
+     "linha": 60,
      "nome": "mixer_on_air",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 56,
+     "linha": 75,
      "nome": "record",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 150,
+     "linha": 170,
      "nome": "split_recording_creates_parts_and_scales",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 196,
+     "linha": 217,
      "nome": "records_mp4",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 201,
+     "linha": 222,
      "nome": "records_mkv",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 206,
+     "linha": 227,
      "nome": "rtmp_to_unreachable_server_reports_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 235,
+     "linha": 257,
      "nome": "empty_rtmp_url_is_rejected",
      "publico": false,
      "teste": false,
@@ -18151,10 +18214,10 @@
    "simbolos": []
   },
   "crates/sintonia-ui/src/app.rs": {
-   "bytes": 19374,
+   "bytes": 19708,
    "linguagem": "Rust",
    "resumo": "Aplicativo egui: estado da interface e montagem do layout.",
-   "sha256": "c80da6fe7a34dbe2a96fffb501e8049cd0c426a4dc9ff6c2252f4b3cccf7ef74",
+   "sha256": "dec3b5785c57ec09147589eb1f13df4046881ec8046fcebc015f92b87779b544",
    "simbolos": [
     {
      "linha": 16,
@@ -18164,119 +18227,126 @@
      "tipo": "struct"
     },
     {
-     "linha": 91,
+     "linha": 93,
      "nome": "std::fmt::Debug for SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 92,
+     "linha": 94,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 97,
+     "linha": 99,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 98,
+     "linha": 100,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 155,
+     "linha": 158,
      "nome": "save_interface",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 180,
+     "linha": 183,
      "nome": "input_label",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 187,
+     "linha": 190,
      "nome": "add_files",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 202,
+     "linha": 205,
      "nome": "pick_files",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 208,
+     "linha": 211,
      "nome": "collect_picked_files",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 217,
+     "linha": 220,
      "nome": "collect_capture_results",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 226,
+     "linha": 229,
      "nome": "handle_dropped_files",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 240,
+     "linha": 243,
      "nome": "refresh_textures",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 286,
+     "linha": 289,
      "nome": "disk_warning",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 301,
+     "linha": 304,
      "nome": "handle_close_request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 382,
+     "linha": 385,
      "nome": "missing_plugins_banner",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 408,
+     "linha": 411,
      "nome": "eframe::App for SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 409,
+     "linha": 412,
+     "nome": "on_exit",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 419,
      "nome": "ui",
      "publico": false,
      "teste": false,
@@ -18285,55 +18355,55 @@
    ],
    "textos": [
     {
-     "linha": 93,
+     "linha": 95,
      "texto": "SintoniaApp"
     },
     {
-     "linha": 175,
+     "linha": 178,
      "texto": "Falha ao salvar preferências: {e}"
     },
     {
-     "linha": 191,
+     "linha": 194,
      "texto": "Entrada adicionada: {}"
     },
     {
-     "linha": 196,
+     "linha": 199,
      "texto": "Não foi possível abrir: {e}"
     },
     {
-     "linha": 291,
+     "linha": 294,
      "texto": "Pouco espaço no disco da gravação: {:.1} GB livres."
     },
     {
-     "linha": 317,
+     "linha": 320,
      "texto": "Fechar o Sintonia Stream?"
     },
     {
-     "linha": 332,
+     "linha": 335,
      "texto": "As entradas abertas serão fechadas."
     },
     {
-     "linha": 339,
+     "linha": 342,
      "texto": "Mudanças não salvas no preset \\\"{name}\\\" se perdem (Ctrl+S salva)."
     },
     {
-     "linha": 348,
+     "linha": 351,
      "texto": "Encerrar e fechar"
     },
     {
-     "linha": 348,
+     "linha": 351,
      "texto": "Fechar"
     },
     {
-     "linha": 361,
+     "linha": 364,
      "texto": "Continuar no ar"
     },
     {
-     "linha": 361,
+     "linha": 364,
      "texto": "Cancelar"
     },
     {
-     "linha": 398,
+     "linha": 401,
      "texto": "good\\\", \\\"bad\\\", \\\"ugly\\\" e \\\"libav\\\"."
     }
    ]
@@ -22091,10 +22161,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/lib.rs": {
-   "bytes": 4097,
+   "bytes": 4208,
    "linguagem": "Rust",
    "resumo": "Interface gráfica do Sintonia Stream, inspirada no layout clássico de",
-   "sha256": "c704cde3125c173da707ccb16c4428cdb252727ff393ac25e0656973a35f9c4c",
+   "sha256": "99aa51222284b5d6b5332f7894e5c7fc86a3619f818eaa91f80c63b8b145e0ce",
    "simbolos": [
     {
      "linha": 19,
@@ -22251,7 +22321,7 @@
      "tipo": "struct"
     },
     {
-     "linha": 86,
+     "linha": 88,
      "nome": "run",
      "publico": true,
      "teste": false,
@@ -28653,10 +28723,10 @@
    "simbolos": []
   },
   "scripts/ci/instalar-gstreamer-macos.sh": {
-   "bytes": 1093,
+   "bytes": 1302,
    "linguagem": "Shell",
    "resumo": "Instala o GStreamer oficial (runtime + devel, binário universal) no macOS.",
-   "sha256": "991beb4565d92d34ef3769734876bdf2f8f8b30d5ff6a780b7ad93747c56d2ba",
+   "sha256": "4ac62193a096774fbae966751b936e0986bc3692416b8fe9fa214539a719f4d8",
    "simbolos": []
   },
   "scripts/ci/instalar-gstreamer-windows.ps1": {

@@ -24,3 +24,7 @@ if [ -n "${GITHUB_PATH:-}" ]; then
   echo "PKG_CONFIG_PATH=$FW/lib/pkgconfig" >> "$GITHUB_ENV"
 fi
 pkg-config --modversion gstreamer-1.0
+# Encoders H.264 presentes (os testes de gravação usam o primeiro de software).
+for f in x264enc openh264enc vtenc_h264_hw vtenc_h264; do
+  if gst-inspect-1.0 --exists "$f"; then echo "encoder: $f"; fi
+done

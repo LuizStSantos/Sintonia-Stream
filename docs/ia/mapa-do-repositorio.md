@@ -145,7 +145,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT), |  |
 | `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `audio_output_devices` · `start` · `feeder` · `set_volume` |
 | `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `is_raw` · `is_live_stream` |
-| `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` · `split_recording_creates_parts_and_scales` |
+| `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `one_at_a_time` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` |
 
 ## `crates/sintonia-overlay/` — Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:
 
@@ -231,7 +231,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `build.rs` | Script de build do executável. | `main` |
-| `src/main.rs` | Sintonia Stream — ponto de entrada do aplicativo. | `init_logging` · `remove_old_logs` · `install_crash_report` · `mark_running` · `fatal` · `main` |
+| `src/main.rs` | Sintonia Stream — ponto de entrada do aplicativo. | `init_logging` · `remove_old_logs` · `install_crash_report` · `mark_running` · `shutdown_step` · `watch_shutdown` |
 
 ## `(raiz)/`
 

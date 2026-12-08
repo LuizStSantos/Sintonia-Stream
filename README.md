@@ -310,7 +310,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Logs e travamentos** — tudo o que acontece vai para um arquivo por dia (os últimos
   14 dias ficam guardados), junto com os avisos do GStreamer (placas, drivers,
   codecs). Se uma parte do programa der erro grave, sai um relatório
-  "travamento-….txt"; se o programa fechar sozinho, na próxima vez ele avisa.
+  "travamento-….txt"; se o programa fechar sozinho, na próxima vez ele avisa. Ao
+  fechar, cada etapa vai para o log; se alguma travar, o processo se encerra sozinho
+  em até 1 minuto (o log diz em qual etapa).
   **Ajuda → Abrir pasta de logs** (Windows: `%LOCALAPPDATA%\Sintonia\Sintonia
   Stream\data\logs`).
 - **Controle remoto (API)** — *Configurações → Controle remoto (API)*: liga uma API

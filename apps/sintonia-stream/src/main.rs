@@ -7,7 +7,9 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use sintonia_core::settings::Settings;
@@ -20,6 +22,15 @@ use tracing_subscriber::util::SubscriberInitExt as _;
 const LOG_DAYS: u64 = 14;
 /// Existe enquanto o programa roda; sobrou ao abrir = a última vez não fechou normalmente.
 const RUNNING_MARK: &str = "em-execucao.txt";
+
+/// Tempo máximo para fechar depois que a janela some (finalizar gravações e
+/// transmissões, fechar entradas). Passou disso, algo travou: o programa
+/// registra a etapa no log e encerra à força, para não sobrar um processo
+/// aberto sem janela.
+const SHUTDOWN_LIMIT: Duration = Duration::from_secs(60);
+
+/// Etapa do fechamento em andamento (vai para o log se travar).
+static SHUTDOWN_STEP: Mutex<&str> = Mutex::new("janela fechada");
 
 /// Sintonia Stream: produção de vídeo ao vivo (Preview/Output, transições, stream e gravação).
 #[derive(Debug, Parser)]
@@ -165,6 +176,62 @@ fn mark_running(logs_dir: Option<&Path>) -> bool {
     crashed
 }
 
+/// Registra a etapa do fechamento (no log e para o vigia).
+fn shutdown_step(step: &'static str, since: Instant) {
+    tracing::info!("fechando: {step} ({:.1} s)", since.elapsed().as_secs_f64());
+    if let Ok(mut current) = SHUTDOWN_STEP.lock() {
+        *current = step;
+    }
+}
+
+/// Arma (uma vez só) o vigia do fechamento: se o programa ainda estiver aberto
+/// [`SHUTDOWN_LIMIT`] depois, registra onde travou e encerra o processo.
+fn watch_shutdown() {
+    static ARMED: Once = Once::new();
+    ARMED.call_once(|| {
+        let spawned = thread::Builder::new()
+            .name("sintonia-fechamento".into())
+            .spawn(|| {
+                thread::sleep(SHUTDOWN_LIMIT);
+                let step = SHUTDOWN_STEP.lock().map(|s| *s).unwrap_or_default();
+                tracing::error!(
+                    "o fechamento travou em \"{step}\" (mais de {} s): encerrando à força",
+                    SHUTDOWN_LIMIT.as_secs()
+                );
+                end_process(1)
+            });
+        if let Err(e) = spawned {
+            tracing::warn!("sem vigia do fechamento: {e}");
+        }
+    });
+}
+
+/// Encerra o processo já. No Windows, sem descarregar as DLLs: plug-ins e
+/// drivers (câmera, placa de som, vídeo) podem travar ao descarregar e deixar
+/// o processo aberto sem janela. Tudo o que importa já foi fechado antes.
+fn end_process(code: i32) -> ! {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+        /// Não abre janela de console para o comando.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let taskkill = std::env::var_os("SystemRoot")
+            .map(|root| PathBuf::from(root).join("System32").join("taskkill.exe"))
+            .filter(|p| p.exists())
+            .unwrap_or_else(|| PathBuf::from("taskkill.exe"));
+        // `/F` = TerminateProcess: o processo some na hora, com o código 1.
+        let _ = Command::new(taskkill)
+            .args(["/F", "/PID", &std::process::id().to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    std::process::exit(code)
+}
+
 /// Mostra um erro fatal em uma caixa de diálogo (o usuário pode não ter um terminal).
 fn fatal(message: &str) {
     eprintln!("erro: {message}");
@@ -262,22 +329,38 @@ fn main() -> ExitCode {
         sintonia_ui::StartInfo {
             logs_dir: logs_dir.clone(),
             closed_unexpectedly,
+            on_exit: Some(watch_shutdown),
         },
     );
     // Fecha a API (ninguém manda comandos durante o fechamento) e finaliza
-    // gravações/transmissões de forma limpa antes de sair.
+    // gravações/transmissões de forma limpa antes de sair. Cada etapa vai para
+    // o log; se uma travar, o vigia encerra o processo.
+    let closing = Instant::now();
+    watch_shutdown();
+    shutdown_step("API de controle", closing);
     api.shutdown();
+    drop(api);
+    shutdown_step("transmissões, gravações e entradas", closing);
     engine.shutdown();
-    tracing::info!("fechado normalmente");
+    shutdown_step("motor", closing);
+    drop(engine);
+    tracing::info!(
+        "fechado normalmente ({:.1} s)",
+        closing.elapsed().as_secs_f64()
+    );
     if let Some(dir) = &logs_dir {
         let _ = fs::remove_file(dir.join(RUNNING_MARK));
     }
 
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
+    let code: u8 = match result {
+        Ok(()) => 0,
         Err(e) => {
             fatal(&format!("Falha na interface gráfica: {e}"));
-            ExitCode::FAILURE
+            1
         }
+    };
+    if cfg!(windows) {
+        end_process(i32::from(code));
     }
+    ExitCode::from(code)
 }

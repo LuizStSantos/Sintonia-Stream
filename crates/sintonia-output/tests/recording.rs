@@ -1,7 +1,7 @@
 //! Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC).
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,9 +15,28 @@ use sintonia_output::{OutputConfig, OutputPipeline, OutputTarget, select_video_e
 const FORMAT: VideoFormat = VideoFormat::new(320, 180, 30, 1);
 
 fn encoders_available() -> bool {
-    sintonia_media::init().is_ok()
-        && select_video_encoder(false, None).is_ok()
-        && sintonia_output::select_audio_encoder().is_ok()
+    if sintonia_media::init().is_err() {
+        return false;
+    }
+    match (
+        select_video_encoder(false, None),
+        sintonia_output::select_audio_encoder(),
+    ) {
+        (Ok(video), Ok(audio)) => {
+            eprintln!("encoders: {} + {}", video.factory, audio.factory);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Um teste com encoder por vez. No macOS do CI (máquina virtual) o processo
+/// às vezes cai com uma asserção do Metal enquanto estes testes rodam juntos;
+/// um por vez evita sessões de encoder simultâneas e deixa claro qual falhou.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -54,6 +73,7 @@ fn mixer_on_air() -> (Mixer, SourceHandle) {
 }
 
 fn record(container: RecordingContainer) -> anyhow::Result<()> {
+    let _vez = one_at_a_time();
     if !encoders_available() {
         eprintln!("encoders indisponíveis: teste ignorado");
         return Ok(());
@@ -148,6 +168,7 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
 
 #[test]
 fn split_recording_creates_parts_and_scales() -> anyhow::Result<()> {
+    let _vez = one_at_a_time();
     if !encoders_available() || gst::ElementFactory::find("splitmuxsink").is_none() {
         return Ok(());
     }
@@ -204,6 +225,7 @@ fn records_mkv() -> anyhow::Result<()> {
 
 #[test]
 fn rtmp_to_unreachable_server_reports_error() -> anyhow::Result<()> {
+    let _vez = one_at_a_time();
     if !encoders_available() || gst::ElementFactory::find("flvmux").is_none() {
         return Ok(());
     }
@@ -233,6 +255,7 @@ fn rtmp_to_unreachable_server_reports_error() -> anyhow::Result<()> {
 
 #[test]
 fn empty_rtmp_url_is_rejected() {
+    let _vez = one_at_a_time();
     if !encoders_available() {
         return;
     }

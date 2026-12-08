@@ -121,7 +121,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/error.rs` | Erros das saídas. | `OutputResult` · `OutputError` |
 | `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT), |  |
 | `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `audio_output_devices` · `start` · `feeder` · `set_volume` |
-| `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `is_raw` · `start` |
+| `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `is_raw` · `is_live_stream` |
 | `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` · `split_recording_creates_parts_and_scales` |
 
 ## `crates/sintonia-overlay/` — Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:

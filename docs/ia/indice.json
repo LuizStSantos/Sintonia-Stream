@@ -12338,10 +12338,10 @@
    ]
   },
   "crates/sintonia-output/src/pipeline.rs": {
-   "bytes": 35253,
+   "bytes": 37166,
    "linguagem": "Rust",
    "resumo": "Pipeline de saída: appsrc → encoders → mux → destino.",
-   "sha256": "9564242a0edf5601a0435fa05b0e4e41733744c325dd47f9c93d96675afdf89d",
+   "sha256": "1cb3f837ca5e6460b6dfcb10897a048690b53500046db437e6be497d854116c3",
    "simbolos": [
     {
      "linha": 24,
@@ -12365,273 +12365,294 @@
      "tipo": "fn"
     },
     {
-     "linha": 53,
+     "linha": 54,
+     "nome": "is_live_stream",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 59,
      "nome": "std::fmt::Debug for OutputTarget",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 55,
+     "linha": 61,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 81,
+     "linha": 87,
      "nome": "OutputConfig",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 90,
+     "linha": 96,
      "nome": "FrameBytes",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 92,
+     "linha": 98,
      "nome": "AsRef for FrameBytes",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 93,
+     "linha": 99,
      "nome": "as_ref",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 101,
+     "linha": 107,
      "nome": "OutputFeeder",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 112,
+     "linha": 118,
      "nome": "std::fmt::Debug for OutputFeeder",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 113,
+     "linha": 119,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 120,
+     "linha": 126,
      "nome": "clock",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 124,
+     "linha": 130,
      "nome": "ProgramSink for OutputFeeder",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 125,
+     "linha": 131,
      "nome": "push",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 158,
+     "linha": 164,
      "nome": "Shared",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 166,
+     "linha": 172,
      "nome": "OutputPipeline",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 184,
+     "linha": 190,
      "nome": "std::fmt::Debug for OutputPipeline",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 185,
+     "linha": 191,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 193,
+     "linha": 199,
      "nome": "make",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 199,
+     "linha": 205,
      "nome": "first_available",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 209,
+     "linha": 215,
      "nome": "Tail",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 216,
+     "linha": 222,
      "nome": "split_location",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 237,
+     "linha": 243,
      "nome": "build_tail",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 265,
+     "linha": 271,
      "nome": "build_mux_and_sink",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 308,
+     "linha": 314,
      "nome": "OutputPipeline",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 311,
+     "linha": 317,
      "nome": "start",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 335,
+     "linha": 341,
      "nome": "start_with",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 527,
+     "linha": 536,
      "nome": "start_raw",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 702,
+     "linha": 711,
      "nome": "feeder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 706,
+     "linha": 715,
      "nome": "state",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 711,
+     "linha": 720,
      "nome": "encoder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 716,
+     "linha": 725,
      "nome": "bitrate_kbps",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 728,
+     "linha": 737,
      "nome": "info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 745,
+     "linha": 754,
      "nome": "stop",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 751,
+     "linha": 760,
      "nome": "output_files",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 791,
+     "linha": 800,
      "nome": "shutdown",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 831,
+     "linha": 840,
      "nome": "Drop for OutputPipeline",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 832,
+     "linha": 841,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 838,
+     "linha": 847,
      "nome": "raw_sources",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 888,
+     "linha": 897,
+     "nome": "AUDIO_GATE_TIMEOUT",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 904,
+     "nome": "video_waits_for_audio",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 933,
      "nome": "link_request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 901,
+     "linha": 946,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,

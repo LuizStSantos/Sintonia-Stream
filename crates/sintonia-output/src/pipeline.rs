@@ -48,6 +48,12 @@ impl OutputTarget {
     pub fn is_raw(&self) -> bool {
         matches!(self, Self::Ndi { .. } | Self::DeckLink { .. })
     }
+
+    /// Transmissão pela rede (RTMP/SRT), em que o muxer anuncia as faixas
+    /// logo no começo.
+    pub fn is_live_stream(&self) -> bool {
+        matches!(self, Self::Rtmp { .. } | Self::Srt { .. })
+    }
 }
 
 impl std::fmt::Debug for OutputTarget {
@@ -442,6 +448,9 @@ impl OutputPipeline {
                 vqueue2.link(mux)?;
                 aqueue2.link(mux)?;
                 mux.link(sink)?;
+                if config.target.is_live_stream() {
+                    video_waits_for_audio(&vqueue2, &aqueue2);
+                }
             }
             Tail::Split(split) => {
                 pipeline.add(split)?;
@@ -882,6 +891,42 @@ fn raw_sources(format: &VideoFormat) -> (gst_app::AppSrc, gst_app::AppSrc) {
         .leaky_type(gst_app::AppLeakyType::Downstream)
         .build();
     (video, audio)
+}
+
+/// Quanto o vídeo espera o primeiro áudio codificado antes de entrar no muxer.
+const AUDIO_GATE_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Segura o primeiro quadro de vídeo até o primeiro áudio codificado chegar
+/// ao muxer (ou [`AUDIO_GATE_TIMEOUT`]). Sem isso, num computador em que o
+/// AAC demora a sair, o `mpegtsmux` anuncia o programa só com o vídeo e o
+/// servidor (MediaMTX, por exemplo) descarta o áudio como "faixa não
+/// declarada". Só na transmissão; quem espera é a thread da fila de vídeo.
+fn video_waits_for_audio(video_queue: &gst::Element, audio_queue: &gst::Element) {
+    let (Some(video_pad), Some(audio_pad)) =
+        (video_queue.static_pad("src"), audio_queue.static_pad("src"))
+    else {
+        return;
+    };
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    {
+        let gate = Arc::clone(&gate);
+        // Os eventos fixos (caps) já foram ao muxer quando o 1º buffer passa.
+        audio_pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            *gate.0.lock() = true;
+            gate.1.notify_all();
+            gst::PadProbeReturn::Remove
+        });
+    }
+    video_pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+        let mut ready = gate.0.lock();
+        if !*ready {
+            let timed_out = gate.1.wait_for(&mut ready, AUDIO_GATE_TIMEOUT).timed_out();
+            if timed_out && !*ready {
+                tracing::warn!("o áudio não chegou ao muxer em 2 s; transmitindo o vídeo assim");
+            }
+        }
+        gst::PadProbeReturn::Remove
+    });
 }
 
 /// Liga `src` a um pad de requisição do elemento `dst` (ex.: `splitmuxsink`).

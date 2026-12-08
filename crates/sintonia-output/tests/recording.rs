@@ -31,8 +31,8 @@ fn encoders_available() -> bool {
 }
 
 /// Um teste com encoder por vez. No macOS do CI (máquina virtual) o processo
-/// às vezes cai com uma asserção do Metal enquanto estes testes rodam juntos;
-/// um por vez evita sessões de encoder simultâneas e deixa claro qual falhou.
+/// às vezes caía com uma asserção do Metal enquanto estes testes rodavam
+/// juntos (origem não identificada: o encoder usado é o x264).
 fn one_at_a_time() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
     LOCK.lock()

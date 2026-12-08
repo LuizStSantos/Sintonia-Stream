@@ -16586,10 +16586,10 @@
    ]
   },
   "crates/sintonia-output/tests/recording.rs": {
-   "bytes": 8875,
+   "bytes": 8856,
    "linguagem": "Rust",
    "resumo": "Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC).",
-   "sha256": "ad46f11d2b4fff8b33b4c537e097159a1a23d228b877d7d5381b3136b7ac6fe5",
+   "sha256": "1af45514da487eda50fc9bcd1948a2e206de95628e8aac9a662625eacc7b1886",
    "simbolos": [
     {
      "linha": 15,

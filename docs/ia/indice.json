@@ -92,17 +92,17 @@
    "simbolos": []
   },
   ".github/workflows/ci.yml": {
-   "bytes": 2838,
+   "bytes": 2934,
    "linguagem": "YAML",
    "resumo": "Integração contínua do Sintonia Stream.",
-   "sha256": "e804f5e19afd78ae7eee4eb8a94865b21cc4516767afcb82aba4ba5747644d6d",
+   "sha256": "68ce77afabbc0ca613532bcfd09d502227e8ca2f6572be53e3a66409550dd99c",
    "simbolos": []
   },
   ".github/workflows/navegador.yml": {
-   "bytes": 4438,
+   "bytes": 5586,
    "linguagem": "YAML",
    "resumo": "Compila o auxiliar da entrada Navegador (apps/sintonia-navegador: o Chromium",
-   "sha256": "ecdc1336bd81e84a6eae244650f5cff45423df9c9aa3566889b7f4713c1445e2",
+   "sha256": "ad180b0f8a211c14ef527b109fe6d06b3e99c876a80c1be84547bac32386d154",
    "simbolos": []
   },
   ".github/workflows/pr-titulo.yml": {
@@ -14073,10 +14073,10 @@
    ]
   },
   "crates/sintonia-media/tests/file_input.rs": {
-   "bytes": 8428,
+   "bytes": 8954,
    "linguagem": "Rust",
    "resumo": "Testes de integração da entrada de arquivo (exigem GStreamer instalado).",
-   "sha256": "bdfb931066d4676e6bbcbd7b0aab64a2771254c447906e9dbff8695972d81427",
+   "sha256": "f349d9c4168c1f6535f52c43d694d430b13b8c7177ca7feea99bcf2935879818",
    "simbolos": [
     {
      "linha": 11,

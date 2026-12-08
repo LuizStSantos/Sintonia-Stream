@@ -1,9 +1,13 @@
 //! Janela "Fontes de dados": CSV/Google Sheets, RSS/Atom e JSON que preenchem
 //! os campos dos modelos.
 
-use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Stroke, Ui, vec2};
+use egui::{
+    Align, ComboBox, CursorIcon, Id, Layout, Rangef, Rect, RichText, ScrollArea, Sense, Shape,
+    Stroke, Ui, vec2,
+};
 use sintonia_engine::core::overlay::{
-    DataSourceConfig, DataSourceKind, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS, OverlaySettings,
+    DataSourceConfig, DataSourceKind, DataSourceStatus, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS,
+    OverlaySettings,
 };
 
 use crate::app::SintoniaApp;
@@ -61,8 +65,8 @@ impl SintoniaApp {
                 .color(color::text()),
         )
         .id(egui::Id::unique("janela-fontes"))
-        .default_size([980.0, 620.0])
-        .min_size([820.0, 480.0])
+        .default_size([980.0, 740.0])
+        .min_size([820.0, 520.0])
         .pivot(egui::Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .resizable(true)
@@ -313,13 +317,20 @@ impl SintoniaApp {
                     }
                     if let DataSourceKind::Csv { text, .. } = &mut src.kind {
                         field_label(ui, "Ou cole o CSV");
-                        ui.add(
-                            egui::TextEdit::multiline(text)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(2)
-                                .hint_text("nome,cargo\nAna Ribeiro,Secretária")
-                                .font(egui::TextStyle::Monospace),
-                        );
+                        // Altura limitada: um CSV grande rola aqui dentro em vez de
+                        // empurrar a tabela dos registros para fora da janela.
+                        ScrollArea::vertical()
+                            .id_salt("fonte-csv-colado")
+                            .max_height(110.0)
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::TextEdit::multiline(text)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(2)
+                                        .hint_text("nome,cargo\nAna Ribeiro,Secretária")
+                                        .font(egui::TextStyle::Monospace),
+                                );
+                            });
                         ui.end_row();
                     }
                     field_label(ui, "Atualizar");
@@ -391,10 +402,7 @@ impl SintoniaApp {
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            section(
-                ui,
-                "REGISTROS · A LINHA SELECIONADA VAI PARA OS TÍTULOS LIGADOS",
-            );
+            section(ui, "REGISTROS");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let src = &mut draft.sources[idx];
                 let label = if src.auto_next_secs == 0 {
@@ -415,6 +423,7 @@ impl SintoniaApp {
                             );
                         }
                     });
+                ui.add_space(6.0);
                 if crate::widgets::icon_button(
                     ui,
                     crate::icons::Icon::ChevronRight,
@@ -425,14 +434,24 @@ impl SintoniaApp {
                 {
                     self.engine.data_next_row(id);
                 }
-                let total = status.as_ref().map_or(0, |s| s.records.rows.len());
-                let row = status.as_ref().map_or(0, |s| s.selected_row);
-                let text = if total == 0 {
-                    "—".to_owned()
-                } else {
-                    format!("linha {} de {total}", row + 1)
-                };
-                ui.label(RichText::new(text).monospace());
+                if let Some(st) = &status {
+                    ui.label(
+                        RichText::new(format!("de {}", st.records.rows.len()))
+                            .monospace()
+                            .color(color::text_dim()),
+                    );
+                    let (_, picked) = super::rows::row_picker(
+                        ui,
+                        ("linha-fonte", id),
+                        &st.records,
+                        st.selected_row,
+                        None,
+                        260.0,
+                    );
+                    if let Some(row) = picked {
+                        self.engine.data_select_row(id, row);
+                    }
+                }
                 if crate::widgets::icon_button(
                     ui,
                     crate::icons::Icon::ChevronLeft,
@@ -446,7 +465,7 @@ impl SintoniaApp {
             });
         });
         ui.add_space(4.0);
-        let footer_h = 64.0;
+        let footer_h = 84.0;
         egui::Frame::new()
             .fill(color::bg())
             .stroke(Stroke::new(1.0, color::border()))
@@ -460,48 +479,20 @@ impl SintoniaApp {
                     .auto_shrink([false, false])
                     .show(ui, |ui| match &status {
                         Some(st) if !st.records.columns.is_empty() => {
-                            egui::Grid::new("tabela-registros")
-                                .striped(true)
-                                .spacing([16.0, 4.0])
-                                .show(ui, |ui| {
-                                    ui.label(RichText::new("#").monospace().color(color::text_dim()));
-                                    for c in &st.records.columns {
-                                        ui.label(RichText::new(c).monospace().strong().color(color::text_dim()));
-                                    }
-                                    ui.end_row();
-                                    for (i, row) in st.records.rows.iter().enumerate() {
-                                        let selected = i == st.selected_row;
-                                        if ui
-                                            .selectable_label(
-                                                selected,
-                                                RichText::new(format!("{:>3}", i + 1)).monospace(),
-                                            )
-                                            .on_hover_text("Selecionar esta linha (os títulos ligados mostram ela)")
-                                            .clicked()
-                                        {
-                                            self.engine.data_select_row(id, i);
-                                        }
-                                        for v in row {
-                                            let short: String = v.chars().take(60).collect();
-                                            let label = if short.len() < v.len() {
-                                                format!("{short}…")
-                                            } else {
-                                                short
-                                            };
-                                            ui.label(label).on_hover_text(v);
-                                        }
-                                        ui.end_row();
-                                    }
-                                });
+                            if let Some(row) = records_table(ui, id, st) {
+                                self.engine.data_select_row(id, row);
+                            }
                         }
                         _ => {
-                            ui.label(RichText::new("Sem registros ainda.").color(color::text_dim()));
+                            ui.label(
+                                RichText::new("Sem registros ainda.").color(color::text_dim()),
+                            );
                         }
                     });
             });
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
+            ui.add(
+                egui::Label::new(
                     RichText::new(format!(
                         "Até {MAX_RECORDS} registros, {MAX_COLUMNS} colunas e {MAX_VALUE_CHARS} \
                          caracteres por valor · só endereços públicos (sem login) · planilha do \
@@ -509,17 +500,29 @@ impl SintoniaApp {
                     ))
                     .size(11.5)
                     .color(color::text_dim()),
+                )
+                .wrap(),
+            );
+            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(
+                        "Clique numa linha (ou escolha na lista acima) e ela vai para os \
+                         títulos ligados a esta fonte.",
+                    )
+                    .size(12.0)
+                    .color(color::text_dim()),
                 );
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = if self.overlay.dirty {
-                    "Salvar"
-                } else {
-                    "Salvo"
-                };
-                if primary_button(ui, label).clicked() {
-                    save = true;
-                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let label = if self.overlay.dirty {
+                        "Salvar"
+                    } else {
+                        "Salvo"
+                    };
+                    if primary_button(ui, label).clicked() {
+                        save = true;
+                    }
+                });
             });
         });
         if delete {
@@ -528,4 +531,126 @@ impl SintoniaApp {
         }
         save
     }
+}
+
+/// Tabela dos registros. Clicar em qualquer parte de uma linha manda ela para
+/// os títulos ligados; a linha atual fica marcada e a tabela rola até ela
+/// quando ela muda por fora (setas, lista, "avançar sozinho", automação, API).
+/// Devolve a linha clicada.
+fn records_table(ui: &mut Ui, source: u32, status: &DataSourceStatus) -> Option<usize> {
+    let records = &status.records;
+    let selected = status.selected_row;
+    let hover_key = Id::unique(("registros-sob-o-mouse", source));
+    let last_key = Id::unique(("registros-linha-vista", source));
+    let hovered: Option<usize> = ui.data(|d| d.get_temp(hover_key)).flatten();
+    let last: Option<usize> = ui.data(|d| d.get_temp(last_key)).flatten();
+    let selected_fill = color::selected().gamma_multiply(0.35);
+    let hover_fill = color::button_hover();
+    let mut spans: Vec<Rangef> = Vec::with_capacity(records.rows.len());
+    // Fundo da linha atual e da linha sob o mouse, pintados por baixo das
+    // células na largura toda (a grade só pinta as listras).
+    let marks = [ui.painter().add(Shape::Noop), ui.painter().add(Shape::Noop)];
+    let grid = egui::Grid::new(("tabela-registros", source))
+        .spacing([16.0, 4.0])
+        .with_row_color(move |row, style| {
+            // A linha 0 da grade é o cabeçalho.
+            let i = row.checked_sub(1)?;
+            let marked = i == selected || Some(i) == hovered;
+            (!marked && i % 2 == 1).then(|| style.visuals.grid_stripe_fill())
+        })
+        .show(ui, |ui| {
+            ui.label(RichText::new("#").monospace().color(color::text_dim()));
+            for c in &records.columns {
+                ui.label(
+                    RichText::new(c)
+                        .monospace()
+                        .strong()
+                        .color(color::text_dim()),
+                );
+            }
+            ui.end_row();
+            for (i, row) in records.rows.iter().enumerate() {
+                let number = RichText::new(format!("{:>3}", i + 1))
+                    .monospace()
+                    .color(color::text_dim());
+                let mut span = ui
+                    .add(egui::Label::new(number).selectable(false))
+                    .rect
+                    .y_range();
+                for v in row {
+                    let cell = ui.add(egui::Label::new(cut(v)).selectable(false));
+                    span = span.union(cell.rect.y_range());
+                }
+                ui.end_row();
+                spans.push(span);
+            }
+        });
+    // Uma área de clique por linha, por cima das células e na largura toda.
+    let x = grid
+        .response
+        .rect
+        .x_range()
+        .union(ui.clip_rect().x_range())
+        .expand(6.0);
+    let mut picked = None;
+    let mut now_hovered = None;
+    let mut seen = last;
+    for (i, span) in spans.iter().enumerate() {
+        let rect = Rect::from_x_y_ranges(x, span.expand(2.0));
+        let response = ui.interact(rect, Id::unique(("registro", source, i)), Sense::click());
+        if response.clicked() {
+            picked = Some(i);
+        }
+        if i == selected {
+            ui.painter()
+                .set(marks[0], Shape::rect_filled(rect, 4.0, selected_fill));
+        } else if response.hovered() {
+            ui.painter()
+                .set(marks[1], Shape::rect_filled(rect, 4.0, hover_fill));
+        }
+        // Rola até a linha atual quando ela muda por fora, até ela aparecer
+        // (depois o operador rola à vontade).
+        if i == selected && last != Some(selected) && picked.is_none() {
+            if ui.clip_rect().contains_rect(rect) {
+                seen = Some(selected);
+            } else {
+                ui.scroll_to_rect(rect, Some(Align::Center));
+            }
+        }
+        if response.hovered() {
+            now_hovered = Some(i);
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            // Valores cortados: a linha inteira ao passar o mouse.
+            let row = &records.rows[i];
+            if row.iter().any(|v| v.chars().count() > CELL_CHARS) {
+                response.on_hover_ui(|ui| {
+                    for (c, v) in records.columns.iter().zip(row) {
+                        ui.label(format!("{c}: {v}"));
+                    }
+                });
+            }
+        }
+    }
+    if now_hovered != hovered {
+        ui.data_mut(|d| d.insert_temp(hover_key, now_hovered));
+        ui.ctx().request_repaint();
+    }
+    if let Some(row) = picked {
+        seen = Some(row);
+    }
+    if seen != last {
+        ui.data_mut(|d| d.insert_temp(last_key, seen));
+    }
+    picked
+}
+
+/// Corte das células da tabela (o valor inteiro aparece ao passar o mouse).
+const CELL_CHARS: usize = 60;
+
+fn cut(value: &str) -> String {
+    let mut out: String = value.chars().take(CELL_CHARS).collect();
+    if out.len() < value.len() {
+        out.push('…');
+    }
+    out
 }

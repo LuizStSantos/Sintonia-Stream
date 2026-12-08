@@ -240,15 +240,7 @@ impl SintoniaApp {
                                 });
                             });
                             match &binding {
-                                Some(_) => {
-                                    let mut shown =
-                                        fields.values.get(field).cloned().unwrap_or_default();
-                                    ui.add_enabled(
-                                        false,
-                                        egui::TextEdit::singleline(&mut shown)
-                                            .desired_width(f32::INFINITY),
-                                    );
-                                }
+                                Some(b) => self.bound_field(ui, id, field, b, fields, &sources),
                                 None => {
                                     let text = typed.entry(field.clone()).or_default();
                                     ui.add(
@@ -262,6 +254,52 @@ impl SintoniaApp {
                     ui.add_space(4.0);
                 }
             });
+    }
+
+    /// Campo ligado a uma fonte: o valor é a linha escolhida, e clicar nele
+    /// abre a lista das linhas (com busca) para escolher outra direto.
+    fn bound_field(
+        &mut self,
+        ui: &mut Ui,
+        id: InputId,
+        field: &str,
+        binding: &FieldBinding,
+        fields: &TitleFields,
+        sources: &[(u32, String)],
+    ) {
+        let status = self
+            .engine
+            .data_status(binding.source)
+            .filter(|s| !s.records.rows.is_empty());
+        let Some(status) = status else {
+            let mut shown = fields.values.get(field).cloned().unwrap_or_default();
+            ui.add_enabled(
+                false,
+                egui::TextEdit::singleline(&mut shown)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("a fonte ainda não tem linhas"),
+            );
+            return;
+        };
+        let name = sources
+            .iter()
+            .find(|(i, _)| *i == binding.source)
+            .map_or("", |(_, n)| n.as_str());
+        let (response, picked) = super::rows::row_picker(
+            ui,
+            ("linha-campo", id.raw(), field),
+            &status.records,
+            status.selected_row,
+            Some(&binding.column),
+            ui.available_width(),
+        );
+        response.on_hover_text(format!(
+            "Clique para escolher a linha. Ela vale para todos os campos ligados à fonte \
+             {name} (é o mesmo registro)."
+        ));
+        if let Some(row) = picked {
+            self.engine.data_select_row(binding.source, row);
+        }
     }
 
     /// "Digitado" ou "Fonte: X" + coluna.
@@ -403,17 +441,31 @@ impl SintoniaApp {
             let status = self.engine.data_status(src);
             let total = status.as_ref().map_or(0, |s| s.records.rows.len());
             let row = status.as_ref().map_or(0, |s| s.selected_row);
-            field_label(ui, &format!("Fonte {name}"));
+            let lines = if total == 1 { "linha" } else { "linhas" };
+            field_label(ui, &format!("Fonte {name} · {total} {lines}"));
             ui.horizontal(|ui| {
                 if icon_button(ui, Icon::ChevronLeft, "Linha anterior", None).clicked() {
                     self.engine.data_prev_row(src);
                 }
-                let text = if total == 0 {
-                    "sem linhas".to_owned()
-                } else {
-                    format!("linha {} de {total}", row + 1)
-                };
-                ui.label(RichText::new(text).monospace());
+                let width = ui.available_width() - 36.0;
+                match &status {
+                    Some(st) => {
+                        let (_, picked) = super::rows::row_picker(
+                            ui,
+                            ("linha-previa", id.raw(), src),
+                            &st.records,
+                            row,
+                            None,
+                            width,
+                        );
+                        if let Some(r) = picked {
+                            self.engine.data_select_row(src, r);
+                        }
+                    }
+                    None => {
+                        ui.label(RichText::new("sem linhas").monospace());
+                    }
+                }
                 if icon_button(ui, Icon::ChevronRight, "Próxima linha", None).clicked() {
                     self.engine.data_next_row(src);
                 }

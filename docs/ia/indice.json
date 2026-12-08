@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 32698,
+   "bytes": 33006,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "0981787de57694b679b19f55246dc3c084e29b892e5884e2d7f19fabbe0d972a",
+   "sha256": "284db74f54271bc504f67ad35075a54ae1f05ce06e3d53ae8f8927ea346c5fc6",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -23749,10 +23749,10 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/editor.rs": {
-   "bytes": 16641,
+   "bytes": 18414,
    "linguagem": "Rust",
    "resumo": "Editor de título (como o Title Editor do vMix): o texto de cada campo da",
-   "sha256": "a9a0b6e2b509654a29e2f097366f060fc45fcc19760275b00ca0ec111a8dff15",
+   "sha256": "b2f45629d4cde444ab748297dd12eb163a7464973deff616c015f7fa54577530",
    "simbolos": [
     {
      "linha": 18,
@@ -23811,14 +23811,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 268,
+     "linha": 261,
+     "nome": "bound_field",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 306,
      "nome": "binding_combos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 355,
+     "linha": 393,
      "nome": "editor_preview",
      "publico": false,
      "teste": false,
@@ -23883,64 +23890,64 @@
      "texto": "Este modelo não tem campos {nome}: o texto é fixo (edite no Composer)."
     },
     {
-     "linha": 293,
+     "linha": 280,
+     "texto": "a fonte ainda não tem linhas"
+    },
+    {
+     "linha": 331,
      "texto": "sem dados ainda"
     },
     {
-     "linha": 315,
+     "linha": 353,
      "texto": "Digitado"
     },
     {
-     "linha": 315,
+     "linha": 353,
      "texto": "Fonte: {n}"
     },
     {
-     "linha": 322,
+     "linha": 360,
      "texto": "Fonte: {name}"
     },
     {
-     "linha": 347,
+     "linha": 385,
      "texto": "sem fontes"
     },
     {
-     "linha": 356,
+     "linha": 394,
      "texto": "PRÉVIA"
     },
     {
-     "linha": 385,
+     "linha": 423,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 401,
+     "linha": 439,
      "texto": "fonte apagada"
     },
     {
-     "linha": 406,
-     "texto": "Fonte {name}"
+     "linha": 445,
+     "texto": "Fonte {name} · {total} {lines}"
     },
     {
-     "linha": 408,
+     "linha": 447,
      "texto": "Linha anterior"
     },
     {
-     "linha": 412,
+     "linha": 466,
      "texto": "sem linhas"
     },
     {
-     "linha": 414,
-     "texto": "linha {} de {total}"
-    },
-    {
-     "linha": 417,
+     "linha": 469,
      "texto": "Próxima linha"
     }
    ]
   },
   "crates/sintonia-ui/src/overlay/mod.rs": {
-   "bytes": 6948,
+   "bytes": 6958,
    "linguagem": "Rust",
    "resumo": "Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões",
-   "sha256": "5b3528cc8f1cba5b7dcc0ad586d7ad4aca7c4800fdc14972c0f6dd3d80f7a90a",
+   "sha256": "9d6d309b0f2f60be5869e47cab539be0973f335945bf7ac3b4b1b021af0ccec4",
    "simbolos": [
     {
      "linha": 5,
@@ -23965,104 +23972,111 @@
     },
     {
      "linha": 8,
+     "nome": "rows",
+     "publico": false,
+     "teste": false,
+     "tipo": "mod"
+    },
+    {
+     "linha": 9,
      "nome": "sources",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
-     "linha": 20,
+     "linha": 21,
      "nome": "OverlayUi",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 43,
+     "linha": 44,
      "nome": "ComposerPick",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 54,
+     "linha": 55,
      "nome": "PackageOutcome",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 62,
+     "linha": 63,
      "nome": "OverlayUi",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 64,
+     "linha": 65,
      "nome": "draft",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 71,
+     "linha": 72,
      "nome": "list_row",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 141,
+     "linha": 142,
      "nome": "to_color32",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 145,
+     "linha": 146,
      "nome": "from_color32",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 149,
+     "linha": 150,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 150,
+     "linha": 151,
      "nome": "overlay_windows",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 171,
+     "linha": 172,
      "nome": "open_title_editor",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 176,
+     "linha": 177,
      "nome": "save_overlay_draft",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 199,
+     "linha": 200,
      "nome": "open_composer",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 207,
+     "linha": 208,
      "nome": "open_sources",
      "publico": true,
      "teste": false,
@@ -24071,73 +24085,287 @@
    ],
    "textos": [
     {
-     "linha": 191,
+     "linha": 192,
      "texto": "Modelos e fontes salvos"
     },
     {
-     "linha": 195,
+     "linha": 196,
      "texto": "Falha ao salvar os overlays: {e}"
     }
    ]
   },
-  "crates/sintonia-ui/src/overlay/sources.rs": {
-   "bytes": 23025,
+  "crates/sintonia-ui/src/overlay/rows.rs": {
+   "bytes": 9925,
    "linguagem": "Rust",
-   "resumo": "Janela \"Fontes de dados\": CSV/Google Sheets, RSS/Atom e JSON que preenchem",
-   "sha256": "093c8083f2665b924b24fcc93d408303a7c6faf577823ac70b274ac75514ac5c",
+   "resumo": "Escolher a linha (registro) de uma fonte de dados direto pelo valor: um",
+   "sha256": "a2c7e157013312c59cf61c4a12a4393dbc530722c6a269521a197e622e512fb4",
    "simbolos": [
     {
-     "linha": 13,
+     "linha": 17,
+     "nome": "EXTRA_COLUMNS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 19,
+     "nome": "VALUE_CHARS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 23,
+     "nome": "Search",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 32,
+     "nome": "row_picker",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 104,
+     "nome": "current_text",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 122,
+     "nome": "row_job",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 147,
+     "nome": "plain",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 153,
+     "nome": "row_text",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 171,
+     "nome": "short",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 182,
+     "nome": "matching_rows",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 201,
+     "nome": "fold",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 218,
+     "nome": "tests",
+     "publico": false,
+     "teste": true,
+     "tipo": "mod"
+    },
+    {
+     "linha": 221,
+     "nome": "records",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 237,
+     "nome": "search_ignores_case_and_accents",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 244,
+     "nome": "number_goes_straight_to_the_row_first",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 252,
+     "nome": "row_text_uses_the_field_column_then_the_rest",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 271,
+     "nome": "long_values_are_cut",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    }
+   ],
+   "textos": [
+    {
+     "linha": 59,
+     "texto": "Buscar: texto ou número da linha"
+    },
+    {
+     "linha": 67,
+     "texto": "Nenhuma linha com esse texto."
+    },
+    {
+     "linha": 108,
+     "texto": "sem linhas ainda"
+    },
+    {
+     "linha": 113,
+     "texto": "linha {}  "
+    },
+    {
+     "linha": 142,
+     "texto": "   {rest}"
+    },
+    {
+     "linha": 161,
+     "texto": "(vazio)"
+    },
+    {
+     "linha": 224,
+     "texto": ".into(), "
+    },
+    {
+     "linha": 227,
+     "texto": "João Silva"
+    },
+    {
+     "linha": 227,
+     "texto": "Repórter"
+    },
+    {
+     "linha": 228,
+     "texto": "Ana"
+    },
+    {
+     "linha": 228,
+     "texto": "Sala 20"
+    },
+    {
+     "linha": 229,
+     "texto": "Thiago Moreira"
+    },
+    {
+     "linha": 229,
+     "texto": "Editor"
+    },
+    {
+     "linha": 230,
+     "texto": "Pessoa {n}"
+    },
+    {
+     "linha": 239,
+     "texto": "repórter"
+    },
+    {
+     "linha": 265,
+     "texto": "Pessoa 1"
+    }
+   ]
+  },
+  "crates/sintonia-ui/src/overlay/sources.rs": {
+   "bytes": 27327,
+   "linguagem": "Rust",
+   "resumo": "Janela \"Fontes de dados\": CSV/Google Sheets, RSS/Atom e JSON que preenchem",
+   "sha256": "34c31a7cf538b707373b6101dfcb02dd33cd32c2993426437cfe22ed677fccea",
+   "simbolos": [
+    {
+     "linha": 17,
      "nome": "LIST_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 16,
+     "linha": 20,
      "nome": "REFRESH",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 24,
+     "linha": 28,
      "nome": "kind_options",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 39,
+     "linha": 43,
      "nome": "ago",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 47,
+     "linha": 51,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 48,
+     "linha": 52,
      "nome": "sources_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 103,
+     "linha": 107,
      "nome": "sources_list",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 205,
+     "linha": 209,
      "nome": "source_detail",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 540,
+     "nome": "records_table",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 648,
+     "nome": "CELL_CHARS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 650,
+     "nome": "cut",
      "publico": false,
      "teste": false,
      "tipo": "fn"
@@ -24145,195 +24373,187 @@
    ],
    "textos": [
     {
-     "linha": 17,
+     "linha": 21,
      "texto": "Só manualmente"
     },
     {
-     "linha": 18,
+     "linha": 22,
      "texto": "A cada 30 segundos"
     },
     {
-     "linha": 19,
+     "linha": 23,
      "texto": "A cada 1 minuto"
     },
     {
-     "linha": 20,
+     "linha": 24,
      "texto": "A cada 5 minutos"
     },
     {
-     "linha": 21,
+     "linha": 25,
      "texto": "A cada 15 minutos"
     },
     {
-     "linha": 41,
+     "linha": 45,
      "texto": "há {secs} s"
     },
     {
-     "linha": 42,
+     "linha": 46,
      "texto": "há {} min"
     },
     {
-     "linha": 43,
+     "linha": 47,
      "texto": "há {} h"
     },
     {
-     "linha": 59,
+     "linha": 63,
      "texto": "Fontes de dados"
     },
     {
-     "linha": 112,
+     "linha": 116,
      "texto": "Nenhuma fonte ainda."
     },
     {
-     "linha": 118,
+     "linha": 122,
      "texto": "buscando…"
     },
     {
-     "linha": 119,
+     "linha": 123,
      "texto": "erro — veja ao lado"
     },
     {
-     "linha": 127,
+     "linha": 131,
      "texto": "não salva ainda"
     },
     {
-     "linha": 182,
+     "linha": 186,
      "texto": "+ Nova fonte"
     },
     {
-     "linha": 188,
+     "linha": 192,
      "texto": "Fonte {id}"
     },
     {
-     "linha": 199,
+     "linha": 203,
      "texto": "CSV/Google Sheets, RSS/Atom ou JSON"
     },
     {
-     "linha": 241,
+     "linha": 245,
      "texto": "Nome"
     },
     {
-     "linha": 244,
+     "linha": 248,
      "texto": "Tipo"
     },
     {
-     "linha": 274,
+     "linha": 278,
      "texto": "link do Google Sheets, endereço de um CSV ou arquivo no computador"
     },
     {
-     "linha": 276,
+     "linha": 280,
      "texto": "endereço do feed (https://…/feed)"
     },
     {
-     "linha": 277,
+     "linha": 281,
      "texto": "endereço da API (https://…)"
     },
     {
-     "linha": 279,
+     "linha": 283,
      "texto": "Endereço"
     },
     {
-     "linha": 293,
+     "linha": 297,
      "texto": "Caminho (JSON)"
     },
     {
-     "linha": 297,
+     "linha": 301,
      "texto": "ex.: /data/items (vazio = raiz)"
     },
     {
-     "linha": 303,
+     "linha": 307,
      "texto": "Primeira linha"
     },
     {
-     "linha": 315,
+     "linha": 319,
      "texto": "Ou cole o CSV"
     },
     {
-     "linha": 320,
+     "linha": 330,
      "texto": "nome,cargo\\nAna Ribeiro,Secretária"
     },
     {
-     "linha": 325,
+     "linha": 336,
      "texto": "Atualizar"
     },
     {
-     "linha": 330,
+     "linha": 341,
      "texto": "A cada {} s"
     },
     {
-     "linha": 352,
+     "linha": 363,
      "texto": "Alterações não salvas: salve para buscar."
     },
     {
-     "linha": 354,
+     "linha": 365,
      "texto": "Buscando…"
     },
     {
-     "linha": 357,
+     "linha": 368,
      "texto": "Erro: {}"
     },
     {
-     "linha": 362,
+     "linha": 373,
      "texto": "Última atualização com sucesso: {} · {} registros"
     },
     {
-     "linha": 367,
+     "linha": 378,
      "texto": "Ainda não buscada."
     },
     {
-     "linha": 378,
+     "linha": 389,
      "texto": "Atualizar agora"
     },
     {
-     "linha": 385,
+     "linha": 396,
      "texto": "Excluir fonte"
     },
     {
-     "linha": 396,
-     "texto": "REGISTROS · A LINHA SELECIONADA VAI PARA OS TÍTULOS LIGADOS"
-    },
-    {
-     "linha": 401,
+     "linha": 409,
      "texto": "Não avançar sozinho"
     },
     {
-     "linha": 403,
+     "linha": 411,
      "texto": "Avançar a cada {} s"
     },
     {
-     "linha": 414,
+     "linha": 422,
      "texto": "Avançar a cada {s} s"
     },
     {
-     "linha": 421,
+     "linha": 430,
      "texto": "Próxima linha"
     },
     {
-     "linha": 433,
-     "texto": "linha {} de {total}"
+     "linha": 439,
+     "texto": "de {}"
     },
     {
-     "linha": 439,
+     "linha": 458,
      "texto": "Linha anterior"
     },
     {
-     "linha": 479,
-     "texto": "Selecionar esta linha (os títulos ligados mostram ela)"
-    },
-    {
-     "linha": 498,
+     "linha": 488,
      "texto": "Sem registros ainda."
     },
     {
-     "linha": 508,
+     "linha": 499,
      "texto": "qualquer pessoa com o link\\\"."
     },
     {
-     "linha": 516,
+     "linha": 518,
      "texto": "Salvar"
     },
     {
-     "linha": 518,
+     "linha": 520,
      "texto": "Salvo"
     }
    ]
@@ -29290,27 +29510,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 11493,
+   "bytes": 13265,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "ca6d733ee899c7accc9fb990ade5d42c9de48b88ec56dd71f739924955433a51",
+   "sha256": "f949d8199100a1c850350e14fa7a9cf34df427962a4e5d064405782c111977be",
    "simbolos": [
     {
-     "linha": 143,
+     "linha": 183,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 167,
+     "linha": 207,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 178,
+     "linha": 218,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

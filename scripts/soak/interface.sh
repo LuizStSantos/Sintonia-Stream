@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com
 # entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play) e
-# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área) e
+# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área;
+# Fontes de dados: escolher a linha pela lista, pela busca e na tabela) e
 # pela API de controle remoto (JSON, web e TCP do vMix, e um cliente WebSocket
 # conectado o tempo todo) por N minutos. Reprova se o programa fechar sozinho,
 # se aparecer um relatório de travamento ("travamento-*.txt") ou "panicked" no
@@ -27,11 +28,17 @@ API_TCP="${SINTONIA_SOAK_API_TCP:-18099}"
 API_SENHA="soak-da-api"
 
 # Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar;
-# "clique x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da janela 1600x900).
+# "clique x y", "duplo x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da
+# janela 1600x900; "type texto" = digitar).
 # Composer: o botão fica em (1349,873); a tela do modelo "Terço inferior" vai
 # de (421,254) a (1024,593), com a régua de cima em y=244. Engrenagem do título
 # (entrada 4) em (963,722): na janela grande, aba Áudio em (337,290), Fechar em
 # (1285,765).
+# Fontes de dados: duplo clique no título (858,610) abre o Editor de título;
+# nele, a lista da linha do campo {nome} fica em (620,416), a da prévia em
+# (1040,594), a seta "próxima linha" em (1187,594) e Fechar em (1155,652).
+# Menu Overlay (341,27) → Fontes de dados… (400,149): uma linha da tabela em
+# (1150,666), a lista da linha em (880,513) e o X da janela em (1263,107).
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -44,6 +51,10 @@ PASSOS=(
   "arrasta 700 244 700 400" "arrasta 700 400 700 660"
   "arrasta 860 280 1000 350" "clique 1349 873"
   "clique 963 722" "espera" "clique 337 290" "espera" "clique 1285 765"
+  "duplo 858 610" "espera" "clique 620 416" "type joao" "key Return"
+  "clique 1187 594" "clique 1040 594" "type 7" "key Return" "clique 1155 652"
+  "clique 341 27" "clique 400 149" "espera" "clique 1150 666" "clique 880 513"
+  "type 22" "key Return" "clique 1263 107"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -103,7 +114,24 @@ model = 1
 [inputs.source.texts]
 nome = "Soak da interface"
 cargo = "Sintonia Stream"
+[inputs.source.bindings.nome]
+source = 1
+column = "Nome"
+[inputs.source.bindings.cargo]
+source = 1
+column = "Cargo"
 EOF
+
+# Fonte de dados colada (25 convidados) para os campos do título acima.
+CONVIDADOS="Nome,Cargo,Cidade"
+for n in "Ana Ribeiro" "Bruno Lima" "Carla Souza" "Diego Alves" "Elisa Prado" "Fábio Nunes" \
+  "Gabriela Rocha" "Heitor Campos" "Isabela Torres" "João Victor" "Karen Dias" \
+  "Lucas Mendes" "Marina Costa" "Nicolas Pires" "Olívia Martins" "Paulo Henrique" \
+  "Queila Barros" "Rafael Teixeira" "Sofia Andrade" "Thiago Moreira" "Úrsula Lopes" \
+  "Vinícius Freitas" "Wesley Ramos" "Ximena Duarte" "Yara Cardoso"; do
+  CONVIDADOS="$CONVIDADOS
+$n,Repórter,Rio"
+done
 
 cat > "$SAIDA/configuracoes.toml" <<EOF
 [interface]
@@ -132,6 +160,18 @@ port = $API_PORTA
 password = "$API_SENHA"
 vmix_tcp = true
 tcp_port = $API_TCP
+
+[[overlays.sources]]
+id = 1
+name = "Convidados"
+refresh_secs = 0
+[overlays.sources.kind]
+tipo = "csv"
+url = ""
+header = "Sim"
+text = """
+$CONVIDADOS
+"""
 EOF
 
 echo "== tela virtual $TELA"
@@ -222,6 +262,9 @@ while [ "$(date +%s)" -lt "$FIM" ]; do
         passo_api "$tipo" "${acao#* }" ;;
       clique)
         xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 click 1 2>/dev/null || true ;;
+      duplo)
+        xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 \
+          click --repeat 2 --delay 80 1 2>/dev/null || true ;;
       arrasta)
         xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 mousedown 1 sleep 0.2 \
           mousemove --window "$JANELA" $(( (x + x2) / 2 )) $(( (y + y2) / 2 )) sleep 0.2 \
@@ -285,7 +328,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

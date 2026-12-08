@@ -177,8 +177,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   do **Composer** (terço inferior, relógio, letreiro…). O texto se edita no **Editor
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar
   no ar. Cada campo `{nome}` pode vir de uma **Fonte de dados** (Google Sheets/CSV,
-  RSS/Atom, JSON): o título mostra a **linha selecionada**, que se troca com ◀ ▶ ou
-  avança sozinha a cada N segundos. Planilha do Google: cole o link de compartilhamento
+  RSS/Atom, JSON): o título mostra a **linha selecionada**. Para trocar, clique no
+  valor do campo (ou na lista da prévia) e escolha a linha direto: a lista mostra
+  todas, com busca por texto (sem ligar para acentos) ou pelo **número da linha**
+  (digite 20 e Enter). Na janela Fontes de dados, basta clicar em qualquer parte da
+  linha na tabela. ◀ ▶ passam uma por uma, e a fonte pode avançar sozinha a cada N
+  segundos. Planilha do Google: cole o link de compartilhamento
   (a planilha precisa estar como "qualquer pessoa com o link"). Se a primeira linha já
   for dado (sem cabeçalho), as colunas viram **A, B, C…** — dá para forçar em
   *Primeira linha*. O Composer tem um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra

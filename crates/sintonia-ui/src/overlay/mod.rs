@@ -5,6 +5,7 @@
 mod channels;
 mod composer;
 mod editor;
+mod rows;
 mod sources;
 
 use sintonia_engine::core::InputId;

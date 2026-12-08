@@ -123,7 +123,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Composer: exportar e importar modelos", pacote_de_modelos),
     ("Configurações: áreas seguras e categorias", configuracoes),
     (
-        "Navegador: página, clique, navegar, voltar e fechar o auxiliar (sem processo sobrando)",
+        "Navegador: página, som, clique, navegar, voltar e fechar o auxiliar (sem processo sobrando)",
         navegador,
     ),
     (
@@ -1499,9 +1499,41 @@ fn configuracoes(s: &mut Soak) -> anyhow::Result<Option<String>> {
     Ok(None)
 }
 
+/// Tom de 440 Hz (meia escala, 1 s, 48 kHz estéreo) em WAV, para a página do
+/// Navegador tocar sozinha num `<audio autoplay>` (como o YouTube faz).
+fn tom_wav() -> Vec<u8> {
+    const TAXA: u32 = 48_000;
+    let amostras: Vec<i16> = (0..TAXA)
+        .flat_map(|n| {
+            let v = (f64::from(n) * 440.0 * std::f64::consts::TAU / f64::from(TAXA)).sin();
+            let a = (v * 16_384.0) as i16;
+            [a, a]
+        })
+        .collect();
+    let dados = (amostras.len() * 2) as u32;
+    let mut w = Vec::with_capacity(44 + dados as usize);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + dados).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes()); // PCM
+    w.extend_from_slice(&2u16.to_le_bytes()); // estéreo
+    w.extend_from_slice(&TAXA.to_le_bytes());
+    w.extend_from_slice(&(TAXA * 4).to_le_bytes());
+    w.extend_from_slice(&4u16.to_le_bytes());
+    w.extend_from_slice(&16u16.to_le_bytes());
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&dados.to_le_bytes());
+    for a in amostras {
+        w.extend_from_slice(&a.to_le_bytes());
+    }
+    w
+}
+
 /// Entrada Navegador com o auxiliar de verdade (Chromium): a página local
-/// chega azul, o clique a deixa vermelha e muda o título, navegar e voltar
-/// funcionam, e fechar a entrada encerra o auxiliar.
+/// chega azul e toca um tom sozinha (o som chega ao medidor da entrada), o
+/// clique a deixa vermelha e muda o título, navegar e voltar funcionam, e
+/// fechar a entrada encerra o auxiliar.
 fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
     use sintonia_core::navegador::{AcaoMouse, Botao, Comando, Mouse};
     let e = &s.engine;
@@ -1514,9 +1546,11 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
     }
     let pagina = s.dir.join("pagina.html");
     if !pagina.is_file() {
+        std::fs::write(s.dir.join("tom.wav"), tom_wav())?;
         std::fs::write(
             &pagina,
             "<!doctype html><title>pronto</title><body style='margin:0;background:#0000ff'>\
+             <audio autoplay loop src='tom.wav'></audio>\
              <script>addEventListener('mousedown',()=>{document.body.style.background=\
              '#ff0000';document.title='clicou'});</script></body>",
         )?;
@@ -1545,6 +1579,18 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
         wait(Duration::from_secs(40), "a página azul chegar", || {
             titulo("pronto") && cor().is_some_and(|(r, _, b)| b > 200 && r < 50)
         })?;
+        // O som da página (tocando sozinho, sem clique) chega ao medidor da
+        // entrada, que mede mesmo fora do Output.
+        let nivel = || {
+            e.inputs()
+                .iter()
+                .find(|i| i.id == id)
+                .map_or(0.0, |i| i.levels[0].max(i.levels[1]))
+        };
+        wait(Duration::from_secs(15), "o som da página chegar", || {
+            nivel() > 0.2
+        })
+        .with_context(|| format!("medidor da entrada em {:.3}", nivel()))?;
         let (w, h) = {
             let b = e.browser_state(id).context("estado do navegador")?;
             (b.largura as i32, b.altura as i32)

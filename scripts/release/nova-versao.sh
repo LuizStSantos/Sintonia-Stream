@@ -14,4 +14,7 @@ case "${1:-}" in
 esac
 # Só a primeira ocorrência (a do [workspace.package]).
 perl -0pi -e "s/^version = \"\Q$ATUAL\E\"/version = \"$NOVA\"/m" Cargo.toml
+# O auxiliar do Navegador é outro workspace e usa o sintonia-core por caminho:
+# o Cargo.lock dele guarda essa versão (e o build usa --locked).
+perl -0pi -e "s/(name = \"sintonia-core\"\nversion = \")[^\"]+\"/\${1}$NOVA\"/" apps/sintonia-navegador/Cargo.lock
 echo "$NOVA"

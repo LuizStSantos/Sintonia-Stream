@@ -127,10 +127,10 @@
    "simbolos": []
   },
   ".github/workflows/version.yml": {
-   "bytes": 2531,
+   "bytes": 2566,
    "linguagem": "YAML",
    "resumo": "Versionamento: sobe a versão (SemVer), gera o CHANGELOG a partir dos",
-   "sha256": "25d95adceed78add5090858e176d797634950163c05fba3807c56cf7f09e1aed",
+   "sha256": "c4485379159fc860b09e5af0856e598e2029baba494b7f5e9170707c65418a7c",
    "simbolos": []
   },
   ".gitignore": {
@@ -141,10 +141,10 @@
    "simbolos": []
   },
   "CHANGELOG.md": {
-   "bytes": 2588,
+   "bytes": 2923,
    "linguagem": "Markdown",
    "resumo": "Changelog",
-   "sha256": "c32d850f3ac62e9bc7b19f10fe8c7d7d1bce0df549fbabc104036955dd6f839a",
+   "sha256": "8c57b2f69dac0287834648ccefd176cc8ed6ee4cb1a9391adb0e7380d593f611",
    "simbolos": []
   },
   "CLAUDE.md": {
@@ -165,7 +165,7 @@
    "bytes": 3706,
    "linguagem": "TOML",
    "resumo": "O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com",
-   "sha256": "2192447146f34356bd6b6654843c53184223e5974ca7dee178c4991c854e4b29",
+   "sha256": "039079165e9a48a2b72e72865e6878b981ac792204acee053f6faf174d06fb65",
    "simbolos": []
   },
   "README.md": {
@@ -28979,10 +28979,10 @@
    "simbolos": []
   },
   "scripts/release/nova-versao.sh": {
-   "bytes": 733,
+   "bytes": 994,
    "linguagem": "Shell",
    "resumo": "Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml.",
-   "sha256": "afce874571029b3f1747b5e76fa396dbb7b5cb31d2cae93059b44c13ac0269e8",
+   "sha256": "57d50b4839eaf8dc0b2888a6c8be4f4cb1cd03a19fded2092853bf70b7d1e3c2",
    "simbolos": []
   },
   "scripts/soak/interface.sh": {

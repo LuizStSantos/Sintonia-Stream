@@ -36,13 +36,15 @@ pub(crate) struct FullScreen {
 }
 
 /// Um monitor ligado no computador.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct MonitorChoice {
     /// Posição na lista do sistema (a que a janela usa para abrir lá).
     pub system_index: usize,
     pub primary: bool,
     pub width: u32,
     pub height: u32,
+    /// Escala do sistema (1,5 = 150%): o tamanho em pontos é o em pixels / escala.
+    pub scale: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -101,6 +103,7 @@ impl Screens {
                     primary: primary.as_ref() == Some(&m),
                     width: size.width,
                     height: size.height,
+                    scale: m.scale_factor() as f32,
                 }
             })
             .collect();
@@ -116,6 +119,17 @@ impl Screens {
             return Some(pos);
         }
         self.monitors.get(pos).map(|m| m.system_index)
+    }
+
+    /// Tamanho do monitor em pontos (o que a janela usa), pelo índice do sistema.
+    fn logical_size(&self, system_index: usize) -> Option<[f32; 2]> {
+        self.monitors
+            .iter()
+            .find(|m| m.system_index == system_index)
+            .map(|m| {
+                let scale = m.scale.max(0.5);
+                [m.width as f32 / scale, m.height as f32 / scale]
+            })
     }
 
     /// Entradas que precisam do quadro em tamanho cheio (não da miniatura).
@@ -144,11 +158,18 @@ impl SintoniaApp {
                 self.toasts
                     .error("O monitor escolhido não está ligado: a Tela cheia abriu numa janela.");
             }
+            // Como no Sintonia Teleprompter: a janela já nasce do tamanho do
+            // monitor (em pontos) e pede a tela cheia nele. No Windows a tela
+            // cheia pedida ao criar pode se perder; aí sobrava o tamanho da
+            // janela (960×540 = um quarto de uma tela 1080p).
+            let size = target
+                .and_then(|m| self.screens.logical_size(m))
+                .unwrap_or([960.0, 540.0]);
             let mut builder = ViewportBuilder::default()
                 .with_title("Sintonia Stream — Tela cheia")
-                .with_inner_size([960.0, 540.0]);
+                .with_inner_size(size);
             if let Some(m) = target {
-                builder = builder.with_monitor(m);
+                builder = builder.with_fullscreen(true).with_monitor(m);
             }
             let id = ViewportId::from_hash_of(("sintonia-tela-cheia", target));
             if self.screens.shown.is_none_or(|(shown, _)| shown != id) {

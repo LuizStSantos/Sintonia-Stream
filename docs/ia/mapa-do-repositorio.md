@@ -59,7 +59,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/center_column.rs` | Coluna central (entre o Preview e o Output): quais botões aparecem e os | `CenterColumn` · `ColumnClock` · `label` · `time_text` |
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `is_portrait` · `new` · `validate` · `fps` |
-| `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `VideoFrame` · `FrameSlot` · `new` · `solid` · `black` · `width` |
+| `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `SharedBytes` · `VideoFrame` · `FrameSlot` · `new` · `from_shared` · `solid` |
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
@@ -117,7 +117,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
 | `src/lib.rs` | Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes | `init` · `gstreamer_version` · `capture_support` · `missing_elements` |
 | `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_test_image` |
-| `src/util.rs` | Utilitários GStreamer internos. | `make` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `sample_to_f32` · `pad_media_type` |
+| `src/util.rs` | Utilitários GStreamer internos. | `make` · `limit_decoder_threads` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `sample_to_f32` |
 | `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
 | `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `marks_play_only_the_chosen_part` · `image_input_shows_frame` |
 

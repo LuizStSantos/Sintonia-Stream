@@ -384,14 +384,17 @@ impl SintoniaApp {
             title,
             color::text(),
         );
-        if response.clicked() {
-            self.engine.set_preview(Some(info.id));
+        if response.clicked()
+            && let Err(e) = self.engine.click_input(info.id)
+        {
+            self.toasts.error(format!("Overlay: {e}"));
         }
         response
             .on_hover_text(format!(
-                "{} (recolhida)\nClique: Preview • Arrastar: mudar de lugar • Botão direito no \
+                "{} (recolhida)\nClique: {} • Arrastar: mudar de lugar • Botão direito no \
                  título: abrir",
-                info.title
+                info.title,
+                click_hint(info)
             ))
             .context_menu(|ui| self.input_context_menu(ui, info));
         // Botão de áudio embaixo (o que mais se usa em entradas recolhidas).
@@ -547,8 +550,10 @@ impl SintoniaApp {
                 StrokeKind::Inside,
             );
         }
-        if response.clicked() {
-            self.engine.set_preview(Some(info.id));
+        if response.clicked()
+            && let Err(e) = self.engine.click_input(info.id)
+        {
+            self.toasts.error(format!("Overlay: {e}"));
         }
         if response.double_clicked() {
             if info.kind == InputKind::Title {
@@ -566,15 +571,17 @@ impl SintoniaApp {
             None if info.layers_audio => "\nSom: das entradas do modelo".to_owned(),
             None => String::new(),
         };
-        let gestures = if info.kind == InputKind::Title {
-            "Clique: Preview • Duplo clique: Editor de título • Arrastar: mudar de lugar • \
-             Botão direito: opções"
+        let double = if info.kind == InputKind::Title {
+            " • Duplo clique: Editor de título"
         } else if info.kind.is_live() {
-            "Clique: Preview • Arrastar: mudar de lugar • Botão direito: opções"
+            ""
         } else {
-            "Clique: Preview • Duplo clique: Play/Pause • Arrastar: mudar de lugar • Botão \
-             direito: opções"
+            " • Duplo clique: Play/Pause"
         };
+        let gestures = format!(
+            "Clique: {}{double} • Arrastar: mudar de lugar • Botão direito: opções",
+            click_hint(info)
+        );
         response
             .on_hover_text(format!("{origin}{audio_note}\n{gestures}"))
             .context_menu(|ui| self.input_context_menu(ui, info));
@@ -947,6 +954,23 @@ impl SintoniaApp {
             painter.rect_filled(r, CornerRadius::same(4), Color32::from_black_alpha(170));
             painter.galley(r.min + vec2(3.0, 1.0), galley, color::on_color());
         }
+        // Clique que vai direto ao ar (canto inferior esquerdo): o operador vê
+        // antes de clicar que esta caixa não passa pelo Preview.
+        if info.click.goes_on_air() {
+            let text = format!("Clique: {}", info.click.label());
+            let galley =
+                painter.layout_no_wrap(text, FontId::proportional(10.5), color::on_color());
+            let r = Rect::from_min_size(
+                pos2(thumb.min.x + 4.0, thumb.max.y - galley.size().y - 12.0),
+                galley.size() + vec2(8.0, 2.0),
+            );
+            painter.rect_filled(
+                r,
+                CornerRadius::same(4),
+                color::program().gamma_multiply(0.85),
+            );
+            painter.galley(r.min + vec2(4.0, 1.0), galley, color::on_color());
+        }
         // Medidor de áudio (rodapé da miniatura).
         if info.has_audio {
             let meter = Rect::from_min_max(pos2(thumb.min.x, thumb.max.y - 5.0), thumb.max);
@@ -1152,5 +1176,15 @@ impl SintoniaApp {
                 }
             }
         }
+    }
+}
+
+/// O que o clique na caixa faz, para as dicas ("Preview", "Cut para o Output"…).
+fn click_hint(info: &InputInfo) -> String {
+    use sintonia_engine::core::transition::ClickAction;
+    match info.click {
+        ClickAction::Preview => "Preview".to_owned(),
+        ClickAction::Overlay(n) => format!("liga/tira no Overlay {n}"),
+        other => format!("{} para o Output", other.label()),
     }
 }

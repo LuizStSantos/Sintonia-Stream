@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::preset::{Preset, PresetSource};
 use sintonia_core::settings::Settings;
+use sintonia_core::transition::ClickAction;
 use sintonia_core::{TransitionConfig, TransitionKind, VideoFormat};
 use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent};
 use sintonia_media::testing;
@@ -90,6 +91,11 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     engine.set_input_category(cam, Some(0));
     engine.set_input_category(file, Some(1));
     engine.set_input_category(mic, Some(9)); // não existe: fica sem
+    engine.set_input_click(cam, ClickAction::Cut);
+    engine.set_input_click(
+        file,
+        ClickAction::Efeito(TransitionConfig::new(TransitionKind::Wipe, 700)),
+    );
     engine.update_settings(|s| s.categories.names[0] = "Câmeras".into())?;
     engine.set_volume(mic, 0.5)?;
     engine.set_audio_source(cam, Some(mic))?;
@@ -186,6 +192,17 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     assert_eq!((inputs[3].mark_in, inputs[3].mark_out), marks);
     let categories: Vec<Option<u8>> = inputs.iter().map(|i| i.category).collect();
     assert_eq!(categories, vec![Some(0), None, None, Some(1), None]);
+    let clicks: Vec<ClickAction> = inputs.iter().map(|i| i.click).collect();
+    assert_eq!(
+        clicks,
+        vec![
+            ClickAction::Cut,
+            ClickAction::Preview,
+            ClickAction::Preview,
+            ClickAction::Efeito(TransitionConfig::new(TransitionKind::Wipe, 700)),
+            ClickAction::Preview,
+        ]
+    );
     assert_eq!(engine.settings().categories.label(0), "Câmeras");
     assert_eq!(engine.title_fields(title).expect("campos").typed, texts);
     let mixer = engine.mixer_status();

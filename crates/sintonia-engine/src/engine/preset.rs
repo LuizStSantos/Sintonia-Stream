@@ -121,6 +121,7 @@ impl Engine {
                         gain_db: (info.gain_db * 10.0).round() / 10.0,
                         channels: info.channel_mode,
                         layers_audio: e.layers_audio,
+                        click: e.click,
                     }
                 })
                 .collect();
@@ -602,6 +603,7 @@ impl Engine {
         let _ = self.set_audio_follow_video(id, input.follow_video);
         self.set_input_collapsed(id, input.collapsed);
         self.set_input_category(id, input.category);
+        self.set_input_click(id, input.click);
         if !input.look.is_neutral() {
             let _ = self.set_input_look(id, input.look);
         }

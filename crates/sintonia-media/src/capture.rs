@@ -407,6 +407,7 @@ impl CaptureInput {
             mark_in: None,
             mark_out: None,
             category: None,
+            click: sintonia_core::transition::ClickAction::Preview,
         }
     }
 }

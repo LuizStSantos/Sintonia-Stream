@@ -33,7 +33,7 @@ use crate::overlay::{FieldBinding, OVERLAY_CHANNELS, OverlayChannelConfig};
 use crate::settings::{
     ExternalSettings, MultiCorderSettings, RecordingSettings, Settings, StreamSettings,
 };
-use crate::transition::TransitionConfig;
+use crate::transition::{ClickAction, TransitionConfig};
 
 /// Extensão dos arquivos de preset.
 pub const PRESET_EXTENSION: &str = "sintonia";
@@ -244,6 +244,13 @@ pub struct PresetInput {
     /// Título com o som das entradas das camadas Entrada do modelo.
     #[serde(rename = "som_das_camadas", skip_serializing_if = "is_false")]
     pub layers_audio: bool,
+    /// O que o clique na caixa da entrada faz.
+    #[serde(rename = "clique", skip_serializing_if = "is_preview")]
+    pub click: ClickAction,
+}
+
+fn is_preview(c: &ClickAction) -> bool {
+    *c == ClickAction::Preview
 }
 
 fn is_false(v: &bool) -> bool {
@@ -276,6 +283,7 @@ impl Default for PresetInput {
             gain_db: 0.0,
             channels: ChannelMode::Estereo,
             layers_audio: false,
+            click: ClickAction::Preview,
         }
     }
 }

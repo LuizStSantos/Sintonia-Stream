@@ -64,7 +64,7 @@ impl PropsTab {
         match self {
             Self::Geral if title => "Nome, categoria, textos",
             Self::Audio if title => "Som que vai junto no ar",
-            Self::Geral => "Nome, categoria, Mark In/Out",
+            Self::Geral => "Nome, categoria, clique, Mark In/Out",
             Self::Audio => "Volume, ganho, canais",
             Self::Cor => "Brilho, contraste, saturação",
             Self::Key => "Fundo verde, azul ou escuro",

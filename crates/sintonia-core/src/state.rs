@@ -143,6 +143,8 @@ pub struct InputInfo {
     pub mark_out: Option<Duration>,
     /// Categoria (0–5), como no vMix.
     pub category: Option<u8>,
+    /// O que o clique na caixa da entrada faz (Preview, Cut, efeito…).
+    pub click: crate::transition::ClickAction,
 }
 
 impl InputInfo {

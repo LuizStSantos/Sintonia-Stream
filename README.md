@@ -121,7 +121,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   usa a mesma janela, com a prévia ao vivo do título: **Geral** traz o **Editor de
   título…** e **Abrir o modelo no Composer** (posição e cores do título se ajustam lá);
   **Áudio** é o *Som desta entrada* (abaixo, em Títulos):
-  - **Geral**: nome, categoria, loop e **Mark In / Mark Out** — **Ver entrada** para no
+  - **Geral**: nome, categoria, **Ao clicar na caixa** (como no vMix: o clique põe no
+    **Preview** — o padrão —, ou leva direto ao ar com **Cut**, **Quick Play** ou um
+    **efeito próprio** com duração, ou **liga/tira a entrada numa camada de Overlay
+    1–4**; quando o clique mexe no ar, a caixa mostra "Clique: …" em vermelho e o botão
+    direito continua com *Enviar para o Preview*; vale para arquivos, câmeras, NDI,
+    títulos… e vai no preset), loop e **Mark In / Mark Out** — **Ver entrada** para no
     começo do trecho e **Ver saída** toca os 3 s antes do fim, para conferir os pontos;
     mostra onde entra, onde sai e o tamanho do trecho. Nas entradas ao vivo mostra o
     sinal que está chegando (ex.: *Recebendo: 1920×1080 · 30 fps · MJPEG*) e, nas

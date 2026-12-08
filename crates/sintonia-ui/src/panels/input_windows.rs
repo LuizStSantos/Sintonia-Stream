@@ -364,6 +364,7 @@ impl SintoniaApp {
             let _ = self.engine.rename_input(id, name);
         }
         self.category_picker(ui, info);
+        self.click_section(ui, info);
         self.signal_section(ui, info);
         if info.kind.has_timeline() {
             let mut looping = info.looping;
@@ -373,6 +374,101 @@ impl SintoniaApp {
             self.marks_editor(ui, info);
         }
         close
+    }
+
+    /// "Ao clicar na caixa", como no vMix: pôr no Preview (padrão) ou levar
+    /// direto ao Output com Cut, Quick Play ou um efeito próprio.
+    fn click_section(&self, ui: &mut egui::Ui, info: &InputInfo) {
+        use sintonia_engine::core::transition::{ClickAction, TransitionConfig, TransitionKind};
+        ui.add_space(4.0);
+        field_label(ui, "Ao clicar na caixa");
+        let mut click = info.click;
+        let effect = match click {
+            ClickAction::Efeito(t) => t,
+            _ => TransitionConfig::new(TransitionKind::Fade, 500),
+        };
+        let channel = match click {
+            ClickAction::Overlay(n) => n,
+            _ => 1,
+        };
+        let kind_label = |c: ClickAction| match c {
+            ClickAction::Preview => "Pôr no Preview",
+            ClickAction::Cut => "Cut no Output",
+            ClickAction::QuickPlay => "Quick Play no Output",
+            ClickAction::Efeito(_) => "Efeito próprio",
+            ClickAction::Overlay(_) => "Overlay (camada)",
+        };
+        ComboBox::from_id_salt(("clique", info.id.raw()))
+            .width(ui.available_width())
+            .selected_text(kind_label(click))
+            .show_ui(ui, |ui| {
+                for option in [
+                    ClickAction::Preview,
+                    ClickAction::Cut,
+                    ClickAction::QuickPlay,
+                    ClickAction::Efeito(effect),
+                    ClickAction::Overlay(channel),
+                ] {
+                    let chosen = std::mem::discriminant(&option) == std::mem::discriminant(&click);
+                    if ui.selectable_label(chosen, kind_label(option)).clicked() {
+                        click = option;
+                    }
+                }
+            });
+        // Efeito e duração, ou a camada: na linha de baixo (a coluna é estreita).
+        let has_options = matches!(click, ClickAction::Efeito(_) | ClickAction::Overlay(_));
+        if has_options {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                if let ClickAction::Efeito(t) = &mut click {
+                    field_label(ui, "Efeito");
+                    ComboBox::from_id_salt(("clique-efeito", info.id.raw()))
+                        .width(90.0)
+                        .selected_text(t.kind.label())
+                        .show_ui(ui, |ui| {
+                            for k in TransitionKind::ALL {
+                                if k != TransitionKind::Cut {
+                                    ui.selectable_value(&mut t.kind, k, k.label());
+                                }
+                            }
+                        });
+                    ui.add(
+                        egui::DragValue::new(&mut t.duration_ms)
+                            .range(0..=10_000)
+                            .speed(10)
+                            .suffix(" ms"),
+                    );
+                }
+                if let ClickAction::Overlay(n) = &mut click {
+                    field_label(ui, "Camada");
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    for ch in 1..=sintonia_engine::core::overlay::OVERLAY_CHANNELS as u8 {
+                        let fill = (*n == ch).then(color::info);
+                        if labeled_button(ui, None, &ch.to_string(), vec2(30.0, 24.0), fill, true)
+                            .on_hover_text(format!("Camada {ch} do Overlay"))
+                            .clicked()
+                        {
+                            *n = ch;
+                        }
+                    }
+                }
+            });
+        }
+        let hint = match click {
+            ClickAction::Preview => "Padrão: o clique põe a entrada no Preview.",
+            ClickAction::Overlay(_) => {
+                "Cada clique liga ou tira a entrada nessa camada do Output, com o efeito da \
+                 camada (como o botão da camada na caixa)."
+            }
+            _ => {
+                "O clique leva direto ao ar (a caixa mostra \"Clique: …\" em vermelho). O botão \
+                 direito continua com \"Enviar para o Preview\"."
+            }
+        };
+        ui.label(RichText::new(hint).size(12.0).color(color::text_dim()));
+        if click != info.click {
+            self.engine.set_input_click(info.id, click);
+        }
     }
 
     /// Entradas ao vivo: o sinal que está chegando e, nas câmeras, o tamanho,

@@ -472,6 +472,7 @@ impl FileInput {
             mark_in: self.shared.mark_in().map(Duration::from_nanos),
             mark_out: self.shared.mark_out().map(Duration::from_nanos),
             category: None,
+            click: sintonia_core::transition::ClickAction::Preview,
         }
     }
 }

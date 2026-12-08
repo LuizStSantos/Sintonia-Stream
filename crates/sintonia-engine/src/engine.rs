@@ -20,6 +20,7 @@ use sintonia_core::overlay::{
 use sintonia_core::preset::{PresetAudio, PresetSource, PresetVideo};
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
 use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
+use sintonia_core::transition::ClickAction;
 use sintonia_core::{InputId, TransitionConfig, VideoFormat, VideoFrame};
 use sintonia_media::{
     CaptureInput, DeviceHandle, DeviceWatcher, FileInput, LiveAudio, LiveSpec, LiveVideo,
@@ -46,6 +47,8 @@ const OUTPUT_STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const SUPERVISE_EVERY: Duration = Duration::from_millis(500);
 /// Intervalo da checagem de espaço em disco durante a gravação.
 const DISK_CHECK_EVERY: Duration = Duration::from_secs(10);
+/// Duração máxima do efeito próprio do clique da entrada.
+const MAX_CLICK_MS: u32 = 10_000;
 
 /// Nome de cada destino de transmissão, na ordem ("YouTube da igreja", "Destino 2"…).
 fn destination_names(s: &Settings) -> Vec<String> {
@@ -155,6 +158,8 @@ struct InputEntry {
     collapsed: bool,
     /// Categoria (cor), como no vMix.
     category: Option<u8>,
+    /// O que o clique na caixa da entrada faz.
+    click: ClickAction,
 }
 
 struct ActiveOutput {
@@ -1139,6 +1144,7 @@ impl Engine {
             },
             collapsed: false,
             category: None,
+            click: ClickAction::Preview,
         });
         self.inner.refresh_feeds();
         id
@@ -1279,6 +1285,7 @@ impl Engine {
             },
             collapsed: false,
             category: None,
+            click: ClickAction::Preview,
         });
         self.inner.refresh_feeds();
         id
@@ -1727,6 +1734,7 @@ impl Engine {
             origin: prepared.recipe.clone(),
             collapsed: false,
             category: None,
+            click: ClickAction::Preview,
         });
         self.inner.refresh_feeds();
         if let Some(from) = prepared.audio_from
@@ -1907,6 +1915,7 @@ impl Engine {
                 info.layers_audio = e.layers_audio;
                 info.collapsed = e.collapsed;
                 info.category = e.category;
+                info.click = e.click;
                 info
             })
             .collect()
@@ -1942,6 +1951,50 @@ impl Engine {
         {
             e.category = sintonia_core::category::valid_category(category);
         }
+    }
+
+    /// Escolhe o que o clique na caixa da entrada faz (Preview, Cut, efeito…).
+    pub fn set_input_click(&self, id: InputId, click: ClickAction) {
+        if let Some(e) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+        {
+            e.click = match click {
+                ClickAction::Efeito(t) => ClickAction::Efeito(TransitionConfig::new(
+                    t.kind,
+                    t.duration_ms.min(MAX_CLICK_MS),
+                )),
+                ClickAction::Overlay(n) => ClickAction::Overlay(n.clamp(1, OVERLAY_CHANNELS as u8)),
+                other => other,
+            };
+        }
+    }
+
+    /// Clique na caixa da entrada: faz o que estiver escolhido nas
+    /// configurações dela (por padrão, põe no Preview). Erro só no overlay
+    /// (camada travada).
+    pub fn click_input(&self, id: InputId) -> EngineResult<()> {
+        let click = self
+            .inner
+            .inputs
+            .read()
+            .iter()
+            .find(|e| e.input.id() == id)
+            .map(|e| e.click);
+        match click {
+            None => {}
+            Some(ClickAction::Preview) => self.set_preview(Some(id)),
+            Some(ClickAction::Cut) => self.cut_input(id),
+            Some(ClickAction::QuickPlay) => self.quick_play_input(id),
+            Some(ClickAction::Efeito(config)) => self.inner.mixer.transition_input(id, config),
+            Some(ClickAction::Overlay(n)) => {
+                return self.overlay_toggle_input(usize::from(n.max(1)) - 1, id);
+            }
+        }
+        Ok(())
     }
 
     /// Move a entrada `id` para a posição `to` (0 = a primeira): ela fica com

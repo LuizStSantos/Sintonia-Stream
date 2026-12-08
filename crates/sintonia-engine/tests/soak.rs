@@ -41,6 +41,7 @@ use sintonia_core::overlay::{Animation, LayerKind, OverlayLayer, OverlayModel, V
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
+use sintonia_core::transition::ClickAction;
 use sintonia_core::vertical::{StreamFormat, VerticalModel};
 use sintonia_core::{InputId, TransitionConfig, TransitionKind, VideoFormat};
 use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent, ScreenRequest};
@@ -86,6 +87,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
     ("Categorias, nome, ordem e minimizar", organizacao),
+    (
+        "Clique da entrada (Preview, Cut, efeito próprio, overlay)",
+        clique,
+    ),
     (
         "Configurações da entrada (cor, chroma/luma key, posição)",
         configuracoes_da_entrada,
@@ -712,6 +717,50 @@ fn organizacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
     e.move_input(vt, index);
     e.set_input_collapsed(vt, true);
     e.set_input_collapsed(vt, false);
+    Ok(None)
+}
+
+/// O que o clique na caixa faz (configurações da entrada): Preview, Cut, um
+/// efeito próprio ou ligar/tirar numa camada de overlay.
+fn clique(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (a, b, logo) = (s.id(CAM_A)?, s.id(CAM_B)?, s.id(LOGO)?);
+    let result = (|| -> anyhow::Result<()> {
+        e.set_input_click(b, ClickAction::Preview);
+        e.click_input(b)?;
+        wait(Duration::from_secs(2), "o clique pôr no Preview", || {
+            e.mixer_status().preview == Some(b)
+        })?;
+        e.set_input_click(a, ClickAction::Cut);
+        e.click_input(a)?;
+        wait_program(e, a, "o clique dar Cut")?;
+        e.set_input_click(
+            b,
+            ClickAction::Efeito(TransitionConfig::new(TransitionKind::Wipe, 200)),
+        );
+        e.click_input(b)?;
+        wait_program(e, b, "o clique levar ao ar com o efeito")?;
+        e.set_input_click(logo, ClickAction::Overlay(3));
+        let was_on = e.mixer_status().overlays[2].input == Some(logo);
+        for round in 0..2 {
+            e.click_input(logo)?;
+            let want_on = (round == 0) != was_on;
+            wait(
+                Duration::from_secs(3),
+                "o clique ligar/tirar o overlay 3",
+                || {
+                    let layer = &e.mixer_status().overlays[2];
+                    (layer.input == Some(logo) && !layer.leaving) == want_on
+                        && (want_on || layer.input.is_none())
+                },
+            )?;
+        }
+        Ok(())
+    })();
+    for id in [a, b, logo] {
+        e.set_input_click(id, ClickAction::Preview);
+    }
+    result?;
     Ok(None)
 }
 

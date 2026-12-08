@@ -133,6 +133,78 @@ fn removing_input_on_air_goes_black() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Clique na caixa da entrada: Preview (padrão) ou direto ao Output com Cut,
+/// Quick Play ou um efeito próprio (configurações da entrada).
+#[test]
+fn input_click_does_what_the_input_settings_say() -> anyhow::Result<()> {
+    use sintonia_core::transition::ClickAction;
+    use sintonia_core::{TransitionConfig, TransitionKind};
+    let dir = temp_dir("clique");
+    let engine = Engine::new(settings(&dir), None)?;
+    let mut ids = Vec::new();
+    for (i, pattern) in ["smpte", "ball", "snow", "red"].iter().enumerate() {
+        let image = dir.join(format!("img{i}.png"));
+        testing::write_test_image(&image, 64, 64, pattern)?;
+        ids.push(engine.add_file_input(&image)?);
+    }
+    let (a, b, c, d) = (ids[0], ids[1], ids[2], ids[3]);
+    // Padrão: só Preview, nada vai ao ar.
+    engine.click_input(a)?;
+    let m = engine.mixer_status();
+    assert_eq!((m.preview, m.program), (Some(a), None));
+    // Cut: no ar na hora.
+    engine.set_input_click(b, ClickAction::Cut);
+    engine.click_input(b)?;
+    assert_eq!(engine.mixer_status().program, Some(b));
+    // Quick Play e efeito próprio: entram com transição.
+    engine.set_input_click(c, ClickAction::QuickPlay);
+    engine.click_input(c)?;
+    assert!(wait_until(Duration::from_secs(3), || {
+        let m = engine.mixer_status();
+        m.program == Some(c) && m.transition.is_none()
+    }));
+    let wipe = ClickAction::Efeito(TransitionConfig::new(TransitionKind::Wipe, 300));
+    engine.set_input_click(d, wipe);
+    engine.click_input(d)?;
+    assert!(
+        engine.mixer_status().transition.is_some(),
+        "o efeito começou"
+    );
+    assert!(wait_until(Duration::from_secs(3), || {
+        let m = engine.mixer_status();
+        m.program == Some(d) && m.transition.is_none()
+    }));
+    let clicks: Vec<ClickAction> = engine.inputs().iter().map(|i| i.click).collect();
+    assert_eq!(
+        clicks,
+        vec![
+            ClickAction::Preview,
+            ClickAction::Cut,
+            ClickAction::QuickPlay,
+            wipe
+        ]
+    );
+    // Overlay: cada clique liga ou tira a entrada na camada escolhida.
+    engine.set_input_click(a, ClickAction::Overlay(2));
+    engine.click_input(a)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .overlays[1]
+        .input
+        == Some(a)));
+    engine.click_input(a)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .mixer_status()
+        .overlays[1]
+        .input
+        .is_none()));
+    // Camada que não existe vira a mais próxima.
+    engine.set_input_click(a, ClickAction::Overlay(9));
+    assert_eq!(engine.inputs()[0].click, ClickAction::Overlay(4));
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
 #[test]
 fn recording_uses_file_name_template() -> anyhow::Result<()> {
     let dir = temp_dir("template");

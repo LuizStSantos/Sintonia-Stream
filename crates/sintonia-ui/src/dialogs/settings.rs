@@ -1,6 +1,7 @@
 //! Janela Configurações: menu lateral com páginas (como o vMix).
 
 use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Ui, pos2, vec2};
+use sintonia_engine::core::center_column::{ColumnClock, MAX_CLOCKS};
 use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
 use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
 use sintonia_engine::core::settings::{AudioSettings, InterfaceSettings, Settings};
@@ -17,6 +18,7 @@ pub(crate) enum SettingsPage {
     Audio,
     Vertical,
     Transicoes,
+    Coluna,
     Overlay,
     Saidas,
     Api,
@@ -26,12 +28,13 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 11] = [
+    const ALL: [Self; 12] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
         Self::Vertical,
         Self::Transicoes,
+        Self::Coluna,
         Self::Overlay,
         Self::Saidas,
         Self::Api,
@@ -47,6 +50,7 @@ impl SettingsPage {
             Self::Audio => "Áudio",
             Self::Vertical => "Saída vertical",
             Self::Transicoes => "Transições",
+            Self::Coluna => "Coluna central",
             Self::Overlay => "Camadas de overlay",
             Self::Saidas => "Saídas e encoders",
             Self::Api => "Controle remoto (API)",
@@ -197,6 +201,8 @@ impl SettingsDialog {
                     egui::ScrollArea::vertical()
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
+                            // Folga para a barra de rolagem não cobrir texto nem botões.
+                            ui.set_max_width(ui.available_width() - 14.0);
                             ui.add_space(2.0);
                             match self.page {
                                 SettingsPage::Geral => self.page_general(ui),
@@ -211,6 +217,7 @@ impl SettingsDialog {
                                     self.vertical.page(ui, app);
                                 }
                                 SettingsPage::Transicoes => self.page_transitions(ui),
+                                SettingsPage::Coluna => self.page_column(ui),
                                 SettingsPage::Overlay => self.page_overlay(ui, app),
                                 SettingsPage::Saidas => page_outputs(ui, app),
                                 SettingsPage::Api => {
@@ -613,6 +620,114 @@ impl SettingsDialog {
                 };
                 ui.label(RichText::new(now).size(12.0).color(color::text_dim()));
             });
+        }
+    }
+
+    /// Coluna central (entre o Preview e o Output): o que aparece e os relógios.
+    fn page_column(&mut self, ui: &mut Ui) {
+        Self::title(ui, "Coluna central", "entre o Preview e o Output");
+        let column = &mut self.interface.center_column;
+        section(ui, "O QUE APARECE");
+        ui.label(
+            RichText::new(
+                "Desmarque o que não usa para sobrar espaço na coluna. O que ficar \
+                 escondido continua funcionando pelos atalhos de teclado, pela automação \
+                 e pela API.",
+            )
+            .color(color::text_dim()),
+        );
+        ui.add_space(6.0);
+        let check = crate::widgets::checkbox;
+        check(ui, &mut column.quick_play, "Quick Play");
+        check(ui, &mut column.cut, "Cut");
+        for (i, on) in column.transitions.iter_mut().enumerate() {
+            let kind = self.transitions[i].kind.label();
+            check(ui, on, &format!("Transição {} ({kind})", i + 1));
+        }
+        check(ui, &mut column.ftb, "FTB (Fade To Black)");
+        check(ui, &mut column.overlays, "Overlay 1–4");
+        check(
+            ui,
+            &mut column.tbar,
+            "T-bar (com a linha \"Pronto\" embaixo)",
+        );
+
+        ui.add_space(12.0);
+        section(ui, "RELÓGIOS");
+        ui.label(
+            RichText::new(
+                "Aparecem entre o Overlay e a T-bar, cada um no seu fuso (com horário de \
+                 verão automático). Até 4. Em telas mais baixas ficam numa linha só (hora e \
+                 nome) para a T-bar não perder curso; esconda acima o que não usa para \
+                 sobrar espaço.",
+            )
+            .color(color::text_dim()),
+        );
+        ui.add_space(6.0);
+        let now = chrono::Utc::now();
+        let mut remove = None;
+        for (i, clock) in column.clocks.iter_mut().enumerate() {
+            egui::Frame::new()
+                .fill(color::panel_2())
+                .stroke(egui::Stroke::new(1.0, color::border()))
+                .corner_radius(6.0)
+                .inner_margin(egui::Margin::same(10))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(clock.time_text(now))
+                                .font(egui::FontId::monospace(18.0))
+                                .color(color::text()),
+                        );
+                        ui.label(RichText::new(clock.label()).color(color::text_dim()));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if secondary_button(ui, "Remover").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    });
+                    ui.add_space(6.0);
+                    let automatic = ColumnClock {
+                        name: String::new(),
+                        ..clock.clone()
+                    }
+                    .label();
+                    Grid::new(("relogio", i))
+                        .num_columns(2)
+                        .spacing([14.0, 8.0])
+                        .show(ui, |ui| {
+                            field_label(ui, "Nome");
+                            ui.add(
+                                egui::TextEdit::singleline(&mut clock.name)
+                                    .desired_width(240.0)
+                                    .char_limit(24)
+                                    .hint_text(automatic),
+                            );
+                            ui.end_row();
+                            field_label(ui, "Fuso");
+                            crate::widgets::timezone_picker(
+                                ui,
+                                ("fuso-relogio", i),
+                                &mut clock.timezone,
+                            );
+                            ui.end_row();
+                            ui.label("");
+                            crate::widgets::checkbox(ui, &mut clock.seconds, "Mostrar os segundos");
+                            ui.end_row();
+                        });
+                });
+            ui.add_space(6.0);
+        }
+        if let Some(i) = remove {
+            column.clocks.remove(i);
+        }
+        if column.clocks.len() < MAX_CLOCKS && secondary_button(ui, "+ Adicionar relógio").clicked()
+        {
+            column.clocks.push(ColumnClock::default());
+        }
+        if !column.clocks.is_empty() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 

@@ -102,7 +102,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   para escolher o efeito (Cut, Fade, Wipe, Slide, Zoom) e a duração, **FTB** (Fade To
   Black), **OVERLAY 1–4** (como no vMix: acende a camada ativa; clique tira o overlay
   do ar, ou coloca a entrada do Preview na camada) e a **T-bar** embaixo para
-  transição manual.
+  transição manual. Em **Configurações → Coluna central** você escolhe o que aparece
+  (desmarque o que não usa; o escondido continua nos atalhos, na automação e na API) e
+  põe até 4 **relógios**, cada um no seu fuso (Brasília, Lisboa, Nova York… com
+  horário de verão automático), com nome e com ou sem segundos; ficam entre o
+  OVERLAY e a T-bar.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e

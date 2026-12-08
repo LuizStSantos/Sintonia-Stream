@@ -110,6 +110,19 @@ cat > "$SAIDA/configuracoes.toml" <<EOF
 confirm_close = false
 confirm_close_when_live = false
 
+# Coluna central: a transição 4 escondida e dois relógios (hora redesenhada
+# a cada segundo durante o soak inteiro).
+[interface.center_column]
+transitions = [true, true, true, false]
+
+[[interface.center_column.clocks]]
+name = "Brasília"
+timezone = "America/Sao_Paulo"
+
+[[interface.center_column.clocks]]
+timezone = "Europe/Lisbon"
+seconds = false
+
 [audio.monitor]
 enabled = false
 

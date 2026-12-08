@@ -4,6 +4,8 @@ use egui::{
     Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
     vec2,
 };
+use sintonia_engine::core::automation::timezone_label;
+use sintonia_engine::core::center_column::{ColumnClock, MAX_CLOCKS};
 use sintonia_engine::core::state::PlaybackState;
 use sintonia_engine::core::{InputId, TransitionKind};
 
@@ -546,52 +548,82 @@ impl SintoniaApp {
                     (40.0, 36.0, 34.0, 36.0, 6.0)
                 };
 
-                let qp_active = auto_running.then_some(color::accent());
-                if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
-                    .on_hover_text("Transição do Preview para o Output (Espaço)")
-                    .clicked()
-                {
-                    self.engine.quick_play();
-                }
-                ui.add_space(gap);
-                if switcher_button(ui, "Cut", vec2(w, cut_h), None)
-                    .on_hover_text("Corte seco do Preview para o Output (Enter)")
-                    .clicked()
-                {
-                    self.engine.cut();
-                }
-                ui.add_space(gap + 4.0);
+                // O que aparece é escolhido em Configurações → Coluna central; o
+                // escondido continua nos atalhos de teclado e na API.
                 let settings = self.engine.settings();
-                for (slot, cfg) in settings.transitions.iter().enumerate() {
-                    self.transition_row(ui, slot, *cfg, w, row_h, transition);
+                let column = &settings.interface.center_column;
+                if column.quick_play {
+                    let qp_active = auto_running.then_some(color::accent());
+                    if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
+                        .on_hover_text("Transição do Preview para o Output (Espaço)")
+                        .clicked()
+                    {
+                        self.engine.quick_play();
+                    }
                     ui.add_space(gap);
                 }
-                ui.add_space(4.0);
-                let ftb = &self.snapshot.mixer;
-                let ftb_fill = if ftb.ftb_active {
-                    let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
-                    Some(if blink || ftb.ftb_level < 1.0 {
-                        color::program()
+                if column.cut {
+                    if switcher_button(ui, "Cut", vec2(w, cut_h), None)
+                        .on_hover_text("Corte seco do Preview para o Output (Enter)")
+                        .clicked()
+                    {
+                        self.engine.cut();
+                    }
+                    ui.add_space(gap + 4.0);
+                }
+                let mut any_transition = false;
+                for (slot, cfg) in settings.transitions.iter().enumerate() {
+                    if !column.transitions.get(slot).copied().unwrap_or(true) {
+                        continue;
+                    }
+                    self.transition_row(ui, slot, *cfg, w, row_h, transition);
+                    ui.add_space(gap);
+                    any_transition = true;
+                }
+                if any_transition {
+                    ui.add_space(4.0);
+                }
+                if column.ftb {
+                    let ftb = &self.snapshot.mixer;
+                    let ftb_fill = if ftb.ftb_active {
+                        let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
+                        Some(if blink || ftb.ftb_level < 1.0 {
+                            color::program()
+                        } else {
+                            color::program().gamma_multiply(0.6)
+                        })
                     } else {
-                        color::program().gamma_multiply(0.6)
-                    })
-                } else {
-                    None
-                };
-                if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
-                    .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
-                    .clicked()
-                {
-                    self.engine.toggle_fade_to_black();
+                        None
+                    };
+                    if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
+                        .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
+                        .clicked()
+                    {
+                        self.engine.toggle_fade_to_black();
+                    }
+                    ui.add_space(gap + 2.0);
                 }
 
                 // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
                 // livre, põe a entrada do Preview naquela camada.
-                ui.add_space(gap + 2.0);
-                self.overlay_buttons(ui, w, row_h - 2.0);
+                if column.overlays {
+                    self.overlay_buttons(ui, w, row_h - 2.0);
+                    ui.add_space(gap + 2.0);
+                }
+
+                // Relógios, cada um no seu fuso.
+                // Sem altura para eles e uma T-bar com curso, ficam numa linha só.
+                if !column.clocks.is_empty() {
+                    let tbar_room = if column.tbar { 90.0 + 16.0 + gap } else { 0.0 };
+                    let room = ui.available_height() - tbar_room - gap - 2.0;
+                    clocks(ui, w, &column.clocks, compact, room);
+                    ui.add_space(gap + 2.0);
+                }
+                if !column.tbar {
+                    return;
+                }
 
                 // T-bar com toda a altura que sobrou, como no vMix.
-                ui.add_space(gap + 2.0);
                 let status_h = 16.0;
                 let tbar_h = (ui.available_height() - status_h - gap).max(36.0);
                 let mut value = self.tbar;
@@ -914,6 +946,82 @@ fn format_duration_ms(ms: u32) -> String {
     } else {
         format!("{secs:.1} s").replace('.', ",")
     }
+}
+
+/// Relógios da coluna central: a hora grande e o nome (ou o fuso) embaixo.
+/// Se não couberem assim em `room` (altura), ficam numa linha só: hora à
+/// esquerda e nome à direita.
+fn clocks(ui: &mut Ui, width: f32, clocks: &[ColumnClock], compact: bool, room: f32) {
+    let now = chrono::Utc::now();
+    let shown = &clocks[..clocks.len().min(MAX_CLOCKS)];
+    let (time_size, label_h) = if compact { (17.0, 12.0) } else { (21.0, 13.0) };
+    // Caixa: margens de 2 px em cima e embaixo, borda de 1 px; 3 px entre caixas.
+    let tall = time_size + 4.0 + label_h + 6.0 + 3.0;
+    let one_line = shown.len() as f32 * tall > room;
+    let inner = width - 10.0;
+    for (i, clock) in shown.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(3.0);
+        }
+        let text = clock.time_text(now);
+        let tz = clock.timezone.trim();
+        let tip = if tz.is_empty() {
+            "Horário do computador".to_owned()
+        } else {
+            format!("Fuso: {} ({tz})", timezone_label(tz))
+        };
+        Frame::new()
+            .fill(color::bg())
+            .stroke(Stroke::new(1.0, color::border()))
+            .corner_radius(4.0)
+            .inner_margin(Margin::symmetric(4, 2))
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if one_line {
+                    let (rect, _) = ui.allocate_exact_size(vec2(inner, 18.0), Sense::hover());
+                    let painter = ui.painter_at(rect);
+                    let time = painter.text(
+                        rect.left_center(),
+                        egui::Align2::LEFT_CENTER,
+                        text,
+                        egui::FontId::monospace(14.0),
+                        color::text(),
+                    );
+                    let mut label_rect = rect;
+                    label_rect.min.x = time.max.x + 6.0;
+                    painter.with_clip_rect(label_rect).text(
+                        rect.right_center(),
+                        egui::Align2::RIGHT_CENTER,
+                        clock.label(),
+                        egui::FontId::proportional(10.5),
+                        color::text_dim(),
+                    );
+                } else {
+                    crate::widgets::fixed_text(
+                        ui,
+                        vec2(inner, time_size + 4.0),
+                        text,
+                        egui::FontId::monospace(time_size),
+                        color::text(),
+                        egui::Align2::CENTER_CENTER,
+                    );
+                    crate::widgets::fixed_text(
+                        ui,
+                        vec2(inner, label_h),
+                        clock.label(),
+                        egui::FontId::proportional(10.5),
+                        color::text_dim(),
+                        egui::Align2::CENTER_CENTER,
+                    );
+                }
+            })
+            .response
+            .on_hover_text(tip);
+    }
+    // Vira o segundo na hora certa mesmo sem vídeo mexendo na tela.
+    let ms = u64::from(now.timestamp_subsec_millis());
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(1000 - ms.min(999)));
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use egui::{
     Vec2, pos2, vec2,
 };
 use sintonia_engine::core::audio::linear_to_db;
+use sintonia_engine::core::automation::{TIMEZONES, timezone_is_valid, timezone_label};
 
 use crate::icons::Icon;
 use crate::theme::color;
@@ -679,4 +680,39 @@ pub(crate) fn fixed_text(
         paint_fit_text(ui.painter(), anchor, align, text, font, color, rect.width());
     }
     response
+}
+
+/// Fuso horário: menu com os fusos mais usados e um campo para digitar
+/// qualquer outro da base IANA ("Europe/Lisbon"); aviso se não existir.
+/// Usado na automação (horário) e nos relógios da coluna central.
+pub(crate) fn timezone_picker(
+    ui: &mut Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    timezone: &mut String,
+) {
+    ui.horizontal(|ui| {
+        let known = TIMEZONES.iter().any(|(id, _)| *id == timezone.as_str());
+        egui::ComboBox::from_id_salt(salt)
+            .width(260.0)
+            .selected_text(if known {
+                timezone_label(timezone)
+            } else {
+                format!("Outro: {timezone}")
+            })
+            .show_ui(ui, |ui| {
+                for (id, label) in TIMEZONES {
+                    ui.selectable_value(timezone, (*id).to_owned(), *label);
+                }
+            });
+        ui.add(
+            egui::TextEdit::singleline(timezone)
+                .desired_width(180.0)
+                .hint_text("ou digite: Europe/Lisbon"),
+        )
+        .on_hover_text("Qualquer fuso da base IANA (com horário de verão automático)");
+        if !timezone_is_valid(timezone) {
+            let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+            Icon::Warning.paint(ui.painter(), r, color::warning());
+        }
+    });
 }

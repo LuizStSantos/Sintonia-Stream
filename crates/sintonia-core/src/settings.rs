@@ -90,6 +90,8 @@ pub struct InterfaceSettings {
     pub confirm_close: bool,
     /// Áreas seguras e guia da vertical sobre o Preview/Output.
     pub safe_areas: crate::safe_area::SafeAreaSettings,
+    /// Coluna central: botões que aparecem e relógios por fuso.
+    pub center_column: crate::center_column::CenterColumn,
 }
 
 impl Default for InterfaceSettings {
@@ -101,6 +103,7 @@ impl Default for InterfaceSettings {
             confirm_close_when_live: true,
             confirm_close: true,
             safe_areas: crate::safe_area::SafeAreaSettings::default(),
+            center_column: crate::center_column::CenterColumn::default(),
         }
     }
 }

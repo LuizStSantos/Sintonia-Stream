@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1147 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1162 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 140 arquivos
+- Rust: 141 arquivos
 - Markdown: 22 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
@@ -56,6 +56,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/camera.rs` | Formato de captura de câmeras (USB, virtuais, placas de captura genéricas): | `CameraCodec` · `CameraMode` · `CameraSetting` · `label` · `short` · `fps` |
 | `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `StreamKind` · `AudioChoice` · `CaptureRequest` |
 | `src/category.rs` | Categorias de entradas (como no vMix): 6 cores — vermelho, verde, laranja, | `CategorySettings` · `label` · `find` · `valid_category` |
+| `src/center_column.rs` | Coluna central (entre o Preview e o Output): quais botões aparecem e os | `CenterColumn` · `ColumnClock` · `label` · `time_text` |
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `is_portrait` · `new` · `validate` · `fps` |
 | `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `VideoFrame` · `FrameSlot` · `new` · `solid` · `black` · `width` |

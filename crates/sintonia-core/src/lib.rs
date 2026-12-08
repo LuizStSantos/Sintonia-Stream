@@ -13,6 +13,7 @@ pub mod automation;
 pub mod camera;
 pub mod capture;
 pub mod category;
+pub mod center_column;
 pub mod error;
 pub mod format;
 pub mod frame;

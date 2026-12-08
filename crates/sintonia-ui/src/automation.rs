@@ -4,8 +4,8 @@
 
 use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Ui, vec2};
 use sintonia_engine::core::automation::{
-    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TIMEZONES, TakeMode,
-    TimeTrigger, Trigger, WEEKDAYS, timezone_is_valid, timezone_label,
+    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TakeMode, TimeTrigger,
+    Trigger, WEEKDAYS,
 };
 use sintonia_engine::core::vertical::VerticalModel;
 
@@ -556,31 +556,7 @@ fn time_editor(ui: &mut Ui, t: &mut TimeTrigger, rule_id: u32) {
             ui.end_row();
 
             field_label(ui, "Fuso");
-            ui.horizontal(|ui| {
-                let known = TIMEZONES.iter().any(|(id, _)| *id == t.timezone);
-                ComboBox::from_id_salt(("fuso", rule_id))
-                    .width(260.0)
-                    .selected_text(if known {
-                        timezone_label(&t.timezone)
-                    } else {
-                        format!("Outro: {}", t.timezone)
-                    })
-                    .show_ui(ui, |ui| {
-                        for (id, label) in TIMEZONES {
-                            ui.selectable_value(&mut t.timezone, (*id).to_owned(), *label);
-                        }
-                    });
-                ui.add(
-                    egui::TextEdit::singleline(&mut t.timezone)
-                        .desired_width(180.0)
-                        .hint_text("ou digite: Europe/Lisbon"),
-                )
-                .on_hover_text("Qualquer fuso da base IANA (com horário de verão automático)");
-                if !timezone_is_valid(&t.timezone) {
-                    let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
-                    Icon::Warning.paint(ui.painter(), r, color::warning());
-                }
-            });
+            crate::widgets::timezone_picker(ui, ("fuso", rule_id), &mut t.timezone);
             ui.end_row();
 
             field_label(ui, "Dias");

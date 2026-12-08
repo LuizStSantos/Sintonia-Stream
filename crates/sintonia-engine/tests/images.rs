@@ -47,8 +47,10 @@ fn photos_with_other_aspect_ratios_open_as_input_and_overlay() -> anyhow::Result
             .add_file_input(&path)
             .map_err(|e| anyhow::anyhow!("{name} ({w}x{h}) não abriu: {e}"))?;
         // Quadro no tamanho do projeto, com a foto no meio e bordas transparentes.
+        // Folga larga: decodificar a foto de 12 MP leva mais de 5 s na máquina
+        // virtual do macOS no CI (o teste é se abre, não a velocidade).
         assert!(
-            wait_until(Duration::from_secs(5), || engine.input_frame(id).is_some()),
+            wait_until(Duration::from_secs(30), || engine.input_frame(id).is_some()),
             "{name}: sem quadro"
         );
         let (_, frame) = engine.input_frame(id).expect("quadro");

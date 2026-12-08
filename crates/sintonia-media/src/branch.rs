@@ -54,6 +54,12 @@ pub(crate) struct Heads {
 }
 
 impl Branches {
+    /// Caps do vídeo que entra no ramo (já decodificado): tamanho e fps reais.
+    pub(crate) fn video_caps(&self) -> Option<gst::Caps> {
+        let head = self.heads.lock().video.clone()?;
+        head.static_pad("sink")?.current_caps()
+    }
+
     pub(crate) fn on_pad_added(&self, pad: &gst::Pad) -> MediaResult<()> {
         let Some(pipeline) = self.pipeline.upgrade() else {
             return Ok(());

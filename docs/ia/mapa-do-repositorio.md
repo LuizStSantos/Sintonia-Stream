@@ -14,13 +14,13 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1122 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1134 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 137 arquivos
+- Rust: 140 arquivos
 - Markdown: 22 arquivos
-- TOML: 16 arquivos
+- TOML: 17 arquivos
 - Shell: 11 arquivos
 - Outro: 8 arquivos
 - YAML: 7 arquivos
@@ -53,6 +53,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/api.rs` | Configurações da API de controle remoto (HTTP, WebSocket e TCP no formato | `ApiSettings` · `has_password` |
 | `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `ChannelMode` |
 | `src/automation.rs` | Automação: regras "quando X, faça Y". | `AutomationSettings` · `AutomationRule` · `Trigger` · `RecordingOrigin` · `TimeTrigger` · `Step` |
+| `src/camera.rs` | Formato de captura de câmeras (USB, virtuais, placas de captura genéricas): | `CameraCodec` · `CameraMode` · `CameraSetting` · `label` · `short` · `fps` |
 | `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `StreamKind` · `AudioChoice` · `CaptureRequest` |
 | `src/category.rs` | Categorias de entradas (como no vMix): 6 cores — vermelho, verde, laranja, | `CategorySettings` · `label` · `find` · `valid_category` |
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
@@ -78,7 +79,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
-| `src/engine.rs` | Implementação da engine. | `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` · `new` |
+| `src/engine.rs` | Implementação da engine. | `CameraFormatInfo` · `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` |
 | `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `AutomationStatus` · `AutomationState` · `FinishedRecordings` · `begin` · `file_done` |
 | `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/engine/vertical.rs` | Saída vertical 9:16: um "barramento" registrado no mixer como mais uma | `VerticalBus` · `attach` · `detach` · `has_outputs` · `apply_vertical` · `ensure_vertical` |
@@ -106,9 +107,10 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/depurar_loop.rs` | Diagnóstico: imprime o estado de uma entrada em loop a cada 50 ms. | `main` |
 | `examples/fluxo_audio.rs` | Diagnóstico: consome o áudio de uma entrada em tempo real e mostra quantas | `main` |
 | `examples/listar_dispositivos.rs` | Lista os dispositivos de captura encontrados (câmeras, Blackmagic, NDI, áudio). | `main` |
-| `src/branch.rs` | Ramos comuns a todas as entradas. | `Branches` · `Heads` · `on_pad_added` · `attach_video` · `attach_audio` · `link_pad` |
+| `src/branch.rs` | Ramos comuns a todas as entradas. | `Branches` · `Heads` · `video_caps` · `on_pad_added` · `attach_video` · `attach_audio` |
 | `src/browser.rs` | Entrada **Navegador**: o Chromium roda no auxiliar `sintonia-navegador`, | `BrowserSpec` · `Fontes` · `BrowserLink` · `helper_path` · `available` · `url_host` |
-| `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `browser_send` |
+| `src/camera.rs` | Câmeras: os modos que cada uma anuncia (tamanho, fps, codificação), as | `modes_from_caps` · `caps_for` · `describe_caps` |
+| `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `signal` |
 | `src/devices.rs` | Descoberta de dispositivos de captura (câmeras, placas, NDI, áudio). | `DeviceHandle` · `DeviceWatcher` · `name` · `start` · `devices` |
 | `src/error.rs` | Erros das entradas de mídia. | `MediaResult` · `MediaError` |
 | `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
@@ -172,6 +174,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/browser.rs` | Janela "Interagir" da entrada Navegador: barra de endereço, voltar, | `BrowserWindow` · `new` · `open_browser_window` · `browser_window` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
 | `src/dialogs/api.rs` | Página "Controle remoto (API)" da janela Configurações: liga a API | `ApiPanel` · `new` · `page` |
+| `src/dialogs/camera_format.rs` | Tamanho, quadros por segundo e formato de uma câmera: os três menus usados | `picker` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
 | `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_vertical_window` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` |
@@ -215,6 +218,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
+| `.cargo/config.toml` | Windows: runtime do C embutido no executável (/MT), sem depender do |  |
 | `Cargo.toml` | Versão interna: o produto é versionado só no Cargo.toml da raiz. O auxiliar |  |
 | `build.rs` | Linux: o libcef fica ao lado do executável, então ele procura lá primeiro | `main` |
 | `src/main.rs` | Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF) | `ler` · `numero` · `travar` · `quadro` · `mensagem` · `evento` |

@@ -26,8 +26,8 @@ mod playlist;
 mod source;
 
 pub use engine::{
-    AutomationLogEntry, AutomationStatus, Diagnostics, Engine, EngineSnapshot, MonitorInfo,
-    PresetEvent, PresetProgress, VerticalStatus, browser_label, free_space,
+    AutomationLogEntry, AutomationStatus, CameraFormatInfo, Diagnostics, Engine, EngineSnapshot,
+    MonitorInfo, PresetEvent, PresetProgress, VerticalStatus, browser_label, free_space,
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;

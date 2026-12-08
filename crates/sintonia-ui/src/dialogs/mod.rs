@@ -2,6 +2,7 @@
 
 mod add_input;
 mod api;
+pub(crate) mod camera_format;
 mod external;
 mod loudness;
 mod multicorder;

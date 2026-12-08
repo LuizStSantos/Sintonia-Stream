@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::ChannelMode;
 use crate::automation::AutomationSettings;
+use crate::camera::CameraSetting;
 use crate::error::{CoreError, CoreResult};
 use crate::format::VideoFormat;
 use crate::look::InputLook;
@@ -327,6 +328,9 @@ pub enum PresetVideo {
         /// Blackmagic: conexão (vazio = automática).
         #[serde(default, skip_serializing_if = "String::is_empty")]
         conexao: String,
+        /// Câmera: tamanho, fps e formato escolhidos (sem a tabela = automático).
+        #[serde(default, skip_serializing_if = "CameraSetting::is_auto")]
+        captura: CameraSetting,
     },
     Barras,
     Stream {
@@ -513,6 +517,13 @@ mod tests {
                             ndi: false,
                             modo: String::new(),
                             conexao: String::new(),
+                            captura: CameraSetting::exactly(&crate::camera::CameraMode {
+                                width: 1280,
+                                height: 720,
+                                fps_num: 30,
+                                fps_den: 1,
+                                codec: crate::camera::CameraCodec::Mjpeg,
+                            }),
                         }),
                         audio: PresetAudio::Nenhum,
                     },

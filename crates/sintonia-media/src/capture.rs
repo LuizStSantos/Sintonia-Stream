@@ -1,7 +1,8 @@
 //! Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador.
 //!
 //! ```text
-//! vídeo:  <fonte do dispositivo> ─ decodebin ──────┐   (MJPEG/H.264 de webcams)
+//! vídeo:  <câmera> ─ capsfilter(modo) ─ decodebin ─┐   (MJPEG/H.264 de webcams)
+//!         <placa/outro dispositivo> ─ decodebin ───┤
 //!         ndisrc ─ ndisrcdemux ─ vídeo / áudio ─────┤
 //!         videotestsrc (barras de cor) ─────────────┤─ ramos comuns (branch.rs)
 //!         appsrc ← auxiliar do navegador (vídeo/áudio)┤   (browser.rs)
@@ -20,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use gst::prelude::*;
 use parking_lot::Mutex;
+use sintonia_core::camera::CameraMode;
 use sintonia_core::look::InputLook;
 use sintonia_core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
@@ -38,6 +40,13 @@ const RETRY_EVERY: Duration = Duration::from_secs(3);
 #[derive(Debug, Clone)]
 pub enum LiveVideo {
     Device(DeviceHandle),
+    /// Câmera (USB, virtual, captura genérica) no modo escolhido (tamanho,
+    /// fps, formato); `None` = como o sistema abrir. O modo pode mudar com a
+    /// entrada aberta ([`CaptureInput::set_camera_mode`]).
+    Camera {
+        device: DeviceHandle,
+        mode: Option<CameraMode>,
+    },
     /// Placa Blackmagic com formato do sinal (`mode`) e conexão escolhidos
     /// (nomes do `decklinkvideosrc`; vazio = automático).
     Card {
@@ -99,6 +108,18 @@ struct Shared {
     has_video: Arc<AtomicBool>,
     has_audio: Arc<AtomicBool>,
     stop: AtomicBool,
+    /// Pedido para reabrir a fonte já (novo modo da câmera).
+    reopen: AtomicBool,
+    /// Câmera: o filtro com o modo pedido e o pad de saída da câmera (o que
+    /// ela está mandando de fato).
+    camera: Mutex<Option<CameraLink>>,
+}
+
+#[derive(Debug, Clone)]
+struct CameraLink {
+    filter: gst::Element,
+    source_pad: gst::Pad,
+    mode: Option<CameraMode>,
 }
 
 /// Uma entrada ao vivo com seu próprio pipeline GStreamer.
@@ -114,6 +135,8 @@ pub struct CaptureInput {
     bus_thread: Option<JoinHandle<()>>,
     /// Entrada Navegador: o processo do Chromium.
     browser: Option<BrowserLink>,
+    /// Ramos de vídeo/áudio (para ler o formato que está chegando).
+    branches: Arc<Branches>,
 }
 
 impl std::fmt::Debug for CaptureInput {
@@ -148,6 +171,8 @@ impl CaptureInput {
             has_video: Arc::new(AtomicBool::new(false)),
             has_audio: Arc::new(AtomicBool::new(false)),
             stop: AtomicBool::new(false),
+            reopen: AtomicBool::new(false),
+            camera: Mutex::new(None),
         });
         let branches = Arc::new(Branches {
             pipeline: pipeline.downgrade(),
@@ -236,7 +261,46 @@ impl CaptureInput {
             shared,
             bus_thread: Some(bus_thread),
             browser,
+            branches,
         })
+    }
+
+    /// O que está chegando: "1920×1080 · 30 fps · MJPEG" (câmera: o que ela
+    /// manda; outras fontes: o vídeo já decodificado). `None` sem sinal.
+    pub fn signal(&self) -> Option<String> {
+        let from_camera = self
+            .shared
+            .camera
+            .lock()
+            .as_ref()
+            .and_then(|c| c.source_pad.current_caps());
+        from_camera
+            .or_else(|| self.branches.video_caps())
+            .and_then(|caps| crate::camera::describe_caps(&caps))
+    }
+
+    /// Câmera: o modo pedido agora (`None` = como o sistema abriu).
+    pub fn camera_mode(&self) -> Option<CameraMode> {
+        self.shared.camera.lock().as_ref().and_then(|c| c.mode)
+    }
+
+    /// Câmera: troca o modo (tamanho, fps, formato) com a entrada aberta; a
+    /// câmera reabre em seguida (fica alguns instantes sem imagem). Não
+    /// bloqueia. `false` se a entrada não for uma câmera.
+    pub fn set_camera_mode(&self, mode: Option<CameraMode>) -> bool {
+        let mut guard = self.shared.camera.lock();
+        let Some(link) = guard.as_mut() else {
+            return false;
+        };
+        let caps = mode
+            .as_ref()
+            .map_or_else(gst::Caps::new_any, crate::camera::caps_for);
+        link.filter.set_property("caps", &caps);
+        link.mode = mode;
+        drop(guard);
+        *self.shared.state.lock() = PlaybackState::Loading;
+        self.shared.reopen.store(true, Ordering::Release);
+        true
     }
 
     /// Entrada Navegador: manda um comando (endereço, mouse, teclado…) para a
@@ -427,6 +491,37 @@ fn build(
             src.set_property_from_str("pattern", "smpte");
             pipeline.add(&src)?;
             branches.attach_video(pipeline, &src_pad(&src)?)?;
+        }
+        Some(LiveVideo::Camera { device, mode }) => {
+            let src = device
+                .0
+                .create_element(None)
+                .map_err(|e| MediaError::Gst(format!("câmera indisponível: {e}")))?;
+            // O filtro fica sempre (ANY no automático do sistema): assim o
+            // modo pode mudar depois sem remontar o pipeline.
+            let filter = make("capsfilter")?;
+            let caps = mode
+                .as_ref()
+                .map_or_else(gst::Caps::new_any, crate::camera::caps_for);
+            filter.set_property("caps", &caps);
+            // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
+            // (e só repassa quando já é vídeo cru).
+            let decode = make("decodebin")?;
+            pipeline.add_many([&src, &filter, &decode])?;
+            gst::Element::link_many([&src, &filter, &decode])?;
+            *shared.camera.lock() = Some(CameraLink {
+                filter,
+                source_pad: src_pad(&src)?,
+                mode: *mode,
+            });
+            let b = Arc::clone(branches);
+            let s = Arc::clone(shared);
+            decode.connect_pad_added(move |_, pad| {
+                if let Err(e) = b.on_pad_added(pad) {
+                    tracing::error!("falha ao montar ramo da câmera: {e}");
+                    *s.state.lock() = PlaybackState::Error(e.to_string());
+                }
+            });
         }
         Some(LiveVideo::Device(dev) | LiveVideo::Card { device: dev, .. }) => {
             let src = dev
@@ -637,6 +732,10 @@ fn bus_loop(
     };
     let mut retry_at: Option<Instant> = None;
     while !shared.stop.load(Ordering::Acquire) {
+        // Novo modo da câmera: reabre já (a mesma volta da reconexão).
+        if shared.reopen.swap(false, Ordering::AcqRel) {
+            retry_at = Some(Instant::now());
+        }
         if let Some(at) = retry_at
             && Instant::now() >= at
         {

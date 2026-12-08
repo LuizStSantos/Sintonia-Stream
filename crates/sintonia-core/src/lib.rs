@@ -10,6 +10,7 @@
 pub mod api;
 pub mod audio;
 pub mod automation;
+pub mod camera;
 pub mod capture;
 pub mod category;
 pub mod error;

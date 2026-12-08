@@ -529,8 +529,14 @@ impl Engine {
                 ndi,
                 modo,
                 conexao,
+                captura,
             }) => {
                 match resolve(&devices, key, name) {
+                    // Câmera com tamanho/fps/formato escolhidos.
+                    Some(key) if !captura.is_auto() => Some(VideoChoice::Camera {
+                        key,
+                        setting: *captura,
+                    }),
                     // Blackmagic com formato/conexão escolhidos.
                     Some(key) if !modo.is_empty() || !conexao.is_empty() => {
                         Some(VideoChoice::Blackmagic {

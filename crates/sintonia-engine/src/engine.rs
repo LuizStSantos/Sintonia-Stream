@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
 use sintonia_core::automation::RecordingOrigin;
+use sintonia_core::camera::{CameraMode, CameraSetting};
 use sintonia_core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
@@ -62,6 +63,17 @@ fn reconnect_delay(attempt: u32) -> Duration {
 }
 
 /// Informações de diagnóstico exibidas na interface.
+/// Câmera aberta: o que ela oferece, o que foi escolhido e o modo em uso.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraFormatInfo {
+    /// Modos anunciados pela câmera (vazio = ela não informa).
+    pub modes: Vec<CameraMode>,
+    /// A escolha (cada parte pode estar no automático).
+    pub setting: CameraSetting,
+    /// O modo pedido à câmera (`None` = como o sistema abriu).
+    pub mode: Option<CameraMode>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Diagnostics {
     pub gstreamer_version: String,
@@ -1328,6 +1340,46 @@ impl Engine {
             .collect()
     }
 
+    /// Câmera: o modo a pedir (o escolhido ou o melhor para o projeto) e a
+    /// receita do preset (guarda a escolha, não o modo resolvido: em outro
+    /// projeto o automático escolhe de novo).
+    fn camera_video(
+        &self,
+        dev: &CaptureDevice,
+        handle: DeviceHandle,
+        setting: &CameraSetting,
+    ) -> EngineResult<(LiveVideo, PresetVideo)> {
+        let mode = sintonia_core::camera::resolve(&dev.modes, setting, &self.inner.format);
+        if mode.is_none() && !setting.is_auto() && !dev.modes.is_empty() {
+            return Err(EngineError::InvalidCapture(format!(
+                "{} não oferece {} — escolha outro tamanho, fps ou formato",
+                dev.name,
+                setting.label()
+            )));
+        }
+        tracing::info!(
+            camera = %dev.name,
+            pedido = %setting.label(),
+            modo = %mode.map_or_else(|| "o do sistema".to_owned(), |m| m.label()),
+            "formato da câmera"
+        );
+        let recipe = PresetVideo::Dispositivo {
+            key: dev.key.clone(),
+            name: dev.name.clone(),
+            ndi: false,
+            modo: String::new(),
+            conexao: String::new(),
+            captura: *setting,
+        };
+        Ok((
+            LiveVideo::Camera {
+                device: handle,
+                mode,
+            },
+            recipe,
+        ))
+    }
+
     /// Valida o pedido e resolve os dispositivos (rápido, sem abrir nada).
     fn prepare_capture(&self, request: &CaptureRequest) -> EngineResult<PreparedCapture> {
         if !request.is_valid() {
@@ -1430,23 +1482,45 @@ impl Engine {
                     }),
                 )
             }
-            Some(VideoChoice::Device(key)) => {
+            Some(VideoChoice::Camera { key, setting }) => {
                 let (dev, handle) = self.device(key)?;
-                if dev.category == DeviceCategory::Audio {
+                if dev.category != DeviceCategory::Camera {
                     return Err(EngineError::InvalidCapture(format!(
-                        "{} é um dispositivo de áudio, não de vídeo",
+                        "{} não é uma câmera",
                         dev.name
                     )));
                 }
                 names.push(dev.describe());
-                video_recipe = Some(PresetVideo::Dispositivo {
-                    key: dev.key.clone(),
-                    name: dev.name.clone(),
-                    ndi: dev.category == DeviceCategory::Ndi,
-                    modo: String::new(),
-                    conexao: String::new(),
-                });
-                (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
+                let (video, recipe) = self.camera_video(&dev, handle, setting)?;
+                video_recipe = Some(recipe);
+                (InputKind::Camera, Some(video))
+            }
+            Some(VideoChoice::Device(key)) => {
+                let (dev, handle) = self.device(key)?;
+                if dev.category == DeviceCategory::Camera {
+                    // Câmera sem escolha: o melhor modo para o projeto.
+                    names.push(dev.describe());
+                    let (video, recipe) = self.camera_video(&dev, handle, &CameraSetting::AUTO)?;
+                    video_recipe = Some(recipe);
+                    (InputKind::Camera, Some(video))
+                } else {
+                    if dev.category == DeviceCategory::Audio {
+                        return Err(EngineError::InvalidCapture(format!(
+                            "{} é um dispositivo de áudio, não de vídeo",
+                            dev.name
+                        )));
+                    }
+                    names.push(dev.describe());
+                    video_recipe = Some(PresetVideo::Dispositivo {
+                        key: dev.key.clone(),
+                        name: dev.name.clone(),
+                        ndi: dev.category == DeviceCategory::Ndi,
+                        modo: String::new(),
+                        conexao: String::new(),
+                        captura: CameraSetting::AUTO,
+                    });
+                    (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
+                }
             }
             Some(VideoChoice::Blackmagic {
                 key,
@@ -1467,6 +1541,7 @@ impl Engine {
                     ndi: false,
                     modo: mode.trim().to_owned(),
                     conexao: connection.trim().to_owned(),
+                    captura: CameraSetting::AUTO,
                 });
                 (
                     dev.category.input_kind(),
@@ -1837,6 +1912,97 @@ impl Engine {
         })
         .ok()
         .flatten()
+    }
+
+    /// O que está chegando numa entrada ao vivo ("1920×1080 · 30 fps · MJPEG").
+    pub fn input_signal(&self, id: InputId) -> Option<String> {
+        self.with_input(id, |s| match s {
+            Source::Live(l) => l.signal(),
+            _ => None,
+        })
+        .ok()
+        .flatten()
+    }
+
+    /// Câmera: os modos que ela oferece, a escolha atual e o modo em uso.
+    /// `None` se a entrada não for uma câmera.
+    pub fn camera_format(&self, id: InputId) -> Option<CameraFormatInfo> {
+        let (key, setting, mode) = {
+            let inputs = self.inner.inputs.read();
+            let entry = inputs.iter().find(|e| e.input.id() == id)?;
+            let Source::Live(live) = &entry.input else {
+                return None;
+            };
+            let PresetSource::AoVivo {
+                video: Some(PresetVideo::Dispositivo { key, captura, .. }),
+                ..
+            } = &entry.origin
+            else {
+                return None;
+            };
+            if live.kind() != InputKind::Camera {
+                return None;
+            }
+            (key.clone(), *captura, live.camera_mode())
+        };
+        let modes = self
+            .inner
+            .device_handles
+            .lock()
+            .get(&key)
+            .map(|(d, _)| d.modes.clone())
+            .unwrap_or_default();
+        Some(CameraFormatInfo {
+            modes,
+            setting,
+            mode,
+        })
+    }
+
+    /// Câmera: troca tamanho, fps e formato com a entrada aberta (ela reabre
+    /// em seguida, alguns instantes sem imagem). Devolve o modo escolhido.
+    /// Não bloqueia.
+    pub fn set_camera_format(
+        &self,
+        id: InputId,
+        setting: CameraSetting,
+    ) -> EngineResult<Option<CameraMode>> {
+        let info = self
+            .camera_format(id)
+            .ok_or_else(|| EngineError::InvalidCapture("esta entrada não é uma câmera".into()))?;
+        let mode = sintonia_core::camera::resolve(&info.modes, &setting, &self.inner.format);
+        if mode.is_none() && !setting.is_auto() && !info.modes.is_empty() {
+            return Err(EngineError::InvalidCapture(format!(
+                "a câmera não oferece {}",
+                setting.label()
+            )));
+        }
+        let mut inputs = self.inner.inputs.write();
+        let entry = inputs
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .ok_or(EngineError::InputNotFound(id))?;
+        let Source::Live(live) = &entry.input else {
+            return Err(EngineError::InvalidCapture(
+                "esta entrada não é uma câmera".into(),
+            ));
+        };
+        live.set_camera_mode(mode);
+        let title = live.title().to_owned();
+        if let PresetSource::AoVivo {
+            video: Some(PresetVideo::Dispositivo { captura, .. }),
+            ..
+        } = &mut entry.origin
+        {
+            *captura = setting;
+        }
+        tracing::info!(
+            entrada = %title,
+            pedido = %setting.label(),
+            modo = %mode.map_or_else(|| "o do sistema".to_owned(), |m| m.label()),
+            "formato da câmera trocado"
+        );
+        Ok(mode)
     }
 
     fn with_input<R>(&self, id: InputId, f: impl FnOnce(&Source) -> R) -> EngineResult<R> {

@@ -350,6 +350,7 @@ impl SintoniaApp {
             let _ = self.engine.rename_input(id, name);
         }
         self.category_picker(ui, info);
+        self.signal_section(ui, info);
         if info.kind.has_timeline() {
             let mut looping = info.looping;
             if checkbox(ui, &mut looping, "Repetir (loop)").changed() {
@@ -358,6 +359,50 @@ impl SintoniaApp {
             self.marks_editor(ui, info);
         }
         close
+    }
+
+    /// Entradas ao vivo: o sinal que está chegando e, nas câmeras, o tamanho,
+    /// o fps e o formato pedidos (trocar reabre só esta câmera).
+    fn signal_section(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
+        let live = matches!(
+            info.kind,
+            InputKind::Camera
+                | InputKind::Blackmagic
+                | InputKind::Ndi
+                | InputKind::Stream
+                | InputKind::Screen
+                | InputKind::Browser
+        );
+        if !live {
+            return;
+        }
+        let id = info.id;
+        ui.add_space(4.0);
+        if info.kind == InputKind::Camera
+            && let Some(camera) = self.engine.camera_format(id)
+        {
+            field_label(ui, "Captura da câmera");
+            let mut setting = camera.setting;
+            let changed = crate::dialogs::camera_format::picker(
+                ui,
+                &format!("captura-{}", id.raw()),
+                &camera.modes,
+                &mut setting,
+                &self.engine.format(),
+            );
+            if changed && let Err(e) = self.engine.set_camera_format(id, setting) {
+                self.toasts.error(format!("Câmera: {e}"));
+            }
+        }
+        let signal = self
+            .engine
+            .input_signal(id)
+            .unwrap_or_else(|| "aguardando o sinal…".to_owned());
+        ui.label(
+            RichText::new(format!("Recebendo: {signal}"))
+                .size(12.0)
+                .color(color::text_dim()),
+        );
     }
 
     /// Aba Áudio: medidor, mudo, volume, ganho, canais (clonar esquerdo ou

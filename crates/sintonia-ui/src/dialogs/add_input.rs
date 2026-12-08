@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use egui::{ComboBox, CornerRadius, RichText, Sense, Ui, pos2, vec2};
 use sintonia_engine::core::InputId;
+use sintonia_engine::core::camera::CameraSetting;
 use sintonia_engine::core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
@@ -169,6 +170,8 @@ pub(crate) struct AddInputDialog {
     /// Blackmagic: formato do sinal e conexão (vazio = automático).
     card_mode: String,
     card_connection: String,
+    /// Câmera: tamanho, fps e formato (automático = o melhor para o projeto).
+    camera_setting: CameraSetting,
     /// Navegador: endereço, tamanho próprio (desligado = o do projeto) e fundo.
     web_url: String,
     web_custom_size: bool,
@@ -199,6 +202,7 @@ impl AddInputDialog {
             title_model: None,
             card_mode: String::new(),
             card_connection: String::new(),
+            camera_setting: CameraSetting::AUTO,
             web_url: String::new(),
             web_custom_size: false,
             web_width: 1920,
@@ -247,6 +251,9 @@ impl AddInputDialog {
     /// Ao escolher um vídeo, sugere o áudio: embutido (Blackmagic/NDI) ou o
     /// microfone com o mesmo nome da câmera (ex.: "Microfone (C920)").
     fn select_device(&mut self, device: &CaptureDevice) {
+        if self.selected.as_ref() != Some(&device.key) {
+            self.camera_setting = CameraSetting::AUTO;
+        }
         self.selected = Some(device.key.clone());
         self.audio = if device.category.has_embedded_audio() {
             AudioChoice::Embedded
@@ -358,7 +365,15 @@ impl AddInputDialog {
                     title,
                 }
             }
-            AddTab::Camera | AddTab::Blackmagic | AddTab::Ndi => CaptureRequest {
+            AddTab::Camera => CaptureRequest {
+                video: Some(VideoChoice::Camera {
+                    key: self.selected.clone()?,
+                    setting: self.camera_setting,
+                }),
+                audio: self.audio.clone(),
+                title,
+            },
+            AddTab::Blackmagic | AddTab::Ndi => CaptureRequest {
                 video: Some(VideoChoice::Device(self.selected.clone()?)),
                 audio: self.audio.clone(),
                 title,
@@ -621,6 +636,21 @@ impl AddInputDialog {
                     if self.tab == AddTab::Blackmagic {
                         ui.add_space(6.0);
                         self.card_format_row(ui);
+                    }
+                    if self.tab == AddTab::Camera {
+                        ui.add_space(6.0);
+                        let modes = self
+                            .devices
+                            .iter()
+                            .find(|d| self.selected.as_ref() == Some(&d.key))
+                            .map_or(&[][..], |d| d.modes.as_slice());
+                        super::camera_format::picker(
+                            ui,
+                            "adicionar-camera",
+                            modes,
+                            &mut self.camera_setting,
+                            &app.engine.format(),
+                        );
                     }
                     if self.tab != AddTab::Audio {
                         ui.add_space(6.0);

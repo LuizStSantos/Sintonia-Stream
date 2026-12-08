@@ -47,7 +47,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Configurações → Saída vertical**. Só guias na tela: nada disso vai para o ar.
 - **Câmeras e microfones ao vivo** — botão **Adicionar Entrada**, como no vMix:
   - **Câmera**: webcams USB, câmeras virtuais (OBS, NVIDIA Broadcast, Camo…) e placas
-    de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux);
+    de captura (Media Foundation/KS no Windows, AVFoundation no macOS, V4L2 no Linux).
+    Escolha o **Tamanho**, os **Quadros por segundo** e o **Formato** (cru, MJPEG ou
+    H.264) entre os que a própria câmera oferece. No **Automático** ela abre no maior
+    tamanho até o do projeto com fps igual ou maior que o dele, preferindo cru e depois
+    MJPEG — muitas webcams só dão 1080p a 30 fps em MJPEG; sem compressão ficam em 5 fps.
+    Embaixo aparece o modo que vai ser usado. Dá para trocar depois nas configurações da
+    entrada (aba **Geral**), sem recriar a entrada: só aquela câmera reabre. Vai no preset;
   - **Blackmagic**: DeckLink, UltraStudio e Intensity, com o áudio SDI/HDMI embutido
     (precisa do driver *Blackmagic Desktop Video*). Ao adicionar, escolha o **Formato do
     sinal** e a **Conexão** (HDMI/SDI/componente) — placas que não detectam o formato
@@ -111,7 +117,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Áudio** é o *Som desta entrada* (abaixo, em Títulos):
   - **Geral**: nome, categoria, loop e **Mark In / Mark Out** — **Ver entrada** para no
     começo do trecho e **Ver saída** toca os 3 s antes do fim, para conferir os pontos;
-    mostra onde entra, onde sai e o tamanho do trecho.
+    mostra onde entra, onde sai e o tamanho do trecho. Nas entradas ao vivo mostra o
+    sinal que está chegando (ex.: *Recebendo: 1920×1080 · 30 fps · MJPEG*) e, nas
+    câmeras, o tamanho, o fps e o formato da captura.
   - **Áudio**: medidor, **mudo**, **volume**, **ganho** (até +24 dB, para microfone
     fraco), **canais** — **esquerdo nos dois lados** ou **direito nos dois lados**
     (microfone ligado só num lado da placa), **mono** e **inverter** —, **áudio

@@ -3,6 +3,7 @@
 //! Descrição neutra (sem GStreamer): a interface lista [`CaptureDevice`]s e
 //! monta um [`CaptureRequest`]; a engine traduz para os elementos de cada SO.
 
+use crate::camera::{CameraMode, CameraSetting};
 use crate::ids::InputId;
 use crate::state::InputKind;
 
@@ -57,6 +58,9 @@ pub struct CaptureDevice {
     pub category: DeviceCategory,
     /// API do sistema ("Media Foundation", "V4L2", "WASAPI", "ASIO"...).
     pub api: String,
+    /// Câmeras: os modos que ela anuncia (tamanho, fps, formato). Vazio se
+    /// ela não informa (abre como o sistema decidir).
+    pub modes: Vec<CameraMode>,
 }
 
 impl CaptureDevice {
@@ -73,8 +77,11 @@ impl CaptureDevice {
 /// De onde vem o vídeo de uma entrada ao vivo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VideoChoice {
-    /// Dispositivo pela [`CaptureDevice::key`].
+    /// Dispositivo pela [`CaptureDevice::key`]. Câmera: formato automático.
     Device(String),
+    /// Câmera (USB, virtual, placa de captura genérica) com tamanho, fps e
+    /// formato escolhidos ([`CameraSetting::AUTO`] = o melhor para o projeto).
+    Camera { key: String, setting: CameraSetting },
     /// Barras de cor (gerador de teste).
     ColorBars,
     /// Stream da rede (`srt://`, `rtmp://`, `rtsp://`, `http(s)://…m3u8`, `udp://`).

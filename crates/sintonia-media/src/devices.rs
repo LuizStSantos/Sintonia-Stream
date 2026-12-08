@@ -155,12 +155,21 @@ fn classify_all(devices: Vec<gst::Device>) -> Vec<(CaptureDevice, DeviceHandle)>
         } else {
             name
         };
+        let modes = if category == DeviceCategory::Camera {
+            device
+                .caps()
+                .map(|c| crate::camera::modes_from_caps(&c))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         candidates.push(Candidate {
             device: CaptureDevice {
                 key,
                 name: display,
                 category,
                 api: api.to_owned(),
+                modes,
             },
             handle: DeviceHandle(device),
             priority,

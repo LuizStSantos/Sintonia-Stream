@@ -14,6 +14,7 @@
 
 mod branch;
 pub mod browser;
+mod camera;
 mod capture;
 mod devices;
 mod error;

@@ -113,6 +113,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Navegador: página, clique, navegar, voltar e fechar o auxiliar",
         navegador,
     ),
+    (
+        "Câmera: sinal recebido, tamanho, fps e formato (troca com a entrada aberta)",
+        camera_formato,
+    ),
 ];
 
 #[test]
@@ -1414,6 +1418,110 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
     if after != before {
         bail!("eram {before} entradas e ficaram {after}");
     }
+    Ok(None)
+}
+
+/// O sinal das entradas ao vivo ("1920×1080 · 30 fps · …") e, se a máquina
+/// tiver uma câmera de verdade (o GitHub não tem), abrir num modo, trocar
+/// para outro com a entrada aberta e conferir o que chega.
+fn camera_formato(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_core::camera::{CameraMode, CameraSetting, fps_label, size_label};
+    use sintonia_core::capture::DeviceCategory;
+    let e = &s.engine;
+    let cam = s.id(CAM_A)?;
+    wait(
+        Duration::from_secs(10),
+        "o sinal da Câmera A aparecer",
+        || {
+            e.input_signal(cam)
+                .is_some_and(|t| t.contains('×') && t.contains("fps"))
+        },
+    )?;
+    if e.camera_format(cam).is_some() {
+        bail!("o gerador veio com formato de câmera");
+    }
+    if e.set_camera_format(cam, CameraSetting::AUTO).is_ok() {
+        bail!("trocar o formato de câmera do gerador deveria dar erro");
+    }
+
+    if !e.devices_ready() {
+        e.refresh_devices();
+        wait(Duration::from_secs(30), "a lista de dispositivos", || {
+            e.devices_ready()
+        })?;
+    }
+    let camera = e
+        .capture_devices()
+        .into_iter()
+        .find(|d| d.category == DeviceCategory::Camera && d.modes.len() >= 2);
+    let Some(dev) = camera else {
+        return Ok(Some(
+            "sem câmera com dois modos nesta máquina: só o sinal do gerador foi conferido".into(),
+        ));
+    };
+    // O menor modo e outro de tamanho ou fps diferente.
+    let a = *dev.modes.last().context("modos da câmera")?;
+    let b = dev
+        .modes
+        .iter()
+        .copied()
+        .find(|m| (m.width, m.height) != (a.width, a.height))
+        .unwrap_or(dev.modes[0]);
+    let prefix = |m: &CameraMode| {
+        format!(
+            "{} · {}",
+            size_label(m.width, m.height),
+            fps_label(m.fps_num, m.fps_den)
+        )
+    };
+    let id = e.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::Camera {
+            key: dev.key.clone(),
+            setting: CameraSetting::exactly(&a),
+        }),
+        audio: AudioChoice::None,
+        title: Some(format!("Câmera do soak {}", s.round)),
+    })?;
+    let result = (|| {
+        wait(
+            Duration::from_secs(20),
+            "a câmera abrir no modo pedido",
+            || {
+                e.input_signal(id)
+                    .is_some_and(|t| t.starts_with(&prefix(&a)))
+            },
+        )?;
+        let info = e.camera_format(id).context("formato da câmera")?;
+        if info.mode != Some(a) {
+            bail!("pedido {}, em uso {:?}", a.label(), info.mode);
+        }
+        e.set_camera_format(id, CameraSetting::exactly(&b))?;
+        wait(
+            Duration::from_secs(20),
+            "a câmera reabrir no outro modo",
+            || {
+                e.input_signal(id)
+                    .is_some_and(|t| t.starts_with(&prefix(&b)))
+            },
+        )?;
+        let info = e.camera_format(id).context("formato da câmera")?;
+        if info.setting != CameraSetting::exactly(&b) {
+            bail!("a escolha não ficou guardada: {}", info.setting.label());
+        }
+        let auto = sintonia_core::camera::resolve(&dev.modes, &CameraSetting::AUTO, &e.format())
+            .context("o automático não achou modo")?;
+        e.set_camera_format(id, CameraSetting::AUTO)?;
+        wait(
+            Duration::from_secs(20),
+            "a câmera reabrir no automático",
+            || {
+                e.input_signal(id)
+                    .is_some_and(|t| t.starts_with(&prefix(&auto)))
+            },
+        )
+    })();
+    e.remove_input(id);
+    result?;
     Ok(None)
 }
 

@@ -6,6 +6,27 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.2.0 — 2026-12-08
+
+### Novidades
+
+- Fontes do computador, formas e texto correndo no Composer
+- Escolher a linha da fonte de dados direto, sem clicar na setinha
+
+### Correções
+
+- **release:** Versionar também atualiza o Cargo.lock do auxiliar do Navegador
+
+### Documentação
+
+- **ia:** A asserção do Metal no macOS não vem do encoder (os testes usam x264)
+- **ia:** Mapa atualizado com o teste das fotos
+
+### Testes
+
+- **soak:** Navegador confere que o som da página chega à entrada
+- **engine:** Mais folga para a foto de 12 MP abrir no macOS do CI
+
 ## 0.1.1 — 2026-12-08
 
 ### Correções

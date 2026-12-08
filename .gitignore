@@ -7,3 +7,4 @@ Thumbs.db
 /teste/
 *.log
 __pycache__/
+/apps/sintonia-navegador/target

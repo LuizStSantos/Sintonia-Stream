@@ -18,6 +18,7 @@
 
 mod app;
 mod automation;
+mod browser;
 mod dialogs;
 mod icons;
 mod kit;

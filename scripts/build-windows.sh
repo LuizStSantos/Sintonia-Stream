@@ -6,7 +6,9 @@
 #   sudo apt install gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 msitools
 #   rustup target add x86_64-pc-windows-gnu
 #
-# Uso: ./scripts/build-windows.sh [pasta-do-gstreamer-mingw]
+# Uso: [SINTONIA_NAVEGADOR_WINDOWS=pasta] ./scripts/build-windows.sh [pasta-do-gstreamer-mingw]
+#   SINTONIA_NAVEGADOR_WINDOWS: a pasta navegador/ do Windows (artefato
+#   navegador-Windows do workflow Navegador) para incluir a entrada Navegador.
 #   A pasta padrão é ~/.cache/sintonia/gstreamer-mingw; se não existir, o
 #   GStreamer MinGW oficial (runtime + devel) é baixado e extraído nela.
 set -euo pipefail
@@ -61,6 +63,18 @@ python3 scripts/package/gstreamer_portatil.py "$RAIZ" "$PASTA" "$PASTA/Sintonia 
 # Os DLLs do pacote MinGW vêm com símbolos de depuração: remove para encolher.
 if command -v x86_64-w64-mingw32-strip >/dev/null; then
   find "$PASTA" -name '*.dll' -exec x86_64-w64-mingw32-strip --strip-unneeded {} +
+fi
+# 5. Navegador embutido (opcional, depois do strip: os DLLs do CEF são do MSVC):
+#    a pasta navegador/ do Windows, compilada pelo workflow Navegador (artefato
+#    navegador-Windows). Sem ela, a aba Navegador mostra "não instalado".
+if [ -n "${SINTONIA_NAVEGADOR_WINDOWS:-}" ]; then
+  if [ ! -f "$SINTONIA_NAVEGADOR_WINDOWS/sintonia-navegador.exe" ]; then
+    echo "SINTONIA_NAVEGADOR_WINDOWS não tem o sintonia-navegador.exe" >&2
+    exit 1
+  fi
+  cp -R "$SINTONIA_NAVEGADOR_WINDOWS" "$PASTA/navegador"
+else
+  echo "Aviso: sem SINTONIA_NAVEGADOR_WINDOWS, o pacote sai sem o navegador embutido."
 fi
 cp packaging/windows/LEIA-ME.txt "$PASTA/"
 ZIP="dist/sintonia-stream-$VERSAO-windows-x64.zip"

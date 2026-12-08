@@ -1,5 +1,6 @@
 //! Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI,
-//! Áudio e Gerador, com a lista de dispositivos ao vivo e a escolha do áudio.
+//! Stream, Áudio, Título, Tela, Navegador e Gerador, com a lista de
+//! dispositivos ao vivo e a escolha do áudio.
 
 use std::time::{Duration, Instant};
 
@@ -29,11 +30,12 @@ pub(crate) enum AddTab {
     Audio,
     Titulo,
     Tela,
+    Navegador,
     Gerador,
 }
 
 impl AddTab {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Arquivo,
         Self::Camera,
         Self::Blackmagic,
@@ -42,6 +44,7 @@ impl AddTab {
         Self::Audio,
         Self::Titulo,
         Self::Tela,
+        Self::Navegador,
         Self::Gerador,
     ];
 
@@ -55,6 +58,7 @@ impl AddTab {
             Self::Audio => "Microfone / Áudio",
             Self::Titulo => "Título",
             Self::Tela => "Tela do computador",
+            Self::Navegador => "Navegador",
             Self::Gerador => "Gerador",
         }
     }
@@ -69,6 +73,7 @@ impl AddTab {
             Self::Audio => "entrada P2, microfone USB, placa de som, ASIO",
             Self::Titulo => "terço inferior, relógio, letreiro… feitos no Composer",
             Self::Tela => "um monitor inteiro (slides, navegador, programas)",
+            Self::Navegador => "uma página da internet: YouTube, placar, chat, site",
             Self::Gerador => "barras de cor e tom de teste",
         }
     }
@@ -83,6 +88,7 @@ impl AddTab {
             Self::Audio => kind_icon(InputKind::AudioDevice),
             Self::Titulo => kind_icon(InputKind::Title),
             Self::Tela => kind_icon(InputKind::Screen),
+            Self::Navegador => kind_icon(InputKind::Browser),
             Self::Gerador => kind_icon(InputKind::Generator),
         }
     }
@@ -93,7 +99,12 @@ impl AddTab {
             Self::Blackmagic => Some(DeviceCategory::Blackmagic),
             Self::Ndi => Some(DeviceCategory::Ndi),
             Self::Audio => Some(DeviceCategory::Audio),
-            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo | Self::Tela => None,
+            Self::Arquivo
+            | Self::Gerador
+            | Self::Stream
+            | Self::Titulo
+            | Self::Tela
+            | Self::Navegador => None,
         }
     }
 
@@ -117,7 +128,12 @@ impl AddTab {
                 "Nenhum dispositivo de áudio encontrado. Conecte o microfone (P2 ou USB) ou \
                  a interface de áudio."
             }
-            Self::Arquivo | Self::Gerador | Self::Stream | Self::Titulo | Self::Tela => "",
+            Self::Arquivo
+            | Self::Gerador
+            | Self::Stream
+            | Self::Titulo
+            | Self::Tela
+            | Self::Navegador => "",
         }
     }
 }
@@ -153,6 +169,15 @@ pub(crate) struct AddInputDialog {
     /// Blackmagic: formato do sinal e conexão (vazio = automático).
     card_mode: String,
     card_connection: String,
+    /// Navegador: endereço, tamanho próprio (desligado = o do projeto) e fundo.
+    web_url: String,
+    web_custom_size: bool,
+    web_width: u32,
+    web_height: u32,
+    web_transparent: bool,
+    /// O auxiliar do navegador existe nesta instalação (olhado uma vez, fora
+    /// do quadro a quadro: é uma consulta ao disco).
+    web_available: Option<bool>,
 }
 
 impl AddInputDialog {
@@ -174,6 +199,12 @@ impl AddInputDialog {
             title_model: None,
             card_mode: String::new(),
             card_connection: String::new(),
+            web_url: String::new(),
+            web_custom_size: false,
+            web_width: 1920,
+            web_height: 1080,
+            web_transparent: false,
+            web_available: None,
         }
     }
 
@@ -204,8 +235,8 @@ impl AddInputDialog {
             self.tab = tab;
             self.selected = None;
             self.title.clear();
-            // Stream e NDI trazem o áudio junto.
-            self.audio = if matches!(tab, AddTab::Stream | AddTab::Ndi) {
+            // Stream, NDI e Navegador trazem o áudio junto.
+            self.audio = if matches!(tab, AddTab::Stream | AddTab::Ndi | AddTab::Navegador) {
                 AudioChoice::Embedded
             } else {
                 AudioChoice::None
@@ -281,6 +312,26 @@ impl AddInputDialog {
                 audio: AudioChoice::Device(self.selected.clone()?),
                 title,
             },
+            AddTab::Navegador => {
+                if self.web_available != Some(true) {
+                    return None;
+                }
+                let (width, height) = if self.web_custom_size {
+                    (self.web_width, self.web_height)
+                } else {
+                    (0, 0)
+                };
+                CaptureRequest {
+                    video: Some(VideoChoice::Browser {
+                        url: self.web_url.trim().to_owned(),
+                        width,
+                        height,
+                        transparent: self.web_transparent,
+                    }),
+                    audio: self.audio.clone(),
+                    title,
+                }
+            }
             AddTab::Stream => CaptureRequest {
                 video: Some(VideoChoice::Url(self.url.trim().to_owned())),
                 audio: self.audio.clone(),
@@ -470,6 +521,7 @@ impl AddInputDialog {
                 self.title_row(ui, "Gerador");
             }
             AddTab::Stream => self.stream_tab(ui, app),
+            AddTab::Navegador => self.browser_tab(ui, app),
             AddTab::Tela => {
                 ui.label(
                     RichText::new(
@@ -880,8 +932,105 @@ impl AddInputDialog {
         );
     }
 
+    /// Aba Navegador: endereço, tamanho, fundo transparente e som da página.
+    fn browser_tab(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        let available = *self
+            .web_available
+            .get_or_insert_with(|| app.engine.browser_available());
+        ui.label(
+            RichText::new(
+                "Abre uma página num navegador embutido, fora da tela: o som da página vai \
+                 para o mixer (não sai nas caixas do PC). Para clicar, fazer login, digitar \
+                 ou trocar de página, use Interagir (botão direito na entrada).",
+            )
+            .color(color::text_dim()),
+        );
+        ui.add_space(12.0);
+        if !available {
+            ui.horizontal_wrapped(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                Icon::Warning.paint(ui.painter(), r, color::warning());
+                ui.label(
+                    RichText::new(
+                        "O navegador embutido não veio nesta cópia do Sintonia: falta a pasta \
+                         \"navegador\" ao lado do programa. Baixe o pacote completo da versão.",
+                    )
+                    .color(color::warning()),
+                );
+            });
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                vec2(70.0, 24.0),
+                egui::Label::new(RichText::new("Endereço").color(color::text_dim())),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.web_url)
+                    .hint_text("ex.: youtube.com/watch?v=… ou o link do placar")
+                    .font(egui::FontId::monospace(12.5))
+                    .desired_width(ui.available_width()),
+            );
+        });
+        ui.add_space(8.0);
+        let format = app.engine.format();
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                vec2(70.0, 24.0),
+                egui::Label::new(RichText::new("Tamanho").color(color::text_dim())),
+            );
+            radio_value(
+                ui,
+                &mut self.web_custom_size,
+                false,
+                &format!("Do projeto ({}×{})", format.width, format.height),
+            );
+            ui.add_space(10.0);
+            radio_value(ui, &mut self.web_custom_size, true, "Outro");
+            ui.add_enabled_ui(self.web_custom_size, |ui| {
+                let max = sintonia_engine::core::navegador::MAIOR_LADO;
+                ui.add(
+                    egui::DragValue::new(&mut self.web_width)
+                        .range(16..=max)
+                        .suffix(" px"),
+                );
+                ui.label(RichText::new("×").color(color::text_dim()));
+                ui.add(
+                    egui::DragValue::new(&mut self.web_height)
+                        .range(16..=max)
+                        .suffix(" px"),
+                );
+            });
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.add_space(76.0);
+            crate::widgets::checkbox(
+                ui,
+                &mut self.web_transparent,
+                "Fundo transparente (página por cima de outra entrada, como overlay)",
+            );
+        });
+        ui.add_space(12.0);
+        let hint = sintonia_engine::browser_label(
+            &sintonia_engine::core::navegador::completar_url(&self.web_url),
+        );
+        self.title_row(ui, &hint);
+        ui.add_space(6.0);
+        self.audio_row(ui, app);
+        ui.add_space(10.0);
+        ui.label(
+            RichText::new(
+                "Os logins ficam guardados neste computador (cada entrada Navegador aberta \
+                 usa um perfil próprio). Sem endereço, abre uma página em branco.",
+            )
+            .small()
+            .color(color::text_dim()),
+        );
+    }
+
     fn audio_row(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        let embedded = matches!(self.tab, AddTab::Stream)
+        let embedded = matches!(self.tab, AddTab::Stream | AddTab::Navegador)
             || (self.tab == AddTab::Ndi && self.selected.is_none())
             || self
                 .selected_device()
@@ -905,6 +1054,7 @@ impl AddInputDialog {
                 AudioChoice::Embedded => match self.tab {
                     AddTab::Ndi => "Áudio do NDI".to_owned(),
                     AddTab::Stream => "Áudio do stream".to_owned(),
+                    AddTab::Navegador => "Som da página".to_owned(),
                     _ => "Áudio embutido (SDI/HDMI)".to_owned(),
                 },
                 AudioChoice::Tone => "Tom de 1 kHz".to_owned(),
@@ -1038,6 +1188,7 @@ impl AddInputDialog {
                         "Depois coloque o título numa camada pelos botões 1–4 da caixa dele."
                             .to_owned()
                     }
+                    AddTab::Navegador => "A página aparece na lista assim que carregar.".to_owned(),
                     _ => "A entrada aparece na lista assim que o sinal chegar.".to_owned(),
                 }
             };

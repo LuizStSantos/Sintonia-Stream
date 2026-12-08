@@ -4,6 +4,7 @@
 //! vídeo:  <fonte do dispositivo> ─ decodebin ──────┐   (MJPEG/H.264 de webcams)
 //!         ndisrc ─ ndisrcdemux ─ vídeo / áudio ─────┤
 //!         videotestsrc (barras de cor) ─────────────┤─ ramos comuns (branch.rs)
+//!         appsrc ← auxiliar do navegador (vídeo/áudio)┤   (browser.rs)
 //! áudio:  decklinkaudiosrc (embutido na Blackmagic) ┤
 //!         <microfone/placa de som> | audiotestsrc ──┘
 //! ```
@@ -25,6 +26,7 @@ use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
 
 use crate::branch::Branches;
+use crate::browser::{BrowserLink, BrowserSpec, Fontes};
 use crate::devices::DeviceHandle;
 use crate::error::{MediaError, MediaResult};
 use crate::util::make;
@@ -57,6 +59,8 @@ pub enum LiveVideo {
         monitor: u32,
         cursor: bool,
     },
+    /// Página da web no navegador embutido (auxiliar em outro processo).
+    Browser(BrowserSpec),
 }
 
 impl LiveVideo {
@@ -91,7 +95,7 @@ pub struct LiveSpec {
 
 #[derive(Debug)]
 struct Shared {
-    state: Mutex<PlaybackState>,
+    state: Arc<Mutex<PlaybackState>>,
     has_video: Arc<AtomicBool>,
     has_audio: Arc<AtomicBool>,
     stop: AtomicBool,
@@ -108,6 +112,8 @@ pub struct CaptureInput {
     thumbnail: Arc<FrameSlot>,
     shared: Arc<Shared>,
     bus_thread: Option<JoinHandle<()>>,
+    /// Entrada Navegador: o processo do Chromium.
+    browser: Option<BrowserLink>,
 }
 
 impl std::fmt::Debug for CaptureInput {
@@ -138,7 +144,7 @@ impl CaptureInput {
         let handle = SourceHandle::new();
         let thumbnail = Arc::new(FrameSlot::new());
         let shared = Arc::new(Shared {
-            state: Mutex::new(PlaybackState::Loading),
+            state: Arc::new(Mutex::new(PlaybackState::Loading)),
             has_video: Arc::new(AtomicBool::new(false)),
             has_audio: Arc::new(AtomicBool::new(false)),
             stop: AtomicBool::new(false),
@@ -157,10 +163,13 @@ impl CaptureInput {
             heads: Default::default(),
         });
 
-        if let Err(e) = build(&pipeline, &spec, &branches, &shared) {
-            let _ = pipeline.set_state(gst::State::Null);
-            return Err(e);
-        }
+        let fontes = match build(&pipeline, &spec, &branches, &shared) {
+            Ok(f) => f,
+            Err(e) => {
+                let _ = pipeline.set_state(gst::State::Null);
+                return Err(e);
+            }
+        };
 
         let bus = pipeline
             .bus()
@@ -200,6 +209,21 @@ impl CaptureInput {
                 .map_err(|e| MediaError::Gst(format!("thread do bus: {e}")))?
         };
 
+        let browser = match (&spec.video, fontes) {
+            (Some(LiveVideo::Browser(b)), Some(f)) => {
+                match BrowserLink::start(b.clone(), f, Arc::clone(&shared.state), &spec.title) {
+                    Ok(link) => Some(link),
+                    Err(e) => {
+                        shared.stop.store(true, Ordering::Release);
+                        let _ = pipeline.set_state(gst::State::Null);
+                        let _ = bus_thread.join();
+                        return Err(e);
+                    }
+                }
+            }
+            _ => None,
+        };
+
         tracing::info!(%id, title = %spec.title, kind = ?spec.kind, device = ?spec.device, "entrada ao vivo aberta");
         Ok(Self {
             id,
@@ -211,7 +235,25 @@ impl CaptureInput {
             thumbnail,
             shared,
             bus_thread: Some(bus_thread),
+            browser,
         })
+    }
+
+    /// Entrada Navegador: manda um comando (endereço, mouse, teclado…) para a
+    /// página. Não bloqueia. `false` se não for uma entrada Navegador.
+    pub fn browser_send(&self, comando: sintonia_core::navegador::Comando) -> bool {
+        match &self.browser {
+            Some(b) => {
+                b.send(comando);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Entrada Navegador: endereço, título e se está carregando.
+    pub fn browser_state(&self) -> Option<sintonia_core::navegador::EstadoNavegador> {
+        self.browser.as_ref().map(BrowserLink::state)
     }
 
     pub fn id(&self) -> InputId {
@@ -307,6 +349,8 @@ impl CaptureInput {
 
 impl Drop for CaptureInput {
     fn drop(&mut self) {
+        // Fecha o Chromium antes do pipeline (para de empurrar quadros).
+        self.browser.take();
         self.shared.stop.store(true, Ordering::Release);
         let _ = self.pipeline.set_state(gst::State::Null);
         if let Some(t) = self.bus_thread.take() {
@@ -316,13 +360,15 @@ impl Drop for CaptureInput {
     }
 }
 
-/// Monta as fontes e liga aos ramos comuns.
+/// Monta as fontes e liga aos ramos comuns. Devolve os `appsrc` da entrada
+/// Navegador (quem os alimenta é o [`BrowserLink`]).
 fn build(
     pipeline: &gst::Pipeline,
     spec: &LiveSpec,
     branches: &Arc<Branches>,
     shared: &Arc<Shared>,
-) -> MediaResult<()> {
+) -> MediaResult<Option<Fontes>> {
+    let mut fontes = None;
     // Placa Blackmagic do vídeo: o áudio embutido tem de vir da mesma porta.
     let mut decklink: Option<DeckLinkPort> = None;
 
@@ -364,6 +410,16 @@ fn build(
         Some(LiveVideo::Screen { monitor, cursor }) => {
             let last = screen_source(pipeline, *monitor, *cursor)?;
             branches.attach_video(pipeline, &src_pad(&last)?)?;
+        }
+        Some(LiveVideo::Browser(b)) => {
+            let f = Fontes::new(b, matches!(spec.audio, Some(LiveAudio::Embedded)));
+            pipeline.add(&f.video)?;
+            branches.attach_video(pipeline, &src_pad(f.video.upcast_ref())?)?;
+            if let Some(a) = &f.audio {
+                pipeline.add(a)?;
+                branches.attach_audio(pipeline, &src_pad(a.upcast_ref())?)?;
+            }
+            fontes = Some(f);
         }
         Some(LiveVideo::ColorBars) => {
             let src = make("videotestsrc")?;
@@ -441,7 +497,7 @@ fn build(
             branches.attach_audio(pipeline, &src_pad(&asrc)?)?;
         }
     }
-    Ok(())
+    Ok(fontes)
 }
 
 /// Fonte da tela do computador, por sistema. Devolve o último elemento (vídeo cru

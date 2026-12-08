@@ -34,6 +34,10 @@ section = "video"
 priority = "optional"
 extended-description = "Switcher de vídeo ao vivo com Preview/Output, transições, transmissão RTMP/SRT e gravação."
 depends = "$auto, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-ugly, gstreamer1.0-libav, gstreamer1.0-x, gstreamer1.0-pulseaudio | gstreamer1.0-pipewire"
+# Bibliotecas do Chromium da entrada Navegador (/usr/lib/sintonia-stream/navegador,
+# posto pelo Release com packaging/linux/deb-com-navegador.sh). "recommends":
+# o switcher instala e roda mesmo sem elas.
+recommends = "libnss3, libatk1.0-0, libatk-bridge2.0-0, libcups2, libdrm2, libxkbcommon0, libxcomposite1, libxdamage1, libxfixes3, libxrandr2, libgbm1, libpango-1.0-0, libcairo2, libasound2"
 assets = [
     ["target/release/sintonia-stream", "usr/bin/", "755"],
     ["../../packaging/linux/sintonia-stream.desktop", "usr/share/applications/", "644"],

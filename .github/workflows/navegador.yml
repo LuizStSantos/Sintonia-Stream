@@ -1,0 +1,130 @@
+# Compila o auxiliar da entrada Navegador (apps/sintonia-navegador: o Chromium
+# embutido, via CEF) e monta a pasta navegador/ de cada sistema, que vai ao
+# lado do Sintonia Stream nos pacotes.
+#
+# Workspace à parte (ver docs/adr/0005-entrada-navegador.md): fica fora do CI
+# principal porque baixa o CEF (~500 MB) e compila o wrapper C++ dele.
+#
+# Artefatos: navegador-Windows e navegador-Linux (a pasta pronta).
+# macOS: ainda não (ver o ADR 0005).
+#
+# Dispara: mudança no auxiliar ou no protocolo; chamado pelo Release e pelo
+# Soak; manualmente (Actions → Navegador → Run workflow).
+name: Navegador
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/sintonia-navegador/**
+      - crates/sintonia-core/src/navegador.rs
+      - scripts/package/navegador.py
+      - .github/workflows/navegador.yml
+  pull_request:
+    paths:
+      - apps/sintonia-navegador/**
+      - crates/sintonia-core/src/navegador.rs
+      - scripts/package/navegador.py
+      - .github/workflows/navegador.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit a compilar"
+        required: false
+        type: string
+
+env:
+  CARGO_TERM_COLOR: always
+  # Mantenha igual ao rust-toolchain.toml.
+  RUST_TOOLCHAIN: "1.97.0"
+
+jobs:
+  auxiliar:
+    name: Auxiliar (${{ matrix.nome }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: Windows
+            os: windows-latest
+            exe: sintonia-navegador.exe
+          # 22.04 = glibc mais antiga, como o Release.
+          - nome: Linux
+            os: ubuntu-22.04
+            exe: sintonia-navegador
+    env:
+      # Onde o cef-dll-sys baixa o CEF (<versão>/cef_<so>_<arq>); fica em cache.
+      CEF_PATH: ${{ github.workspace }}/../cef
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/sintonia-navegador
+          key: navegador-${{ matrix.nome }}
+      # Python para o script do pacote (e o Ninja no Windows), igual nos dois.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Versão do CEF
+        id: cef
+        run: |
+          V="$(grep -A1 '^name = "cef-dll-sys"' apps/sintonia-navegador/Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')"
+          echo "versao=$V" >> "$GITHUB_OUTPUT"
+      - name: Cache do CEF
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../cef
+          key: cef-${{ runner.os }}-${{ steps.cef.outputs.versao }}
+
+      # O wrapper C++ do CEF é compilado com CMake + Ninja.
+      - name: Ninja e bibliotecas do Chromium (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 \
+            libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
+            libcairo2 libasound2
+      - name: Ninja (Windows)
+        if: runner.os == 'Windows'
+        run: python -m pip install ninja
+      - name: Compilador C++ (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      # pwsh (também no Linux): no Windows, o bash do Git traz um link.exe
+      # próprio que esconderia o linker do MSVC.
+      - name: Formatação
+        working-directory: apps/sintonia-navegador
+        shell: pwsh
+        run: cargo fmt --check
+      - name: Lint
+        working-directory: apps/sintonia-navegador
+        shell: pwsh
+        run: cargo clippy --release --locked -- -D warnings
+      - name: Build
+        working-directory: apps/sintonia-navegador
+        shell: pwsh
+        run: cargo build --release --locked
+      - name: Pasta navegador/
+        run: |
+          python scripts/package/navegador.py "$CEF_PATH" \
+            "apps/sintonia-navegador/target/release/${{ matrix.exe }}" dist/navegador
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navegador-${{ matrix.nome }}
+          path: dist/navegador
+          if-no-files-found: error
+          retention-days: 14

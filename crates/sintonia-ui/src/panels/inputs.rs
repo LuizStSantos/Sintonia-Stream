@@ -937,6 +937,17 @@ impl SintoniaApp {
             ui.close();
             self.engine.cut_input(info.id);
         }
+        if info.kind == InputKind::Browser {
+            ui.separator();
+            if MenuItem::new("Interagir…")
+                .icon(Icon::Globe)
+                .show(ui)
+                .clicked()
+            {
+                ui.close();
+                self.open_browser_window(info.id);
+            }
+        }
         if info.kind == InputKind::Title {
             ui.separator();
             if MenuItem::new("Editor de título…")

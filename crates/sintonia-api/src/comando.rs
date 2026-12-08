@@ -177,6 +177,37 @@ pub enum Comando {
         campo: String,
         valor: String,
     },
+    /// Entrada Navegador: abrir um endereço, voltar, avançar ou recarregar.
+    Navegador {
+        entrada: Option<Entrada>,
+        acao: AcaoNavegador,
+    },
+}
+
+/// O que fazer na página da entrada Navegador.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AcaoNavegador {
+    Abrir(Endereco),
+    Voltar,
+    Avancar,
+    Recarregar,
+}
+
+/// Endereço de página. No log aparece só o site: o caminho pode ter tokens
+/// (painéis, gráficos, chats).
+#[derive(Clone, PartialEq, Eq)]
+pub struct Endereco(pub String);
+
+impl std::fmt::Debug for Endereco {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let sem_protocolo = self.0.split_once("://").map_or(self.0.as_str(), |(_, r)| r);
+        let site = sem_protocolo
+            .split(['/', '?', '#'])
+            .next()
+            .unwrap_or_default();
+        let site = site.rsplit_once('@').map_or(site, |(_, h)| h);
+        write!(f, "Endereco({site:?})")
+    }
 }
 
 /// Os comandos, para `/api/v1/comandos` e a documentação: (nome, o que faz,
@@ -271,6 +302,26 @@ pub const COMANDOS: &[(&str, &str, &str)] = &[
         "texto",
         "Muda o texto de um campo do título.",
         "entrada?, campo, valor",
+    ),
+    (
+        "navegar",
+        "Abre o endereço na entrada Navegador.",
+        "entrada?, url",
+    ),
+    (
+        "navegador_voltar",
+        "Volta uma página na entrada Navegador.",
+        "entrada?",
+    ),
+    (
+        "navegador_avancar",
+        "Avança uma página na entrada Navegador.",
+        "entrada?",
+    ),
+    (
+        "navegador_recarregar",
+        "Recarrega a página da entrada Navegador.",
+        "entrada?",
     ),
 ];
 
@@ -393,6 +444,27 @@ impl Comando {
                 entrada: entrada(),
                 campo: param("campo").ok_or("\"texto\" precisa de \"campo\"")?,
                 valor: param("valor").unwrap_or_default(),
+            },
+            "navegar" => Self::Navegador {
+                entrada: entrada(),
+                acao: AcaoNavegador::Abrir(Endereco(
+                    param("url")
+                        .or_else(|| param("valor"))
+                        .filter(|u| !u.trim().is_empty())
+                        .ok_or("\"navegar\" precisa de \"url\"")?,
+                )),
+            },
+            "navegador_voltar" => Self::Navegador {
+                entrada: entrada(),
+                acao: AcaoNavegador::Voltar,
+            },
+            "navegador_avancar" => Self::Navegador {
+                entrada: entrada(),
+                acao: AcaoNavegador::Avancar,
+            },
+            "navegador_recarregar" => Self::Navegador {
+                entrada: entrada(),
+                acao: AcaoNavegador::Recarregar,
             },
             outro => {
                 return Err(format!(
@@ -563,6 +635,22 @@ impl Comando {
                 let mut typed: BTreeMap<String, String> = fields.typed;
                 typed.insert(field, valor.clone());
                 engine.set_title_text(input, typed);
+            }
+            Self::Navegador { entrada, acao } => {
+                use sintonia_core::navegador::{Comando as Pagina, completar_url};
+                let input = id(entrada)?;
+                if info(input).is_none_or(|i| i.kind != sintonia_core::state::InputKind::Browser) {
+                    return Err("a entrada não é um Navegador".into());
+                }
+                let pedido = match acao {
+                    AcaoNavegador::Abrir(Endereco(url)) => Pagina::Navegar {
+                        url: completar_url(url),
+                    },
+                    AcaoNavegador::Voltar => Pagina::Voltar,
+                    AcaoNavegador::Avancar => Pagina::Avancar,
+                    AcaoNavegador::Recarregar => Pagina::Recarregar,
+                };
+                engine.browser_command(input, pedido).map_err(erro)?;
             }
         }
         Ok(())

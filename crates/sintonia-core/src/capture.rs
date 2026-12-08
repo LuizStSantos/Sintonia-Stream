@@ -91,6 +91,14 @@ pub enum VideoChoice {
         mode: String,
         connection: String,
     },
+    /// Página da web no navegador embutido. `width`/`height` 0 = tamanho do
+    /// projeto; `transparent` = fundo transparente (gráficos em HTML).
+    Browser {
+        url: String,
+        width: u32,
+        height: u32,
+        transparent: bool,
+    },
 }
 
 /// Formatos de sinal das placas Blackmagic: (nome no GStreamer, rótulo).

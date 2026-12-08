@@ -250,3 +250,104 @@ fn url_input_plays_file_uri() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+/// Entrada Navegador com o auxiliar de verdade (`SINTONIA_NAVEGADOR` aponta
+/// para ele; o CI do navegador compila e define). A página de teste começa
+/// azul e muda (a imagem precisa seguir chegando sem som nenhum); o clique a
+/// deixa vermelha, muda o título e liga um tom de 440 Hz pelo WebAudio.
+/// Sem o auxiliar, confere a mensagem de "não instalado".
+#[test]
+fn browser_page_brings_picture_sound_and_takes_clicks() -> anyhow::Result<()> {
+    use sintonia_core::navegador::{AcaoMouse, Botao, Comando, Inicio, Mouse};
+    use sintonia_media::BrowserSpec;
+
+    sintonia_media::init().expect("gstreamer");
+    if !sintonia_media::browser::available() {
+        eprintln!("(sem o auxiliar do navegador: defina SINTONIA_NAVEGADOR para testar)");
+        return Ok(());
+    }
+    let dir = std::env::temp_dir().join(format!("sintonia-nav-teste-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let pagina = dir.join("teste.html");
+    std::fs::write(
+        &pagina,
+        "<!doctype html><title>pronto</title><body style='margin:0;background:#0000ff'>\
+         <script>addEventListener('mousedown',()=>{document.body.style.background='#ff0000';\
+         document.title='clicou';const c=new AudioContext();const o=c.createOscillator();\
+         const g=c.createGain();g.gain.value=0.5;o.connect(g).connect(c.destination);\
+         o.start()});</script></body>",
+    )?;
+    let input = CaptureInput::open(
+        LiveSpec {
+            kind: InputKind::Browser,
+            title: "Navegador".into(),
+            device: None,
+            video: Some(LiveVideo::Browser(BrowserSpec {
+                inicio: Inicio {
+                    url: format!("file://{}", pagina.display()),
+                    largura: 320,
+                    altura: 180,
+                    fps: 30,
+                    transparente: false,
+                },
+                gpu: false,
+            })),
+            audio: Some(LiveAudio::Embedded),
+        },
+        FORMAT,
+    )?;
+    let handle = input.source_handle();
+    let cor_central = |handle: &sintonia_mixer::SourceHandle| {
+        handle.video.latest().map(|f| {
+            let (w, h) = (f.width() as usize, f.height() as usize);
+            let i = (h / 2 * w + w / 2) * 4;
+            let px = &f.data()[i..i + 3];
+            (px[0], px[1], px[2])
+        })
+    };
+    assert!(
+        wait_until(Duration::from_secs(30), || cor_central(&handle)
+            .is_some_and(|(r, _, b)| b > 200 && r < 50)),
+        "a página azul não chegou (estado: {:?})",
+        input.state()
+    );
+    assert_eq!(input.state(), PlaybackState::Playing);
+    assert!(input.has_video() && input.has_audio());
+    let estado = input.browser_state().expect("estado do navegador");
+    assert_eq!(estado.titulo, "pronto");
+    assert!(estado.url.ends_with("teste.html"), "{}", estado.url);
+
+    for acao in [AcaoMouse::Mover, AcaoMouse::Apertar, AcaoMouse::Soltar] {
+        assert!(input.browser_send(Comando::Mouse(Mouse {
+            acao,
+            x: 160,
+            y: 90,
+            botao: Botao::Esquerdo,
+            cliques: 1,
+            dx: 0,
+            dy: 0,
+            mods: 0,
+        })));
+    }
+    assert!(
+        wait_until(Duration::from_secs(5), || cor_central(&handle)
+            .is_some_and(|(r, _, b)| r > 200 && b < 50)),
+        "o clique não chegou à página"
+    );
+    assert!(wait_until(Duration::from_secs(2), || input
+        .browser_state()
+        .is_some_and(|e| e.titulo == "clicou")));
+
+    // O clique ligou o tom de 440 Hz (ganho 0,5).
+    thread::sleep(Duration::from_millis(800));
+    drain_peak(&input);
+    thread::sleep(Duration::from_millis(500));
+    let pico = drain_peak(&input);
+    assert!(
+        (0.3..0.7).contains(&pico),
+        "o som da página não chegou: pico {pico}"
+    );
+    drop(input);
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

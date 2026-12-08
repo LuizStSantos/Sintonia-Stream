@@ -7,4 +7,11 @@ python3 scripts/mapa/mapa.py
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+# Auxiliar do navegador (workspace à parte, ver docs/adr/0005): formatação
+# sempre; lint só com o CEF já baixado (CEF_PATH), que são ~500 MB. Ele é
+# compilado de verdade pelo workflow Navegador.
+cargo fmt --manifest-path apps/sintonia-navegador/Cargo.toml --check
+if [ -n "${CEF_PATH:-}" ]; then
+  cargo clippy --manifest-path apps/sintonia-navegador/Cargo.toml --locked -- -D warnings
+fi
 echo "Tudo certo."

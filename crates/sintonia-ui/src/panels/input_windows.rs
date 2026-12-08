@@ -328,6 +328,18 @@ impl SintoniaApp {
             }
             ui.add_space(4.0);
         }
+        if info.kind == InputKind::Browser {
+            let full = vec2(ui.available_width(), 28.0);
+            if ui
+                .add(egui::Button::new("Interagir…").min_size(full))
+                .on_hover_text("Clicar, digitar, fazer login ou trocar de página.")
+                .clicked()
+            {
+                self.open_browser_window(id);
+                close = true;
+            }
+            ui.add_space(4.0);
+        }
         field_label(ui, "Nome");
         let edit = ui.add(
             egui::TextEdit::singleline(name)

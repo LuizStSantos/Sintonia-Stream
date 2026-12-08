@@ -36,7 +36,9 @@ jobs:
       - name: GStreamer e bibliotecas do Linux
         run: ./scripts/ci/instalar-gstreamer-linux.sh
       - name: Formatação
-        run: cargo fmt --all --check
+        run: |
+          cargo fmt --all --check
+          cargo fmt --manifest-path apps/sintonia-navegador/Cargo.toml --check
       - name: Mapa do repositório em dia (docs/ia)
         run: |
           python3 -m unittest scripts/mapa/test_mapa.py

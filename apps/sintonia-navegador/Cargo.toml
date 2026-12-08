@@ -1,0 +1,36 @@
+[package]
+name = "sintonia-navegador"
+description = "Auxiliar do Sintonia Stream: Chromium (CEF) fora da tela para a entrada Navegador"
+# Versão interna: o produto é versionado só no Cargo.toml da raiz. O auxiliar
+# vai junto em cada pacote, então os dois sempre combinam.
+version = "0.0.0"
+edition = "2024"
+license = "LicenseRef-Proprietary"
+publish = false
+
+# Workspace próprio (fora do da raiz): ver ADR 0005.
+[workspace]
+
+[dependencies]
+sintonia-core = { path = "../../crates/sintonia-core" }
+# Sem o sandbox do Chromium (exige o executável assinado/SUID; o auxiliar
+# só abre o que o operador escolhe).
+cef = { version = "=158.1.0", default-features = false }
+serde_json = "1"
+
+[lints.rust]
+# Único lugar do projeto com `unsafe`: a fronteira com o CEF (ponteiros dos
+# quadros e do áudio, e o que os macros do cef-rs geram). Cada bloco tem um
+# comentário SAFETY. Ver docs/adr/0005-entrada-navegador.md.
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "allow"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+strip = true
+lto = "thin"

@@ -18,6 +18,8 @@
                  (sem GStreamer/egui)  transparência, como mais uma entrada; fontes de dados
                  sintonia-api ─────── controle remoto pela rede: chama a Engine (comandos) e lê
                  (threads próprias)    o estado; a UI só mostra ApiServer::status()
+                 apps/sintonia-navegador ── Chromium (CEF) fora da tela, 1 processo por entrada
+                 (processo à parte)     Navegador; quadros/som/eventos por TCP local → appsrc
                                                      tudo usa os tipos de sintonia-core
 ```
 
@@ -26,6 +28,13 @@ português (`comando.rs`) e o estado em JSON (`estado.rs`); a pasta `vmix/` só 
 o formato do vMix (funções, XML, TCP 8099) para esse núcleo. Um supervisor segue
 `Settings::api` e sobe/derruba os servidores; cada conexão tem sua thread e nada
 passa pela thread da interface. Guia de uso: `docs/API.md`.
+
+**Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
+`apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto
+do programa é uma entrada ao vivo comum: `sintonia-media/src/browser.rs` abre o
+auxiliar, recebe por TCP em 127.0.0.1 os quadros BGRA, o som e os eventos (formato em
+`sintonia-core/src/navegador.rs`), empurra em dois `appsrc` e reabre o auxiliar se ele
+cair. A janela "Interagir…" manda mouse e teclado por `Engine::browser_command`.
 
 ## Fluxo de um quadro
 
@@ -82,6 +91,8 @@ passa pela thread da interface. Guia de uso: `docs/API.md`.
 | `sintonia-regra` (por disparo) | executa os passos de uma regra, com as esperas | trava a vigia ou a UI |
 | `sintonia-vertical` | desenha a saída vertical 9:16 e a entrega aos destinos 9:16, à gravação vertical e à prévia | roda no mixer ou na UI |
 | `sintonia-vertical-fundo` | decodifica a arte do "Fundo da marca" | roda na UI |
+| `navegador` (por entrada Navegador) | abre o auxiliar, lê quadros/som/eventos e empurra nos `appsrc`; reabre se ele cair | toca na UI ou no mixer |
+| `navegador-comandos` / `navegador-log` | manda os comandos (mouse, teclado, endereço) ao auxiliar / repassa o stderr dele ao log | bloqueia quem chamou `browser_command` |
 | `sintonia-abrir-preset` / `sintonia-salvar-preset` | lê/grava o `.sintonia`; abre as entradas em paralelo (6 por vez) e as registra na ordem do arquivo | roda na UI |
 
 **Presets** (`sintonia-core::preset`, `sintonia-engine/src/engine/preset.rs`): cada
@@ -97,6 +108,8 @@ Veja `docs/adr/`:
 - [0001 — Rust + GStreamer](adr/0001-rust-gstreamer.md)
 - [0002 — Mixer próprio em vez do compositor do GStreamer](adr/0002-mixer-proprio.md)
 - [0003 — Interface em egui com a identidade do Sintonia](adr/0003-interface-egui.md)
+- [0004 — API de controle remoto: própria + compatível com o vMix](adr/0004-api-controle-remoto.md)
+- [0005 — Entrada Navegador: Chromium embutido (CEF) num processo à parte](adr/0005-entrada-navegador.md)
 
 ## Próximos passos sugeridos
 

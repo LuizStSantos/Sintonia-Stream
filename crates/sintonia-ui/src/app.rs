@@ -57,6 +57,8 @@ pub struct SintoniaApp {
     pub(crate) photo_rx: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// Entradas com janela de monitor aberta.
     pub(crate) input_monitors: Vec<InputId>,
+    /// Janela Interagir da entrada Navegador aberta.
+    pub(crate) browser_window: Option<crate::browser::BrowserWindow>,
     /// Propriedades da entrada abertas (id, nome em edição).
     pub(crate) input_props: Option<(InputId, String)>,
     /// Aba aberta na janela de propriedades da entrada.
@@ -114,6 +116,7 @@ impl SintoniaApp {
             locked: false,
             photo_rx: None,
             input_monitors: Vec::new(),
+            browser_window: None,
             input_props: None,
             input_props_tab: Default::default(),
             look_eyedropper: false,
@@ -250,6 +253,10 @@ impl SintoniaApp {
         // Prévia grande das propriedades da entrada.
         if let Some((id, _)) = &self.input_props {
             full.push(*id);
+        }
+        // Página ao vivo da janela Interagir (Navegador).
+        if let Some(w) = &self.browser_window {
+            full.push(w.id);
         }
         for id in &full {
             self.textures
@@ -458,6 +465,7 @@ impl eframe::App for SintoniaApp {
             });
 
         self.input_windows(&ctx);
+        self.browser_window(&ctx);
         self.overlay_windows(&ctx);
         self.playlist_pick_valid();
         self.playlist_window(&ctx);

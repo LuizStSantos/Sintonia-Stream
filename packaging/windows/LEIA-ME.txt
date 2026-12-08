@@ -13,4 +13,8 @@ Dicas:
 - Clique numa entrada para mandá-la ao Preview; "Quick Play" ou Espaço leva ao Output.
 - Configure a transmissão no botão de engrenagem ao lado de "Transmitir".
 
+Entrada Navegador (páginas da web: YouTube, chat, placar, gráficos em HTML):
+- O Chromium embutido fica na pasta "navegador" — mantenha-a ao lado do .exe.
+- Botão direito na entrada → "Interagir…" para clicar, digitar e fazer login.
+
 Configurações ficam em %APPDATA%\Sintonia\Sintonia Stream\config\settings.toml.

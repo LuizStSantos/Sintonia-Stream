@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
+# O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com
+# o CEF (download grande, C++) e é o único lugar com `unsafe` (ver ADR 0005).
+exclude = ["apps/sintonia-navegador"]
 default-members = ["apps/sintonia-stream"]
 
 # ---------------------------------------------------------------------------

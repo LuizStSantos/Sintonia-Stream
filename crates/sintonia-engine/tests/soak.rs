@@ -109,11 +109,24 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Externa (NDI/SDI)", externa),
     ("Composer: exportar e importar modelos", pacote_de_modelos),
     ("Configurações: áreas seguras e categorias", configuracoes),
+    (
+        "Navegador: página, clique, navegar, voltar e fechar o auxiliar",
+        navegador,
+    ),
 ];
 
 #[test]
 #[ignore = "longo: rode com --ignored (workflow Soak)"]
 fn soak() -> anyhow::Result<()> {
+    // Avisos e erros das entradas/saídas (com o detalhe do GStreamer) no log
+    // do soak: sem isto, uma falha só aparece como "Internal data stream error".
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
+        )
+        .with_target(false)
+        .try_init();
     let minutes: f64 = env_num("SINTONIA_SOAK_MINUTOS", 2.0);
     let max_mem_mb: f64 = env_num("SINTONIA_SOAK_MAX_MEMORIA_MB", 400.0);
     let max_threads: f64 = env_num("SINTONIA_SOAK_MAX_THREADS", 80.0);
@@ -1303,6 +1316,103 @@ fn configuracoes(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 bail!("guia da vertical fora do quadro: {r:?} ({})", model.label());
             }
         }
+    }
+    Ok(None)
+}
+
+/// Entrada Navegador com o auxiliar de verdade (Chromium): a página local
+/// chega azul, o clique a deixa vermelha e muda o título, navegar e voltar
+/// funcionam, e fechar a entrada encerra o auxiliar.
+fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_core::navegador::{AcaoMouse, Botao, Comando, Mouse};
+    let e = &s.engine;
+    if !e.browser_available() {
+        return Ok(Some(
+            "sem o auxiliar do navegador (defina SINTONIA_NAVEGADOR; o workflow Soak \
+             usa o do workflow Navegador)"
+                .into(),
+        ));
+    }
+    let pagina = s.dir.join("pagina.html");
+    if !pagina.is_file() {
+        std::fs::write(
+            &pagina,
+            "<!doctype html><title>pronto</title><body style='margin:0;background:#0000ff'>\
+             <script>addEventListener('mousedown',()=>{document.body.style.background=\
+             '#ff0000';document.title='clicou'});</script></body>",
+        )?;
+    }
+    let before = e.inputs().len();
+    let id = e.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::Browser {
+            url: format!("file://{}", pagina.display()),
+            width: 0,
+            height: 0,
+            transparent: false,
+        }),
+        audio: AudioChoice::Embedded,
+        title: Some(format!("Navegador {}", s.round)),
+    })?;
+    let titulo = |t: &str| e.browser_state(id).is_some_and(|b| b.titulo == t);
+    let cor = || {
+        e.input_frame(id).map(|(_, f)| {
+            let (w, h) = (f.width() as usize, f.height() as usize);
+            let i = (h / 2 * w + w / 2) * 4;
+            let px = &f.data()[i..i + 3];
+            (px[0], px[1], px[2])
+        })
+    };
+    let result = (|| {
+        wait(Duration::from_secs(40), "a página azul chegar", || {
+            titulo("pronto") && cor().is_some_and(|(r, _, b)| b > 200 && r < 50)
+        })?;
+        let (w, h) = {
+            let b = e.browser_state(id).context("estado do navegador")?;
+            (b.largura as i32, b.altura as i32)
+        };
+        for acao in [AcaoMouse::Mover, AcaoMouse::Apertar, AcaoMouse::Soltar] {
+            e.browser_command(
+                id,
+                Comando::Mouse(Mouse {
+                    acao,
+                    x: w / 2,
+                    y: h / 2,
+                    botao: Botao::Esquerdo,
+                    cliques: 1,
+                    dx: 0,
+                    dy: 0,
+                    mods: 0,
+                }),
+            )?;
+        }
+        wait(Duration::from_secs(15), "o clique mudar a página", || {
+            titulo("clicou") && cor().is_some_and(|(r, _, b)| r > 200 && b < 50)
+        })?;
+        e.browser_command(
+            id,
+            Comando::Navegar {
+                url: "data:text/html,<title>segunda</title><body style='background:%2300ff00'>"
+                    .into(),
+            },
+        )?;
+        wait(
+            Duration::from_secs(15),
+            "navegar para a segunda página",
+            || titulo("segunda") && e.browser_state(id).is_some_and(|b| b.pode_voltar),
+        )?;
+        e.browser_command(id, Comando::Voltar)?;
+        wait(Duration::from_secs(15), "voltar para a primeira", || {
+            titulo("pronto")
+        })
+    })();
+    e.remove_input(id);
+    result?;
+    if e.browser_state(id).is_some() {
+        bail!("a entrada Navegador continuou aberta depois de removida");
+    }
+    let after = e.inputs().len();
+    if after != before {
+        bail!("eram {before} entradas e ficaram {after}");
     }
     Ok(None)
 }

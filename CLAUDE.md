@@ -19,6 +19,7 @@ a interface, mensagens e documentação em português do Brasil**.
 | `crates/sintonia-api` | API de controle remoto: comandos/estado próprios (JSON, WebSocket) + camada vMix (`src/vmix/`, só traduz). Ver `docs/API.md`. | `arquiteto-sintonia-stream` |
 | `crates/sintonia-ui` | Interface egui (tema, ícones vetoriais, painéis, diálogos). | `design-sintonia` |
 | `apps/sintonia-stream` | Executável (CLI, logs, janela). | `arquiteto-sintonia-stream` |
+| `apps/sintonia-navegador` | Auxiliar da entrada Navegador: Chromium (CEF) fora da tela. Workspace à parte, único com `unsafe` (ADR 0005). | `entradas-gstreamer` |
 
 Testes de verdade (Xvfb, gravação, RTMP): agente `qa-sintonia-stream`.
 CI, pacotes e versões: agente `release-multiplataforma`.
@@ -57,7 +58,8 @@ ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atuali
 4. **Chave de transmissão nunca em log** nem visível fora do campo de senha.
 5. **Encoders recebem 4:2:0** (I420/NV12), nunca RGBA direto.
 6. **Cores só pelo `theme::color`** (temas escuro e claro); **ícones só vetoriais** (`icons.rs`), nunca emoji.
-7. Sem `unsafe` (lint `forbid`) e sem `unwrap` em código de produção.
+7. Sem `unsafe` (lint `forbid`) e sem `unwrap` em código de produção. Única exceção ao
+   `unsafe`: o auxiliar `apps/sintonia-navegador` (fronteira com o CEF, ADR 0005).
 8. Commits e títulos de PR em **Conventional Commits** (`feat:`, `fix:`…) — o CHANGELOG sai deles.
 9. Versão única em `[workspace.package]` do `Cargo.toml` da raiz (use o workflow **Versionar**).
 10. Mudou o uso? Atualize `README.md` (e `docs/` se for estrutural).

@@ -210,6 +210,13 @@ impl Settings {
             .map(|dirs| dirs.data_local_dir().join("logs"))
     }
 
+    /// Pasta dos perfis do navegador embutido (cookies, logins, cache): um
+    /// `perfil-N` por entrada Navegador aberta ao mesmo tempo.
+    pub fn browser_profiles_dir() -> Option<PathBuf> {
+        directories::ProjectDirs::from("br", "Sintonia", "Sintonia Stream")
+            .map(|dirs| dirs.data_local_dir().join("navegador"))
+    }
+
     /// Pasta das imagens dos modelos do Composer importados de outro computador.
     pub fn model_images_dir() -> Option<PathBuf> {
         directories::ProjectDirs::from("br", "Sintonia", "Sintonia Stream")

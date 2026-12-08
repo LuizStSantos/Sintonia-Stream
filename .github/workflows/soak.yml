@@ -7,7 +7,8 @@
 #   gravação, transmissão SRT, vertical, MultiCorder, PlayLists, automação,
 #   presets, Externa, Composer, configurações). Linux e Windows (macOS se pedir).
 #   As transmissões vão para um MediaMTX de verdade (scripts/soak/mediamtx.sh):
-#   RTMP, SRT e vertical juntos, retorno RTMP/RTSP e reconexão.
+#   RTMP, SRT e vertical juntos, retorno RTMP/RTSP e reconexão. A entrada
+#   Navegador usa o auxiliar compilado pelo workflow Navegador (Linux e Windows).
 # - Interface: o programa aberto numa tela virtual (Xvfb), operado pelo teclado
 #   (scripts/soak/interface.sh).
 #
@@ -45,8 +46,16 @@ env:
   MINUTOS: ${{ inputs.minutos || '30' }}
 
 jobs:
+  # Auxiliar da entrada Navegador (Chromium/CEF), para a etapa Navegador.
+  navegador:
+    name: Navegador
+    uses: ./.github/workflows/navegador.yml
+
   engine:
     name: Engine (${{ matrix.nome }})
+    needs: navegador
+    # Sem o auxiliar (o build dele falhou), o soak roda e a etapa fica de fora.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     strategy:
@@ -84,6 +93,13 @@ jobs:
 
       - name: Build
         run: cargo test -p sintonia-engine --release --locked --test soak --no-run
+      - name: Navegador embutido (do workflow Navegador)
+        if: runner.os != 'macOS'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: navegador-${{ runner.os }}
+          path: ${{ runner.temp }}/navegador
       - name: Soak da engine (${{ env.MINUTOS }} min)
         shell: bash
         env:
@@ -92,6 +108,14 @@ jobs:
         run: |
           # Servidor de verdade para as transmissões (RTMP, SRT) e os retornos.
           # No mesmo passo do teste: fica no ar enquanto ele roda.
+          AUX="$RUNNER_TEMP/navegador/sintonia-navegador"
+          [ -f "$AUX.exe" ] && AUX="$AUX.exe"
+          if [ -f "$AUX" ]; then
+            chmod +x "$AUX"
+            export SINTONIA_NAVEGADOR="$AUX"
+          elif [ "$RUNNER_OS" != macOS ]; then
+            echo "::warning::sem o auxiliar do navegador: a etapa Navegador fica de fora"
+          fi
           if ./scripts/soak/mediamtx.sh "$RUNNER_TEMP/mediamtx" "$MEDIAMTX_VERSION"; then
             export SINTONIA_SOAK_MEDIAMTX=127.0.0.1
           else

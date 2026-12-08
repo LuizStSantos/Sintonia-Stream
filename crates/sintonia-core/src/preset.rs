@@ -343,6 +343,16 @@ pub enum PresetVideo {
         #[serde(default)]
         cursor: bool,
     },
+    /// Página da web (navegador embutido). Largura/altura 0 = tamanho do projeto.
+    Navegador {
+        url: String,
+        #[serde(default)]
+        largura: u32,
+        #[serde(default)]
+        altura: u32,
+        #[serde(default)]
+        transparente: bool,
+    },
 }
 
 /// Áudio próprio de uma entrada ao vivo.

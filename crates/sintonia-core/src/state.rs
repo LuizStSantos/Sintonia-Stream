@@ -35,6 +35,8 @@ pub enum InputKind {
     Title,
     /// Tela do computador (um monitor inteiro).
     Screen,
+    /// Página da web (Chromium embutido): sites, YouTube, gráficos em HTML.
+    Browser,
 }
 
 impl InputKind {
@@ -51,6 +53,7 @@ impl InputKind {
             Self::Stream => "Stream",
             Self::Title => "Título",
             Self::Screen => "Tela",
+            Self::Browser => "Navegador",
         }
     }
 
@@ -66,6 +69,7 @@ impl InputKind {
                 | Self::Stream
                 | Self::Title
                 | Self::Screen
+                | Self::Browser
         )
     }
 

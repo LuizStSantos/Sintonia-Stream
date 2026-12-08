@@ -65,6 +65,16 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     PulseAudio/PipeWire) e interfaces **ASIO**;
   - **Tela do computador**: um monitor inteiro (Windows: monitor 1–4; macOS: tela
     principal ou outra; Linux X11: a área de trabalho inteira), com ou sem o ponteiro;
+  - **Navegador**: uma página da internet como entrada — YouTube, chat ao vivo,
+    placar, gráficos em HTML. É um Chromium **embutido** (não abre janela nem toca nas
+    caixas do PC): a página é desenhada no tamanho do projeto (ou no que você escolher),
+    o **som dela vai para o mixer** e o **fundo pode ser transparente** (gráficos por
+    cima, nos overlays). Botão direito na entrada → **Interagir…** abre a página ao vivo
+    para clicar, rolar, digitar, fazer login e navegar (endereço, voltar, avançar,
+    recarregar); enquanto a página tem o foco, os atalhos do switcher ficam de lado.
+    Logins ficam salvos para a próxima vez. Cada página roda num processo à parte: se
+    ela travar, o switcher continua no ar e a página reabre sozinha. Windows e Linux
+    (no macOS, ainda não);
   - **Gerador**: barras de cor e tom de 1 kHz para testes.
 
   A lista acompanha o que é plugado/desplugado. A câmera pode usar o **áudio de outro
@@ -309,6 +319,10 @@ Baixe o pacote do seu sistema na página de **Releases**:
 | Ubuntu/Debian | `sintonia-stream-X.Y.Z-linux-x64.deb` | instalado pelo `apt` junto |
 | Outros Linux | `sintonia-stream-X.Y.Z-linux-x64.tar.gz` + `./instalar.sh` | pacotes `gstreamer1.0-plugins-{base,good,bad,ugly}` e `libav` |
 
+O navegador embutido (entrada **Navegador**) vai junto no Windows e no Linux, na
+pasta `navegador/` (Linux: `/usr/lib/sintonia-stream/navegador` pelo `.deb`, ou
+`~/.local/lib/sintonia-stream/navegador` pelo `instalar.sh`). No macOS ainda não.
+
 ## Desenvolvimento
 
 ```bash
@@ -323,6 +337,20 @@ SINTONIA_SOAK_MINUTOS=5 cargo test -p sintonia-engine --release --test soak -- -
 ./scripts/soak/interface.sh 5                                    # soak da tela (Xvfb)
 ./scripts/soak/mediamtx.sh /tmp/mediamtx                         # servidor MediaMTX para o soak transmitir
 ```
+
+**Navegador embutido** (entrada Navegador): o auxiliar `apps/sintonia-navegador` é um
+workspace à parte (Chromium via CEF, ~500 MB de download; ver
+[ADR 0005](docs/adr/0005-entrada-navegador.md)). Para testar no Linux:
+
+```bash
+cd apps/sintonia-navegador && CEF_PATH=~/.cache/sintonia-cef cargo build --release
+python3 ../../scripts/package/navegador.py ~/.cache/sintonia-cef target/release/sintonia-navegador /tmp/navegador
+SINTONIA_NAVEGADOR=/tmp/navegador/sintonia-navegador cargo run    # (na raiz) usa esse auxiliar
+```
+
+O workflow *Navegador* compila o auxiliar de Windows e Linux; o `build-windows.sh`
+inclui a pasta se `SINTONIA_NAVEGADOR_WINDOWS` apontar para ela (artefato
+`navegador-Windows` do workflow).
 
 **Soak**: o workflow *Soak* roda todo domingo (e sob demanda) o programa ligado
 usando tudo ao mesmo tempo por 30 min, em Linux e Windows, e reprova se algo travar,
@@ -345,6 +373,7 @@ crates/sintonia-output   stream RTMP/SRT e gravação (GStreamer)
 crates/sintonia-engine   fachada usada pela interface
 crates/sintonia-api      API de controle remoto (HTTP/WebSocket e formato do vMix)
 crates/sintonia-ui       interface egui com a identidade do Sintonia
+apps/sintonia-navegador  auxiliar da entrada Navegador (Chromium/CEF; workspace à parte)
 .claude/agents           agentes de IA por área (arquitetura, entradas, mixer, saídas, interface, QA, release)
 .github/workflows        CI (3 sistemas), Soak, Release e Versionar
 docs/                    arquitetura e decisões (ADRs)
@@ -364,3 +393,5 @@ Detalhes em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
 
 Fontes IBM Plex e Space Grotesk sob SIL Open Font License (`crates/sintonia-ui/assets/fonts`).
 O GStreamer é LGPL; o pacote do Windows inclui plugins GPL (x264).
+O navegador embutido usa o CEF (BSD) e o Chromium; as licenças vão junto em
+`navegador/CREDITS.html`.

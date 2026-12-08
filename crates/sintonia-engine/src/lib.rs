@@ -27,7 +27,7 @@ mod source;
 
 pub use engine::{
     AutomationLogEntry, AutomationStatus, Diagnostics, Engine, EngineSnapshot, MonitorInfo,
-    PresetEvent, PresetProgress, VerticalStatus, free_space,
+    PresetEvent, PresetProgress, VerticalStatus, browser_label, free_space,
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;

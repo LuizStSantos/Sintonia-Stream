@@ -2,7 +2,7 @@
 
 use sintonia_core::transition::TransitionKind;
 
-use crate::comando::{Ajuste, Comando, Destino, camada_valida};
+use crate::comando::{AcaoNavegador, Ajuste, Comando, Destino, Endereco, camada_valida};
 
 /// Funções do vMix que o Sintonia entende (para a documentação e os testes).
 /// `OverlayInputN…` e `TransitionN` valem de 1 a 4.
@@ -63,6 +63,10 @@ pub const FUNCOES: &[&str] = &[
     "PreviousPlayListEntry",
     "SelectPlayList",
     "SetText",
+    "BrowserNavigate",
+    "BrowserBack",
+    "BrowserForward",
+    "BrowserReload",
 ];
 
 /// Efeitos de transição do vMix → o efeito mais parecido do Sintonia.
@@ -252,6 +256,22 @@ pub fn comando(funcao: &str, param: &dyn Fn(&str) -> Option<String>) -> Result<C
         "nextplaylistentry" => Comando::PlaylistProximo,
         "previousplaylistentry" => Comando::PlaylistAnterior,
         "selectplaylist" => Comando::PlaylistEscolher(valor()?),
+        "browsernavigate" => Comando::Navegador {
+            entrada: entrada(),
+            acao: AcaoNavegador::Abrir(Endereco(valor()?)),
+        },
+        "browserback" => Comando::Navegador {
+            entrada: entrada(),
+            acao: AcaoNavegador::Voltar,
+        },
+        "browserforward" => Comando::Navegador {
+            entrada: entrada(),
+            acao: AcaoNavegador::Avancar,
+        },
+        "browserreload" => Comando::Navegador {
+            entrada: entrada(),
+            acao: AcaoNavegador::Recarregar,
+        },
         // SelectedName "Nome.Text" → campo {nome}. Sem nome, `executar`
         // resolve o SelectedIndex (campo vazio aqui).
         "settext" => Comando::Texto {
@@ -284,6 +304,36 @@ mod tests {
             .map(|(k, v)| (k.to_ascii_lowercase(), (*v).to_owned()))
             .collect();
         comando(funcao, &|k| mapa.get(&k.to_ascii_lowercase()).cloned())
+    }
+
+    #[test]
+    fn browser_functions_and_url_stays_out_of_logs() {
+        let c = com(
+            "BrowserNavigate",
+            &[
+                ("Input", "2"),
+                ("Value", "https://painel.exemplo.com/p?token=SEGREDO"),
+            ],
+        );
+        assert_eq!(
+            c,
+            Ok(Comando::Navegador {
+                entrada: Some(Entrada::Numero(2)),
+                acao: AcaoNavegador::Abrir(Endereco(
+                    "https://painel.exemplo.com/p?token=SEGREDO".into()
+                )),
+            })
+        );
+        let log = format!("{c:?}");
+        assert!(log.contains("painel.exemplo.com"), "{log}");
+        assert!(!log.contains("SEGREDO") && !log.contains("/p"), "{log}");
+        assert_eq!(
+            com("BrowserReload", &[("Input", "Página")]),
+            Ok(Comando::Navegador {
+                entrada: Some(Entrada::Nome("Página".into())),
+                acao: AcaoNavegador::Recarregar,
+            })
+        );
     }
 
     #[test]

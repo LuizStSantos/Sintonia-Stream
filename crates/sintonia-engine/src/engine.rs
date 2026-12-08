@@ -1358,6 +1358,47 @@ impl Engine {
                     }),
                 )
             }
+            Some(VideoChoice::Browser {
+                url,
+                width,
+                height,
+                transparent,
+            }) => {
+                if !sintonia_media::browser::available() {
+                    return Err(EngineError::InvalidCapture(
+                        sintonia_media::browser::NAO_INSTALADO.to_owned(),
+                    ));
+                }
+                let url = sintonia_core::navegador::completar_url(url);
+                let format = self.inner.format;
+                let lado = |pedido: u32, projeto: u32| {
+                    if pedido == 0 {
+                        projeto
+                    } else {
+                        pedido.clamp(16, sintonia_core::navegador::MAIOR_LADO)
+                    }
+                };
+                names.push(browser_label(&url));
+                video_recipe = Some(PresetVideo::Navegador {
+                    url: url.clone(),
+                    largura: *width,
+                    altura: *height,
+                    transparente: *transparent,
+                });
+                (
+                    InputKind::Browser,
+                    Some(LiveVideo::Browser(sintonia_media::BrowserSpec {
+                        inicio: sintonia_core::navegador::Inicio {
+                            url,
+                            largura: lado(*width, format.width),
+                            altura: lado(*height, format.height),
+                            fps: format.fps().round().clamp(1.0, 60.0) as u32,
+                            transparente: *transparent,
+                        },
+                        gpu: false,
+                    })),
+                )
+            }
             Some(VideoChoice::Url(url)) => {
                 sintonia_core::capture::validate_stream_url(url)
                     .map_err(EngineError::InvalidCapture)?;
@@ -1761,6 +1802,41 @@ impl Engine {
         self.with_input(id, |s| s.source_handle().video.latest_with_seq())
             .ok()
             .flatten()
+    }
+
+    /// O navegador embutido está instalado (a aba Navegador pode abrir páginas).
+    pub fn browser_available(&self) -> bool {
+        sintonia_media::browser::available()
+    }
+
+    /// Entrada Navegador: endereço, mouse, teclado, voltar/recarregar… Não
+    /// bloqueia (o comando vai para o processo do Chromium).
+    pub fn browser_command(
+        &self,
+        id: InputId,
+        comando: sintonia_core::navegador::Comando,
+    ) -> EngineResult<()> {
+        let enviado = self.with_input(id, |s| match s {
+            Source::Live(l) => l.browser_send(comando),
+            _ => false,
+        })?;
+        if enviado {
+            Ok(())
+        } else {
+            Err(EngineError::InvalidCapture(
+                "esta entrada não é um Navegador".into(),
+            ))
+        }
+    }
+
+    /// Entrada Navegador: endereço, título, carregando (`None` se não for).
+    pub fn browser_state(&self, id: InputId) -> Option<sintonia_core::navegador::EstadoNavegador> {
+        self.with_input(id, |s| match s {
+            Source::Live(l) => l.browser_state(),
+            _ => None,
+        })
+        .ok()
+        .flatten()
     }
 
     fn with_input<R>(&self, id: InputId, f: impl FnOnce(&Source) -> R) -> EngineResult<R> {
@@ -2351,6 +2427,19 @@ fn stream_label(url: &str) -> String {
     };
     // Só protocolo e servidor: o caminho pode ter a chave do stream.
     format!("{} · {host}", scheme.to_ascii_uppercase())
+}
+
+/// Nome da entrada Navegador: só o site ("youtube.com", sem "www." nem o
+/// caminho, que pode ter tokens de painéis e gráficos); "Navegador" para
+/// página em branco, `data:` e arquivo local.
+pub fn browser_label(url: &str) -> String {
+    let host = sintonia_media::browser::url_host(url);
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    if host.is_empty() || host.starts_with("about:") || host.starts_with("data:") {
+        "Navegador".to_owned()
+    } else {
+        host.to_owned()
+    }
 }
 
 /// Espaço livre no disco de `dir` (ou da pasta existente mais próxima).

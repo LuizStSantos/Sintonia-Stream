@@ -10,6 +10,8 @@
 # - Windows: .zip PORTÁTIL (exe + GStreamer embutido, não precisa instalar nada);
 # - macOS:   .dmg universal (Intel + Apple Silicon), usa o GStreamer.framework instalado;
 # - Linux:   .deb (dependências do apt) e .tar.gz com instalador para o usuário.
+# Windows e Linux levam a pasta navegador/ (entrada Navegador: o auxiliar com o
+# Chromium embutido), compilada pelo workflow Navegador; macOS ainda não (ADR 0005).
 name: Release
 
 on:
@@ -68,9 +70,17 @@ jobs:
             echo "publicar=sim" >> "$GITHUB_OUTPUT"
           fi
 
+  navegador:
+    name: Navegador
+    needs: versao
+    if: needs.versao.outputs.publicar == 'sim'
+    uses: ./.github/workflows/navegador.yml
+    with:
+      ref: ${{ needs.versao.outputs.sha }}
+
   build:
     name: Build ${{ matrix.nome }}
-    needs: versao
+    needs: [versao, navegador]
     if: needs.versao.outputs.publicar == 'sim'
     runs-on: ${{ matrix.os }}
     strategy:
@@ -104,6 +114,14 @@ jobs:
           path: ${{ github.workspace }}/../gst-cache
           key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
 
+      # Pasta navegador/ pronta (auxiliar + Chromium), do workflow Navegador.
+      - name: Navegador embutido
+        if: runner.os != 'macOS'
+        uses: actions/download-artifact@v4
+        with:
+          name: navegador-${{ runner.os }}
+          path: dist/navegador
+
       # ------------------------------------------------------------- Windows
       - name: GStreamer (Windows)
         if: runner.os == 'Windows'
@@ -123,6 +141,7 @@ jobs:
           # Só os plugins usados + as DLLs de que dependem (lidas das tabelas de importação).
           python scripts/package/gstreamer_portatil.py $gst $dst "$dst/Sintonia Stream.exe"
           Copy-Item packaging/windows/LEIA-ME.txt $dst
+          Copy-Item -Recurse dist/navegador "$dst/navegador"
           Compress-Archive -Path $dst -DestinationPath sintonia-stream-windows-x64.zip
 
       # --------------------------------------------------------------- macOS
@@ -155,9 +174,15 @@ jobs:
           cargo build --release --locked -p sintonia-stream
           cargo install cargo-deb --locked
           cargo deb -p sintonia-stream --no-build --output sintonia-stream-linux-x64.deb
+          # O artefato perde a permissão de execução do auxiliar.
+          chmod 755 dist/navegador/sintonia-navegador
+          # .deb: o navegador entra em /usr/lib/sintonia-stream/navegador (o
+          # cargo-deb não aceita uma pasta que só existe no Release).
+          ./packaging/linux/deb-com-navegador.sh sintonia-stream-linux-x64.deb dist/navegador
           mkdir -p dist/sintonia-stream
           cp target/release/sintonia-stream packaging/linux/sintonia-stream.desktop packaging/linux/instalar.sh dist/sintonia-stream/
           cp assets/icons/icone-256.png dist/sintonia-stream/sintonia-stream.png
+          cp -R dist/navegador dist/sintonia-stream/navegador
           tar -C dist -czf sintonia-stream-linux-x64.tar.gz sintonia-stream
 
       - uses: actions/upload-artifact@v4
@@ -182,6 +207,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: pacotes
+          # Só os pacotes (as pastas navegador-* já estão dentro deles).
+          pattern: sintonia-stream-*
           merge-multiple: true
       - name: Código-fonte, checksums e notas da versão
         run: |
@@ -196,8 +223,8 @@ jobs:
           {
             echo
             echo "### Downloads"
-            echo "- **Windows** (portátil, GStreamer incluso): \`sintonia-stream-$V-windows-x64.zip\` — descompacte e abra *Sintonia Stream.exe*"
-            echo "- **macOS** (Intel e Apple Silicon): \`sintonia-stream-$V-macos-universal.dmg\` — requer o GStreamer instalado (veja o LEIA-ME)"
+            echo "- **Windows** (portátil, GStreamer e navegador embutido inclusos): \`sintonia-stream-$V-windows-x64.zip\` — descompacte e abra *Sintonia Stream.exe*"
+            echo "- **macOS** (Intel e Apple Silicon): \`sintonia-stream-$V-macos-universal.dmg\` — requer o GStreamer instalado (veja o LEIA-ME); ainda sem a entrada Navegador"
             echo "- **Linux**: \`sintonia-stream-$V-linux-x64.deb\` (\`sudo apt install ./arquivo.deb\`) ou \`.tar.gz\` com \`./instalar.sh\`"
             echo "- **Conferência**: \`SHA256SUMS.txt\`"
           } >> notas.md

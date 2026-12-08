@@ -29,6 +29,7 @@ anyhow.workspace = true
 chrono-tz.workspace = true
 sintonia-media = { workspace = true, features = ["test-utils"] }
 serde_json.workspace = true
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

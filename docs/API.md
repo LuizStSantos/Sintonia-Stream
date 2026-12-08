@@ -99,6 +99,8 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
 | `playlist_parar` / `playlist_proximo` / `playlist_anterior` | — | PlayList |
 | `playlist_escolher` | `nome` | Escolhe a PlayList |
 | `texto` | `entrada?`, `campo`, `valor` | Texto de um campo `{nome}` do título |
+| `navegar` | `entrada?`, `url` | Entrada Navegador: abre o endereço (sem `https://` também vale) |
+| `navegador_voltar` / `navegador_avancar` / `navegador_recarregar` | `entrada?` | Entrada Navegador |
 
 ### Estado (`GET /api/v1/estado`)
 
@@ -126,6 +128,8 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
 
 `no_ar` vale também para a entrada que está numa camada de overlay no ar.
 `destinos` lista só os configurados, pelo nome — nunca o endereço nem a chave.
+Entradas Navegador aparecem com `"tipo": "navegador"`; o endereço da página não
+sai no estado (pode ter login ou token) e, no log, só o site.
 
 ### WebSocket (`ws://<computador>:8088/api/v1/ws?senha=…`)
 
@@ -204,7 +208,8 @@ Uma linha por comando, terminada em `\r\n`. Ao conectar, o Sintonia manda
 `StartStreaming`/`StopStreaming`/`StartStopStreaming` (`Value=0` = destino 1),
 `StartMultiCorder`…, `StartExternal`…, `StartPlayList`, `StopPlayList`,
 `NextPlayListEntry`, `PreviousPlayListEntry`, `SelectPlayList`, `SetText`
-(`SelectedName=campo.Text` ou `SelectedIndex`).
+(`SelectedName=campo.Text` ou `SelectedIndex`), `BrowserNavigate` (`Value=endereço`),
+`BrowserBack`, `BrowserForward`, `BrowserReload`.
 
 `Input` aceita o número, o nome ou a chave (`key` do XML). O Sintonia tem um só
 mix: `Mix=1` ou mais é recusado.

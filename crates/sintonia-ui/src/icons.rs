@@ -73,6 +73,8 @@ pub(crate) enum Icon {
     Search,
     /// Áreas seguras (dois quadros, um dentro do outro).
     SafeArea,
+    /// Navegador (globo com meridiano e paralelos).
+    Globe,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -90,6 +92,7 @@ pub(crate) fn kind_icon(kind: sintonia_engine::core::state::InputKind) -> Icon {
         K::Stream => Icon::Broadcast,
         K::Title => Icon::TextT,
         K::Screen => Icon::Monitor,
+        K::Browser => Icon::Globe,
     }
 }
 
@@ -663,6 +666,25 @@ impl Icon {
                     pts.insert(0, p(0.3, 0.48));
                 }
                 painter.add(Shape::line(pts, stroke));
+            }
+            Self::Globe => {
+                let r = s * 0.38;
+                painter.circle_stroke(c, r, stroke);
+                // Meridiano (elipse estreita) e dois paralelos.
+                painter.add(egui::epaint::EllipseShape::stroke(
+                    c,
+                    vec2(r * 0.42, r),
+                    stroke,
+                ));
+                painter.line_segment([c - vec2(r, 0.0), c + vec2(r, 0.0)], stroke);
+                for dy in [-0.5_f32, 0.5] {
+                    let y = r * dy;
+                    let half = (r * r - y * y).sqrt() * 0.92;
+                    painter.line_segment(
+                        [c + vec2(-half, y), c + vec2(half, y)],
+                        Stroke::new(w * 0.8, color),
+                    );
+                }
             }
             Self::Activity => {
                 painter.add(Shape::line(

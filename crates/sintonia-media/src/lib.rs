@@ -1,7 +1,8 @@
 //! # sintonia-media
 //!
 //! Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
-//! ao vivo ([`CaptureInput`]: câmeras, Blackmagic, NDI, microfones, gerador).
+//! ao vivo ([`CaptureInput`]: câmeras, Blackmagic, NDI, microfones, gerador,
+//! tela, streams e o navegador embutido).
 //!
 //! Cada entrada roda em um **pipeline GStreamer independente** que decodifica,
 //! converte para o formato do projeto (RGBA na resolução do projeto e áudio
@@ -12,12 +13,14 @@
 //! [`SourceHandle`]: sintonia_mixer::SourceHandle
 
 mod branch;
+pub mod browser;
 mod capture;
 mod devices;
 mod error;
 mod file_input;
 mod util;
 
+pub use browser::BrowserSpec;
 pub use capture::{CaptureInput, LiveAudio, LiveSpec, LiveVideo};
 pub use devices::{DeviceHandle, DeviceWatcher};
 pub use error::{MediaError, MediaResult};

@@ -133,6 +133,7 @@ fn tipo(kind: InputKind) -> &'static str {
         InputKind::Stream => "Stream",
         InputKind::Title => "GT",
         InputKind::Screen => "Desktop",
+        InputKind::Browser => "Browser",
     }
 }
 

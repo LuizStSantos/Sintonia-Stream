@@ -14,17 +14,17 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1098 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1122 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 132 arquivos
-- Markdown: 21 arquivos
-- TOML: 15 arquivos
-- Shell: 10 arquivos
-- Outro: 7 arquivos
-- YAML: 6 arquivos
-- Python: 4 arquivos
+- Rust: 137 arquivos
+- Markdown: 22 arquivos
+- TOML: 16 arquivos
+- Shell: 11 arquivos
+- Outro: 8 arquivos
+- YAML: 7 arquivos
+- Python: 5 arquivos
 - Desktop: 1 arquivos
 - PowerShell: 1 arquivos
 
@@ -33,7 +33,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
-| `src/comando.rs` | Comandos da API própria (em português) e a execução deles na engine. | `Entrada` · `Ajuste` · `Destino` · `Comando` · `ler` · `achar` |
+| `src/comando.rs` | Comandos da API própria (em português) e a execução deles na engine. | `Entrada` · `Ajuste` · `Destino` · `Comando` · `AcaoNavegador` · `Endereco` |
 | `src/estado.rs` | Estado do programa para a API: uma foto tirada da engine, que vira o JSON | `Tally` · `EntradaEstado` · `DestinoEstado` · `Estado` · `ler` · `json` |
 | `src/http.rs` | HTTP/1.1 simples (uma requisição por conexão) com as rotas da API própria, | `Pedido` · `cabecalho` · `param` · `parametro` · `atender` · `ler_consulta` |
 | `src/lib.rs` | API de controle remoto do Sintonia Stream: HTTP/JSON, WebSocket e, para o |  |
@@ -62,6 +62,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
+| `src/navegador.rs` | Conversa entre o Sintonia e o programa auxiliar do navegador | `Inicio` · `Comando` · `AcaoMouse` · `Botao` · `Mouse` · `AcaoTecla` |
 | `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `VideoFit` · `Shape` · `TextAlign` · `FontFamily` |
 | `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetProject` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` |
 | `src/safe_area.rs` | Áreas seguras (como no vMix): guias sobre o Preview/Output para não pôr | `SafeAreaMode` · `SafeAreaSettings` · `FrameRect` · `VerticalMapping` · `SocialZone` · `label` |
@@ -106,7 +107,8 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/fluxo_audio.rs` | Diagnóstico: consome o áudio de uma entrada em tempo real e mostra quantas | `main` |
 | `examples/listar_dispositivos.rs` | Lista os dispositivos de captura encontrados (câmeras, Blackmagic, NDI, áudio). | `main` |
 | `src/branch.rs` | Ramos comuns a todas as entradas. | `Branches` · `Heads` · `on_pad_added` · `attach_video` · `attach_audio` · `link_pad` |
-| `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `id` |
+| `src/browser.rs` | Entrada **Navegador**: o Chromium roda no auxiliar `sintonia-navegador`, | `BrowserSpec` · `Fontes` · `BrowserLink` · `helper_path` · `available` · `url_host` |
+| `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `browser_send` |
 | `src/devices.rs` | Descoberta de dispositivos de captura (câmeras, placas, NDI, áudio). | `DeviceHandle` · `DeviceWatcher` · `name` · `start` · `devices` |
 | `src/error.rs` | Erros das entradas de mídia. | `MediaResult` · `MediaError` |
 | `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
@@ -167,6 +169,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `assets/fonts/OFL-SpaceGrotesk.txt` |  |  |
 | `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
 | `src/automation.rs` | Janela Automação: regras "quando X, faça Y" (horário com fuso, entrada no | `AutomationUi` · `open_automation` · `automation_window` · `automation_indicator` |
+| `src/browser.rs` | Janela "Interagir" da entrada Navegador: barra de endereço, voltar, | `BrowserWindow` · `new` · `open_browser_window` · `browser_window` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
 | `src/dialogs/api.rs` | Página "Controle remoto (API)" da janela Configurações: liga a API | `ApiPanel` · `new` · `page` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
@@ -208,6 +211,15 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `error` · `show` |
 | `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` · `icon_button` · `indicator` |
 
+## `apps/sintonia-navegador/` — Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF)
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` | Versão interna: o produto é versionado só no Cargo.toml da raiz. O auxiliar |  |
+| `build.rs` | Linux: o libcef fica ao lado do executável, então ele procura lá primeiro | `main` |
+| `src/main.rs` | Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF) | `ler` · `numero` · `travar` · `quadro` · `mensagem` · `evento` |
+| `windows/sintonia-navegador.exe.manifest` |  |  |
+
 ## `apps/sintonia-stream/` — Sintonia Stream — ponto de entrada do aplicativo.
 
 | Arquivo | O que tem | Principais itens |
@@ -225,7 +237,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `CHANGELOG.md` | Changelog |  |
 | `CLAUDE.md` | Sintonia Stream — guia para a IA |  |
 | `CONTRIBUTING.md` | Como contribuir |  |
-| `Cargo.toml` | --------------------------------------------------------------------------- |  |
+| `Cargo.toml` | O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com |  |
 | `README.md` | Sintonia Stream |  |
 | `SECURITY.md` | Segurança |  |
 | `cliff.toml` | Configuração do git-cliff (gera o CHANGELOG a partir dos commits). |  |
@@ -260,6 +272,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `dependabot.yml` | Atualizações de dependências (uma vez por semana, agrupadas). |  |
 | `pull_request_template.md` | O que muda |  |
 | `workflows/ci.yml` | Integração contínua do Sintonia Stream. |  |
+| `workflows/navegador.yml` | Compila o auxiliar da entrada Navegador (apps/sintonia-navegador: o Chromium |  |
 | `workflows/pr-titulo.yml` | O título do PR vira a mensagem do squash-merge, e o CHANGELOG é gerado a |  |
 | `workflows/release.yml` | Compila e publica o Sintonia Stream para Windows, macOS e Linux. |  |
 | `workflows/soak.yml` | Soak: deixa o Sintonia Stream rodando bastante tempo, usando tudo, para achar |  |
@@ -275,11 +288,13 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `adr/0002-mixer-proprio.md` | 0002 — Mixer próprio em vez do `compositor` do GStreamer |  |
 | `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
 | `adr/0004-api-controle-remoto.md` | 0004 — API de controle remoto: própria + compatível com o vMix |  |
+| `adr/0005-entrada-navegador.md` | 0005 — Entrada Navegador: Chromium embutido (CEF) num processo à parte |  |
 
 ## `packaging/`
 
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
+| `linux/deb-com-navegador.sh` | Põe a pasta navegador/ (entrada Navegador: o auxiliar com o Chromium) dentro |  |
 | `linux/instalar.sh` | Instala o Sintonia Stream para o usuário atual (sem sudo): |  |
 | `linux/sintonia-stream.desktop` |  |  |
 | `macos/Info.plist` |  |  |
@@ -298,6 +313,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `mapa/mapa.py` | Mapa do repositório do Sintonia Stream: índice de arquivos, símbolos e textos da tela. | `elegivel` · `arquivos_candidatos` · `ler_indice` · `resumo` · `simbolos` · `textos_da_tela` |
 | `mapa/test_mapa.py` | Testes do mapa do repositório (python3 -m unittest scripts/mapa/test_mapa.py). | `test_resumo_rust_ignora_titulo` · `test_simbolos_rust` · `test_textos_da_tela` · `test_elegivel` |
 | `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |
+| `package/navegador.py` | Monta a pasta `navegador/` do pacote: o auxiliar da entrada Navegador | `runtime` · `pasta_do_cef` · `main` |
 | `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
 | `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
 | `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` · `passo_api` |

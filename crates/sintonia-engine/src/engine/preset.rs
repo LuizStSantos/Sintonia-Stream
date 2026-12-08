@@ -508,6 +508,17 @@ impl Engine {
                 cursor: *cursor,
             }),
             Some(PresetVideo::Stream { url }) => Some(VideoChoice::Url(url.clone())),
+            Some(PresetVideo::Navegador {
+                url,
+                largura,
+                altura,
+                transparente,
+            }) => Some(VideoChoice::Browser {
+                url: url.clone(),
+                width: *largura,
+                height: *altura,
+                transparent: *transparente,
+            }),
             Some(PresetVideo::Ndi { name, address }) => Some(VideoChoice::NdiSource {
                 name: name.clone(),
                 address: address.clone(),

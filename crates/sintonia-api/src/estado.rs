@@ -302,6 +302,7 @@ pub(crate) fn tipo(kind: InputKind) -> &'static str {
         InputKind::Stream => "stream",
         InputKind::Title => "titulo",
         InputKind::Screen => "tela",
+        InputKind::Browser => "navegador",
     }
 }
 

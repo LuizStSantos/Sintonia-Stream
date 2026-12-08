@@ -12,7 +12,7 @@ default-members = ["apps/sintonia-stream"]
 # versionamento (`.github/workflows/version.yml`) altera apenas esta linha.
 # ---------------------------------------------------------------------------
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.95"
 authors = ["Equipe Sintonia Stream"]

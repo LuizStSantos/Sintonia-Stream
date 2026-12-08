@@ -6,6 +6,21 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.1.1 — 2026-12-08
+
+### Correções
+
+- **app:** Processo não fica aberto no Windows depois de fechar a janela
+
+### Testes
+
+- **media:** Áudio contínuo confere o total no ritmo real, não cada janela
+
+### Build e CI
+
+- Mostra o relatório de travamento do macOS quando um teste morre por sinal
+- **deps:** Ureq 3.5.2 → 3.6.0
+
 ## 0.1.0 — 2026-12-08
 **Primeira versão.** Switcher de vídeo ao vivo em Rust + GStreamer, no layout de
 produção do vMix e com a identidade visual do Sintonia (temas escuro e claro).

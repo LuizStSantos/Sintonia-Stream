@@ -14,25 +14,43 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1066 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1098 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 119 arquivos
-- Markdown: 19 arquivos
-- TOML: 14 arquivos
+- Rust: 132 arquivos
+- Markdown: 21 arquivos
+- TOML: 15 arquivos
 - Shell: 10 arquivos
 - Outro: 7 arquivos
 - YAML: 6 arquivos
-- Python: 3 arquivos
+- Python: 4 arquivos
 - Desktop: 1 arquivos
 - PowerShell: 1 arquivos
+
+## `crates/sintonia-api/` — API de controle remoto do Sintonia Stream: HTTP/JSON, WebSocket e, para o
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `src/comando.rs` | Comandos da API própria (em português) e a execução deles na engine. | `Entrada` · `Ajuste` · `Destino` · `Comando` · `ler` · `achar` |
+| `src/estado.rs` | Estado do programa para a API: uma foto tirada da engine, que vira o JSON | `Tally` · `EntradaEstado` · `DestinoEstado` · `Estado` · `ler` · `json` |
+| `src/http.rs` | HTTP/1.1 simples (uma requisição por conexão) com as rotas da API própria, | `Pedido` · `cabecalho` · `param` · `parametro` · `atender` · `ler_consulta` |
+| `src/lib.rs` | API de controle remoto do Sintonia Stream: HTTP/JSON, WebSocket e, para o |  |
+| `src/servidor.rs` | Supervisor da API: segue `Settings::api` (liga, desliga, troca de porta ou | `ApiStatus` · `Contexto` · `ApiServer` · `ativo` · `pede_senha` · `senha_confere` |
+| `src/vmix/funcoes.rs` | Funções do vMix → comandos da API própria. | `comando` |
+| `src/vmix/mod.rs` | Compatibilidade com o vMix: funções (`/api?Function=…` e `FUNCTION` no | `chave` · `entrada` · `executar` |
+| `src/vmix/tcp.rs` | TCP no formato do vMix (porta 8099): o que o Companion e o Stream Deck | `atender` |
+| `src/vmix/xml.rs` | XML de estado no formato do vMix (`/api` sem Function e `XML` no TCP), o | `xml` · `xmltext` · `tally` · `entrada` · `exemplo` |
+| `src/ws.rs` | WebSocket da API própria (`/api/v1/ws`): manda o estado assim que algo | `atender` |
+| `tests/api.rs` | A API de verdade: engine com entradas, servidor em portas reais e clientes | `wait_until` · `porta_livre` · `engine` · `http` · `estado` · `comando` |
 
 ## `crates/sintonia-core/` — Tipos de domínio compartilhados por todas as crates do Sintonia Stream.
 
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
+| `src/api.rs` | Configurações da API de controle remoto (HTTP, WebSocket e TCP no formato | `ApiSettings` · `has_password` |
 | `src/audio.rs` | Estruturas de áudio: buffer circular com controle de jitter, controles por | `AudioRing` · `SharedAudioRing` · `AtomicF32` · `LevelMeter` · `AudioControls` · `ChannelMode` |
 | `src/automation.rs` | Automação: regras "quando X, faça Y". | `AutomationSettings` · `AutomationRule` · `Trigger` · `RecordingOrigin` · `TimeTrigger` · `Step` |
 | `src/capture.rs` | Dispositivos de captura e pedidos de entrada ao vivo. | `DeviceCategory` · `CaptureDevice` · `VideoChoice` · `StreamKind` · `AudioChoice` · `CaptureRequest` |
@@ -150,6 +168,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/app.rs` | Aplicativo egui: estado da interface e montagem do layout. | `SintoniaApp` · `new` · `save_interface` · `input_label` · `add_files` · `pick_files` |
 | `src/automation.rs` | Janela Automação: regras "quando X, faça Y" (horário com fuso, entrada no | `AutomationUi` · `open_automation` · `automation_window` · `automation_indicator` |
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
+| `src/dialogs/api.rs` | Página "Controle remoto (API)" da janela Configurações: liga a API | `ApiPanel` · `new` · `page` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
 | `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_vertical_window` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` |
@@ -250,10 +269,12 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
+| `API.md` | API de controle remoto |  |
 | `ARQUITETURA.md` | Arquitetura do Sintonia Stream |  |
 | `adr/0001-rust-gstreamer.md` | 0001 — Rust + GStreamer |  |
 | `adr/0002-mixer-proprio.md` | 0002 — Mixer próprio em vez do `compositor` do GStreamer |  |
 | `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
+| `adr/0004-api-controle-remoto.md` | 0004 — API de controle remoto: própria + compatível com o vMix |  |
 
 ## `packaging/`
 
@@ -279,6 +300,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |
 | `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
 | `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
-| `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` |
+| `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` · `passo_api` |
 | `soak/mediamtx.sh` | Sobe um servidor MediaMTX local para o soak transmitir de verdade (RTMP, |  |
+| `soak/ws_ouvinte.py` | Cliente WebSocket da API que fica conectado durante o soak da interface. | `main` · `enviar` · `quadro` |
 | `verificar.sh` | Mesmas verificações do CI: formatação, lint, testes e mapa do repositório. |  |

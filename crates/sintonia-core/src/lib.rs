@@ -7,6 +7,7 @@
 //! configurações e snapshots de estado) e pode ser testada em qualquer
 //! plataforma sem bibliotecas nativas.
 
+pub mod api;
 pub mod audio;
 pub mod automation;
 pub mod capture;

@@ -253,15 +253,20 @@ fn main() -> ExitCode {
         engine.set_preview(Some(id));
     }
 
+    // API de controle remoto: segue Configurações → API (vem desligada).
+    let api = Arc::new(sintonia_api::ApiServer::start(Arc::clone(&engine)));
     let result = sintonia_ui::run(
         Arc::clone(&engine),
+        Arc::clone(&api),
         sintonia_ui::theme::icone_janela(),
         sintonia_ui::StartInfo {
             logs_dir: logs_dir.clone(),
             closed_unexpectedly,
         },
     );
-    // Finaliza gravações/transmissões de forma limpa antes de sair.
+    // Fecha a API (ninguém manda comandos durante o fechamento) e finaliza
+    // gravações/transmissões de forma limpa antes de sair.
+    api.shutdown();
     engine.shutdown();
     tracing::info!("fechado normalmente");
     if let Some(dir) = &logs_dir {

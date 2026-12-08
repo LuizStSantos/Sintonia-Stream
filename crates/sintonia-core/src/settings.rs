@@ -45,6 +45,8 @@ pub struct Settings {
     pub vertical: crate::vertical::VerticalSettings,
     /// Nomes das categorias de entradas (cores).
     pub categories: crate::category::CategorySettings,
+    /// API de controle remoto (HTTP, WebSocket, TCP no formato do vMix).
+    pub api: crate::api::ApiSettings,
 }
 
 /// Presets abertos/salvos recentemente.
@@ -184,6 +186,7 @@ impl Default for Settings {
             automation: crate::automation::AutomationSettings::default(),
             vertical: crate::vertical::VerticalSettings::default(),
             categories: crate::category::CategorySettings::default(),
+            api: crate::api::ApiSettings::default(),
         }
     }
 }

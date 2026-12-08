@@ -35,11 +35,15 @@ ou threads, ou se uma entrada sumir:
   RTMP e RTSP e derruba o RTMP para ver a reconexão. Local: rode o script e depois o
   soak com `SINTONIA_SOAK_MEDIAMTX=127.0.0.1`; sem essa variável a etapa fica de fora.
 - **Interface** — `scripts/soak/interface.sh [minutos]` abre o programa numa tela
-  virtual (Xvfb) e opera pelo teclado; guarda telas, log e memória.
+  virtual (Xvfb) e opera pelo teclado e pelo mouse; guarda telas, log e memória. A API
+  de controle remoto fica ligada: passos `api`/`web`/`vmix` mandam comandos pela API
+  própria, pela web e pelo TCP do vMix, e um cliente WebSocket
+  (`scripts/soak/ws_ouvinte.py`) fica conectado o tempo todo.
 
 **Regra: todo recurso novo ganha uma etapa no soak no mesmo PR** — uma função em
 `ETAPAS` do `soak.rs` que usa o recurso de verdade, confere o resultado e deixa tudo
-como encontrou (se for só de tela, um passo em `PASSOS` do `interface.sh`).
+como encontrou (se for só de tela, ou de um crate acima da engine como a API, um
+passo em `PASSOS` do `interface.sh`).
 
 ## Versões
 

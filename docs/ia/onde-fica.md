@@ -50,6 +50,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Saída vertical 9:16 (monitor ao lado do Output, página Configurações → Saída vertical, formato do destino, etiqueta 16:9/9:16, Tela cheia → Vertical) | monitor: `panels/production.rs` → `vertical_monitor`; página: `dialogs/vertical.rs` (`VerticalPanel`, prévia ao vivo com `Engine::try_vertical`) dentro de `dialogs/settings.rs` (`SettingsPage::Vertical`); formato: `dialogs/stream.rs` → `form`; etiqueta: `bottom_bar.rs` → `destinations_menu`; tela cheia: `screens.rs` (`ScreenSource::Vertical`) | tipos: `sintonia-core/src/vertical.rs` (`VerticalSettings`, `VerticalModel`, `StreamFormat`, `vertical_format`); desenho dos 4 modelos: `sintonia-mixer/src/vertical.rs` (`render`); barramento (thread `sintonia-vertical`, destinos 9:16, gravação "… vertical", prévia): `sintonia-engine/src/engine/vertical.rs` (`VerticalBus`, `apply_vertical`, `attach_vertical`); saídas ligam por `SinkRef` em `engine.rs` |
 | Gravação (inclui "camadas de overlay na gravação" = gravação limpa) | `dialogs/recording.rs` | nome do arquivo: `RecordingSettings::render_file_name`; camadas: `RecordingSettings::overlay_mask` → `Mixer::add_sink_with_overlays` / `set_sink_overlays` |
 | Configurações (Geral, Vídeo, Áudio, Transições, Saídas, Atalhos, Diagnóstico, Sobre) | `dialogs/settings.rs` | uma função `page_*` por página |
+| Configurações → Controle remoto (API): ligar, porta, senha, TCP do vMix, situação e endereços | `dialogs/api.rs` (`ApiPanel`, `status_card`) dentro de `dialogs/settings.rs` (`SettingsPage::Api`) | rascunho vai para `Settings::api` ao salvar; situação: `app.api.status()` (`SintoniaApp.api`, criado em `apps/sintonia-stream/src/main.rs`) |
 | Loudness do Master | `dialogs/loudness.rs` | medição: `sintonia-mixer/src/loudness.rs` |
 | Só uma janela de edição por vez, Esc fecha | `dialogs/mod.rs` → `close_editing_dialogs`, `show_dialogs` | — |
 | Escolher arquivos/pastas sem travar a tela | `picker.rs` (`Picker`) | o diálogo do sistema roda fora da thread da UI |
@@ -96,6 +97,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Transmissão RTMP/SRT e gravação (encoders, mux, reconexão) | `crates/sintonia-output/src/pipeline.rs`, `encoder.rs`; supervisão em `Engine::supervise` |
 | Ouvir no computador (fones/caixas) | `crates/sintonia-output/src/monitor.rs` |
 | Configurações salvas (`settings.toml`) | `crates/sintonia-core/src/settings.rs` |
+| API de controle remoto (guia: `docs/API.md`; decisão: `docs/adr/0004-api-controle-remoto.md`) | `crates/sintonia-api/src/`: comandos em português `comando.rs` (`Comando`, `COMANDOS`, `executar`); estado JSON `estado.rs` (`Estado`); HTTP e rotas `http.rs` (`rotear`, senha em `autorizado`); WebSocket `ws.rs`; supervisor e conexões `servidor.rs` (`ApiServer`, `ApiStatus`); vMix (só traduz) `vmix/`: funções `funcoes.rs`, XML/tally/XMLTEXT `xml.rs`, TCP 8099 `tcp.rs`; configurações `sintonia-core/src/api.rs` (`ApiSettings`) |
 | Linha de comando e janela | `apps/sintonia-stream/src/main.rs` |
 
 ## Build, testes e pacotes
@@ -105,7 +107,8 @@ relativos a `crates/sintonia-ui/src/`.
 | Checagem completa (fmt, clippy, testes, mapa) | `scripts/verificar.sh` |
 | `.zip` portátil do Windows (a partir do Linux) | `scripts/build-windows.sh`; plugins incluídos em `scripts/package/gstreamer_portatil.py` |
 | CI e releases | `.github/workflows/` (`ci.yml`, `release.yml`, `version.yml`) |
-| Soak (teste longo de tudo; recurso novo = etapa nova) | engine: `crates/sintonia-engine/tests/soak.rs` (`ETAPAS`, saúde por rodada, vigia de travamento); tela: `scripts/soak/interface.sh` (`PASSOS`); workflow: `.github/workflows/soak.yml` |
+| Soak (teste longo de tudo; recurso novo = etapa nova) | engine: `crates/sintonia-engine/tests/soak.rs` (`ETAPAS`, saúde por rodada, vigia de travamento); tela: `scripts/soak/interface.sh` (`PASSOS`, inclusive os de API: `api`, `web`, `vmix`; cliente WebSocket `scripts/soak/ws_ouvinte.py`); workflow: `.github/workflows/soak.yml` |
+| Testes da API com servidor de verdade (senha, comandos, vMix web/TCP, WebSocket, troca de porta) | `crates/sintonia-api/tests/api.rs` |
 | Soak das saídas no MediaMTX (RTMP, SRT, vertical, retorno RTMP/RTSP, reconexão) | `crates/sintonia-engine/tests/soak.rs` → `transmissao_mediamtx`, `MediaMtx` (API na porta 9997); servidor: `scripts/soak/mediamtx.sh`; versão: `MEDIAMTX_VERSION` em `.github/workflows/soak.yml` |
 | Mídia sintética para testes | `crates/sintonia-media/src/testing.rs` |
 | Logs em arquivo, relatório de travamento, aviso "fechou sem querer" | `apps/sintonia-stream/src/main.rs` (`init_logging`, `install_crash_report`, `mark_running`); aviso: `dialogs/mod.rs` → `crash_notice_dialog`; menu Ajuda → Abrir pasta de logs em `panels/menu_bar.rs` | pasta: `Settings::logs_dir` (core); avisos do GStreamer no log: `sintonia-media/src/lib.rs` → `forward_gstreamer_log` |

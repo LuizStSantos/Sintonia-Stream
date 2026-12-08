@@ -941,6 +941,26 @@ fn transmissao_mediamtx(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 })
             },
         );
+        // Na falha, diz em que pé ficou cada retorno (o erro do GStreamer).
+        let back = back.map_err(|err| {
+            let inputs = e.inputs();
+            let situacao = |id: InputId| {
+                inputs.iter().find(|i| i.id == id).map_or_else(
+                    || "sumiu".to_owned(),
+                    |i| {
+                        format!(
+                            "{:?}, vídeo {}, áudio {}",
+                            i.state, i.has_video, i.has_audio
+                        )
+                    },
+                )
+            };
+            anyhow::anyhow!(
+                "{err} (RTMP: {} · RTSP: {})",
+                situacao(back_rtmp),
+                situacao(back_rtsp)
+            )
+        });
         e.remove_input(back_rtmp);
         e.remove_input(back_rtsp);
         back?;

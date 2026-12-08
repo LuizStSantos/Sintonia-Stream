@@ -19,6 +19,8 @@ pub struct SintoniaApp {
     /// Pasta dos logs (Ajuda → Abrir pasta de logs).
     pub(crate) logs_dir: Option<std::path::PathBuf>,
     pub(crate) engine: Arc<Engine>,
+    /// API de controle remoto (a página Configurações → API mostra a situação).
+    pub(crate) api: Arc<sintonia_api::ApiServer>,
     pub(crate) snapshot: EngineSnapshot,
     pub(crate) textures: TextureCache,
     pub(crate) toasts: Toasts,
@@ -94,6 +96,7 @@ impl SintoniaApp {
     pub fn new(
         cc: &eframe::CreationContext<'_>,
         engine: Arc<Engine>,
+        api: Arc<sintonia_api::ApiServer>,
         start: crate::StartInfo,
     ) -> Self {
         let interface = engine.settings().interface;
@@ -128,6 +131,7 @@ impl SintoniaApp {
             automation: crate::automation::AutomationUi::default(),
             brand: theme::textura_marca(&cc.egui_ctx),
             engine,
+            api,
             snapshot,
             textures: TextureCache::default(),
             toasts,

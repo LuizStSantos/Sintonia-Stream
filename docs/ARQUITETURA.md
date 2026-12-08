@@ -16,8 +16,16 @@
                          └─────── vídeo RGBA + áudio f32 ────┘            └──────────────────────┘
                  sintonia-overlay ── títulos (modelos do Composer) desenhados em RGBA com
                  (sem GStreamer/egui)  transparência, como mais uma entrada; fontes de dados
+                 sintonia-api ─────── controle remoto pela rede: chama a Engine (comandos) e lê
+                 (threads próprias)    o estado; a UI só mostra ApiServer::status()
                                                      tudo usa os tipos de sintonia-core
 ```
+
+**API de controle remoto** (`sintonia-api`, ADR 0004): HTTP/WebSocket com comandos em
+português (`comando.rs`) e o estado em JSON (`estado.rs`); a pasta `vmix/` só traduz
+o formato do vMix (funções, XML, TCP 8099) para esse núcleo. Um supervisor segue
+`Settings::api` e sobe/derruba os servidores; cada conexão tem sua thread e nada
+passa pela thread da interface. Guia de uso: `docs/API.md`.
 
 ## Fluxo de um quadro
 

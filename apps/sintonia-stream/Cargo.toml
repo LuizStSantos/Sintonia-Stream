@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 sintonia-core.workspace = true
 sintonia-engine.workspace = true
+sintonia-api.workspace = true
 sintonia-ui.workspace = true
 chrono.workspace = true
 clap.workspace = true

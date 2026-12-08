@@ -17,19 +17,21 @@ pub(crate) enum SettingsPage {
     Vertical,
     Transicoes,
     Saidas,
+    Api,
     Atalhos,
     Diagnostico,
     Sobre,
 }
 
 impl SettingsPage {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
         Self::Vertical,
         Self::Transicoes,
         Self::Saidas,
+        Self::Api,
         Self::Atalhos,
         Self::Diagnostico,
         Self::Sobre,
@@ -43,6 +45,7 @@ impl SettingsPage {
             Self::Vertical => "Saída vertical",
             Self::Transicoes => "Transições",
             Self::Saidas => "Saídas e encoders",
+            Self::Api => "Controle remoto (API)",
             Self::Atalhos => "Atalhos",
             Self::Diagnostico => "Diagnóstico",
             Self::Sobre => "Sobre",
@@ -61,6 +64,8 @@ pub(crate) struct SettingsDialog {
     devices: Vec<String>,
     /// Página "Saída vertical" (prévia ao vivo do rascunho).
     vertical: super::vertical::VerticalPanel,
+    /// Página "Controle remoto (API)".
+    api: super::api::ApiPanel,
 }
 
 impl SettingsDialog {
@@ -75,6 +80,7 @@ impl SettingsDialog {
             interface: settings.interface.clone(),
             devices,
             vertical: super::vertical::VerticalPanel::new(settings.vertical.clone()),
+            api: super::api::ApiPanel::new(&settings.api),
         }
     }
 
@@ -88,6 +94,7 @@ impl SettingsDialog {
         let audio = self.audio.clone();
         let interface = self.interface.clone();
         let vertical = self.vertical.draft().clone();
+        let api = self.api.draft.clone();
         let restart = video != app.engine.format();
         app.light_theme = interface.light_theme;
         app.show_audio_mixer = interface.show_audio_mixer;
@@ -100,6 +107,7 @@ impl SettingsDialog {
             s.audio = audio;
             s.interface = interface;
             s.vertical = vertical;
+            s.api = api;
         }) {
             Ok(()) => {
                 self.vertical.mark_saved();
@@ -148,6 +156,7 @@ impl SettingsDialog {
                                 "A prévia mostra as mudanças na hora; Salvar guarda."
                             }
                             SettingsPage::Video => "O formato do projeto vale ao reiniciar.",
+                            SettingsPage::Api => "Salvar liga, desliga ou muda a API na hora.",
                             _ => "As mudanças de áudio valem na hora, sem reiniciar.",
                         };
                         ui.label(RichText::new(note).color(color::text_dim()));
@@ -192,6 +201,15 @@ impl SettingsDialog {
                                 }
                                 SettingsPage::Transicoes => self.page_transitions(ui),
                                 SettingsPage::Saidas => page_outputs(ui, app),
+                                SettingsPage::Api => {
+                                    Self::title(
+                                        ui,
+                                        "Controle remoto (API)",
+                                        "Companion, Stream Deck e sistemas próprios",
+                                    );
+                                    let saved = app.engine.settings().api;
+                                    self.api.page(ui, &app.api.status(), &saved);
+                                }
                                 SettingsPage::Atalhos => page_shortcuts(ui),
                                 SettingsPage::Diagnostico => page_diagnostics(ui, app),
                                 SettingsPage::Sobre => page_about(ui, app),

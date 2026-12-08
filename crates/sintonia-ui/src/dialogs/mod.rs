@@ -1,6 +1,7 @@
 //! Janelas: Transmissão, Gravação, Configurações e Loudness do master.
 
 mod add_input;
+mod api;
 mod external;
 mod loudness;
 mod multicorder;

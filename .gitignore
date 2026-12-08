@@ -6,3 +6,4 @@ Thumbs.db
 # Mídias e prints de teste locais
 /teste/
 *.log
+__pycache__/

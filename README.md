@@ -268,6 +268,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   "travamento-….txt"; se o programa fechar sozinho, na próxima vez ele avisa.
   **Ajuda → Abrir pasta de logs** (Windows: `%LOCALAPPDATA%\Sintonia\Sintonia
   Stream\data\logs`).
+- **Controle remoto (API)** — *Configurações → Controle remoto (API)*: liga uma API
+  na rede local (vem desligada; senha opcional) para **Companion/Stream Deck**,
+  painéis web e sistemas próprios. Tem a **API própria** em português (JSON em
+  `/api/v1`, WebSocket com o estado ao vivo) e é **compatível com o vMix** (web
+  `/api?Function=…`, XML e, se ligado, o TCP 8099 do Companion — sem senha, só em
+  rede confiável). A chave de transmissão nunca sai pela API. Guia:
+  [`docs/API.md`](docs/API.md).
 - **Tema escuro e claro** (menu Exibir), atalhos de teclado e diagnóstico do
   GStreamer (Ajuda → Diagnóstico).
 
@@ -336,6 +343,7 @@ crates/sintonia-mixer    Preview/Program, transições, áudio (sem GStreamer)
 crates/sintonia-media    entradas (GStreamer)
 crates/sintonia-output   stream RTMP/SRT e gravação (GStreamer)
 crates/sintonia-engine   fachada usada pela interface
+crates/sintonia-api      API de controle remoto (HTTP/WebSocket e formato do vMix)
 crates/sintonia-ui       interface egui com a identidade do Sintonia
 .claude/agents           agentes de IA por área (arquitetura, entradas, mixer, saídas, interface, QA, release)
 .github/workflows        CI (3 sistemas), Soak, Release e Versionar

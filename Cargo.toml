@@ -26,6 +26,7 @@ sintonia-output = { path = "crates/sintonia-output" }
 sintonia-engine = { path = "crates/sintonia-engine" }
 sintonia-ui = { path = "crates/sintonia-ui" }
 sintonia-overlay = { path = "crates/sintonia-overlay" }
+sintonia-api = { path = "crates/sintonia-api" }
 
 # GStreamer (bindings oficiais). v1_20 = versão mínima suportada do runtime.
 gst = { package = "gstreamer", version = "0.25", features = ["v1_20"] }
@@ -55,6 +56,10 @@ csv = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 quick-xml = "0.41"
 ureq = "3"
+
+# API de controle remoto (HTTP/WebSocket e TCP no formato do vMix)
+httparse = "1"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 # Infra
 anyhow = "1"

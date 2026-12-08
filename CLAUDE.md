@@ -16,6 +16,7 @@ a interface, mensagens e documentação em português do Brasil**.
 | `crates/sintonia-output` | Saídas: stream RTMP/SRT e gravação; encoders. | `saidas-streaming` |
 | `crates/sintonia-overlay` | Títulos (modelos do Composer) e fontes de dados. Sem GStreamer/egui. | `mixer-producao` |
 | `crates/sintonia-engine` | Fachada thread-safe usada pela UI; automação. | `arquiteto-sintonia-stream` |
+| `crates/sintonia-api` | API de controle remoto: comandos/estado próprios (JSON, WebSocket) + camada vMix (`src/vmix/`, só traduz). Ver `docs/API.md`. | `arquiteto-sintonia-stream` |
 | `crates/sintonia-ui` | Interface egui (tema, ícones vetoriais, painéis, diálogos). | `design-sintonia` |
 | `apps/sintonia-stream` | Executável (CLI, logs, janela). | `arquiteto-sintonia-stream` |
 

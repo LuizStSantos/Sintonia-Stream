@@ -84,12 +84,13 @@ pub struct StartInfo {
 /// Abre a janela principal e bloqueia até ela ser fechada.
 pub fn run(
     engine: Arc<Engine>,
+    api: Arc<sintonia_api::ApiServer>,
     icon: Option<egui::IconData>,
     start: StartInfo,
 ) -> eframe::Result<()> {
     eframe::run_native(
         sintonia_engine::core::PRODUCT_NAME,
         native_options(icon),
-        Box::new(move |cc| Ok(Box::new(SintoniaApp::new(cc, engine, start)))),
+        Box::new(move |cc| Ok(Box::new(SintoniaApp::new(cc, engine, api, start)))),
     )
 }

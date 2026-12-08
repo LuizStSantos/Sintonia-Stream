@@ -1,0 +1,24 @@
+[package]
+name = "sintonia-api"
+description = "API de controle remoto do Sintonia Stream: HTTP/WebSocket (JSON) e TCP/HTTP no formato do vMix"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sintonia-core.workspace = true
+sintonia-engine.workspace = true
+httparse.workspace = true
+parking_lot.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tungstenite.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+
+[lints]
+workspace = true

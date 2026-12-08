@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com
 # entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play) e
-# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área)
-# por N minutos. Reprova se o programa fechar sozinho, se aparecer um
-# relatório de travamento ("travamento-*.txt") ou "panicked" no log, ou se a
-# memória crescer demais.
+# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área) e
+# pela API de controle remoto (JSON, web e TCP do vMix, e um cliente WebSocket
+# conectado o tempo todo) por N minutos. Reprova se o programa fechar sozinho,
+# se aparecer um relatório de travamento ("travamento-*.txt") ou "panicked" no
+# log, se a memória crescer demais ou se a API parar de responder.
 #
 # Uso:   scripts/soak/interface.sh [minutos] [pasta-de-saída]
-# Exige: Xvfb, xdotool, ImageMagick (import) e gst-launch-1.0 (Linux).
+# Exige: Xvfb, xdotool, ImageMagick (import), gst-launch-1.0, curl e python3.
 # Binário: target/release/sintonia-stream (ou SINTONIA_BIN).
 # Memória: SINTONIA_SOAK_MAX_MEMORIA_MB (padrão 500) de crescimento aceito.
 #
@@ -20,6 +21,10 @@ SAIDA="${2:-soak-interface}"
 BIN="${SINTONIA_BIN:-target/release/sintonia-stream}"
 MAX_MEMORIA_MB="${SINTONIA_SOAK_MAX_MEMORIA_MB:-500}"
 TELA="${SINTONIA_SOAK_TELA:-:97}"
+# API de controle remoto ligada pelo arquivo de configurações do soak.
+API_PORTA="${SINTONIA_SOAK_API_PORTA:-18088}"
+API_TCP="${SINTONIA_SOAK_API_TCP:-18099}"
+API_SENHA="soak-da-api"
 
 # Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar;
 # "clique x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da janela 1600x900).
@@ -27,6 +32,9 @@ TELA="${SINTONIA_SOAK_TELA:-:97}"
 # de (421,254) a (1024,593), com a régua de cima em y=244. Engrenagem do título
 # (entrada 4) em (963,722): na janela grande, aba Áudio em (337,290), Fechar em
 # (1285,765).
+# API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
+# (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
+# Reprova se a API não responder (resposta de erro de comando não reprova).
 PASSOS=(
   "key 1" "key space" "espera" "key 2" "key Return" "key 3" "key space"
   "key f" "espera" "key f" "key 1" "key p" "espera" "key p" "key 2"
@@ -36,6 +44,10 @@ PASSOS=(
   "arrasta 700 244 700 400" "arrasta 700 400 700 660"
   "arrasta 860 280 1000 350" "clique 1349 873"
   "clique 963 722" "espera" "clique 337 290" "espera" "clique 1285 765"
+  'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
+  "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
+  "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
+  'api {"comando":"overlay_alterna","camada":2,"entrada":3}' "web /api"
 )
 
 [ -x "$BIN" ] || { echo "binário não encontrado: $BIN (rode cargo build --release)"; exit 2; }
@@ -93,13 +105,20 @@ nome = "Soak da interface"
 cargo = "Sintonia Stream"
 EOF
 
-cat > "$SAIDA/configuracoes.toml" <<'EOF'
+cat > "$SAIDA/configuracoes.toml" <<EOF
 [interface]
 confirm_close = false
 confirm_close_when_live = false
 
 [audio.monitor]
 enabled = false
+
+[api]
+enabled = true
+port = $API_PORTA
+password = "$API_SENHA"
+vmix_tcp = true
+tcp_port = $API_TCP
 EOF
 
 echo "== tela virtual $TELA"
@@ -107,8 +126,10 @@ Xvfb "$TELA" -screen 0 1600x900x24 -nolisten tcp > "$SAIDA/xvfb.log" 2>&1 &
 XVFB=$!
 export DISPLAY="$TELA" LIBGL_ALWAYS_SOFTWARE=1
 APP=""
+WS=""
 limpar() {
   [ -n "$APP" ] && kill "$APP" 2>/dev/null || true
+  [ -n "$WS" ] && kill "$WS" 2>/dev/null || true
   kill "$XVFB" 2>/dev/null || true
 }
 trap limpar EXIT
@@ -132,6 +153,39 @@ sleep 3
 
 memoria_mb() { echo $(( $(ps -o rss= -p "$APP" | tr -d ' ') / 1024 )); }
 
+# Cliente WebSocket conectado o soak inteiro (estado, níveis e um comando a cada 20 s).
+python3 "$(dirname "$0")/ws_ouvinte.py" "$API_PORTA" "$API_SENHA" "$SAIDA/websocket.txt" \
+  > "$SAIDA/websocket.log" 2>&1 &
+WS=$!
+
+API_PASSOS=0
+API_FALHAS=0
+API_ULTIMA_FALHA=""
+# Um passo de API; só "sem resposta" conta como falha.
+passo_api() {
+  local tipo="$1" resto="$2" codigo resposta
+  API_PASSOS=$(( API_PASSOS + 1 ))
+  case "$tipo" in
+    api)
+      codigo="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -H "X-Senha: $API_SENHA" \
+        -H 'Content-Type: application/json' --data-raw "$resto" \
+        "http://127.0.0.1:$API_PORTA/api/v1/comando" || true)" ;;
+    web)
+      codigo="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -u "soak:$API_SENHA" \
+        "http://127.0.0.1:$API_PORTA$resto" || true)" ;;
+    vmix)
+      resposta="$(exec 3<>"/dev/tcp/127.0.0.1/$API_TCP" 2>/dev/null || exit 0
+        printf '%s\r\nQUIT\r\n' "$resto" >&3
+        timeout 5 cat <&3 | sed -n 2p | tr -d '\r')"
+      case "$resposta" in "${resto%% *} OK"* | "${resto%% *} ER"*) codigo=200 ;; *) codigo=000 ;; esac ;;
+  esac
+  case "${codigo:-000}" in
+    000 | 5??) if [ "$tipo" != web ] || [ "${codigo:-000}" = 000 ]; then
+        API_FALHAS=$(( API_FALHAS + 1 )); API_ULTIMA_FALHA="$tipo $resto → ${codigo:-sem resposta}"
+      fi ;;
+  esac
+}
+
 echo "minuto,memoria_mb" > "$SAIDA/memoria.csv"
 FIM=$(( $(date +%s) + MINUTOS * 60 ))
 INICIO=$(date +%s)
@@ -151,6 +205,8 @@ while [ "$(date +%s)" -lt "$FIM" ]; do
     xdotool windowfocus "$JANELA" 2>/dev/null || true
     read -r tipo x y x2 y2 <<< "$acao"
     case "$tipo" in
+      api | web | vmix)
+        passo_api "$tipo" "${acao#* }" ;;
       clique)
         xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 click 1 2>/dev/null || true ;;
       arrasta)
@@ -179,6 +235,23 @@ while [ "$(date +%s)" -lt "$FIM" ]; do
 done
 
 MEM_FINAL="$(kill -0 "$APP" 2>/dev/null && memoria_mb || echo "")"
+# WebSocket: ainda conectado, recebendo estado e níveis, comandos respondidos.
+WS_RESUMO="$(cat "$SAIDA/websocket.txt" 2>/dev/null || echo "0 0 0 0 0")"
+read -r ws_estados ws_niveis ws_ok ws_erros ws_ultima <<< "$WS_RESUMO"
+if [ -z "$FALHA" ]; then
+  if ! kill -0 "$WS" 2>/dev/null; then
+    FALHA="o cliente WebSocket caiu: $(tail -1 "$SAIDA/websocket.log" 2>/dev/null)"
+  elif [ "$ws_estados" -lt 1 ] || [ "$ws_niveis" -lt 10 ] || [ $(( $(date +%s) - ws_ultima )) -gt 15 ]; then
+    FALHA="o WebSocket parou de receber (estados $ws_estados, níveis $ws_niveis)"
+  elif [ "$MINUTOS" -ge 1 ] && [ "$ws_ok" -lt 1 ]; then
+    FALHA="o WebSocket não respondeu aos comandos (ok $ws_ok, erro $ws_erros)"
+  fi
+fi
+kill "$WS" 2>/dev/null || true
+WS=""
+if [ -z "$FALHA" ] && [ "$API_FALHAS" -gt 2 ]; then
+  FALHA="a API não respondeu $API_FALHAS de $API_PASSOS vezes (última: $API_ULTIMA_FALHA)"
+fi
 import -window root "$SAIDA/tela-final.png" 2>/dev/null || true
 if [ -z "$FALHA" ] && [ -n "$MEM_BASE" ] && [ -n "$MEM_FINAL" ] \
   && [ $(( MEM_FINAL - MEM_BASE )) -gt "$MAX_MEMORIA_MB" ]; then
@@ -199,7 +272,8 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado e mouse (Preview, Quick Play, Cut, FTB, play, Composer)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, controle remoto)."
+  echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }
   echo

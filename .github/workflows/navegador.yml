@@ -74,7 +74,7 @@ jobs:
           workspaces: apps/sintonia-navegador
           key: navegador-${{ matrix.nome }}
       # Python para o script do pacote (e o Ninja no Windows), igual nos dois.
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Versão do CEF
@@ -100,9 +100,28 @@ jobs:
       - name: Ninja (Windows)
         if: runner.os == 'Windows'
         run: python -m pip install ninja
+      # O mesmo que o vcvars64.bat do Visual Studio faz num prompt: acha a
+      # instalação com o vswhere e passa adiante só as variáveis que ele mudou
+      # (PATH, INCLUDE, LIB...). Sem ação de terceiros (a que havia ainda roda
+      # no Node 20, que o GitHub está aposentando).
       - name: Compilador C++ (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual Studio com o compilador C++ não encontrado" }
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+          $antes = @{}
+          Get-ChildItem env: | ForEach-Object { $antes[$_.Name] = $_.Value }
+          $depois = cmd /c "`"$vcvars`" >nul && set"
+          if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat falhou" }
+          foreach ($linha in $depois) {
+            if ($linha -match '^([^=]+)=(.*)$' -and $antes[$Matches[1]] -ne $Matches[2]) {
+              "$($Matches[1])=$($Matches[2])" >> $env:GITHUB_ENV
+            }
+          }
+          Write-Host "MSVC: $vs"
 
       # pwsh (também no Linux): no Windows, o bash do Git traz um link.exe
       # próprio que esconderia o linker do MSVC.

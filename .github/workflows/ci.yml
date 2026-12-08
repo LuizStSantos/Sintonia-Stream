@@ -1,8 +1,7 @@
-# Integração contínua do Sintonia Stream.
-#
-# - qualidade: formatação e lint (clippy -D warnings);
-# - testes: build + testes de todo o workspace em Linux, Windows e macOS,
-#   cada um com o GStreamer oficial daquele sistema.
+# EXPERIMENTO (só neste ramo): corrupção de heap nos testes no Windows.
+# Roda os testes de estresse dos monitores de dispositivos e os binários que já
+# caíram (vertical, capture) muitas vezes, contando as quedas, e tenta pegar a
+# pilha da escrita ruim com o page heap do Windows + cdb.
 name: CI
 
 on:
@@ -17,48 +16,14 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Mantenha igual ao rust-toolchain.toml.
   RUST_TOOLCHAIN: "1.97.0"
-  # GStreamer oficial usado no Windows e no macOS.
   GSTREAMER_VERSION: "1.28.9"
 
 jobs:
-  qualidade:
-    name: Formatação e lint
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: GStreamer e bibliotecas do Linux
-        run: ./scripts/ci/instalar-gstreamer-linux.sh
-      - name: Formatação
-        run: |
-          cargo fmt --all --check
-          cargo fmt --manifest-path apps/sintonia-navegador/Cargo.toml --check
-      - name: Mapa do repositório em dia (docs/ia)
-        run: |
-          python3 -m unittest scripts/mapa/test_mapa.py
-          python3 scripts/mapa/mapa.py --verificar
-      - name: Lint
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-  testes:
-    name: Testes (${{ matrix.nome }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - nome: Linux
-            os: ubuntu-24.04
-          - nome: Windows
-            os: windows-latest
-          - nome: macOS
-            os: macos-latest
+  estresse:
+    name: Estresse (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 120
     env:
       GST_CACHE_DIR: ${{ github.workspace }}/../gst-cache
     steps:
@@ -68,35 +33,57 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.nome }}
-
+          key: Windows
       - name: Cache do instalador do GStreamer
-        if: runner.os != 'Linux'
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/../gst-cache
           key: gstreamer-${{ runner.os }}-${{ env.GSTREAMER_VERSION }}
-
-      - name: GStreamer (Linux)
-        if: runner.os == 'Linux'
-        run: ./scripts/ci/instalar-gstreamer-linux.sh
-      - name: GStreamer (macOS)
-        if: runner.os == 'macOS'
-        run: ./scripts/ci/instalar-gstreamer-macos.sh "$GSTREAMER_VERSION"
       - name: GStreamer (Windows)
-        if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/ci/instalar-gstreamer-windows.ps1 -Versao $env:GSTREAMER_VERSION
+      - name: Build dos testes
+        run: cargo test --locked -p sintonia-media -p sintonia-engine --no-run
 
-      - name: Build
-        run: cargo build --workspace --all-targets --locked
-      # --no-fail-fast: uma falha não esconde as dos outros binários de teste.
-      - name: Testes
-        run: cargo test --workspace --locked --no-fail-fast
-      # Teste morto por sinal (SIGABRT/SIGSEGV) no Mac: o relatório do sistema
-      # diz em que biblioteca foi.
-      - name: Relatórios de travamento (macOS)
-        if: failure() && runner.os == 'macOS'
+      - name: Rodadas
+        shell: bash
         run: |
-          env | grep -iE '^(MTL|METAL)' || true
-          python3 scripts/ci/travamentos-macos.py
+          rodar() {
+            local nome="$1" n="$2"; shift 2
+            local ok=0 heap=0 outro=0
+            for i in $(seq 1 "$n"); do
+              set +e; "$@" > saida.txt 2>&1; c=$?; set -e
+              if [ $c -eq 0 ]; then ok=$((ok+1))
+              elif grep -q "0xc0000374" saida.txt; then heap=$((heap+1)); echo "--- $nome rodada $i: heap"; tail -8 saida.txt
+              else outro=$((outro+1)); echo "--- $nome rodada $i: outra falha"; tail -30 saida.txt; fi
+            done
+            echo "$nome: $n rodadas, $ok ok, $heap corrupção de heap, $outro outras falhas" | tee -a resumo.txt
+          }
+          rodar "media/devices (monitores em paralelo)" 15 cargo test --locked -p sintonia-media --test devices
+          rodar "engine/devices (engines em paralelo)" 15 cargo test --locked -p sintonia-engine --test devices
+          rodar "engine/vertical" 12 cargo test --locked -p sintonia-engine --test vertical
+          rodar "engine/capture" 12 cargo test --locked -p sintonia-engine --test capture
+          cat resumo.txt >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Pilha (page heap + cdb)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          DBG="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64"
+          ls "$DBG" | head -5 || { echo "sem Debugging Tools"; exit 0; }
+          export _NT_SYMBOL_PATH='srv*C:\simbolos*https://msdl.microsoft.com/download/symbols'
+          for pacote in sintonia-media sintonia-engine; do
+            EXE="$(cargo test --locked -p $pacote --test devices --no-run 2>&1 | grep -o 'target[\\/]debug[\\/]deps[\\/]devices-[0-9a-f]*\.exe' | tail -1)"
+            echo "== $pacote: $EXE"
+            [ -n "$EXE" ] || continue
+            "$DBG/gflags.exe" /p /enable "$(basename "$EXE")" /full
+            for i in 1 2 3 4 5 6; do
+              "$DBG/cdb.exe" -g -G -c ".lastevent; kn 80; !analyze -v; q" "$EXE" > cdb.txt 2>&1 || true
+              if grep -qiE "Access violation|VERIFIER STOP|heap corruption|c0000374|Break instruction" cdb.txt; then
+                echo "### pegou na rodada $i"; grep -v "^ModLoad" cdb.txt | tail -150; break
+              fi
+              echo "rodada $i sem queda"; tail -3 cdb.txt
+            done
+            "$DBG/gflags.exe" /p /disable "$(basename "$EXE")"
+          done

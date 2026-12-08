@@ -11476,10 +11476,10 @@
    ]
   },
   "crates/sintonia-engine/tests/images.rs": {
-   "bytes": 2875,
+   "bytes": 3032,
    "linguagem": "Rust",
    "resumo": "Fotos de qualquer tamanho e proporção viram entrada e overlay (exige GStreamer).",
-   "sha256": "f1febdf3ef55345ca499870376e28aabc0b46cc45e667c8b7f092d29b0ad6719",
+   "sha256": "b47fab43ea320f702f5ff9e3a9367b1e186bff2ddac65b6d412aaef0ae8657c5",
    "simbolos": [
     {
      "linha": 11,

@@ -110,7 +110,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Composer: exportar e importar modelos", pacote_de_modelos),
     ("Configurações: áreas seguras e categorias", configuracoes),
     (
-        "Navegador: página, clique, navegar, voltar e fechar o auxiliar",
+        "Navegador: página, clique, navegar, voltar e fechar o auxiliar (sem processo sobrando)",
         navegador,
     ),
     (
@@ -1434,11 +1434,33 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
             titulo("pronto")
         })
     })();
+    let abertos = processos_do_navegador();
+    if let Some(mb) = memoria_mb(&abertos) {
+        println!(
+            "  navegador aberto: {} processo(s) do Chromium, {mb:.0} MB",
+            abertos.len()
+        );
+    }
     e.remove_input(id)?;
     result?;
     if e.browser_state(id).is_some() {
         bail!("a entrada Navegador continuou aberta depois de removida");
     }
+    // Fechar a entrada encerra o auxiliar e todos os processos do Chromium:
+    // nada fica segurando memória depois.
+    wait(
+        Duration::from_secs(10),
+        "os processos do navegador fecharem",
+        || processos_do_navegador().is_empty(),
+    )
+    .with_context(|| {
+        let sobra = processos_do_navegador();
+        format!(
+            "{} processo(s) do navegador continuaram rodando ({:.0} MB)",
+            sobra.len(),
+            memoria_mb(&sobra).unwrap_or(0.0)
+        )
+    })?;
     let after = e.inputs().len();
     if after != before {
         bail!("eram {before} entradas e ficaram {after}");
@@ -1703,7 +1725,8 @@ impl Stat {
     }
 }
 
-/// Amostra por rodada: quadros do mixer, memória e threads (estas no Linux).
+/// Amostra por rodada: quadros do mixer, memória (Linux, Windows, macOS) e
+/// threads (só no Linux).
 #[derive(Default)]
 struct Health {
     samples: Vec<Sample>,
@@ -2103,10 +2126,12 @@ fn clear_dir(dir: &Path) {
     }
 }
 
-/// Memória (MB) e threads do processo — só no Linux (`/proc/self/status`).
+/// Memória (MB) e threads do processo. Linux: `/proc/self/status`; Windows e
+/// macOS: só a memória, pelo `tasklist`/`ps` (o mesmo número do Gerenciador
+/// de Tarefas / Monitor de Atividade).
 fn proc_status() -> (Option<f64>, Option<u64>) {
     let Ok(text) = std::fs::read_to_string("/proc/self/status") else {
-        return (None, None);
+        return (memoria_mb(&[std::process::id()]), None);
     };
     let field = |name: &str| {
         text.lines()
@@ -2118,4 +2143,80 @@ fn proc_status() -> (Option<f64>, Option<u64>) {
         field("VmRSS:").map(|kb| kb as f64 / 1024.0),
         field("Threads:"),
     )
+}
+
+/// Só os dígitos de um texto ("1.234.567 K" → 1234567).
+fn digitos(t: &str) -> Option<u64> {
+    let d: String = t.chars().filter(char::is_ascii_digit).collect();
+    d.parse().ok()
+}
+
+/// Memória somada (MB) dos processos `pids`, por linha de comando.
+fn memoria_mb(pids: &[u32]) -> Option<f64> {
+    let mut total_kb = 0u64;
+    for pid in pids {
+        let kb = if cfg!(windows) {
+            // "nome.exe","1234","Console","1","123.456 K"
+            let out = std::process::Command::new("tasklist")
+                .args(["/FI", &format!("PID eq {pid}"), "/FO", "CSV", "/NH"])
+                .output()
+                .ok()?;
+            let text = String::from_utf8_lossy(&out.stdout).into_owned();
+            text.lines()
+                .find(|l| l.starts_with('"'))
+                .and_then(|l| l.rsplit("\",\"").next())
+                .and_then(digitos)?
+        } else {
+            let out = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &pid.to_string()])
+                .output()
+                .ok()?;
+            digitos(String::from_utf8_lossy(&out.stdout).trim())?
+        };
+        total_kb += kb;
+    }
+    Some(total_kb as f64 / 1024.0)
+}
+
+/// Processos do auxiliar do navegador (e os do Chromium que ele abre) que
+/// estão rodando agora.
+fn processos_do_navegador() -> Vec<u32> {
+    let Some(aux) = std::env::var_os(sintonia_media::browser::VAR_AUXILIAR) else {
+        return Vec::new();
+    };
+    let aux = std::path::PathBuf::from(aux);
+    let proprio = std::process::id();
+    let pids: Vec<u32> = if cfg!(windows) {
+        let nome = aux
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        std::process::Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {nome}"), "/FO", "CSV", "/NH"])
+            .output()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .filter(|l| l.starts_with('"'))
+                    .filter_map(|l| l.split("\",\"").nth(1).and_then(digitos))
+                    .filter_map(|p| u32::try_from(p).ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        // O Chromium abre os filhos com o mesmo executável (no macOS, os
+        // "Helper" ficam dentro da mesma pasta): o caminho aparece no comando.
+        let pasta = aux.parent().unwrap_or(&aux).to_string_lossy().into_owned();
+        std::process::Command::new("pgrep")
+            .args(["-f", &pasta])
+            .output()
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .filter_map(|l| l.trim().parse::<u32>().ok())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    pids.into_iter().filter(|p| *p != proprio).collect()
 }

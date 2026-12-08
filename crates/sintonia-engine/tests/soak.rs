@@ -37,7 +37,9 @@ use sintonia_core::automation::{
 };
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
-use sintonia_core::overlay::{Animation, LayerKind, OverlayLayer, OverlayModel, VideoFit};
+use sintonia_core::overlay::{
+    Animation, LayerKind, OverlayLayer, OverlayModel, ScrollDirection, Shape, VideoFit,
+};
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
@@ -84,6 +86,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     (
         "Composer: camada Entrada (câmera e logo lado a lado, no ar, com som das camadas ou de outra entrada)",
         composer_camada_entrada,
+    ),
+    (
+        "Composer: fonte do computador, formas (estrela, círculo vazado) e texto correndo",
+        composer_fontes_formas_letreiro,
     ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
     ("Categorias, nome, ordem e minimizar", organizacao),
@@ -650,6 +656,161 @@ fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
     e.save_overlay_settings(overlays)?;
     result?;
     Ok(None)
+}
+
+/// Fontes do computador, formas e texto correndo: o desenho com uma fonte
+/// instalada sai diferente do com a embutida; um título com uma estrela
+/// vermelha, um círculo só com contorno azul e uma faixa de texto correndo
+/// mostra as formas no lugar e o texto anda sozinho. O modelo é apagado no fim.
+fn composer_fontes_formas_letreiro(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    wait(
+        Duration::from_secs(60),
+        "a lista das fontes do computador",
+        || e.system_fonts().is_some(),
+    )?;
+    let installed = e.system_fonts().unwrap_or_default();
+    const LATINAS: [&str; 6] = [
+        "Arial",
+        "Segoe UI",
+        "Helvetica",
+        "DejaVu Sans",
+        "Liberation Sans",
+        "Noto Sans",
+    ];
+    let font = LATINAS
+        .iter()
+        .find(|f| installed.iter().any(|n| n == *f))
+        .map(|f| (*f).to_owned())
+        .or_else(|| installed.first().cloned());
+    let no_anim = |layer: OverlayLayer| OverlayLayer {
+        anim_in: Animation::None,
+        anim_out: Animation::None,
+        ..layer
+    };
+    let band = |font_name: &str, scroll: ScrollDirection| {
+        no_anim(OverlayLayer {
+            x: 0.0,
+            y: 80.0,
+            width: 100.0,
+            height: 14.0,
+            text: "Sintonia Stream · texto correndo · ".into(),
+            font_name: font_name.to_owned(),
+            font_size: 8.0,
+            fill: Some([0x14, 0x16, 0x1A, 0xFF]),
+            scroll,
+            scroll_speed: 400.0,
+            ..OverlayLayer::new(3, LayerKind::Text)
+        })
+    };
+
+    // 1. A fonte instalada é usada de verdade (o desenho muda).
+    if let Some(font) = &font {
+        let draw = |font_name: &str| -> anyhow::Result<Arc<sintonia_core::VideoFrame>> {
+            let before = e.composer_frame().map_or(0, |(seq, _)| seq);
+            e.composer_render(
+                OverlayModel {
+                    layers: vec![band(font_name, ScrollDirection::Static)],
+                    ..OverlayModel::default()
+                },
+                HashMap::new(),
+            );
+            wait(Duration::from_secs(10), "o Composer desenhar", || {
+                e.composer_frame().is_some_and(|(seq, _)| seq > before)
+            })?;
+            e.composer_frame()
+                .map(|(_, f)| f)
+                .context("o Composer não desenhou")
+        };
+        let system = draw(font)?;
+        let builtin = draw("")?;
+        let differ = system
+            .data()
+            .chunks_exact(4)
+            .zip(builtin.data().chunks_exact(4))
+            .filter(|(a, b)| a != b)
+            .count();
+        if differ < 50 {
+            bail!("o texto com a fonte \"{font}\" saiu igual ao da fonte embutida");
+        }
+    }
+
+    // 2. Formas e texto correndo num título.
+    let star = no_anim(OverlayLayer {
+        x: 5.0,
+        y: 5.0,
+        width: 20.0,
+        height: 35.0,
+        shape: Shape::Star,
+        fill: Some([0xE4, 0x37, 0x2B, 0xFF]),
+        ..OverlayLayer::new(1, LayerKind::Box)
+    });
+    let ring = no_anim(OverlayLayer {
+        x: 60.0,
+        y: 5.0,
+        width: 20.0,
+        height: 35.0,
+        shape: Shape::Ellipse,
+        fill: None,
+        border: 3.0,
+        color: [0x10, 0x60, 0xFF, 0xFF],
+        ..OverlayLayer::new(2, LayerKind::Box)
+    });
+    let mut overlays = e.overlay_settings();
+    let model_id = overlays.next_model_id();
+    overlays.models.push(OverlayModel {
+        id: model_id,
+        name: format!("Formas e letreiro {}", s.round),
+        layers: vec![
+            star,
+            ring,
+            band(font.as_deref().unwrap_or(""), ScrollDirection::RightToLeft),
+        ],
+        ..OverlayModel::default()
+    });
+    e.save_overlay_settings(overlays)?;
+    let title = e.add_title_input(model_id)?;
+    let result = (|| {
+        let frame = || e.input_frame(title).map(|(_, f)| f);
+        let at = |f: &sintonia_core::VideoFrame, x: f32, y: f32| {
+            f.pixel(
+                (x / 100.0 * f.width() as f32) as u32,
+                (y / 100.0 * f.height() as f32) as u32,
+            )
+        };
+        wait(
+            Duration::from_secs(10),
+            "a estrela vermelha e o círculo vazado aparecerem",
+            || {
+                frame().is_some_and(|f| {
+                    let red = at(&f, 15.0, 22.5)
+                        .is_some_and(|[r, g, b, a]| r > 180 && g < 90 && b < 90 && a > 200);
+                    let hollow = at(&f, 70.0, 22.5).is_some_and(|p| p[3] == 0);
+                    let blue_edge = (0..30).any(|i| {
+                        at(&f, 70.0, 5.0 + i as f32 * 0.1)
+                            .is_some_and(|[r, _, b, a]| b > 180 && r < 90 && a > 200)
+                    });
+                    red && hollow && blue_edge
+                })
+            },
+        )?;
+        // Texto correndo: a faixa muda sozinha de um quadro para outro.
+        let row = |f: &sintonia_core::VideoFrame| -> Vec<[u8; 4]> {
+            (0..100).filter_map(|x| at(f, x as f32, 87.0)).collect()
+        };
+        let first = frame().map(|f| row(&f)).context("título sem quadro")?;
+        wait(Duration::from_secs(5), "o texto correr", || {
+            frame().is_some_and(|f| row(&f) != first)
+        })
+    })();
+    e.remove_input(title)?;
+    let mut overlays = e.overlay_settings();
+    overlays.models.retain(|m| m.id != model_id);
+    e.save_overlay_settings(overlays)?;
+    result?;
+    Ok(font
+        .is_none()
+        .then(|| "nenhuma fonte instalada: só formas e texto correndo".to_owned()))
 }
 
 fn midia(s: &mut Soak) -> anyhow::Result<Option<String>> {

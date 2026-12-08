@@ -222,6 +222,8 @@ pub(crate) struct Overlays {
 impl Overlays {
     pub(crate) fn new(format: VideoFormat) -> Self {
         let feeds = InputFeeds::new();
+        // A lista das fontes do computador fica pronta antes de abrir o Composer.
+        sintonia_overlay::scan_system_fonts();
         Self {
             data: DataHub::start(),
             composer: StillRenderer::start(format.width, format.height, Arc::clone(&feeds))

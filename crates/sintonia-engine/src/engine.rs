@@ -1244,6 +1244,12 @@ impl Engine {
             .and_then(|s| s.latest_with_seq())
     }
 
+    /// Famílias de fonte instaladas no computador, em ordem alfabética, para os
+    /// títulos. `None` enquanto a busca (em segundo plano) não terminou; não espera.
+    pub fn system_fonts(&self) -> Option<&'static [String]> {
+        sintonia_overlay::system_font_families()
+    }
+
     /// Muda quando os registros ou o estado de alguma fonte de dados mudam.
     pub fn data_version(&self) -> u64 {
         self.inner.overlays.data.version()

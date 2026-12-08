@@ -21,12 +21,12 @@ use sintonia_core::overlay::{
     TextAlign, VideoFit, fill_fields,
 };
 use tiny_skia::{
-    BlendMode, FillRule, FilterQuality, IntRect, IntSize, Mask, Paint, Path as SkPath, PathBuilder,
-    Pixmap, PixmapPaint, Rect, Transform,
+    BlendMode, FillRule, FilterQuality, IntRect, IntSize, LineJoin, Mask, Paint, Path as SkPath,
+    PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
 };
 
 use crate::feeds::InputFeeds;
-use crate::fonts::Fonts;
+use crate::fonts::{Fonts, text_font};
 
 /// Momento da animação de um grafismo.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -261,20 +261,16 @@ impl Renderer {
         let px = layer.font_size / 100.0 * geo.frame_h;
         let radius = layer.radius / 100.0 * geo.frame_h;
         match layer.kind {
-            LayerKind::Box => fill_shape(&mut pix, layer.shape, radius, layer.fill),
+            LayerKind::Box => {
+                let outline =
+                    (layer.border > 0.0).then(|| (layer.border / 100.0 * geo.frame_h, layer.color));
+                draw_shape(&mut pix, layer.shape, radius, layer.fill, outline);
+            }
             LayerKind::Text | LayerKind::Clock => {
                 fill_shape(&mut pix, layer.shape, radius, layer.fill);
-                if let Some(fonts) = Fonts::get() {
+                if let Some(font) = text_font(layer.font, &layer.font_name, layer.bold) {
                     let pad = if layer.fill.is_some() { px * 0.45 } else { 0.0 };
-                    draw_text(
-                        &mut pix,
-                        fonts.font(layer.font, layer.bold),
-                        px,
-                        &text,
-                        layer.color,
-                        layer.align,
-                        pad,
-                    );
+                    draw_text(&mut pix, &font, px, &text, layer.color, layer.align, pad);
                 }
             }
             LayerKind::Image => {
@@ -299,20 +295,19 @@ impl Renderer {
         geo: &Geometry,
         elapsed: Duration,
     ) -> Option<Arc<Pixmap>> {
-        let fonts = Fonts::get()?;
-        let font = fonts.font(layer.font, layer.bold);
         let px = layer.font_size / 100.0 * geo.frame_h;
         let key = content_key(layer, text, None, geo, "faixa");
         let strip = match self.layers.get(&key) {
             Some(s) => Arc::clone(s),
             None => {
-                let text_w = line_width(font, px, text).ceil();
+                let font = text_font(layer.font, &layer.font_name, layer.bold)?;
+                let text_w = line_width(&font, px, text).ceil();
                 let gap = layer.scroll_gap.max(0.0).round();
                 let strip_w = (text_w + gap).max(1.0) as u32;
                 let mut strip = Pixmap::new(strip_w, geo.h)?;
                 draw_text(
                     &mut strip,
-                    font,
+                    &font,
                     px,
                     text,
                     layer.color,
@@ -658,6 +653,7 @@ fn content_key(
     text.hash(&mut h);
     image.hash(&mut h);
     layer.font.hash(&mut h);
+    layer.font_name.hash(&mut h);
     layer.font_size.to_bits().hash(&mut h);
     layer.bold.hash(&mut h);
     layer.color.hash(&mut h);
@@ -665,6 +661,7 @@ fn content_key(
     layer.fill.hash(&mut h);
     layer.shape.hash(&mut h);
     layer.radius.to_bits().hash(&mut h);
+    layer.border.to_bits().hash(&mut h);
     layer.scroll_gap.to_bits().hash(&mut h);
     (geo.w, geo.h, geo.frame_h.to_bits()).hash(&mut h);
     h.finish()
@@ -768,34 +765,142 @@ fn composite(
     frame.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
 }
 
-/// Preenche o retângulo todo com a forma (retângulo, arredondado ou elipse).
+/// Preenche o retângulo todo com a forma.
 fn fill_shape(pix: &mut Pixmap, shape: Shape, radius: f32, fill: Option<Rgba>) {
-    let Some([r, g, b, a]) = fill else { return };
-    if a == 0 {
-        return;
-    }
+    draw_shape(pix, shape, radius, fill, None);
+}
+
+/// A forma ocupando o retângulo todo: preenchida (`fill`) e/ou com contorno
+/// (espessura em pixels, cor). O contorno fica inteiro por dentro do retângulo.
+fn draw_shape(
+    pix: &mut Pixmap,
+    shape: Shape,
+    radius: f32,
+    fill: Option<Rgba>,
+    outline: Option<(f32, Rgba)>,
+) {
     let (w, h) = (pix.width() as f32, pix.height() as f32);
-    let Some(path) = shape_path(shape, radius, w, h) else {
+    let outline = outline
+        .map(|(width, color)| (width.min(w.min(h) / 2.0), color))
+        .filter(|&(width, [.., a])| width > 0.0 && a > 0);
+    // Com contorno, o caminho anda meia espessura para dentro.
+    let inset = outline.map_or(0.0, |(width, _)| width / 2.0);
+    let Some(path) = shape_path(
+        shape,
+        (radius - inset).max(0.0),
+        (w - 2.0 * inset).max(1.0),
+        (h - 2.0 * inset).max(1.0),
+    ) else {
         return;
     };
-    let mut paint = Paint::default();
-    paint.set_color_rgba8(r, g, b, a);
-    paint.anti_alias = true;
-    pix.fill_path(
-        &path,
-        &paint,
-        FillRule::Winding,
-        Transform::identity(),
-        None,
-    );
+    let at = Transform::from_translate(inset, inset);
+    if let Some([r, g, b, a]) = fill.filter(|c| c[3] > 0) {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(r, g, b, a);
+        paint.anti_alias = true;
+        pix.fill_path(&path, &paint, FillRule::Winding, at, None);
+    }
+    if let Some((width, [r, g, b, a])) = outline {
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(r, g, b, a);
+        paint.anti_alias = true;
+        let stroke = Stroke {
+            width,
+            // Pontas finas (estrela, triângulo) em quina viva passariam do retângulo.
+            line_join: if shape.has_corner_radius() {
+                LineJoin::Miter
+            } else {
+                LineJoin::Round
+            },
+            ..Stroke::default()
+        };
+        pix.stroke_path(&path, &paint, &stroke, at, None);
+    }
+}
+
+/// Polígono com pontos em frações do retângulo (0–1), esticado para `w`×`h`.
+fn polygon(points: &[(f32, f32)], w: f32, h: f32) -> Option<SkPath> {
+    let (first, rest) = points.split_first()?;
+    let mut pb = PathBuilder::new();
+    pb.move_to(first.0 * w, first.1 * h);
+    for (x, y) in rest {
+        pb.line_to(x * w, y * h);
+    }
+    pb.close();
+    pb.finish()
+}
+
+/// Polígono regular (ou estrela, com `inner` > 0) começando no ângulo `start`
+/// (graus; −90 = ponta para cima), esticado para encher o retângulo.
+fn regular(sides: usize, start: f32, inner: f32, w: f32, h: f32) -> Option<SkPath> {
+    let count = if inner > 0.0 { sides * 2 } else { sides };
+    let step = std::f32::consts::TAU / count as f32;
+    let raw: Vec<(f32, f32)> = (0..count)
+        .map(|i| {
+            let r = if inner > 0.0 && i % 2 == 1 {
+                inner
+            } else {
+                1.0
+            };
+            let a = start.to_radians() + step * i as f32;
+            (r * a.cos(), r * a.sin())
+        })
+        .collect();
+    let (min_x, max_x) = raw.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+        (lo.min(p.0), hi.max(p.0))
+    });
+    let (min_y, max_y) = raw.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+        (lo.min(p.1), hi.max(p.1))
+    });
+    let (sx, sy) = ((max_x - min_x).max(1e-6), (max_y - min_y).max(1e-6));
+    let points: Vec<(f32, f32)> = raw
+        .iter()
+        .map(|(x, y)| ((x - min_x) / sx, (y - min_y) / sy))
+        .collect();
+    polygon(&points, w, h)
 }
 
 fn shape_path(shape: Shape, radius: f32, w: f32, h: f32) -> Option<SkPath> {
     let rect = Rect::from_xywh(0.0, 0.0, w, h)?;
     let r = match shape {
         Shape::Ellipse => return PathBuilder::from_oval(rect),
+        Shape::Triangle => return polygon(&[(0.5, 0.0), (1.0, 1.0), (0.0, 1.0)], w, h),
+        Shape::Diamond => {
+            return polygon(&[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (0.0, 0.5)], w, h);
+        }
+        Shape::Parallelogram => {
+            // Inclinação de ~27° (meia altura), sem passar de 30% da largura.
+            let slant = (h * 0.5).min(w * 0.3) / w;
+            return polygon(
+                &[(slant, 0.0), (1.0, 0.0), (1.0 - slant, 1.0), (0.0, 1.0)],
+                w,
+                h,
+            );
+        }
+        Shape::Pentagon => return regular(5, -90.0, 0.0, w, h),
+        Shape::Hexagon => return regular(6, 0.0, 0.0, w, h),
+        // Raio interno da estrela regular de 5 pontas: 0,382 do externo.
+        Shape::Star => return regular(5, -90.0, 0.381_966, w, h),
+        Shape::Arrow => {
+            // Ponta com até metade do comprimento; haste com 40% da altura.
+            let head = ((h * 0.6).min(w * 0.5) / w).min(1.0);
+            let neck = 1.0 - head;
+            return polygon(
+                &[
+                    (0.0, 0.3),
+                    (neck, 0.3),
+                    (neck, 0.0),
+                    (1.0, 0.5),
+                    (neck, 1.0),
+                    (neck, 0.7),
+                    (0.0, 0.7),
+                ],
+                w,
+                h,
+            );
+        }
         Shape::Rounded if radius <= 0.0 => w.min(h) * 0.2,
-        _ => radius,
+        Shape::Rectangle | Shape::Rounded => radius,
     }
     .min(w / 2.0)
     .min(h / 2.0);
@@ -1193,9 +1298,50 @@ mod tests {
     }
 
     #[test]
-    fn rounded_and_ellipse_shapes() {
+    fn every_shape_fills_its_center_and_stays_inside() {
         for shape in Shape::ALL {
-            assert!(shape_path(shape, 4.0, 40.0, 20.0).is_some());
+            assert!(shape_path(shape, 4.0, 40.0, 20.0).is_some(), "{shape:?}");
+            let Some(mut pix) = Pixmap::new(60, 40) else {
+                panic!("pixmap");
+            };
+            draw_shape(&mut pix, shape, 4.0, Some([200, 20, 20, 255]), None);
+            let alpha = |x: u32, y: u32| pix.pixel(x, y).map_or(0, |p| p.alpha());
+            assert_eq!(alpha(30, 22), 255, "{shape:?}: o centro deve ser pintado");
+            let painted = pix.pixels().iter().filter(|p| p.alpha() > 0).count();
+            // Nenhuma enche o retângulo todo, menos o retângulo.
+            if shape != Shape::Rectangle {
+                assert!(painted < 60 * 40, "{shape:?}");
+            }
+            assert!(
+                painted > 60 * 40 / 4,
+                "{shape:?}: só {painted} pixels pintados"
+            );
         }
+    }
+
+    /// Forma vazada: só o contorno (na cor do texto), inteiro dentro da camada.
+    #[test]
+    fn shape_outline_without_fill() {
+        let mut model = OverlayModel::default();
+        model.layers.push(OverlayLayer {
+            x: 10.0,
+            y: 10.0,
+            width: 50.0,
+            height: 50.0,
+            shape: Shape::Ellipse,
+            fill: None,
+            border: 5.0,
+            color: [0x00, 0x00, 0xFF, 0xFF],
+            anim_in: Animation::None,
+            ..OverlayLayer::new(1, LayerKind::Box)
+        });
+        let mut r = Renderer::new(200, 100);
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        // Camada: x 20–120, y 10–60. Centro vazio; borda de cima azul.
+        assert_eq!(f.pixel(70, 35).map(|p| p[3]), Some(0), "centro vazado");
+        let [rr, g, b, a] = f.pixel(70, 12).expect("pixel");
+        assert!(b > 200 && rr < 60 && g < 60 && a > 200, "{rr} {g} {b} {a}");
+        // Nada fora da camada.
+        assert_eq!(f.pixel(70, 8).map(|p| p[3]), Some(0));
     }
 }

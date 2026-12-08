@@ -2,7 +2,7 @@
 //!
 //! Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr:
 //!
-//! - [`Renderer`]: desenha um modelo do Composer (texto, caixa, imagem, relógio,
+//! - [`Renderer`]: desenha um modelo do Composer (texto, forma, imagem, relógio,
 //!   letreiro, vídeo de outra entrada) num quadro RGBA transparente, com
 //!   animações de entrada e saída;
 //! - [`InputFeeds`]: o vídeo de cada entrada, pelo número, para as camadas
@@ -12,6 +12,8 @@
 //! - [`StillRenderer`]: desenho parado para a tela do Composer, fora da UI;
 //! - [`package`]: exportar/importar modelos (arquivo `.sintonia-modelo` com as
 //!   imagens dentro), para levar o Composer para outro computador;
+//! - [`system_font_families`]: as fontes instaladas no computador (busca em
+//!   segundo plano), que os títulos podem usar além das embutidas;
 //! - [`DataHub`]: fontes de dados (CSV/Google Sheets, RSS/Atom, JSON) com a linha
 //!   selecionada de cada uma, que preenche os campos `{nome}` dos títulos.
 //!
@@ -27,6 +29,7 @@ mod still;
 mod title;
 
 pub use feeds::InputFeeds;
+pub use fonts::{scan_system_fonts, system_font_families};
 pub use hub::DataHub;
 pub use render::{Phase, Renderer, clock_text, has_motion, in_duration, out_duration};
 pub use still::StillRenderer;

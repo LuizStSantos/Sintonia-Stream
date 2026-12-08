@@ -55,6 +55,8 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Overlays (grafismos do Composer e fontes de dados)
 ab_glyph = "0.2"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+# Fontes instaladas no computador (Windows, macOS e Linux/fontconfig).
+fontdb = "0.24"
 csv = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 quick-xml = "0.42"

@@ -1,5 +1,5 @@
-//! Composer: cria e edita modelos de overlay (camadas de texto, caixa, imagem e
-//! relógio), com a tela desenhada pelo mesmo renderizador que vai ao ar.
+//! Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem,
+//! relógio e entrada), com a tela desenhada pelo mesmo renderizador que vai ao ar.
 
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -91,6 +91,8 @@ pub(crate) struct ComposerState {
     hide_rulers: bool,
     /// Ímã desligado (as camadas não grudam).
     no_snap: bool,
+    /// Busca na lista de fontes do computador.
+    font_search: String,
 }
 
 impl ComposerState {
@@ -1102,6 +1104,12 @@ impl SintoniaApp {
         let layer_id = self.overlay.composer.layer;
         let mut pick_image = false;
         let choices = self.layer_input_choices();
+        let mut fonts = FontChoice {
+            installed: self.engine.system_fonts(),
+            search: std::mem::take(&mut self.overlay.composer.font_search),
+        };
+        let format = self.engine.format();
+        let aspect = format.width as f32 / format.height.max(1) as f32;
         ScrollArea::vertical()
             .id_salt("composer-inspetor")
             .auto_shrink([false, false])
@@ -1119,10 +1127,11 @@ impl SintoniaApp {
                 match tab {
                     Tab::Position => position_tab(ui, layer),
                     Tab::Content => pick_image = content_tab(ui, layer, &choices),
-                    Tab::Style => style_tab(ui, layer),
+                    Tab::Style => style_tab(ui, layer, &mut fonts, aspect),
                     Tab::Animation => animation_tab(ui, layer),
                 }
             });
+        self.overlay.composer.font_search = fonts.search;
         if pick_image {
             let ctx = self.egui_ctx.clone();
             self.overlay.pick = ComposerPick::Image;
@@ -1242,38 +1251,13 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
                     .hint_text("ex.: {nome}"),
             );
             ui.label(
-                RichText::new("{campo} é preenchido antes de ir ao ar ou pela fonte de dados.")
-                    .size(11.5)
-                    .color(color::text_dim()),
+                RichText::new(
+                    "{campo} é preenchido antes de ir ao ar ou pela fonte de dados. \
+                     Para o texto correr (letreiro), veja a aba Animação.",
+                )
+                .size(11.5)
+                .color(color::text_dim()),
             );
-            ui.add_space(8.0);
-            grid(ui, "composer-letreiro", |ui| {
-                field_label(ui, "Letreiro");
-                ComboBox::from_id_salt("composer-rolagem")
-                    .selected_text(layer.scroll.label())
-                    .show_ui(ui, |ui| {
-                        for d in ScrollDirection::ALL {
-                            ui.selectable_value(&mut layer.scroll, d, d.label());
-                        }
-                    });
-                ui.end_row();
-                if layer.scroll != ScrollDirection::Static {
-                    field_label(ui, "Velocidade");
-                    ui.add(
-                        DragValue::new(&mut layer.scroll_speed)
-                            .range(10.0..=1000.0)
-                            .suffix(" px/s"),
-                    );
-                    ui.end_row();
-                    field_label(ui, "Espaço");
-                    ui.add(
-                        DragValue::new(&mut layer.scroll_gap)
-                            .range(0.0..=1000.0)
-                            .suffix(" px"),
-                    );
-                    ui.end_row();
-                }
-            });
         }
         LayerKind::Image => {
             field_label(ui, "Arquivo (PNG ou JPG)");
@@ -1326,8 +1310,11 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
         }
         LayerKind::Box => {
             ui.label(
-                RichText::new("Caixa colorida: a cor, a forma e os cantos ficam na aba Estilo.")
-                    .color(color::text_dim()),
+                RichText::new(
+                    "Forma (retângulo, círculo, triângulo, estrela…): o tipo, a cor e o \
+                     contorno ficam na aba Estilo.",
+                )
+                .color(color::text_dim()),
             );
         }
     }
@@ -1349,23 +1336,39 @@ fn color_row(ui: &mut Ui, label: &str, c: &mut [u8; 4]) {
     ui.end_row();
 }
 
-fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
-    if layer.kind == LayerKind::Input {
-        input_style(ui, layer);
-        return;
+/// Fontes que o inspetor oferece: as embutidas e as do computador.
+struct FontChoice {
+    /// `None` enquanto a busca das fontes do computador não terminou.
+    installed: Option<&'static [String]>,
+    search: String,
+}
+
+fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice, aspect: f32) {
+    match layer.kind {
+        LayerKind::Input => return input_style(ui, layer),
+        LayerKind::Box => return shape_style(ui, layer, aspect),
+        _ => {}
     }
     grid(ui, "composer-estilo", |ui| {
         if matches!(layer.kind, LayerKind::Text | LayerKind::Clock) {
             field_label(ui, "Fonte");
-            ComboBox::from_id_salt("composer-fonte")
-                .width(170.0)
-                .selected_text(layer.font.label())
-                .show_ui(ui, |ui| {
-                    for f in FontFamily::ALL {
-                        ui.selectable_value(&mut layer.font, f, f.label());
-                    }
-                });
+            font_combo(ui, layer, fonts);
             ui.end_row();
+            if let Some(installed) = fonts.installed
+                && !layer.font_name.is_empty()
+                && !installed.contains(&layer.font_name)
+            {
+                field_label(ui, "");
+                ui.label(
+                    RichText::new(format!(
+                        "Não instalada neste computador: sai com {}.",
+                        layer.font.label()
+                    ))
+                    .size(11.5)
+                    .color(color::warning()),
+                );
+                ui.end_row();
+            }
             field_label(ui, "Tamanho");
             ui.add(
                 DragValue::new(&mut layer.font_size)
@@ -1389,14 +1392,9 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
                 });
             ui.end_row();
         }
-        let label = if layer.kind == LayerKind::Box {
-            "Preenchida"
-        } else {
-            "Com fundo"
-        };
         field_label(ui, "Fundo");
         let mut has_fill = layer.fill.is_some();
-        if checkbox(ui, &mut has_fill, label).changed() {
+        if checkbox(ui, &mut has_fill, "Com fundo").changed() {
             layer.fill = has_fill.then_some([0x14, 0x16, 0x1A, 0xE6]);
         }
         ui.end_row();
@@ -1404,6 +1402,7 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
             color_row(ui, "Cor do fundo", fill);
             field_label(ui, "Forma");
             ComboBox::from_id_salt("composer-forma")
+                .height(400.0)
                 .selected_text(layer.shape.label())
                 .show_ui(ui, |ui| {
                     for s in Shape::ALL {
@@ -1411,7 +1410,7 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
                     }
                 });
             ui.end_row();
-            if layer.shape != Shape::Ellipse {
+            if layer.shape.has_corner_radius() {
                 field_label(ui, "Cantos");
                 ui.add(
                     DragValue::new(&mut layer.radius)
@@ -1426,11 +1425,159 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
     });
 }
 
+/// Lista de fontes: as do Sintonia e, com busca, as instaladas no computador.
+fn font_combo(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice) {
+    let current = if layer.font_name.is_empty() {
+        layer.font.label().to_owned()
+    } else {
+        layer.font_name.clone()
+    };
+    ComboBox::from_id_salt("composer-fonte")
+        .width(220.0)
+        .height(420.0)
+        .selected_text(current)
+        // A busca é um campo dentro da lista: clicar nele não pode fechar.
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show_ui(ui, |ui| {
+            ui.label(
+                RichText::new("Do Sintonia")
+                    .size(11.0)
+                    .color(color::text_dim()),
+            );
+            for f in FontFamily::ALL {
+                let on = layer.font_name.is_empty() && layer.font == f;
+                if ui.selectable_label(on, f.label()).clicked() {
+                    layer.font = f;
+                    layer.font_name.clear();
+                    ui.close();
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new("Do computador")
+                    .size(11.0)
+                    .color(color::text_dim()),
+            );
+            let Some(installed) = fonts.installed else {
+                ui.label(RichText::new("Procurando as fontes…").color(color::text_dim()));
+                return;
+            };
+            ui.add(
+                egui::TextEdit::singleline(&mut fonts.search)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Buscar fonte…"),
+            );
+            let query = fonts.search.trim().to_lowercase();
+            let found: Vec<&String> = installed
+                .iter()
+                .filter(|name| query.is_empty() || name.to_lowercase().contains(&query))
+                .collect();
+            if found.is_empty() {
+                ui.label(
+                    RichText::new(if installed.is_empty() {
+                        "Nenhuma fonte encontrada no computador."
+                    } else {
+                        "Nenhuma fonte com esse nome."
+                    })
+                    .color(color::text_dim()),
+                );
+                return;
+            }
+            let row_h = ui.text_style_height(&egui::TextStyle::Button) + 4.0;
+            ScrollArea::vertical()
+                .id_salt("composer-fontes-pc")
+                .max_height(300.0)
+                .auto_shrink([false, true])
+                .show_rows(ui, row_h, found.len(), |ui, rows| {
+                    for name in &found[rows] {
+                        if ui
+                            .selectable_label(layer.font_name == **name, name.as_str())
+                            .clicked()
+                        {
+                            layer.font_name = (*name).clone();
+                            ui.close();
+                        }
+                    }
+                });
+        });
+}
+
+/// Estilo da camada Forma: tipo, cantos, preenchimento, contorno e o botão
+/// que deixa a forma "perfeita" (quadrado, círculo).
+fn shape_style(ui: &mut Ui, layer: &mut OverlayLayer, aspect: f32) {
+    grid(ui, "composer-estilo-forma", |ui| {
+        field_label(ui, "Forma");
+        ComboBox::from_id_salt("composer-forma")
+            .height(400.0)
+            .width(200.0)
+            .selected_text(layer.shape.label())
+            .show_ui(ui, |ui| {
+                for s in Shape::ALL {
+                    ui.selectable_value(&mut layer.shape, s, s.label());
+                }
+            });
+        ui.end_row();
+        if layer.shape.has_corner_radius() {
+            field_label(ui, "Cantos");
+            ui.add(
+                DragValue::new(&mut layer.radius)
+                    .range(0.0..=50.0)
+                    .speed(0.05)
+                    .max_decimals(1)
+                    .suffix(" % da altura"),
+            );
+            ui.end_row();
+        }
+        field_label(ui, "Proporção");
+        if ui
+            .button("Largura = altura")
+            .on_hover_text(
+                "Deixa a camada com a mesma largura e altura na tela: o retângulo vira \
+                 quadrado e a elipse vira círculo.",
+            )
+            .clicked()
+        {
+            layer.square_up(aspect);
+        }
+        ui.end_row();
+        field_label(ui, "Preenchimento");
+        let mut has_fill = layer.fill.is_some();
+        if checkbox(ui, &mut has_fill, "Preenchida").changed() {
+            layer.fill = has_fill.then_some([0xE4, 0x37, 0x2B, 0xFF]);
+        }
+        ui.end_row();
+        if let Some(fill) = layer.fill.as_mut() {
+            color_row(ui, "Cor", fill);
+        }
+        field_label(ui, "Contorno");
+        ui.add(
+            DragValue::new(&mut layer.border)
+                .range(0.0..=10.0)
+                .speed(0.02)
+                .max_decimals(2)
+                .suffix(" % da altura"),
+        );
+        ui.end_row();
+        if layer.border > 0.0 {
+            color_row(ui, "Cor do contorno", &mut layer.color);
+        }
+    });
+    if layer.fill.is_none() && layer.border <= 0.0 {
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new("Sem preenchimento e sem contorno a forma não aparece.")
+                .size(11.5)
+                .color(color::warning()),
+        );
+    }
+}
+
 /// Estilo da camada Entrada: forma, cantos e borda (a cor da borda é `fill`).
 fn input_style(ui: &mut Ui, layer: &mut OverlayLayer) {
     grid(ui, "composer-estilo-entrada", |ui| {
         field_label(ui, "Forma");
         ComboBox::from_id_salt("composer-forma-entrada")
+            .height(400.0)
             .selected_text(layer.shape.label())
             .show_ui(ui, |ui| {
                 for s in Shape::ALL {
@@ -1472,6 +1619,12 @@ fn input_style(ui: &mut Ui, layer: &mut OverlayLayer) {
 }
 
 fn animation_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
+    if layer.kind == LayerKind::Text {
+        running_text(ui, layer);
+        ui.add_space(4.0);
+        ui.separator();
+        ui.add_space(4.0);
+    }
     grid(ui, "composer-animacao", |ui| {
         for (label, value, id) in [
             ("Entrada", &mut layer.anim_in, "composer-anim-in"),
@@ -1510,6 +1663,48 @@ fn animation_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
         RichText::new(
             "O atraso escalona a entrada das camadas (ex.: o fundo entra e o nome vem 150 ms depois). \
              Para ver a animação, ponha o título numa camada (botões 1–4 da caixa dele).",
+        )
+        .size(11.5)
+        .color(color::text_dim()),
+    );
+}
+
+/// Texto correndo (letreiro): o texto atravessa a camada e começa de novo.
+fn running_text(ui: &mut Ui, layer: &mut OverlayLayer) {
+    grid(ui, "composer-texto-correndo", |ui| {
+        field_label(ui, "Texto correndo");
+        ComboBox::from_id_salt("composer-rolagem")
+            .width(190.0)
+            .selected_text(layer.scroll.label())
+            .show_ui(ui, |ui| {
+                for d in ScrollDirection::ALL {
+                    ui.selectable_value(&mut layer.scroll, d, d.label());
+                }
+            });
+        ui.end_row();
+        if layer.scroll != ScrollDirection::Static {
+            field_label(ui, "Velocidade");
+            ui.add(
+                DragValue::new(&mut layer.scroll_speed)
+                    .range(10.0..=1000.0)
+                    .suffix(" px/s"),
+            );
+            ui.end_row();
+            field_label(ui, "Espaço entre voltas");
+            ui.add(
+                DragValue::new(&mut layer.scroll_gap)
+                    .range(0.0..=1000.0)
+                    .suffix(" px"),
+            );
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            "O texto atravessa a camada e começa de novo, sem parar, enquanto o título \
+             estiver no ar (letreiro). Estique a camada na largura da tela e ligue o \
+             fundo (aba Estilo) para virar uma faixa.",
         )
         .size(11.5)
         .color(color::text_dim()),

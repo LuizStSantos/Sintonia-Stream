@@ -26,7 +26,8 @@ pub enum LayerKind {
     #[default]
     Text,
     Image,
-    /// Retângulo, retângulo arredondado ou elipse.
+    /// Forma geométrica (retângulo/quadrado, círculo, triângulo, estrela…),
+    /// preenchida e/ou com contorno. No arquivo continua `box` (era "Caixa").
     Box,
     Clock,
     /// Vídeo ao vivo de outra entrada (câmera, VT, NDI…), pelo número dela:
@@ -41,7 +42,7 @@ impl LayerKind {
         match self {
             Self::Text => "Texto",
             Self::Image => "Imagem",
-            Self::Box => "Caixa",
+            Self::Box => "Forma",
             Self::Clock => "Relógio",
             Self::Input => "Entrada",
         }
@@ -80,17 +81,51 @@ pub enum Shape {
     Rectangle,
     Rounded,
     Ellipse,
+    /// Apontando para cima.
+    Triangle,
+    Diamond,
+    /// Inclinado para a direita (a faixa "cortada" dos GCs).
+    Parallelogram,
+    Pentagon,
+    Hexagon,
+    /// Cinco pontas.
+    Star,
+    /// Apontando para a direita.
+    Arrow,
 }
 
 impl Shape {
-    pub const ALL: [Self; 3] = [Self::Rectangle, Self::Rounded, Self::Ellipse];
+    pub const ALL: [Self; 10] = [
+        Self::Rectangle,
+        Self::Rounded,
+        Self::Ellipse,
+        Self::Triangle,
+        Self::Diamond,
+        Self::Parallelogram,
+        Self::Pentagon,
+        Self::Hexagon,
+        Self::Star,
+        Self::Arrow,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Rectangle => "Retângulo",
+            Self::Rectangle => "Retângulo / quadrado",
             Self::Rounded => "Arredondado",
-            Self::Ellipse => "Elipse",
+            Self::Ellipse => "Elipse / círculo",
+            Self::Triangle => "Triângulo",
+            Self::Diamond => "Losango",
+            Self::Parallelogram => "Paralelogramo",
+            Self::Pentagon => "Pentágono",
+            Self::Hexagon => "Hexágono",
+            Self::Star => "Estrela",
+            Self::Arrow => "Seta",
         }
+    }
+
+    /// Os cantos podem ser arredondados (campo `radius`).
+    pub const fn has_corner_radius(self) -> bool {
+        matches!(self, Self::Rectangle | Self::Rounded)
     }
 }
 
@@ -115,7 +150,8 @@ impl TextAlign {
     }
 }
 
-/// Fonte do texto (as mesmas da interface do Sintonia, embutidas no app).
+/// Fonte embutida do texto (as mesmas da interface do Sintonia). Uma fonte
+/// instalada no computador vai em [`OverlayLayer::font_name`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FontFamily {
@@ -178,7 +214,8 @@ impl Animation {
     }
 }
 
-/// Texto rolante (letreiro).
+/// Texto correndo (letreiro): atravessa o retângulo da camada e começa de
+/// novo, sem parar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ScrollDirection {
@@ -194,7 +231,7 @@ impl ScrollDirection {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Static => "Estático",
+            Self::Static => "Parado",
             Self::RightToLeft => "Direita → esquerda",
             Self::LeftToRight => "Esquerda → direita",
         }
@@ -218,7 +255,12 @@ pub struct OverlayLayer {
     pub opacity: f32,
     /// Texto (pode ter campos `{nome}`).
     pub text: String,
+    /// Fonte embutida; vale quando `font_name` está vazio ou a fonte não está
+    /// instalada no computador que desenha.
     pub font: FontFamily,
+    /// Família de uma fonte instalada no computador (ex.: "Arial"). Vazio = a
+    /// embutida (`font`). A fonte não vai junto ao exportar o modelo.
+    pub font_name: String,
     /// Tamanho da fonte em % da altura do quadro.
     pub font_size: f32,
     pub bold: bool,
@@ -248,8 +290,8 @@ pub struct OverlayLayer {
     pub input: u32,
     /// Camada Entrada: como o vídeo ocupa o retângulo.
     pub fit: VideoFit,
-    /// Camada Entrada: espessura da borda em % da altura do quadro (0 = sem
-    /// borda); a cor é a de `fill`.
+    /// Espessura da borda em % da altura do quadro (0 = sem borda). Camada
+    /// Entrada: a cor é a de `fill`. Camada Forma: é o contorno, na cor `color`.
     pub border: f32,
 }
 
@@ -267,6 +309,7 @@ impl Default for OverlayLayer {
             opacity: 1.0,
             text: "Texto".into(),
             font: FontFamily::Sans,
+            font_name: String::new(),
             font_size: 4.0,
             bold: false,
             color: [0xF0, 0xF1, 0xF3, 0xFF],
@@ -313,9 +356,14 @@ impl OverlayLayer {
                 height: 12.0,
                 ..base
             },
+            // No meio da tela e quadrada em 16:9 (estrela e círculo sem achatar).
             LayerKind::Box => Self {
-                name: format!("Caixa {id}"),
+                name: format!("Forma {id}"),
                 text: String::new(),
+                x: 42.5,
+                y: 36.7,
+                width: 15.0,
+                height: 26.6,
                 fill: Some([0xE4, 0x37, 0x2B, 0xFF]),
                 ..base
             },
@@ -347,6 +395,22 @@ impl OverlayLayer {
                 align: TextAlign::Center,
                 ..base
             },
+        }
+    }
+
+    /// Deixa a camada com a mesma largura e altura em pixels (quadrado, círculo,
+    /// triângulo equilátero…) num quadro com proporção `aspect` (largura ÷
+    /// altura, ex.: 16/9). Mantém a largura; se a altura passar de 200%, mantém
+    /// a altura.
+    pub fn square_up(&mut self, aspect: f32) {
+        if !(aspect.is_finite() && aspect > 0.0) {
+            return;
+        }
+        let height = self.width * aspect;
+        if height <= 200.0 {
+            self.height = height;
+        } else {
+            self.width = self.height / aspect;
         }
     }
 
@@ -865,6 +929,41 @@ mod tests {
         assert_eq!(fill_fields("{nome} · {cargo}", &v), "Ana · ");
         assert_eq!(fill_fields("chave {sem fim", &v), "chave {sem fim");
         assert_eq!(fill_fields("{ nada }", &v), "{ nada }");
+    }
+
+    #[test]
+    fn square_up_keeps_pixels_equal() {
+        let mut l = OverlayLayer::new(1, LayerKind::Box);
+        l.width = 9.0;
+        l.square_up(16.0 / 9.0);
+        assert!((l.height - 16.0).abs() < 1e-4, "{}", l.height);
+        // Altura passaria de 200%: mantém a altura e ajusta a largura.
+        l.width = 150.0;
+        l.height = 90.0;
+        l.square_up(16.0 / 9.0);
+        assert!((l.width - 50.625).abs() < 1e-3, "{}", l.width);
+        l.square_up(0.0);
+        assert!((l.width - 50.625).abs() < 1e-3);
+    }
+
+    /// Modelos antigos (sem `font_name`, com "caixa") abrem iguais; os novos
+    /// guardam a fonte do computador e a forma.
+    #[test]
+    fn font_name_and_new_shapes_round_trip() {
+        let old: OverlayLayer =
+            serde_json::from_str(r#"{"kind":"box","shape":"ellipse"}"#).expect("antigo");
+        assert!(old.font_name.is_empty());
+        assert_eq!((old.kind, old.shape), (LayerKind::Box, Shape::Ellipse));
+        let layer = OverlayLayer {
+            font_name: "Arial".into(),
+            shape: Shape::Star,
+            ..OverlayLayer::new(2, LayerKind::Box)
+        };
+        let json = serde_json::to_string(&layer).expect("json");
+        assert!(json.contains(r#""shape":"star""#), "{json}");
+        let back: OverlayLayer = serde_json::from_str(&json).expect("volta");
+        assert_eq!(back, layer);
+        assert_eq!(LayerKind::Box.label(), "Forma");
     }
 
     #[test]

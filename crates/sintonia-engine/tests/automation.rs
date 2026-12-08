@@ -4,12 +4,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, Step, TakeMode, TimeTrigger, Trigger,
+    Action, AutomationRule, AutomationSettings, Step, TakeMode, TelaCheiaMostra, TimeTrigger,
+    Trigger,
 };
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::settings::Settings;
 use sintonia_core::{InputId, VideoFormat};
-use sintonia_engine::Engine;
+use sintonia_engine::{Engine, ScreenRequest};
 use sintonia_media::testing;
 
 fn wait_until(timeout: Duration, mut cond: impl FnMut() -> bool) -> bool {
@@ -498,5 +499,66 @@ fn play_video_from_the_start_on_output_and_destination_names() -> anyhow::Result
     );
     assert_eq!(engine.stream_destination_by_name("Destino 1"), Some(0));
     let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+#[test]
+fn rule_changes_what_the_full_screen_shows() -> anyhow::Result<()> {
+    let engine = engine()?;
+    let cam = bars(&engine, "Câmera 1")?;
+    let tela = |mostrar, input: &str| Action::TelaCheia {
+        mostrar,
+        input: input.into(),
+    };
+    engine.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![
+            rule(
+                1,
+                Trigger::EntrouNoAr {
+                    input: "Câmera 1".into(),
+                },
+                vec![(0.0, tela(TelaCheiaMostra::Entrada, "câmera 1"))],
+            ),
+            rule(
+                2,
+                Trigger::TransmissaoComecou,
+                vec![(0.0, tela(TelaCheiaMostra::MultiView, ""))],
+            ),
+            rule(
+                3,
+                Trigger::TransmissaoComecou,
+                vec![(0.0, tela(TelaCheiaMostra::Fechar, ""))],
+            ),
+            rule(
+                4,
+                Trigger::TransmissaoComecou,
+                vec![(0.0, tela(TelaCheiaMostra::Entrada, "Não existe"))],
+            ),
+        ],
+    })?;
+    let next = |engine: &Engine| {
+        let mut got = None;
+        wait_until(Duration::from_secs(3), || {
+            got = engine.take_screen_request();
+            got.is_some()
+        });
+        got
+    };
+    // A câmera entrou no ar: a tela cheia passa a mostrar a câmera.
+    engine.cut_input(cam);
+    assert_eq!(next(&engine), Some(ScreenRequest::Input(cam)));
+    engine.run_rule_now(2)?;
+    assert_eq!(next(&engine), Some(ScreenRequest::MultiView));
+    engine.run_rule_now(3)?;
+    assert_eq!(next(&engine), Some(ScreenRequest::Close));
+    // Entrada que não existe: não pede nada e o registro mostra o erro.
+    engine.run_rule_now(4)?;
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .automation_status()
+        .log
+        .iter()
+        .any(|l| l.rule == "Regra 4" && !l.ok)));
+    assert_eq!(engine.take_screen_request(), None);
     Ok(())
 }

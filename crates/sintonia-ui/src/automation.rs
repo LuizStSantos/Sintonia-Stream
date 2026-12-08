@@ -4,8 +4,8 @@
 
 use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Ui, vec2};
 use sintonia_engine::core::automation::{
-    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TakeMode, TimeTrigger,
-    Trigger, WEEKDAYS,
+    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TakeMode, TelaCheiaMostra,
+    TimeTrigger, Trigger, WEEKDAYS,
 };
 use sintonia_engine::core::vertical::VerticalModel;
 
@@ -722,7 +722,9 @@ fn action_params(
         || action.destination().is_some()
         || matches!(
             action,
-            Action::CopiarArquivos { .. } | Action::VerticalModelo { .. }
+            Action::CopiarArquivos { .. }
+                | Action::VerticalModelo { .. }
+                | Action::TelaCheia { .. }
         );
     let action_kind = action.kind_index();
     if !needs {
@@ -821,6 +823,32 @@ fn action_params(
         | Action::VoltarAoInicio { input } => {
             field_label(ui, "Entrada");
             input_combo(ui, ("acao-entrada", i), input, inputs);
+        }
+        Action::TelaCheia { mostrar, input } => {
+            field_label(ui, "Mostrar");
+            ComboBox::from_id_salt(("acao-tela-cheia", i))
+                .width(180.0)
+                .selected_text(mostrar.label())
+                .show_ui(ui, |ui| {
+                    for m in TelaCheiaMostra::ALL {
+                        ui.selectable_value(mostrar, m, m.label());
+                    }
+                });
+            if *mostrar == TelaCheiaMostra::Entrada {
+                ui.add_space(8.0);
+                field_label(ui, "Entrada");
+                input_combo(ui, ("acao-entrada", i), input, inputs);
+            } else {
+                ui.label(
+                    RichText::new(if *mostrar == TelaCheiaMostra::Fechar {
+                        "fecha a janela da tela cheia"
+                    } else {
+                        "abre no monitor escolhido no botão Tela cheia"
+                    })
+                    .size(12.0)
+                    .color(color::text_dim()),
+                );
+            }
         }
         Action::VerticalModelo { modelo } => {
             field_label(ui, "Modelo");

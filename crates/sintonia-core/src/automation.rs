@@ -550,6 +550,44 @@ impl TakeMode {
     }
 }
 
+/// O que a Tela cheia passa a mostrar (ação "Trocar a tela cheia").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelaCheiaMostra {
+    #[default]
+    Output,
+    Preview,
+    MultiView,
+    /// A saída vertical 9:16.
+    Vertical,
+    /// Uma entrada, pelo nome.
+    Entrada,
+    /// Fecha a tela cheia.
+    Fechar,
+}
+
+impl TelaCheiaMostra {
+    pub const ALL: [Self; 6] = [
+        Self::Output,
+        Self::Preview,
+        Self::MultiView,
+        Self::Vertical,
+        Self::Entrada,
+        Self::Fechar,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Output => "Output",
+            Self::Preview => "Preview",
+            Self::MultiView => "MultiView",
+            Self::Vertical => "Vertical 9:16",
+            Self::Entrada => "Uma entrada",
+            Self::Fechar => "Fechar a tela cheia",
+        }
+    }
+}
+
 /// O que a regra faz.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
@@ -636,6 +674,14 @@ pub enum Action {
         #[serde(default)]
         mode: TakeMode,
     },
+    /// Troca o que a Tela cheia mostra (abre no monitor já escolhido) ou a fecha.
+    TelaCheia {
+        #[serde(default)]
+        mostrar: TelaCheiaMostra,
+        /// Entrada, quando `mostrar` é [`TelaCheiaMostra::Entrada`].
+        #[serde(default)]
+        input: String,
+    },
 }
 
 impl Action {
@@ -667,6 +713,7 @@ impl Action {
         "Desligar a saída vertical",
         "Trocar o modelo da vertical",
         "Tocar vídeo do início no Output",
+        "Trocar o que a tela cheia mostra",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -697,6 +744,7 @@ impl Action {
             Self::VerticalDesligar => 23,
             Self::VerticalModelo { .. } => 24,
             Self::TocarNoOutput { .. } => 25,
+            Self::TelaCheia { .. } => 26,
         }
     }
 
@@ -710,6 +758,10 @@ impl Action {
             | Self::Play { input }
             | Self::Pausar { input }
             | Self::VoltarAoInicio { input } => Some(input),
+            Self::TelaCheia {
+                mostrar: TelaCheiaMostra::Entrada,
+                input,
+            } => Some(input),
             _ => None,
         }
     }
@@ -787,6 +839,14 @@ impl Action {
                 input,
                 mode: TakeMode::default(),
             },
+            26 => Self::TelaCheia {
+                mostrar: if input.is_empty() {
+                    TelaCheiaMostra::Output
+                } else {
+                    TelaCheiaMostra::Entrada
+                },
+                input,
+            },
             _ => Self::FadeToBlack,
         }
     }
@@ -832,6 +892,11 @@ impl Action {
                 format!("Deixar a PlayList {} pronta", or_any(name))
             }
             Self::VerticalModelo { modelo } => format!("Vertical no modelo {}", modelo.label()),
+            Self::TelaCheia { mostrar, input } => match mostrar {
+                TelaCheiaMostra::Fechar => "Fechar a tela cheia".into(),
+                TelaCheiaMostra::Entrada => format!("Tela cheia: {}", or_any(input)),
+                other => format!("Tela cheia: {}", other.label()),
+            },
             other => Self::KINDS[other.kind_index()].to_owned(),
         }
     }
@@ -1020,6 +1085,22 @@ mod tests {
         for i in 0..Trigger::KINDS.len() {
             assert_eq!(Trigger::default().with_kind(i).kind_index(), i);
         }
+        // Tela cheia: com entrada, já vem em "Uma entrada".
+        assert_eq!(
+            rule.steps[0].action.with_kind(26),
+            Action::TelaCheia {
+                mostrar: TelaCheiaMostra::Entrada,
+                input: "Terço inferior".into()
+            }
+        );
+        assert_eq!(
+            Action::TelaCheia {
+                mostrar: TelaCheiaMostra::MultiView,
+                input: String::new()
+            }
+            .describe(),
+            "Tela cheia: MultiView"
+        );
     }
 
     #[test]

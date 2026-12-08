@@ -27,7 +27,8 @@ mod source;
 
 pub use engine::{
     AutomationLogEntry, AutomationStatus, CameraFormatInfo, Diagnostics, Engine, EngineSnapshot,
-    MonitorInfo, PresetEvent, PresetProgress, VerticalStatus, browser_label, free_space,
+    MonitorInfo, PresetEvent, PresetProgress, ScreenRequest, VerticalStatus, browser_label,
+    free_space,
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;

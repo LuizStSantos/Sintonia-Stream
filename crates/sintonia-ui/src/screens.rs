@@ -9,6 +9,7 @@ use egui::{
     Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, StrokeKind, Ui, ViewportBuilder,
     ViewportCommand, ViewportId, pos2, vec2,
 };
+use sintonia_engine::ScreenRequest;
 use sintonia_engine::core::InputId;
 
 use crate::app::SintoniaApp;
@@ -147,6 +148,27 @@ impl Screens {
 }
 
 impl SintoniaApp {
+    /// Pedido da automação para a Tela cheia: troca o que ela mostra (abrindo
+    /// no monitor já escolhido) ou a fecha.
+    pub(crate) fn collect_screen_request(&mut self) {
+        let Some(request) = self.engine.take_screen_request() else {
+            return;
+        };
+        let source = match request {
+            ScreenRequest::Close => {
+                self.screens.full.open = false;
+                return;
+            }
+            ScreenRequest::Output => ScreenSource::Output,
+            ScreenRequest::Preview => ScreenSource::Preview,
+            ScreenRequest::MultiView => ScreenSource::MultiView,
+            ScreenRequest::Vertical => ScreenSource::Vertical,
+            ScreenRequest::Input(id) => ScreenSource::Input(id),
+        };
+        self.screens.full.source = source;
+        self.screens.full.open = true;
+    }
+
     pub(crate) fn screen_windows(&mut self, ctx: &egui::Context) {
         if self.screens.full.open {
             let full = self.screens.full;

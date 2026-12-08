@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, Utc};
 use sintonia_core::InputId;
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, RecordingOrigin, TakeMode, Trigger, describe_next,
+    Action, AutomationRule, AutomationSettings, RecordingOrigin, TakeMode, TelaCheiaMostra,
+    Trigger, describe_next,
 };
 use sintonia_core::state::PlaybackState;
 use sintonia_mixer::MixerEvent;
@@ -38,6 +39,17 @@ pub struct AutomationLogEntry {
     pub rule: String,
     pub text: String,
     pub ok: bool,
+}
+
+/// Pedido para a Tela cheia (que mora na interface): mostrar algo ou fechar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenRequest {
+    Output,
+    Preview,
+    MultiView,
+    Vertical,
+    Input(InputId),
+    Close,
 }
 
 /// Estado da automação para a interface.
@@ -126,6 +138,18 @@ impl Default for AutomationState {
 }
 
 impl Engine {
+    /// Pede à Tela cheia para mostrar algo (ou fechar). Vale só o último
+    /// pedido: sem interface (ex.: testes), nada se acumula.
+    pub fn request_screen(&self, request: ScreenRequest) {
+        *self.inner.screen_request.lock() = Some(request);
+    }
+
+    /// Pedido para a Tela cheia desde a última chamada (a interface chama a
+    /// cada quadro). Chamada rápida.
+    pub fn take_screen_request(&self) -> Option<ScreenRequest> {
+        self.inner.screen_request.lock().take()
+    }
+
     /// Cópia sem a thread de eventos, para as threads da automação.
     pub(super) fn from_inner(inner: Arc<Inner>) -> Engine {
         Engine {
@@ -603,6 +627,25 @@ impl Engine {
                 self.set_vertical_model(*modelo)
                     .map_err(|e| e.to_string())?;
                 Ok(format!("vertical no modelo {}", modelo.label()))
+            }
+            Action::TelaCheia {
+                mostrar,
+                input: name,
+            } => {
+                let request = match mostrar {
+                    TelaCheiaMostra::Output => ScreenRequest::Output,
+                    TelaCheiaMostra::Preview => ScreenRequest::Preview,
+                    TelaCheiaMostra::MultiView => ScreenRequest::MultiView,
+                    TelaCheiaMostra::Vertical => ScreenRequest::Vertical,
+                    TelaCheiaMostra::Entrada => ScreenRequest::Input(input(name)?),
+                    TelaCheiaMostra::Fechar => ScreenRequest::Close,
+                };
+                self.request_screen(request);
+                Ok(match mostrar {
+                    TelaCheiaMostra::Fechar => "tela cheia fechada".into(),
+                    TelaCheiaMostra::Entrada => format!("tela cheia mostrando {name}"),
+                    other => format!("tela cheia mostrando {}", other.label()),
+                })
             }
         }
     }

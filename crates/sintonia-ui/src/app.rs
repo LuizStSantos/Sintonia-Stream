@@ -414,6 +414,7 @@ impl eframe::App for SintoniaApp {
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
         self.collect_capture_results();
+        self.collect_screen_request();
         self.collect_picked_files();
         self.collect_photo();
 

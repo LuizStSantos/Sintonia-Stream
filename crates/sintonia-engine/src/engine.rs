@@ -37,7 +37,7 @@ use crate::source::Source;
 mod automation;
 mod preset;
 mod vertical;
-pub use automation::{AutomationLogEntry, AutomationStatus};
+pub use automation::{AutomationLogEntry, AutomationStatus, ScreenRequest};
 pub use preset::{PresetEvent, PresetProgress};
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
@@ -254,6 +254,8 @@ struct Inner {
     /// Entradas ao vivo abrindo em segundo plano e as que já abriram.
     capture_pending: std::sync::atomic::AtomicUsize,
     capture_opened: Mutex<Vec<(PreparedCapture, sintonia_media::MediaResult<CaptureInput>)>>,
+    /// Último pedido para a Tela cheia (a interface recolhe a cada quadro).
+    screen_request: Mutex<Option<ScreenRequest>>,
     overlays: Overlays,
     /// MultiCorder: gravações por entrada em andamento.
     multicorder: Mutex<Vec<IsoRecording>>,
@@ -386,6 +388,7 @@ impl Engine {
             device_handles: Mutex::new(HashMap::new()),
             capture_pending: std::sync::atomic::AtomicUsize::new(0),
             capture_opened: Mutex::new(Vec::new()),
+            screen_request: Mutex::new(None),
             overlays,
             multicorder: Mutex::new(Vec::new()),
             playlist: Mutex::new(PlaylistState::default()),

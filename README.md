@@ -216,13 +216,16 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
   voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
   PlayList toca quando você quiser), parar, próximo; Fade To Black; ligar/desligar a
-  **saída vertical 9:16** e trocar o modelo dela; **copiar os arquivos
+  **saída vertical 9:16** e trocar o modelo dela; **trocar o que a Tela cheia mostra**
+  (Output, Preview, MultiView, vertical ou uma entrada — abre no monitor escolhido no
+  botão Tela cheia) ou fechá-la; **copiar os arquivos
   da gravação** para outra pasta — no próprio PC, num HD externo ou no **servidor/NAS**
   pelo caminho da rede (`\\servidor\pasta`). A cópia não trava nada, nunca sobrescreve
   (`nome (2).mp4`) e só aparece com o nome final quando termina; o original fica onde
   está. Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
-  1 e tirar depois de 8 s; quando o MultiCorder terminar, copiar tudo para o NAS. Cada regra tem seu botão **Ligada/Desligada** (desligar uma não mexe nas outras). **Testar agora** executa a regra na hora; a chave geral liga
+  1 e tirar depois de 8 s; quando a transmissão começar, pôr o Output na TV do estúdio;
+  quando o MultiCorder terminar, copiar tudo para o NAS. Cada regra tem seu botão **Ligada/Desligada** (desligar uma não mexe nas outras). **Testar agora** executa a regra na hora; a chave geral liga
   e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são
   citadas pelo nome (valem depois de abrir um preset). O registro mostra o que disparou
   e o que deu errado.

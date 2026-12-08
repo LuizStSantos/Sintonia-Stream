@@ -32,7 +32,9 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, bail};
 use parking_lot::Mutex;
 use sintonia_core::audio::ChannelMode;
-use sintonia_core::automation::{Action, AutomationRule, AutomationSettings, Step, Trigger};
+use sintonia_core::automation::{
+    Action, AutomationRule, AutomationSettings, Step, TelaCheiaMostra, Trigger,
+};
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
 use sintonia_core::overlay::{Animation, LayerKind, OverlayLayer, OverlayModel, VideoFit};
@@ -41,7 +43,7 @@ use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
 use sintonia_core::state::{OutputState, PlaybackState};
 use sintonia_core::vertical::{StreamFormat, VerticalModel};
 use sintonia_core::{InputId, TransitionConfig, TransitionKind, VideoFormat};
-use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent};
+use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions, PresetEvent, ScreenRequest};
 use sintonia_media::testing;
 
 const CAM_A: &str = "Câmera A";
@@ -107,7 +109,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ),
     ("MultiCorder", multicorder),
     ("PlayLists (com Mark In/Out do VT)", playlists),
-    ("Automação (regras e executar agora)", automacao),
+    (
+        "Automação (regras, executar agora, trocar a tela cheia)",
+        automacao,
+    ),
     ("Presets: salvar e abrir", presets),
     ("Externa (NDI/SDI)", externa),
     ("Composer: exportar e importar modelos", pacote_de_modelos),
@@ -1264,8 +1269,25 @@ fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 Trigger::TransmissaoComecou,
                 Action::Preview { input: VT.into() },
             ),
+            rule(
+                4,
+                Trigger::TransmissaoComecou,
+                Action::TelaCheia {
+                    mostrar: TelaCheiaMostra::Entrada,
+                    input: CAM_B.into(),
+                },
+            ),
+            rule(
+                5,
+                Trigger::TransmissaoComecou,
+                Action::TelaCheia {
+                    mostrar: TelaCheiaMostra::Fechar,
+                    input: String::new(),
+                },
+            ),
         ],
     })?;
+    let _ = e.take_screen_request();
     let with_log = |err: anyhow::Error| {
         let log: Vec<String> = e
             .automation_status()
@@ -1292,6 +1314,22 @@ fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
         "\"executar agora\" pôr o VT no Preview",
         || e.mixer_status().preview == Some(vt),
     )?;
+    // Tela cheia: a automação troca o que ela mostra e depois a fecha.
+    for (id, want) in [(4, ScreenRequest::Input(b)), (5, ScreenRequest::Close)] {
+        e.run_rule_now(id)?;
+        let mut got = None;
+        wait(
+            Duration::from_secs(5),
+            "a automação trocar a tela cheia",
+            || {
+                got = got.or_else(|| e.take_screen_request());
+                got.is_some()
+            },
+        )?;
+        if got != Some(want) {
+            bail!("tela cheia: pedido {got:?}, esperado {want:?}");
+        }
+    }
     e.set_automation_enabled(false)?;
     let failed: Vec<String> = e
         .automation_status()

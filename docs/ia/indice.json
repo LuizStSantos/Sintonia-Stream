@@ -12336,10 +12336,10 @@
    ]
   },
   "crates/sintonia-engine/tests/vertical.rs": {
-   "bytes": 8946,
+   "bytes": 9137,
    "linguagem": "Rust",
    "resumo": "Saída vertical 9:16 de verdade: prévia, gravação \"… vertical\", destino 9:16",
-   "sha256": "a7455d2e7ba7c30a2068753d64bc740623dfa61153c09da9a5f349535294ea91",
+   "sha256": "89115452e3a69eeb05e03e5d0055896879945e069296c480130d9348120c71d8",
    "simbolos": [
     {
      "linha": 16,
@@ -14214,17 +14214,24 @@
    ]
   },
   "crates/sintonia-media/tests/devices.rs": {
-   "bytes": 1241,
+   "bytes": 1498,
    "linguagem": "Rust",
    "resumo": "Monitores de dispositivos ligando e desligando ao mesmo tempo em várias",
-   "sha256": "c5db81661dbe98d6417341fbaa7a44c4666d06bd6535518f78149318f25e7ee0",
+   "sha256": "1dce30a6a207c1042fb3b6c0f0b1fb828f29bf3e6f143ef72f3f7fcb11d4b7f9",
    "simbolos": [
     {
-     "linha": 12,
+     "linha": 13,
      "nome": "device_watchers_start_and_stop_in_parallel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
+    },
+    {
+     "linha": 18,
+     "nome": "ESPERAS_MS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
     }
    ]
   },

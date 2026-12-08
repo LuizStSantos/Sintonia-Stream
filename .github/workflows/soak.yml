@@ -131,7 +131,7 @@ jobs:
           else
             echo "# ${{ matrix.nome }}: o soak não gerou relatório (veja o log)" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: soak-engine-${{ matrix.nome }}
@@ -163,7 +163,7 @@ jobs:
       - name: Relatório
         if: always()
         run: cat soak-interface/relatorio.md >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: soak-interface

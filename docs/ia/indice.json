@@ -116,7 +116,7 @@
    "bytes": 9734,
    "linguagem": "YAML",
    "resumo": "Compila e publica o Sintonia Stream para Windows, macOS e Linux.",
-   "sha256": "54d205851b33c1b468c693f1879e1239f0061bf448ba4b5f3fff60675ea5b6b1",
+   "sha256": "1ba198c043f20b47cae42cd8f8b6b31080a56585492e9ff644c7e309cdaa4cd5",
    "simbolos": []
   },
   ".github/workflows/soak.yml": {
@@ -141,10 +141,10 @@
    "simbolos": []
   },
   "CHANGELOG.md": {
-   "bytes": 1487,
+   "bytes": 2588,
    "linguagem": "Markdown",
    "resumo": "Changelog",
-   "sha256": "a0df865271c74bc08ed9402341391c6e9565c7251cd2973b7a468cbe322d72d9",
+   "sha256": "c32d850f3ac62e9bc7b19f10fe8c7d7d1bce0df549fbabc104036955dd6f839a",
    "simbolos": []
   },
   "CLAUDE.md": {
@@ -28646,10 +28646,10 @@
    "simbolos": []
   },
   "scripts/ci/instalar-gstreamer-linux.sh": {
-   "bytes": 775,
+   "bytes": 1345,
    "linguagem": "Shell",
    "resumo": "Instala o GStreamer (bibliotecas de desenvolvimento + plugins) e as",
-   "sha256": "5fd13ad5de69a7d23e50e6c297f8ed34df41d87ef60d4bd75c4c1c81077de344",
+   "sha256": "7b3d50f8c1a1be80d66f2d8f01f064855c635e60f1b1a0e9d54a31ca9c0db056",
    "simbolos": []
   },
   "scripts/ci/instalar-gstreamer-macos.sh": {

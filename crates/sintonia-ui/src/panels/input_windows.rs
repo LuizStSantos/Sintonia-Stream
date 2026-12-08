@@ -20,10 +20,33 @@ impl SintoniaApp {
             .collect()
     }
 
+    /// Entradas cujo som um título pode levar: qualquer uma com som (câmera,
+    /// placa, NDI, VT, microfone) — as ao vivo mesmo antes de o som chegar.
+    /// Títulos não entram (não têm som próprio).
+    fn title_audio_candidates(&self, info: &InputInfo) -> Vec<(InputId, String)> {
+        self.snapshot
+            .inputs
+            .iter()
+            .filter(|o| {
+                o.id != info.id
+                    && o.kind != InputKind::Title
+                    && (o.has_audio || o.audio_from.is_some() || o.kind.is_live())
+            })
+            .map(|o| {
+                let quiet = if o.has_audio || o.audio_from.is_some() {
+                    ""
+                } else {
+                    " (sem som agora)"
+                };
+                (o.id, format!("{} · {}{quiet}", o.number, o.title))
+            })
+            .collect()
+    }
+
     /// Som de um título (modelo do Composer): nenhum, o das entradas que
-    /// aparecem nas camadas Entrada do modelo, ou o de uma entrada de áudio
-    /// (microfone). O som sai no canal da própria entrada, enquanto o título
-    /// estiver no ar.
+    /// aparecem nas camadas Entrada do modelo, ou o de qualquer outra entrada
+    /// (câmera, placa, NDI, microfone). O som sai no canal da própria entrada,
+    /// enquanto o título estiver no ar.
     fn title_audio(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
         #[derive(Clone, Copy, PartialEq)]
         enum Som {
@@ -37,7 +60,7 @@ impl SintoniaApp {
             (false, Some(from)) => Som::De(from),
             (false, None) => Som::Nenhum,
         };
-        let candidates = self.audio_candidates(info);
+        let candidates = self.title_audio_candidates(info);
         let label = |som: Som| match som {
             Som::Nenhum => "Sem som".to_owned(),
             Som::Camadas => "Das entradas do modelo (camadas Entrada)".to_owned(),
@@ -80,7 +103,8 @@ impl SintoniaApp {
             }
             Som::De(_) => {
                 "Com o título no ar, o som dessa entrada vai junto (volume e mudo \
-                 dela, no mixer)."
+                 dela, no mixer). Ela passa a seguir o vídeo: soa quando ela ou o \
+                 título estão no ar."
             }
         };
         ui.label(RichText::new(hint).color(color::text_dim()).size(11.5));

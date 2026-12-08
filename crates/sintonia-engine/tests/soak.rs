@@ -79,7 +79,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Overlays 1–4 (Output e só Preview)", overlays),
     ("Títulos e Composer", titulos_e_composer),
     (
-        "Composer: camada Entrada (câmera e logo lado a lado, no ar, com som)",
+        "Composer: camada Entrada (câmera e logo lado a lado, no ar, com som das camadas ou de outra entrada)",
         composer_camada_entrada,
     ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
@@ -606,6 +606,27 @@ fn composer_camada_entrada(s: &mut Soak) -> anyhow::Result<Option<String>> {
             || loud() > 0.02,
         )?;
         e.set_layers_audio(title, false)?;
+        wait(
+            Duration::from_secs(5),
+            "o título no ar ficar sem som de novo",
+            || loud() < 0.01,
+        )?;
+        // Som de qualquer outra entrada (aqui a câmera A, que tem vídeo): vai
+        // junto com o título no ar.
+        e.set_audio_source(title, Some(cam))?;
+        if !e
+            .inputs()
+            .iter()
+            .any(|i| i.id == title && i.audio_from == Some(cam) && !i.layers_audio)
+        {
+            bail!("o título não ficou com o som da câmera A");
+        }
+        wait(
+            Duration::from_secs(5),
+            "o som da câmera A sair com o título (som de outra entrada)",
+            || loud() > 0.02,
+        )?;
+        e.set_audio_source(title, None)?;
         e.cut_input(cam);
         wait_program(e, cam, "a câmera voltar ao ar")
     })();

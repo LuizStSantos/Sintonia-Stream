@@ -181,8 +181,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   modelo vira uma entrada de Título como os outros (Preview, Output, overlay).
   **Som do título** (engrenagem do título → aba **Áudio**): **Sem som**, **Das
   entradas do modelo** (o som das câmeras/VTs das camadas Entrada vai junto quando o
-  título está no ar — inclusive como overlay) ou **uma entrada de som** (um microfone,
-  por exemplo). Cada som continua no seu canal do mixer, com volume e mudo próprios.
+  título está no ar — inclusive como overlay) ou **o som de qualquer outra entrada**
+  (uma câmera, uma placa Blackmagic, um NDI, um VT ou um microfone): num modelo com uma
+  câmera e um NDI, por exemplo, dá para levar só o som da câmera. Essa entrada passa a
+  seguir o vídeo (soa quando ela ou o título estão no ar). Cada som continua no seu
+  canal do mixer, com volume e mudo próprios.
   A tela do Composer tem **fundo quadriculado** (o que é transparente), **réguas** em
   % e **guias**: arraste da régua de cima (guia horizontal) ou da esquerda (vertical);
   para tirar, arraste a guia para fora. O **Ímã** gruda as camadas no centro e nas

@@ -1741,22 +1741,38 @@ impl Engine {
     /// ele sai uma vez só, no canal de `from` (volume, mudo e medidor dele), e
     /// fica no ar enquanto qualquer uma delas estiver no ar — trocar entre essas
     /// câmeras não corta o som.
+    ///
+    /// Títulos também: o som de qualquer entrada (câmera, placa, NDI, VT,
+    /// microfone) vai junto com o título no ar. Se `from` já usa o áudio de
+    /// outra, o vínculo vai direto para essa outra.
     pub fn set_audio_source(&self, id: InputId, from: Option<InputId>) -> EngineResult<()> {
+        let own =
+            || EngineError::InvalidCapture("uma entrada não pode usar o próprio áudio".into());
         if from == Some(id) {
-            return Err(EngineError::InvalidCapture(
-                "uma entrada não pode usar o próprio áudio".into(),
-            ));
+            return Err(own());
         }
-        {
+        let from = {
             let mut inputs = self.inner.inputs.write();
             let index_of =
                 |inputs: &[InputEntry], id: InputId| inputs.iter().position(|e| e.input.id() == id);
             let target = index_of(&inputs, id).ok_or(EngineError::InputNotFound(id))?;
+            // A fonte já usa o áudio de outra (câmera + microfone): o som de
+            // verdade é o dessa outra (título com o som da câmera = o microfone).
+            let from = match from {
+                Some(f) => {
+                    let src = index_of(&inputs, f).ok_or(EngineError::InputNotFound(f))?;
+                    Some(inputs[src].audio_from.unwrap_or(f))
+                }
+                None => None,
+            };
+            if from == Some(id) {
+                return Err(own());
+            }
             if let Some(from) = from {
                 let src = index_of(&inputs, from).ok_or(EngineError::InputNotFound(from))?;
-                if inputs[src].audio_from.is_some() {
+                if matches!(inputs[src].input, Source::Title(_)) {
                     return Err(EngineError::InvalidCapture(
-                        "essa entrada já usa o áudio de outra".into(),
+                        "o som não pode vir de um título".into(),
                     ));
                 }
                 if inputs.iter().any(|e| e.audio_from == Some(id)) {
@@ -1769,7 +1785,8 @@ impl Engine {
             if from.is_some() {
                 inputs[target].layers_audio = false;
             }
-        }
+            from
+        };
         self.inner.mixer.set_audio_link(id, from);
         // O som das camadas segue o vínculo (câmera com microfone).
         self.inner.refresh_layer_audio();

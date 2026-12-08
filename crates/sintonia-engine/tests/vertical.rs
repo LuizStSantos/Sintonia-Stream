@@ -240,21 +240,18 @@ fn vertical_project_records_standing_up() -> anyhow::Result<()> {
         .contains(&path)));
     // Aberto no formato do projeto (180×320), o arquivo enche o quadro (barras de
     // cor), sem as tarjas pretas que um arquivo deitado teria em cima e embaixo.
+    // Tocando o arquivo: as tarjas de um arquivo deitado estariam em todos os
+    // quadros; já o 1º quadro às vezes ainda é o preto do início (máquina do
+    // CI carregada), então basta um quadro com cor no alto.
     let input = FileInput::open(&path, VideoFormat::new(180, 320, 30, 1))?;
     let handle = input.source_handle();
-    assert!(wait_until(Duration::from_secs(5), || handle
-        .video
-        .latest()
-        .is_some()));
-    let px = handle
-        .video
-        .latest()
-        .and_then(|f| f.pixel(90, 6))
-        .expect("pixel");
-    assert!(
-        u32::from(px[0]) + u32::from(px[1]) + u32::from(px[2]) > 200,
-        "{px:?}"
-    );
+    input.play();
+    let mut last = None;
+    let colored = wait_until(Duration::from_secs(5), || {
+        last = handle.video.latest().and_then(|f| f.pixel(90, 6));
+        last.is_some_and(|px| u32::from(px[0]) + u32::from(px[1]) + u32::from(px[2]) > 200)
+    });
+    assert!(colored, "{last:?}");
     drop(input);
     engine.shutdown();
     let _ = std::fs::remove_dir_all(dir);

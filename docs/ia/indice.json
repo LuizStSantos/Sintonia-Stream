@@ -12742,10 +12742,10 @@
    ]
   },
   "crates/sintonia-media/src/capture.rs": {
-   "bytes": 30931,
+   "bytes": 31424,
    "linguagem": "Rust",
    "resumo": "Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador.",
-   "sha256": "a99e127a2d548fe42d120bbf1b219c219417b9173575eba74faf90e834ccf6ff",
+   "sha256": "c70e8f6b001b2e17a42e0c78ade1afb7aa739fe54ed9aec66c53bfe1eb837c28",
    "simbolos": [
     {
      "linha": 37,
@@ -12986,91 +12986,105 @@
      "tipo": "fn"
     },
     {
-     "linha": 429,
+     "linha": 430,
+     "nome": "NDI_QUEUE",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 432,
+     "nome": "limit_ndi_queue",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 440,
      "nome": "build",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 604,
+     "linha": 617,
      "nome": "screen_source",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 654,
+     "linha": 667,
      "nome": "DeckLinkPort",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 659,
+     "linha": 672,
      "nome": "DeckLinkPort",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 660,
+     "linha": 673,
      "nome": "of",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 676,
+     "linha": 689,
      "nome": "apply",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 688,
+     "linha": 701,
      "nome": "set_enum_nick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 705,
+     "linha": 718,
      "nome": "src_pad",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 712,
+     "linha": 725,
      "nome": "first_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 723,
+     "linha": 736,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 788,
+     "linha": 801,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 794,
+     "linha": 807,
      "nome": "card_format_is_set_by_name_and_wrong_names_are_refused",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 813,
+     "linha": 826,
      "nome": "decklink_audio_uses_the_same_port_as_video",
      "publico": false,
      "teste": true,

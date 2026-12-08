@@ -424,6 +424,17 @@ impl Drop for CaptureInput {
     }
 }
 
+/// Quadros que o receptor NDI guarda enquanto o resto do pipeline não pega.
+/// O padrão do plugin é 10 (1080p ≈ 40 MB, 4K ≈ 160 MB por entrada quando o
+/// computador está apertado); ao vivo só o mais novo interessa.
+const NDI_QUEUE: u32 = 3;
+
+fn limit_ndi_queue(src: &gst::Element) {
+    if src.find_property("max-queue-length").is_some() {
+        src.set_property("max-queue-length", NDI_QUEUE);
+    }
+}
+
 /// Monta as fontes e liga aos ramos comuns. Devolve os `appsrc` da entrada
 /// Navegador (quem os alimenta é o [`BrowserLink`]).
 fn build(
@@ -454,6 +465,7 @@ fn build(
         }
         Some(LiveVideo::NdiName { name, address }) => {
             let src = make("ndisrc")?;
+            limit_ndi_queue(&src);
             if !name.trim().is_empty() {
                 src.set_property("ndi-name", name.trim());
             }
@@ -543,6 +555,7 @@ fn build(
                 .unwrap_or_default();
             pipeline.add(&src)?;
             let downstream = if factory == "ndisrc" {
+                limit_ndi_queue(&src);
                 // NDI chega multiplexado: o demuxer separa vídeo e áudio.
                 make("ndisrcdemux")?
             } else {

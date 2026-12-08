@@ -3,7 +3,7 @@
 //! Pipeline montado dinamicamente conforme as trilhas encontradas:
 //!
 //! ```text
-//! uridecodebin ─┬─ vídeo: queue [imagefreeze] videoconvert videoscale caps(RGBA WxH) tee
+//! uridecodebin ─┬─ vídeo: queue videoconvert videoscale caps(RGBA WxH) [imagefreeze] tee
 //!               │          ├─ queue appsink(video)      → SourceHandle.video (mixer)
 //!               │          └─ queue videorate(10fps) videoscale caps(RGBA 320xN) appsink(thumb)
 //!               └─ áudio: queue audioconvert audioresample caps(F32 48k 2ch) appsink(audio)
@@ -164,6 +164,7 @@ impl FileInput {
         let pipeline = gst::Pipeline::with_name(&format!("input-{}", id.raw()));
         let decoder = make("uridecodebin")?;
         decoder.set_property("uri", uri.as_str());
+        crate::util::limit_decoder_threads(&decoder);
         pipeline.add(&decoder)?;
 
         let handle = SourceHandle::new();

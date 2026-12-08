@@ -8,23 +8,53 @@ use parking_lot::Mutex;
 
 use crate::error::{CoreError, CoreResult};
 
+/// Bytes emprestados de quem produziu o quadro (ex.: o buffer do GStreamer):
+/// ficam vivos enquanto o quadro existir, sem cópia.
+pub type SharedBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+/// Onde ficam os bytes de um quadro.
+#[derive(Clone)]
+enum Bytes {
+    Owned(Vec<u8>),
+    /// Emprestados: 1080p RGBA são 8 MB por quadro, 30 vezes por segundo por
+    /// entrada — copiar isso custa memória e processador.
+    Shared(SharedBytes),
+}
+
+impl Bytes {
+    fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Owned(v) => v,
+            Self::Shared(s) => (**s).as_ref(),
+        }
+    }
+}
+
 /// Quadro de vídeo RGBA8 (4 bytes por pixel, sem padding entre linhas).
 ///
 /// Quadros são imutáveis e circulam como `Arc<VideoFrame>`, de modo que
 /// preview, program, UI e saídas compartilham o mesmo buffer sem cópia.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct VideoFrame {
     width: u32,
     height: u32,
-    data: Vec<u8>,
+    data: Bytes,
 }
+
+impl PartialEq for VideoFrame {
+    fn eq(&self, other: &Self) -> bool {
+        self.width == other.width && self.height == other.height && self.data() == other.data()
+    }
+}
+
+impl Eq for VideoFrame {}
 
 impl fmt::Debug for VideoFrame {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("VideoFrame")
             .field("width", &self.width)
             .field("height", &self.height)
-            .field("bytes", &self.data.len())
+            .field("bytes", &self.data().len())
             .finish()
     }
 }
@@ -42,7 +72,21 @@ impl VideoFrame {
         Ok(Self {
             width,
             height,
-            data,
+            data: Bytes::Owned(data),
+        })
+    }
+
+    /// Cria um quadro sobre bytes emprestados (sem cópia), validando o tamanho.
+    pub fn from_shared(width: u32, height: u32, data: SharedBytes) -> CoreResult<Self> {
+        let expected = width as usize * height as usize * 4;
+        let actual = (*data).as_ref().len();
+        if actual != expected {
+            return Err(CoreError::InvalidFrameSize { expected, actual });
+        }
+        Ok(Self {
+            width,
+            height,
+            data: Bytes::Shared(data),
         })
     }
 
@@ -56,7 +100,7 @@ impl VideoFrame {
         Self {
             width,
             height,
-            data,
+            data: Bytes::Owned(data),
         }
     }
 
@@ -75,12 +119,15 @@ impl VideoFrame {
 
     /// Bytes RGBA.
     pub fn data(&self) -> &[u8] {
-        &self.data
+        self.data.as_slice()
     }
 
-    /// Consome o quadro e devolve o buffer.
+    /// Consome o quadro e devolve o buffer (copia se os bytes eram emprestados).
     pub fn into_data(self) -> Vec<u8> {
-        self.data
+        match self.data {
+            Bytes::Owned(v) => v,
+            Bytes::Shared(s) => (*s).as_ref().to_vec(),
+        }
     }
 
     /// Lê um pixel (para testes e diagnóstico).
@@ -89,7 +136,7 @@ impl VideoFrame {
             return None;
         }
         let i = (y as usize * self.width as usize + x as usize) * 4;
-        self.data.get(i..i + 4).and_then(|p| p.try_into().ok())
+        self.data().get(i..i + 4).and_then(|p| p.try_into().ok())
     }
 
     /// Verdadeiro se os dois quadros têm as mesmas dimensões.
@@ -100,7 +147,7 @@ impl VideoFrame {
 
 impl AsRef<[u8]> for VideoFrame {
     fn as_ref(&self) -> &[u8] {
-        &self.data
+        self.data()
     }
 }
 
@@ -167,6 +214,17 @@ mod tests {
     fn new_validates_size() {
         assert!(VideoFrame::new(2, 2, vec![0; 16]).is_ok());
         assert!(VideoFrame::new(2, 2, vec![0; 15]).is_err());
+    }
+
+    #[test]
+    fn shared_bytes_without_copy() {
+        let bytes: SharedBytes = Arc::new(vec![7u8; 16]);
+        let f = VideoFrame::from_shared(2, 2, Arc::clone(&bytes)).expect("tamanho certo");
+        assert_eq!(f.pixel(1, 1), Some([7, 7, 7, 7]));
+        assert_eq!(f.data().as_ptr(), (*bytes).as_ref().as_ptr(), "sem cópia");
+        assert_eq!(f, VideoFrame::solid(2, 2, [7, 7, 7, 7]));
+        assert_eq!(f.into_data(), vec![7u8; 16]);
+        assert!(VideoFrame::from_shared(2, 2, Arc::new(vec![0u8; 12])).is_err());
     }
 
     #[test]

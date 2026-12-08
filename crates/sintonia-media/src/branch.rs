@@ -1,8 +1,8 @@
 //! Ramos comuns a todas as entradas.
 //!
 //! ```text
-//! origem ─┬─ vídeo: queue [imagefreeze | videoconvert deinterlace] videoconvert videoscale
-//!         │          caps(RGBA WxH) tee
+//! origem ─┬─ vídeo: queue [videoconvert deinterlace] videoconvert videoscale
+//!         │          caps(RGBA WxH) [imagefreeze, só imagem] tee
 //!         │          ├─ queue appsink(video)      → ajustes (cor/key/posição) → SourceHandle.video
 //!         │          └─ queue videorate(10fps) videoscale caps(RGBA 320xN) appsink(thumb)
 //!         │                                       → ajustes → miniatura
@@ -160,6 +160,8 @@ impl Branches {
         let tee = make("tee")?;
 
         // Ramo principal → mixer.
+        // Dois quadros, não um: com um só, pausar logo depois de tocar às vezes
+        // não completava o preroll (teste `video_on_overlay_channel_plays_and_pauses_by_itself`).
         let main_queue = make("queue")?;
         main_queue.set_property("max-size-buffers", 2u32);
         let main_sink = gst_app::AppSink::builder()
@@ -234,15 +236,17 @@ impl Branches {
         let thumb_sink = thumb_sink.upcast::<gst::Element>();
 
         let mut head: Vec<&gst::Element> = vec![&queue];
-        if let Some(f) = &freeze {
-            head.push(f);
-        }
         if let Some((pre, d)) = &deinterlace {
             head.extend([pre, d]);
         }
         head.extend([&convert, &scale, &caps]);
         if let Some((videobox, full)) = &boxed {
             head.extend([videobox, full]);
+        }
+        // Imagem: converte uma vez só e repete o mesmo quadro RGBA (os
+        // repetidos dividem a memória, sem cópia).
+        if let Some(f) = &freeze {
+            head.push(f);
         }
         head.push(&tee);
         let main = [&main_queue, &main_sink];

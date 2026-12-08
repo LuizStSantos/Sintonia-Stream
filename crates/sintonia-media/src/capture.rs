@@ -441,6 +441,7 @@ fn build(
         Some(LiveVideo::Url(uri)) => {
             let decoder = make("uridecodebin")?;
             decoder.set_property("uri", uri.trim());
+            crate::util::limit_decoder_threads(&decoder);
             pipeline.add(&decoder)?;
             let b = Arc::clone(branches);
             let s = Arc::clone(shared);
@@ -507,6 +508,7 @@ fn build(
             // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
             // (e só repassa quando já é vídeo cru).
             let decode = make("decodebin")?;
+            crate::util::limit_decoder_threads(&decode);
             pipeline.add_many([&src, &filter, &decode])?;
             gst::Element::link_many([&src, &filter, &decode])?;
             *shared.camera.lock() = Some(CameraLink {
@@ -549,7 +551,9 @@ fn build(
                 }
                 // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
                 // (e só repassa quando já é vídeo cru).
-                make("decodebin")?
+                let decode = make("decodebin")?;
+                crate::util::limit_decoder_threads(&decode);
+                decode
             };
             pipeline.add(&downstream)?;
             src.link(&downstream)?;

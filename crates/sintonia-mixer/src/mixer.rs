@@ -694,7 +694,8 @@ impl Mixer {
         id
     }
 
-    /// Remove uma saída (do Program ou de uma entrada).
+    /// Remove uma saída (do Program ou de uma entrada). Não espera o mixer: o
+    /// quadro que já estava sendo montado ainda pode chegar nela (no máximo um).
     pub fn remove_sink(&self, id: SinkId) {
         let mut st = self.shared.state.lock();
         st.sinks.retain(|(sid, _, _)| *sid != id);
@@ -1267,6 +1268,32 @@ mod tests {
         false
     }
 
+    /// Fonte "ao vivo" (câmera, microfone): áudio constante `value` chegando
+    /// sem parar, até `feeding` virar falso. Empurra pelo relógio, não pelas
+    /// voltas — no Mac do CI um sleep curto às vezes dura bem mais, e a fonte
+    /// atrasaria sozinha — e fica 100 ms à frente (a fila guarda 0,5 s).
+    fn feed_live_audio(
+        src: &SourceHandle,
+        value: f32,
+        feeding: &Arc<AtomicBool>,
+    ) -> thread::JoinHandle<()> {
+        let audio = src.audio.clone();
+        let feeding = Arc::clone(feeding);
+        let rate = f64::from(AUDIO_FORMAT.sample_rate);
+        thread::spawn(move || {
+            let start = Instant::now();
+            let mut pushed = 0usize; // amostras por canal
+            while feeding.load(Ordering::Relaxed) {
+                let due = (start.elapsed().as_secs_f64() * rate) as usize + 4_800;
+                if due > pushed {
+                    audio.lock().push(&vec![value; (due - pushed) * 2]);
+                    pushed = due;
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        })
+    }
+
     fn program_pixel(m: &Mixer) -> Option<[u8; 4]> {
         m.program_frame().and_then(|(_, f)| f.pixel(0, 0))
     }
@@ -1388,8 +1415,11 @@ mod tests {
         m.remove_sink(id);
 
         let ticks = sink.0.lock();
+        // Em ordem e sem repetir. Saltos podem acontecer: atrasado mais de 4
+        // quadros (sistema sobrecarregado, como o Mac do CI), o mixer pula
+        // quadros de propósito — e o pts acompanha o índice, sem deriva.
         for w in ticks.windows(2) {
-            assert_eq!(w[1].index, w[0].index + 1, "índices contínuos");
+            assert!(w[1].index > w[0].index, "índices em ordem");
             assert!(w[1].pts > w[0].pts);
         }
         let last = ticks.last().expect("ticks");
@@ -1472,16 +1502,7 @@ mod tests {
         // Câmera com som (áudio automático: só toca no ar), sem parar.
         let cam_src = source(RED);
         let feeding = Arc::new(AtomicBool::new(true));
-        let feeder = {
-            let audio = cam_src.audio.clone();
-            let feeding = Arc::clone(&feeding);
-            thread::spawn(move || {
-                while feeding.load(Ordering::Relaxed) {
-                    audio.lock().push(&[0.25; 960]);
-                    thread::sleep(Duration::from_millis(7));
-                }
-            })
-        };
+        let feeder = feed_live_audio(&cam_src, 0.25, &feeding);
         m.add_source(cam, cam_src);
         m.add_source(title, source(BLUE));
         m.add_source(other, source(BLUE));
@@ -1537,18 +1558,9 @@ mod tests {
             InputId::from_raw(4),
         );
         let mic_src = source(BLUE);
-        // Microfone "ao vivo": áudio chegando sem parar (a fila guarda só 0,5 s).
+        // Microfone "ao vivo": áudio chegando sem parar.
         let feeding = Arc::new(AtomicBool::new(true));
-        let feeder = {
-            let audio = mic_src.audio.clone();
-            let feeding = Arc::clone(&feeding);
-            thread::spawn(move || {
-                while feeding.load(Ordering::Relaxed) {
-                    audio.lock().push(&[0.25; 960]);
-                    thread::sleep(Duration::from_millis(7));
-                }
-            })
-        };
+        let feeder = feed_live_audio(&mic_src, 0.25, &feeding);
         m.add_source(mic, mic_src);
         m.add_source(cam1, source(RED));
         m.add_source(cam2, source(RED));
@@ -1715,8 +1727,11 @@ mod tests {
         );
         let n = ticks.len();
         drop(ticks);
-        thread::sleep(Duration::from_millis(60));
-        assert_eq!(sink.0.lock().len(), n, "removida: não recebe mais");
+        // Removida: não recebe mais (no máximo o quadro que já estava sendo
+        // montado; com a máquina carregada, montar um quadro demora mais).
+        thread::sleep(Duration::from_millis(200));
+        let after = sink.0.lock().len();
+        assert!(after <= n + 1, "removida: não recebe mais ({n} → {after})");
     }
 
     #[test]

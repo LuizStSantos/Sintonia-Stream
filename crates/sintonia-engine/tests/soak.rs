@@ -88,7 +88,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Configurações da entrada (cor, chroma/luma key, posição)",
         configuracoes_da_entrada,
     ),
-    ("Áudio: volume, mudo, áudio de outra entrada, master", audio),
+    (
+        "Áudio: volume, mudo, som de outra entrada (microfone ou outra câmera), master",
+        audio,
+    ),
     ("Gravação", gravacao),
     (
         "Transmissão SRT (chave escondida) + entrada SRT",
@@ -809,6 +812,30 @@ fn audio(s: &mut Soak) -> anyhow::Result<Option<String>> {
         .and_then(|i| i.audio_from);
     if linked != Some(mic) {
         bail!("câmera B não ficou com o áudio do microfone");
+    }
+    e.set_audio_source(b, None)?;
+    // Som de uma entrada que também tem vídeo (NDI com o som da placa de
+    // captura): aqui a câmera B com o som da câmera A.
+    let a = s.id(CAM_A)?;
+    let som_de_a = e
+        .inputs()
+        .into_iter()
+        .find(|i| i.id == a)
+        .and_then(|i| i.audio_from)
+        .unwrap_or(a);
+    e.set_audio_source(b, Some(a))?;
+    let inputs = e.inputs();
+    if !inputs
+        .iter()
+        .any(|i| i.id == b && i.audio_from == Some(som_de_a))
+    {
+        bail!("câmera B não ficou com o som da câmera A");
+    }
+    if !inputs
+        .iter()
+        .any(|i| i.id == som_de_a && i.audio_users.contains(&b))
+    {
+        bail!("a câmera A não mostra a B entre quem usa o som dela");
     }
     e.set_audio_source(b, None)?;
     // Aba Áudio: ganho e canais (esquerdo nos dois, mono…).

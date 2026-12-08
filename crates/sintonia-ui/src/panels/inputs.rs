@@ -1121,16 +1121,9 @@ impl SintoniaApp {
     }
 
     /// Escolha do áudio de uma entrada de vídeo: o próprio ou o de outra entrada
-    /// (ex.: câmera USB + microfone P2).
+    /// (câmera USB + microfone P2, NDI + placa de captura).
     fn audio_source_menu(&mut self, ui: &mut Ui, info: &InputInfo) {
-        let candidates: Vec<(InputId, String)> = self
-            .snapshot
-            .inputs
-            .iter()
-            // Só entradas de áudio (microfone, música, tom): é o som que a câmera "pega".
-            .filter(|o| o.id != info.id && o.has_audio && !o.has_video && o.audio_from.is_none())
-            .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
-            .collect();
+        let candidates = self.audio_candidates(info);
         // Quem dá o áudio para outras entradas não pode usar o de outra.
         if !info.audio_users.is_empty() {
             return;

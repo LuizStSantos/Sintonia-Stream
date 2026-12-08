@@ -84,9 +84,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   - **Gerador**: barras de cor e tom de 1 kHz para testes.
 
   A lista acompanha o que é plugado/desplugado. A câmera pode usar o **áudio de outro
-  dispositivo** (ex.: webcam + microfone P2) ou de uma **entrada de áudio** já
-  adicionada (botão direito na câmera → *Áudio desta entrada*): o som passa a seguir
-  o vídeo da câmera. **Várias câmeras podem usar o mesmo áudio** (ex.: 3 câmeras e 1
+  dispositivo** (ex.: webcam + microfone P2) ou o de **qualquer outra entrada** já
+  adicionada — microfone, placa de captura, outra câmera, NDI, VT (botão direito na
+  entrada → *Áudio desta entrada*, ou aba Áudio da engrenagem). Ex.: um NDI com o som
+  da placa de captura. O som passa a seguir o vídeo das duas: sai quando qualquer uma
+  delas está no ar. **Várias câmeras podem usar o mesmo áudio** (ex.: 3 câmeras e 1
   microfone): o som fica num canal só (o do microfone, no mixer) e continua no ar
   enquanto qualquer uma delas estiver no Output — trocar de câmera, por corte ou
   transição, não corta nem abaixa o som. O botão **Áudio N** na caixa da câmera
@@ -127,7 +129,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   - **Áudio**: medidor, **mudo**, **volume**, **ganho** (até +24 dB, para microfone
     fraco), **canais** — **esquerdo nos dois lados** ou **direito nos dois lados**
     (microfone ligado só num lado da placa), **mono** e **inverter** —, **áudio
-    automático** e o **áudio de outra entrada** (câmera com o som do microfone; o botão
+    automático** e o **áudio de outra entrada** (câmera com o som do microfone, NDI com o
+    som da placa de captura; o botão
     leva às configurações da entrada que dá o som). Ganho e canais valem também no
     MultiCorder e vão no preset.
   - **Cor**: brilho, contraste, gama, saturação (0 = preto e branco), ganho de

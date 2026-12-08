@@ -10,20 +10,10 @@ use crate::theme::{self, color};
 use crate::widgets::{checkbox, labeled_button, paint_frame, radio_value, timeline_bar};
 
 impl SintoniaApp {
-    /// Entradas de áudio que podem dar o som para `info` (microfone, música, tom).
+    /// Entradas que podem dar o som para `info`: qualquer uma com som —
+    /// microfone, placa de captura, câmera, NDI, VT —, as ao vivo mesmo antes
+    /// de o som chegar. Títulos não entram (não têm som próprio).
     pub(crate) fn audio_candidates(&self, info: &InputInfo) -> Vec<(InputId, String)> {
-        self.snapshot
-            .inputs
-            .iter()
-            .filter(|o| o.id != info.id && o.has_audio && !o.has_video && o.audio_from.is_none())
-            .map(|o| (o.id, format!("{} · {}", o.number, o.title)))
-            .collect()
-    }
-
-    /// Entradas cujo som um título pode levar: qualquer uma com som (câmera,
-    /// placa, NDI, VT, microfone) — as ao vivo mesmo antes de o som chegar.
-    /// Títulos não entram (não têm som próprio).
-    fn title_audio_candidates(&self, info: &InputInfo) -> Vec<(InputId, String)> {
         self.snapshot
             .inputs
             .iter()
@@ -60,7 +50,7 @@ impl SintoniaApp {
             (false, Some(from)) => Som::De(from),
             (false, None) => Som::Nenhum,
         };
-        let candidates = self.title_audio_candidates(info);
+        let candidates = self.audio_candidates(info);
         let label = |som: Som| match som {
             Som::Nenhum => "Sem som".to_owned(),
             Som::Camadas => "Das entradas do modelo (camadas Entrada)".to_owned(),

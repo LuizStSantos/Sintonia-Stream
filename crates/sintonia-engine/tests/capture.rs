@@ -115,6 +115,61 @@ fn camera_uses_microphone_audio_only_when_on_air() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// NDI com o som da placa de captura: o som pode vir de uma entrada que
+/// também tem vídeo. Ele sai uma vez só quando qualquer uma das duas está no
+/// ar, e fica mudo quando nenhuma está.
+#[test]
+fn video_input_uses_sound_of_another_video_input() -> anyhow::Result<()> {
+    let engine = Engine::new(settings(), None)?;
+    let placa = engine.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::ColorBars),
+        audio: AudioChoice::Tone,
+        title: Some("Placa de captura".into()),
+    })?;
+    let ndi = engine.add_capture_input(&CaptureRequest {
+        video: Some(VideoChoice::ColorBars),
+        audio: AudioChoice::None,
+        title: Some("NDI".into()),
+    })?;
+    let info = |id| {
+        engine
+            .inputs()
+            .into_iter()
+            .find(|i| i.id == id)
+            .expect("entrada")
+    };
+    assert!(wait_until(Duration::from_secs(5), || info(placa).has_audio
+        && info(ndi).state == PlaybackState::Playing));
+
+    engine.set_audio_source(ndi, Some(placa))?;
+    assert_eq!(info(ndi).audio_from, Some(placa));
+    assert_eq!(info(placa).audio_users, vec![ndi]);
+    assert!(info(ndi).has_audio);
+    // Nenhuma das duas no ar: silêncio.
+    assert!(wait_until(Duration::from_secs(3), || master_peak(&engine) < 0.001));
+    // O NDI no ar leva o som da placa (uma vez só).
+    engine.set_preview(Some(ndi));
+    engine.cut();
+    assert!(wait_until(Duration::from_secs(3), || master_peak(&engine) > 0.05));
+    assert!(master_peak(&engine) < 0.15, "áudio dobrado");
+    // A própria placa no ar também.
+    engine.set_preview(Some(placa));
+    engine.cut();
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(30));
+        assert!(master_peak(&engine) > 0.05, "o som caiu na troca");
+    }
+    // A placa dá o som: ela não pode usar o de outra.
+    assert!(matches!(
+        engine.set_audio_source(placa, Some(ndi)),
+        Err(EngineError::InvalidCapture(_))
+    ));
+    engine.set_audio_source(ndi, None)?;
+    assert_eq!(info(ndi).audio_from, None);
+    assert!(info(placa).audio_users.is_empty());
+    Ok(())
+}
+
 #[test]
 fn camera_request_can_link_existing_input_directly() -> anyhow::Result<()> {
     let engine = Engine::new(settings(), None)?;

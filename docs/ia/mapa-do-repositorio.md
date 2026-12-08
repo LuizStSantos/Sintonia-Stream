@@ -18,7 +18,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 ## Linguagens
 
-- Rust: 142 arquivos
+- Rust: 144 arquivos
 - Markdown: 22 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
@@ -91,6 +91,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `look` |
 | `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `rule` · `input_on_air_turns_overlay_on_and_off` · `time_rule_fires_once_at_the_time_in_the_timezone` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `video_input_uses_sound_of_another_video_input` · `camera_request_can_link_existing_input_directly` |
+| `tests/devices.rs` | Vários engines no mesmo processo (como nos testes, que rodam em paralelo): | `wait_until` · `settings` · `engines_open_and_close_device_monitors_together` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
 | `tests/images.rs` | Fotos de qualquer tamanho e proporção viram entrada e overlay (exige GStreamer). | `wait_until` · `photos_with_other_aspect_ratios_open_as_input_and_overlay` |
 | `tests/multicorder_playlist.rs` | MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência). | `temp_dir` · `wait_until` · `settings` · `generator` · `multicorder_records_each_marked_input_and_output` · `multicorder_without_marked_inputs_is_an_error` |
@@ -119,6 +120,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_test_image` |
 | `src/util.rs` | Utilitários GStreamer internos. | `make` · `limit_decoder_threads` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `sample_to_f32` |
 | `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
+| `tests/devices.rs` | Monitores de dispositivos ligando e desligando ao mesmo tempo em várias | `device_watchers_start_and_stop_in_parallel` |
 | `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `marks_play_only_the_chosen_part` · `image_input_shows_frame` |
 
 ## `crates/sintonia-mixer/` — Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix.
@@ -143,7 +145,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/encoder.rs` | Seleção e configuração de encoders H.264/AAC por plataforma. | `VideoEncoderSpec` · `AudioEncoderSpec` · `available_video_encoders` · `available_audio_encoders` · `select_video_encoder` · `select_audio_encoder` |
 | `src/error.rs` | Erros das saídas. | `OutputResult` · `OutputError` |
 | `src/lib.rs` | Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT), |  |
-| `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `audio_output_devices` · `start` · `feeder` · `set_volume` |
+| `src/monitor.rs` | Monitor de áudio: toca o master nos fones/caixas do computador | `MonitorFeeder` · `AudioMonitor` · `probe_audio_outputs` · `audio_output_devices` · `start` · `feeder` |
 | `src/pipeline.rs` | Pipeline de saída: appsrc → encoders → mux → destino. | `OutputTarget` · `OutputConfig` · `OutputFeeder` · `OutputPipeline` · `is_raw` · `is_live_stream` |
 | `tests/recording.rs` | Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC). | `encoders_available` · `one_at_a_time` · `temp_dir` · `wait_until` · `mixer_on_air` · `record` |
 

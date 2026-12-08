@@ -24,7 +24,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - Shell: 11 arquivos
 - Outro: 8 arquivos
 - YAML: 7 arquivos
-- Python: 5 arquivos
+- Python: 6 arquivos
 - Desktop: 1 arquivos
 - PowerShell: 1 arquivos
 
@@ -315,6 +315,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `ci/instalar-gstreamer-linux.sh` | Instala o GStreamer (bibliotecas de desenvolvimento + plugins) e as |  |
 | `ci/instalar-gstreamer-macos.sh` | Instala o GStreamer oficial (runtime + devel, binário universal) no macOS. |  |
 | `ci/instalar-gstreamer-windows.ps1` | Instala o GStreamer oficial (MSVC x86_64, runtime + devel) no Windows. |  |
+| `ci/travamentos-macos.py` | Mostra os relatórios de travamento do macOS (~/Library/Logs/DiagnosticReports/*.ips) |  |
 | `mapa/mapa.py` | Mapa do repositório do Sintonia Stream: índice de arquivos, símbolos e textos da tela. | `elegivel` · `arquivos_candidatos` · `ler_indice` · `resumo` · `simbolos` · `textos_da_tela` |
 | `mapa/test_mapa.py` | Testes do mapa do repositório (python3 -m unittest scripts/mapa/test_mapa.py). | `test_resumo_rust_ignora_titulo` · `test_simbolos_rust` · `test_textos_da_tela` · `test_elegivel` |
 | `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |

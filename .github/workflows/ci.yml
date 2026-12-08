@@ -93,3 +93,10 @@ jobs:
       # --no-fail-fast: uma falha não esconde as dos outros binários de teste.
       - name: Testes
         run: cargo test --workspace --locked --no-fail-fast
+      # Teste morto por sinal (SIGABRT/SIGSEGV) no Mac: o relatório do sistema
+      # diz em que biblioteca foi.
+      - name: Relatórios de travamento (macOS)
+        if: failure() && runner.os == 'macOS'
+        run: |
+          env | grep -iE '^(MTL|METAL)' || true
+          python3 scripts/ci/travamentos-macos.py

@@ -92,10 +92,10 @@
    "simbolos": []
   },
   ".github/workflows/ci.yml": {
-   "bytes": 2934,
+   "bytes": 3256,
    "linguagem": "YAML",
    "resumo": "Integração contínua do Sintonia Stream.",
-   "sha256": "68ce77afabbc0ca613532bcfd09d502227e8ca2f6572be53e3a66409550dd99c",
+   "sha256": "bcdbf74fca9c1ddb2fb45f0b59c30906da99e23dd92fed35c6094d61affc7f05",
    "simbolos": []
   },
   ".github/workflows/navegador.yml": {
@@ -28664,6 +28664,13 @@
    "linguagem": "PowerShell",
    "resumo": "Instala o GStreamer oficial (MSVC x86_64, runtime + devel) no Windows.",
    "sha256": "ed276844a37c6437a2fccaa210908e6b4d706dfc3e6c5ee22b669c32ce5bc374",
+   "simbolos": []
+  },
+  "scripts/ci/travamentos-macos.py": {
+   "bytes": 1469,
+   "linguagem": "Python",
+   "resumo": "Mostra os relatórios de travamento do macOS (~/Library/Logs/DiagnosticReports/*.ips)",
+   "sha256": "400d4a4cfdaaa878ea7d4e3920a67b7a1c9be3819a8ecdf3e717ece21ae14d3d",
    "simbolos": []
   },
   "scripts/mapa/mapa.py": {

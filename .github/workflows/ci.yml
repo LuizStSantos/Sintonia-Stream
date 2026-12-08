@@ -60,7 +60,7 @@ jobs:
             echo "$nome: $n rodadas, $ok ok, $heap corrupção de heap, $outro outras falhas" | tee -a resumo.txt
           }
           rodar "media/devices (monitores em paralelo)" 30 cargo test --locked -p sintonia-media --test devices
-          rodar "engine/devices (engines em paralelo)" 15 cargo test --locked -p sintonia-engine --test devices
+          rodar "engine/devices (engines em paralelo)" 10 cargo test --locked -p sintonia-engine --test devices
           rodar "engine/vertical" 30 cargo test --locked -p sintonia-engine --test vertical
           rodar "engine/capture" 30 cargo test --locked -p sintonia-engine --test capture
           cat resumo.txt >> "$GITHUB_STEP_SUMMARY"

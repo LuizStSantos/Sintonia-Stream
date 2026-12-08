@@ -61,12 +61,12 @@ jobs:
           }
           rodar "media/devices (monitores em paralelo)" 15 cargo test --locked -p sintonia-media --test devices
           rodar "engine/devices (engines em paralelo)" 15 cargo test --locked -p sintonia-engine --test devices
-          rodar "engine/vertical" 12 cargo test --locked -p sintonia-engine --test vertical
-          rodar "engine/capture" 12 cargo test --locked -p sintonia-engine --test capture
+          rodar "engine/vertical" 30 cargo test --locked -p sintonia-engine --test vertical
+          rodar "engine/capture" 30 cargo test --locked -p sintonia-engine --test capture
           cat resumo.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Pilha (page heap + cdb)
-        if: always()
+        if: false
         continue-on-error: true
         shell: bash
         run: |

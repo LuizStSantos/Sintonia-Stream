@@ -1,8 +1,8 @@
 //! Vários engines no mesmo processo (como nos testes, que rodam em paralelo):
 //! cada um liga o monitor de dispositivos em segundo plano, lista as saídas
 //! de áudio e procura os dispositivos de novo, abrindo e fechando ao mesmo
-//! tempo. Os provedores de dispositivos do GStreamer são únicos no processo.
-//! Exige GStreamer.
+//! tempo, metade antes de o monitor terminar de ligar (no Windows isso
+//! corrompia a memória dentro do GStreamer 1.28). Exige GStreamer.
 
 use std::thread;
 use std::time::{Duration, Instant};

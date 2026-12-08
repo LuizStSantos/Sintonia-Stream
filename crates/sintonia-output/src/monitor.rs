@@ -15,7 +15,6 @@ use gst::prelude::*;
 use parking_lot::Mutex;
 use sintonia_core::AUDIO_FORMAT;
 use sintonia_core::audio::AtomicF32;
-use sintonia_core::capture::device_monitor_lock;
 use sintonia_mixer::{ProgramSink, ProgramTick};
 
 use crate::encoder::set_prop;
@@ -41,16 +40,14 @@ static OUTPUTS: Mutex<Option<Vec<gst::Device>>> = Mutex::new(None);
 pub fn probe_audio_outputs() -> Vec<String> {
     let monitor = gst::DeviceMonitor::new();
     monitor.add_filter(Some("Audio/Sink"), None);
-    let found: Vec<gst::Device> = {
-        // Provedores do GStreamer são únicos no processo: um monitor por vez.
-        let _lock = device_monitor_lock();
-        if monitor.start().is_err() {
-            Vec::new()
-        } else {
-            let list = monitor.devices().into_iter().collect();
-            monitor.stop();
-            list
-        }
+    // `devices()` espera o monitor terminar de ligar (no GStreamer 1.28 o
+    // `start` é assíncrono); só então ele pode ser desligado com segurança.
+    let found: Vec<gst::Device> = if monitor.start().is_err() {
+        Vec::new()
+    } else {
+        let list = monitor.devices().into_iter().collect();
+        monitor.stop();
+        list
     };
     *OUTPUTS.lock() = Some(found);
     audio_output_devices()

@@ -1,7 +1,8 @@
 //! Monitores de dispositivos ligando e desligando ao mesmo tempo em várias
-//! threads. Os provedores de dispositivos do GStreamer (WASAPI, Media
-//! Foundation, V4L2, PulseAudio…) são únicos no processo: vários monitores
-//! usam os mesmos objetos. Exige GStreamer.
+//! threads, desligados logo depois de ligar. Os provedores de dispositivos do
+//! GStreamer (WASAPI, Media Foundation, V4L2, PulseAudio…) são únicos no
+//! processo, e no 1.28 desligar um monitor que ainda está ligando corrompia a
+//! memória (ver `DeviceWatcher::start`). Exige GStreamer.
 
 use std::thread;
 

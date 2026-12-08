@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use gst::prelude::*;
-use sintonia_core::capture::{CaptureDevice, DeviceCategory, device_monitor_lock};
+use sintonia_core::capture::{CaptureDevice, DeviceCategory};
 
 /// Referência opaca a um dispositivo do GStreamer (cria o elemento de origem).
 #[derive(Debug, Clone)]
@@ -36,21 +36,22 @@ impl DeviceWatcher {
                 tracing::warn!(class, "filtro do monitor de dispositivos recusado");
             }
         }
-        // Provedores únicos no processo: um monitor liga/desliga por vez.
-        let started = {
-            let _lock = device_monitor_lock();
-            monitor.start()
-        };
-        if let Err(e) = started {
+        if let Err(e) = monitor.start() {
             // Sem provedores (ex.: nenhum plugin de captura): a lista fica vazia.
             tracing::warn!("monitor de dispositivos não iniciou: {e}");
         }
+        // No GStreamer 1.28 o `start` só dispara uma thread que liga os
+        // provedores; `devices()` espera ela terminar. Sem essa espera, desligar
+        // o monitor enquanto ele ainda liga (fechar logo depois de abrir) com um
+        // provedor que falha ao ligar libera a mesma lista duas vezes dentro do
+        // GStreamer: STATUS_HEAP_CORRUPTION no Windows.
+        let found = monitor.devices().len();
         let providers: Vec<String> = monitor
             .providers()
             .iter()
             .map(ToString::to_string)
             .collect();
-        tracing::info!(?providers, "monitor de dispositivos ligado");
+        tracing::info!(?providers, found, "monitor de dispositivos ligado");
         Self { monitor }
     }
 
@@ -62,7 +63,6 @@ impl DeviceWatcher {
 
 impl Drop for DeviceWatcher {
     fn drop(&mut self) {
-        let _lock = device_monitor_lock();
         self.monitor.stop();
     }
 }

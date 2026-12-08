@@ -81,9 +81,18 @@ fn produce_record_and_automate() -> anyhow::Result<()> {
     engine.cut();
     assert_eq!(engine.mixer_status().program, Some(b));
     assert_eq!(engine.mixer_status().preview, Some(a));
-    assert!(wait_until(Duration::from_secs(3), || engine.inputs()[0]
-        .state
-        == PlaybackState::Paused));
+    let t0 = Instant::now();
+    let ok = wait_until(Duration::from_secs(3), || {
+        engine.inputs()[0].state == PlaybackState::Paused
+    });
+    eprintln!("pausou em {:?} ({ok})", t0.elapsed());
+    assert!(
+        ok,
+        "estado {:?}; +10 s: {}",
+        engine.inputs()[0].state,
+        wait_until(Duration::from_secs(10), || engine.inputs()[0].state
+            == PlaybackState::Paused)
+    );
     thread::sleep(Duration::from_millis(500));
 
     engine.stop_recording();

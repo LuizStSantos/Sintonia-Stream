@@ -74,9 +74,27 @@ fn vertical_preview_and_recording_next_to_the_normal_one() -> anyhow::Result<()>
     assert!(engine.is_vertical_on());
 
     // Prévia em pé: fundo da marca em cima e embaixo, as barras no meio.
-    assert!(wait_until(Duration::from_secs(15), || engine
-        .vertical_preview()
-        .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN))));
+    let t0 = Instant::now();
+    let ok = wait_until(Duration::from_secs(15), || {
+        engine
+            .vertical_preview()
+            .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN))
+    });
+    eprintln!("prévia vertical em {:?} ({ok})", t0.elapsed());
+    assert!(
+        ok,
+        "prévia {:?}; quadro da câmera {:?}; programa {:?}; +10 s: {}",
+        engine
+            .vertical_preview()
+            .map(|(_, f)| (f.width(), f.height(), f.pixel(180, 320))),
+        engine
+            .input_frame(cam)
+            .map(|(_, f)| (f.width(), f.height(), f.pixel(160, 90))),
+        engine.mixer_status().program,
+        wait_until(Duration::from_secs(10), || engine
+            .vertical_preview()
+            .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN)))
+    );
     let (_, preview) = engine.vertical_preview().expect("prévia");
     assert_eq!((preview.width(), preview.height()), (360, 640));
     assert_eq!(preview.pixel(180, 5), Some(GREEN));

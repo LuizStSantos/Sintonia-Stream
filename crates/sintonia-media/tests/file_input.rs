@@ -213,12 +213,28 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
     let mut windows = Vec::new();
     let mut real = 0usize;
     let mut next = Duration::from_millis(500);
+    let (mut ticks, mut zeros, mut partial, mut avail_max) = (0, 0, 0, 0usize);
+    let mut diag = Vec::new();
     while start.elapsed() < Duration::from_millis(3000) {
-        real += handle.audio.lock().pull(&mut buf);
+        let got = {
+            let mut ring = handle.audio.lock();
+            avail_max = avail_max.max(ring.available_frames());
+            ring.pull(&mut buf)
+        };
+        real += got;
+        ticks += 1;
+        if got == 0 {
+            zeros += 1;
+        } else if got < 1600 {
+            partial += 1;
+        }
         thread::sleep(Duration::from_millis(33));
         if start.elapsed() >= next {
             windows.push(real);
-            real = 0;
+            diag.push(format!(
+                "{ticks} voltas/{zeros} vazias/{partial} parciais/máx {avail_max}"
+            ));
+            (real, ticks, zeros, partial, avail_max) = (0, 0, 0, 0, 0);
             next += Duration::from_millis(500);
         }
     }
@@ -227,7 +243,8 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
     for (i, frames) in windows.iter().enumerate().skip(1) {
         assert!(
             *frames > 19_000,
-            "janela {i}: só {frames} amostras ({windows:?})"
+            "janela {i}: só {frames} amostras ({windows:?}) {diag:?} estado {:?}",
+            input.state()
         );
     }
     drop(input);

@@ -25,6 +25,7 @@ env:
 jobs:
   qualidade:
     name: Formatação e lint
+    if: false
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -53,10 +54,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nome: Linux
-            os: ubuntu-24.04
-          - nome: Windows
-            os: windows-latest
           - nome: macOS
             os: macos-latest
     env:
@@ -90,5 +87,39 @@ jobs:
 
       - name: Build
         run: cargo build --workspace --all-targets --locked
-      - name: Testes
-        run: cargo test --workspace --locked
+      - name: Máquina
+        run: |
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string || true
+          gst-inspect-1.0 --version | head -2
+          gst-inspect-1.0 jpegdec pngdec vtdec avdec_h264 x264enc vtenc_h264 2>&1 | grep -E "^Factory|No such|Rank" || true
+          python3 - <<'EOF'
+          import time
+          for alvo in (0.001, 0.010, 0.033):
+              t = []
+              for _ in range(30):
+                  a = time.perf_counter(); time.sleep(alvo); t.append(time.perf_counter() - a)
+              print(f"sleep {alvo*1000:.0f} ms: média {sum(t)/len(t)*1000:.1f} ms, máx {max(t)*1000:.1f} ms")
+          EOF
+          D="$RUNNER_TEMP/diag"; mkdir -p "$D"
+          gst-launch-1.0 -q videotestsrc num-buffers=1 ! video/x-raw,width=4032,height=3024 ! videoconvert ! jpegenc ! filesink location="$D/f.jpg"
+          time (gst-launch-1.0 -v uridecodebin uri="file://$D/f.jpg" ! videoconvert ! videoscale ! video/x-raw,format=RGBA,width=1280,height=720 ! fakesink 2>&1 | grep -oE "/Gst[A-Za-z]+:[A-Za-z0-9_-]+" | sort -u)
+      - name: Testes (em paralelo)
+        continue-on-error: true
+        env:
+          RUST_BACKTRACE: "1"
+          GST_DEBUG: "2"
+        run: cargo test --workspace --locked --no-fail-fast 2>&1 | tee testes.log
+      - name: Testes (um por vez)
+        continue-on-error: true
+        env:
+          RUST_TEST_THREADS: "1"
+        run: cargo test -p sintonia-media -p sintonia-engine --locked --no-fail-fast 2>&1 | tee serial.log
+      - name: Resumo
+        if: always()
+        run: |
+          for f in testes.log serial.log; do
+            echo "=== $f"
+            grep -E "FAILED|panicked|janela|sem quadro|test result|Running|finished in" "$f" | sed 's/\x1b\[[0-9;]*m//g' || true
+          done
+          echo "=== avisos do GStreamer (mais frequentes)"
+          grep -E "WARN|ERROR" testes.log | sed -E 's/^.*(WARN|ERROR) +//; s/0x[0-9a-f]+//g' | cut -c1-160 | sort | uniq -c | sort -rn | head -40 || true

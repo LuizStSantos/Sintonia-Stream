@@ -47,9 +47,16 @@ fn photos_with_other_aspect_ratios_open_as_input_and_overlay() -> anyhow::Result
             .add_file_input(&path)
             .map_err(|e| anyhow::anyhow!("{name} ({w}x{h}) não abriu: {e}"))?;
         // Quadro no tamanho do projeto, com a foto no meio e bordas transparentes.
+        let t0 = Instant::now();
+        let ok = wait_until(Duration::from_secs(5), || engine.input_frame(id).is_some());
+        let info = engine.inputs().into_iter().find(|i| i.id == id);
+        eprintln!("{name}: quadro em {:?} ({ok})", t0.elapsed());
         assert!(
-            wait_until(Duration::from_secs(5), || engine.input_frame(id).is_some()),
-            "{name}: sem quadro"
+            ok,
+            "{name}: sem quadro; estado {:?} vídeo {:?}; depois de +10 s: {}",
+            info.as_ref().map(|i| i.state.clone()),
+            info.as_ref().map(|i| i.has_video),
+            wait_until(Duration::from_secs(10), || engine.input_frame(id).is_some())
         );
         let (_, frame) = engine.input_frame(id).expect("quadro");
         assert_eq!((frame.width(), frame.height()), (1280, 720), "{name}");

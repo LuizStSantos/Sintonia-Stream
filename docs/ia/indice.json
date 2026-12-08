@@ -14073,10 +14073,10 @@
    ]
   },
   "crates/sintonia-media/tests/file_input.rs": {
-   "bytes": 8954,
+   "bytes": 9395,
    "linguagem": "Rust",
    "resumo": "Testes de integração da entrada de arquivo (exigem GStreamer instalado).",
-   "sha256": "f349d9c4168c1f6535f52c43d694d430b13b8c7177ca7feea99bcf2935879818",
+   "sha256": "49bd547f656647c94183714df94ab90886f56f1183c6045c5e21057be1a7378c",
    "simbolos": [
     {
      "linha": 11,

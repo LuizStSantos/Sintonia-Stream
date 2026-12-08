@@ -235,14 +235,19 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
             next += Duration::from_millis(500);
         }
     }
-    // Depois do primeiro meio segundo, cada janela de 0,5 s precisa ter
-    // praticamente 24.000 amostras reais (48 kHz).
-    for (i, frames) in windows.iter().enumerate().skip(1) {
-        assert!(
-            *frames > 19_000,
-            "janela {i}: só {frames} amostras ({windows:?})"
-        );
-    }
+    // Depois do primeiro meio segundo, o som chega no ritmo real (48 kHz,
+    // 24.000 amostras por janela de 0,5 s): no total, pelo menos 85% disso, e
+    // ainda chegando no fim. Conta pelo total porque, quando o laço atrasa
+    // (Mac do CI), um bloco cai na janela seguinte — [16.000, 30.400, …] é som
+    // em dia. A regressão (tudo de uma vez no começo, depois mudo) não passa.
+    let after: usize = windows.iter().skip(1).sum();
+    let expected = 24_000 * windows.len().saturating_sub(1);
+    assert!(
+        after * 100 >= expected * 85,
+        "só {after} de {expected} amostras ({windows:?})"
+    );
+    let tail: usize = windows.iter().rev().take(2).sum();
+    assert!(tail >= 24_000, "o som parou no fim ({windows:?})");
     drop(input);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

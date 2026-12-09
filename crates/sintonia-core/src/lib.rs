@@ -21,6 +21,7 @@ pub mod ids;
 pub mod look;
 pub mod loudness;
 pub mod navegador;
+pub mod ndi;
 pub mod overlay;
 pub mod preset;
 pub mod safe_area;

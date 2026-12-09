@@ -10,6 +10,7 @@ use sintonia_engine::core::camera::CameraSetting;
 use sintonia_engine::core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
+use sintonia_engine::core::ndi::NdiQuality;
 use sintonia_engine::core::state::InputKind;
 
 use super::{CONTENT_MARGIN, FOOTER_MARGIN, field_label, primary_button, secondary_button};
@@ -163,6 +164,8 @@ pub(crate) struct AddInputDialog {
     /// Fonte NDI digitada (quando não aparece na lista).
     ndi_name: String,
     ndi_addr: String,
+    /// Qualidade da recepção NDI (alta = imagem completa).
+    ndi_quality: NdiQuality,
     /// A descoberta NDI já foi reiniciada ao abrir a aba (uma vez por janela).
     ndi_kicked: bool,
     /// Modelo do Composer escolhido na aba Título.
@@ -198,6 +201,7 @@ impl AddInputDialog {
             url: String::new(),
             ndi_name: String::new(),
             ndi_addr: String::new(),
+            ndi_quality: NdiQuality::Alta,
             ndi_kicked: false,
             title_model: None,
             card_mode: String::new(),
@@ -348,6 +352,7 @@ impl AddInputDialog {
                 video: Some(VideoChoice::NdiSource {
                     name: self.ndi_name.trim().to_owned(),
                     address: self.ndi_addr.trim().to_owned(),
+                    quality: self.ndi_quality,
                 }),
                 audio: self.audio.clone(),
                 title,
@@ -373,7 +378,15 @@ impl AddInputDialog {
                 audio: self.audio.clone(),
                 title,
             },
-            AddTab::Blackmagic | AddTab::Ndi => CaptureRequest {
+            AddTab::Ndi => CaptureRequest {
+                video: Some(VideoChoice::Ndi {
+                    key: self.selected.clone()?,
+                    quality: self.ndi_quality,
+                }),
+                audio: self.audio.clone(),
+                title,
+            },
+            AddTab::Blackmagic => CaptureRequest {
                 video: Some(VideoChoice::Device(self.selected.clone()?)),
                 audio: self.audio.clone(),
                 title,
@@ -625,6 +638,8 @@ impl AddInputDialog {
                     };
                     self.title_row(ui, &hint);
                     ui.add_space(6.0);
+                    self.ndi_quality_row(ui);
+                    ui.add_space(6.0);
                     self.audio_row(ui, app);
                 } else if self.selected.is_some() {
                     ui.add_space(12.0);
@@ -636,6 +651,10 @@ impl AddInputDialog {
                     if self.tab == AddTab::Blackmagic {
                         ui.add_space(6.0);
                         self.card_format_row(ui);
+                    }
+                    if self.tab == AddTab::Ndi {
+                        ui.add_space(6.0);
+                        self.ndi_quality_row(ui);
                     }
                     if self.tab == AddTab::Camera {
                         ui.add_space(6.0);
@@ -856,6 +875,18 @@ impl AddInputDialog {
                     .hint_text(hint)
                     .desired_width(ui.available_width().min(380.0)),
             );
+        });
+    }
+
+    /// NDI: qualidade da recepção (dá para trocar depois nas configurações da
+    /// entrada).
+    fn ndi_quality_row(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                vec2(70.0, 24.0),
+                egui::Label::new(RichText::new("Qualidade").color(color::text_dim())),
+            );
+            super::ndi_quality_combo(ui, "adicionar-ndi-qualidade", &mut self.ndi_quality);
         });
     }
 

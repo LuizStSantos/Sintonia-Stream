@@ -520,9 +520,14 @@ impl Engine {
                 height: *altura,
                 transparent: *transparente,
             }),
-            Some(PresetVideo::Ndi { name, address }) => Some(VideoChoice::NdiSource {
+            Some(PresetVideo::Ndi {
+                name,
+                address,
+                qualidade,
+            }) => Some(VideoChoice::NdiSource {
                 name: name.clone(),
                 address: address.clone(),
+                quality: *qualidade,
             }),
             Some(PresetVideo::Dispositivo {
                 key,
@@ -531,6 +536,7 @@ impl Engine {
                 modo,
                 conexao,
                 captura,
+                qualidade_ndi,
             }) => {
                 match resolve(&devices, key, name) {
                     // Câmera com tamanho/fps/formato escolhidos.
@@ -546,11 +552,17 @@ impl Engine {
                             connection: conexao.clone(),
                         })
                     }
+                    // Fonte NDI da lista na qualidade escolhida.
+                    Some(key) if *ndi => Some(VideoChoice::Ndi {
+                        key,
+                        quality: *qualidade_ndi,
+                    }),
                     Some(key) => Some(VideoChoice::Device(key)),
                     // Fonte NDI que ainda não apareceu na lista: pelo nome.
                     None if *ndi => Some(VideoChoice::NdiSource {
                         name: name.trim_end_matches(" (NDI)").to_owned(),
                         address: String::new(),
+                        quality: *qualidade_ndi,
                     }),
                     None => return Err(format!("{name} não está conectado")),
                 }

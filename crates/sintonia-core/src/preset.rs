@@ -29,6 +29,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::format::VideoFormat;
 use crate::look::InputLook;
 use crate::loudness::{LoudnessMode, LoudnessStandard, LoudnessTarget};
+use crate::ndi::NdiQuality;
 use crate::overlay::{FieldBinding, OVERLAY_CHANNELS, OverlayChannelConfig};
 use crate::settings::{
     ExternalSettings, MultiCorderSettings, RecordingSettings, Settings, StreamSettings,
@@ -339,6 +340,9 @@ pub enum PresetVideo {
         /// Câmera: tamanho, fps e formato escolhidos (sem a tabela = automático).
         #[serde(default, skip_serializing_if = "CameraSetting::is_auto")]
         captura: CameraSetting,
+        /// NDI: qualidade da recepção (sem a chave = alta).
+        #[serde(default, skip_serializing_if = "NdiQuality::is_default")]
+        qualidade_ndi: NdiQuality,
     },
     Barras,
     Stream {
@@ -348,6 +352,9 @@ pub enum PresetVideo {
     Ndi {
         name: String,
         address: String,
+        /// Qualidade da recepção (sem a chave = alta).
+        #[serde(default, skip_serializing_if = "NdiQuality::is_default")]
+        qualidade: NdiQuality,
     },
     /// Tela do computador.
     Tela {
@@ -532,6 +539,7 @@ mod tests {
                                 fps_den: 1,
                                 codec: crate::camera::CameraCodec::Mjpeg,
                             }),
+                            qualidade_ndi: NdiQuality::Alta,
                         }),
                         audio: PresetAudio::Nenhum,
                     },
@@ -609,6 +617,31 @@ mod tests {
         assert_eq!(back, preset);
         assert_eq!(preset_name(&path), "Culto de domingo");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ndi_quality_is_kept_only_when_low() {
+        let low = PresetVideo::Ndi {
+            name: "ESTUDIO (Câmera 2)".into(),
+            address: String::new(),
+            qualidade: NdiQuality::Baixa,
+        };
+        let text = toml::to_string(&low).expect("salva");
+        assert!(text.contains("qualidade = \"baixa\""), "{text}");
+        assert_eq!(toml::from_str::<PresetVideo>(&text).expect("lê"), low);
+        // Preset antigo (sem a chave): qualidade alta.
+        let old: PresetVideo =
+            toml::from_str("tipo = \"ndi\"\nname = \"A\"\naddress = \"\"\n").expect("antigo");
+        assert_eq!(
+            old,
+            PresetVideo::Ndi {
+                name: "A".into(),
+                address: String::new(),
+                qualidade: NdiQuality::Alta,
+            }
+        );
+        let high = toml::to_string(&old).expect("salva");
+        assert!(!high.contains("qualidade"), "{high}");
     }
 
     #[test]

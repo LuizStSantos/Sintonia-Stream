@@ -300,6 +300,31 @@ pub(crate) fn field_label(ui: &mut Ui, text: &str) {
 }
 
 /// Botão principal (vermelho do Sintonia).
+/// Qualidade da recepção de uma entrada NDI (alta/baixa, como o "Low
+/// Bandwidth" do vMix). `true` se mudou.
+pub(crate) fn ndi_quality_combo(
+    ui: &mut Ui,
+    id: &str,
+    quality: &mut sintonia_engine::core::ndi::NdiQuality,
+) -> bool {
+    use sintonia_engine::core::ndi::NdiQuality;
+    let before = *quality;
+    egui::ComboBox::from_id_salt(id)
+        .width(240.0)
+        .selected_text(quality.label())
+        .show_ui(ui, |ui| {
+            for q in NdiQuality::ALL {
+                ui.selectable_value(quality, q, q.label());
+            }
+        })
+        .response
+        .on_hover_text(
+            "Baixa: o transmissor manda a versão de prévia (bem menor). Boa para \
+             retornos, multiview e redes de 100 Mbit/s ou Wi-Fi.",
+        );
+    *quality != before
+}
+
 pub(crate) fn primary_button(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Button::new(RichText::new(text).strong().color(color::on_color()))

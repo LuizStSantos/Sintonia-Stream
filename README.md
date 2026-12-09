@@ -60,7 +60,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     sozinhas, como a **Intensity Pro**, precisam do formato igual ao da câmera (ex.:
     1080i 59,94); no automático a placa detecta;
   - **NDI**: fontes da rede, com áudio (precisa do *NDI Runtime/NDI Tools*); se uma
-    fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte;
+    fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte.
+    **Qualidade**: *Alta* (imagem completa) ou *Baixa* (a versão de prévia do
+    transmissor, bem mais leve — boa para retornos e redes fracas); dá para trocar
+    depois na engrenagem da entrada (ela reconecta sozinha);
   - **Stream / URL**: é só colar o endereço — o tipo é **reconhecido sozinho** e
     aparece embaixo do campo: **SRT** (inclusive recebendo do OBS, `srt://:9000`),
     **RTMP** buscado de um servidor, **RTSP** (câmeras IP), **HLS/HTTP** (`.m3u8`) e
@@ -250,18 +253,23 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   e desliga tudo e o indicador **AUTO** no alto mostra o próximo horário. Entradas são
   citadas pelo nome (valem depois de abrir um preset). O registro mostra o que disparou
   e o que deu errado.
-- **Externa (NDI e SDI)** — o Output sem compressão para outros equipamentos, pelo
-  botão **Externa** (engrenagem: o que liga). **NDI** na rede local com o nome que
-  você escolher (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime) e
-  **SDI/HDMI** por placas **Blackmagic DeckLink** (precisa do Desktop Video): **uma
+- **Externa (NDI e SDI)** — o Output (ou uma entrada) sem compressão para outros
+  equipamentos, pelo botão **Externa** (engrenagem: o que liga). **NDI** na rede local
+  (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime), com **várias
+  saídas ao mesmo tempo** (**Adicionar saída NDI**), cada uma com o **nome na rede**,
+  a **qualidade** — tamanho (igual ao projeto ou menor: 1080, 720, 540, 360 linhas) e
+  quadros por segundo (do projeto para baixo, até 10) —, **o que mostra** (o Output
+  com o som do master e as camadas escolhidas, ou uma entrada crua com o som dela) — ex.:
+  o programa inteiro para o OBS, um retorno leve em 720p 15 para o palco e a câmera 2
+  crua para outra mesa. E **SDI/HDMI** por placas **Blackmagic DeckLink** (precisa do Desktop Video): **uma
   saída por conector**, várias ao mesmo tempo (DeckLink Duo/Quad/8K Pro — **Adicionar
   saída SDI**). Cada uma tem nome ("Telão"), o conector da placa pelo nome que o sistema
   mostra, o **formato** — resolução (SD 480i/576i, 720p, 1080i, 1080p, 2K DCI, **4K UHD**
   e **4K DCI**), quadros por segundo (23,98 a 60) e cor (**8 ou 10 bits**), ou igual ao
   projeto —, **o que mostra** (o Output ou uma entrada crua, ex.: a câmera do palco) e
   as camadas de overlay que leva (ex.: telão sem o terço inferior). Saída que não liga
-  (conector repetido, entrada fechada, placa sem aquele formato) aparece no botão com o
-  motivo, e as outras continuam.
+  (nome NDI ou conector repetido, entrada fechada, placa sem aquele formato) aparece no
+  botão com o motivo, e as outras continuam.
 - **MultiCorder** — grava **cada entrada marcada num arquivo separado**, com o sinal
   cru dela (sem transições, overlays nem volume), além da gravação normal; pode incluir
   o Output. Engrenagem ao lado do botão: entradas, formato, qualidade, encoder, pasta e

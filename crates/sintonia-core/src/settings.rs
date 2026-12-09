@@ -795,16 +795,15 @@ impl Default for MultiCorderSettings {
     }
 }
 
-/// Saída Externa (botão "Externa", como no vMix): o Output sem compressão para a
-/// rede (NDI) e/ou para placas Blackmagic DeckLink (SDI/HDMI) — uma saída por
-/// conector, cada uma com formato e fonte próprios (DeckLink Duo/Quad).
+/// Saída Externa (botão "Externa", como no vMix): o Output (ou uma entrada)
+/// sem compressão para a rede (NDI, vários nomes ao mesmo tempo) e/ou para
+/// placas Blackmagic DeckLink (SDI/HDMI) — uma saída por conector, cada uma
+/// com formato e fonte próprios (DeckLink Duo/Quad).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, from = "ExternalFile")]
 pub struct ExternalSettings {
-    pub ndi_enabled: bool,
-    /// Nome que aparece na rede (ex.: "Sintonia Stream").
-    pub ndi_name: String,
-    pub ndi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
+    /// Saídas NDI (pelo menos uma, mesmo desligada).
+    pub ndi: Vec<crate::ndi::NdiOutput>,
     /// Saídas SDI/HDMI (pelo menos uma, mesmo desligada).
     pub sdi: Vec<crate::sdi::SdiOutput>,
 }
@@ -812,19 +811,19 @@ pub struct ExternalSettings {
 impl Default for ExternalSettings {
     fn default() -> Self {
         Self {
-            ndi_enabled: true,
-            ndi_name: "Sintonia Stream".into(),
-            ndi_overlays: [true; crate::overlay::OVERLAY_CHANNELS],
+            ndi: vec![crate::ndi::NdiOutput::main()],
             sdi: vec![crate::sdi::SdiOutput::default()],
         }
     }
 }
 
-/// Como a Externa fica no arquivo, inclusive o formato antigo (uma saída SDI
-/// só: `sdi_enabled`, `sdi_device`, `sdi_mode`, `sdi_overlays`).
+/// Como a Externa fica no arquivo, inclusive os formatos antigos (um NDI só:
+/// `ndi_enabled`, `ndi_name`, `ndi_overlays`; uma saída SDI só:
+/// `sdi_enabled`, `sdi_device`, `sdi_mode`, `sdi_overlays`).
 #[derive(Deserialize)]
 #[serde(default)]
 struct ExternalFile {
+    ndi: Option<Vec<crate::ndi::NdiOutput>>,
     ndi_enabled: bool,
     ndi_name: String,
     ndi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
@@ -837,23 +836,35 @@ struct ExternalFile {
 
 impl Default for ExternalFile {
     fn default() -> Self {
-        let new = ExternalSettings::default();
-        let old = crate::sdi::SdiOutput::default();
+        let ndi = crate::ndi::NdiOutput::main();
+        let sdi = crate::sdi::SdiOutput::default();
         Self {
-            ndi_enabled: new.ndi_enabled,
-            ndi_name: new.ndi_name,
-            ndi_overlays: new.ndi_overlays,
+            ndi: None,
+            ndi_enabled: ndi.enabled,
+            ndi_name: ndi.name,
+            ndi_overlays: ndi.overlays,
             sdi: None,
-            sdi_enabled: old.enabled,
-            sdi_device: old.device,
-            sdi_mode: old.mode,
-            sdi_overlays: old.overlays,
+            sdi_enabled: sdi.enabled,
+            sdi_device: sdi.device,
+            sdi_mode: sdi.mode,
+            sdi_overlays: sdi.overlays,
         }
     }
 }
 
 impl From<ExternalFile> for ExternalSettings {
     fn from(f: ExternalFile) -> Self {
+        let mut ndi = f.ndi.unwrap_or_else(|| {
+            vec![crate::ndi::NdiOutput {
+                enabled: f.ndi_enabled,
+                name: f.ndi_name,
+                overlays: f.ndi_overlays,
+                ..Default::default()
+            }]
+        });
+        if ndi.is_empty() {
+            ndi.push(crate::ndi::NdiOutput::main());
+        }
         let mut sdi = f.sdi.unwrap_or_else(|| {
             vec![crate::sdi::SdiOutput {
                 enabled: f.sdi_enabled,
@@ -866,12 +877,7 @@ impl From<ExternalFile> for ExternalSettings {
         if sdi.is_empty() {
             sdi.push(crate::sdi::SdiOutput::default());
         }
-        Self {
-            ndi_enabled: f.ndi_enabled,
-            ndi_name: f.ndi_name,
-            ndi_overlays: f.ndi_overlays,
-            sdi,
-        }
+        Self { ndi, sdi }
     }
 }
 
@@ -966,13 +972,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn old_single_sdi_output_becomes_the_first_of_the_list() {
+    fn old_single_outputs_become_the_first_of_each_list() {
         let old: Settings = toml::from_str(
-            "[external]\nndi_enabled = false\nsdi_enabled = true\nsdi_device = 2\n\
+            "[external]\nndi_enabled = false\nndi_name = \"Estúdio\"\n\
+             ndi_overlays = [false, true, true, true]\nsdi_enabled = true\nsdi_device = 2\n\
              sdi_mode = \"1080i5994\"\nsdi_overlays = [true, false, true, true]\n",
         )
         .expect("antigo");
-        assert!(!old.external.ndi_enabled);
+        assert_eq!(old.external.ndi.len(), 1);
+        let ndi = &old.external.ndi[0];
+        assert!(!ndi.enabled);
+        assert_eq!(ndi.name, "Estúdio");
+        assert_eq!(overlay_mask(&ndi.overlays), 0b1110);
+        assert_eq!(ndi.fps, "auto");
         assert_eq!(old.external.sdi.len(), 1);
         let out = &old.external.sdi[0];
         assert!(out.enabled);
@@ -990,12 +1002,22 @@ mod tests {
             persistent_id: 77,
             mode: "2160p30".into(),
             ten_bit: true,
-            source: crate::sdi::SdiSource::Entrada,
+            source: crate::sdi::ExternalSource::Entrada,
             input: "Câmera 1".into(),
+            ..Default::default()
+        });
+        s.external.ndi.push(crate::ndi::NdiOutput {
+            enabled: true,
+            name: "Retorno".into(),
+            source: crate::sdi::ExternalSource::Entrada,
+            input: "Câmera 2".into(),
+            height: 720,
+            fps: "15".into(),
             ..Default::default()
         });
         let text = toml::to_string(&s).expect("salva");
         assert!(!text.contains("sdi_enabled"), "{text}");
+        assert!(!text.contains("ndi_enabled"), "{text}");
         let back: Settings = toml::from_str(&text).expect("lê");
         assert_eq!(back.external, s.external);
     }

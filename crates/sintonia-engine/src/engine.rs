@@ -14,11 +14,12 @@ use sintonia_core::capture::{
     AudioChoice, CaptureDevice, CaptureRequest, DeviceCategory, VideoChoice,
 };
 use sintonia_core::look::InputLook;
+use sintonia_core::ndi::NdiQuality;
 use sintonia_core::overlay::{
     DataSourceStatus, FieldBinding, LayerKind, OVERLAY_CHANNELS, OverlayModel, OverlaySettings,
 };
 use sintonia_core::preset::{PresetAudio, PresetSource, PresetVideo};
-use sintonia_core::sdi::SdiSource;
+use sintonia_core::sdi::ExternalSource;
 use sintonia_core::settings::{LOW_DISK_BYTES, STREAM_DESTINATIONS, Settings, StreamProtocol};
 use sintonia_core::state::{InputInfo, InputKind, MixerStatus, OutputInfo, OutputState};
 use sintonia_core::transition::ClickAction;
@@ -287,7 +288,8 @@ struct Inner {
 /// Qual saída externa.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExternalKind {
-    Ndi,
+    /// Índice em `ExternalSettings::ndi`.
+    Ndi(usize),
     /// Índice em `ExternalSettings::sdi`.
     Sdi(usize),
 }
@@ -513,7 +515,7 @@ impl Engine {
         if before.external != after.external {
             for out in self.inner.external.lock().iter() {
                 let layers = match out.kind {
-                    ExternalKind::Ndi => Some(&after.external.ndi_overlays),
+                    ExternalKind::Ndi(i) => after.external.ndi.get(i).map(|o| &o.overlays),
                     ExternalKind::Sdi(i) => after.external.sdi.get(i).map(|o| &o.overlays),
                 };
                 if let (Some(layers), SinkRef::Mixer(id)) = (layers, out.active.sink) {
@@ -579,8 +581,8 @@ impl Engine {
 
     // ------------------------------------------------------------ Externa
 
-    /// Botão "Externa": liga as saídas marcadas (NDI e cada SDI). Retorna
-    /// quantas começaram; se uma falhar, as outras continuam.
+    /// Botão "Externa": liga as saídas marcadas (cada NDI e cada SDI).
+    /// Retorna quantas começaram; se uma falhar, as outras continuam.
     pub fn start_external(&self) -> EngineResult<usize> {
         if !self.inner.external.lock().is_empty() {
             return Ok(self.inner.external.lock().len());
@@ -589,19 +591,67 @@ impl Engine {
         let format = self.inner.format;
         let mut jobs: Vec<ExternalJob> = Vec::new();
         let mut errors = Vec::new();
-        if ext.ndi_enabled {
-            let name = ext.ndi_name.trim().to_owned();
-            jobs.push(ExternalJob {
-                kind: ExternalKind::Ndi,
-                label: format!("NDI · {name}"),
-                target: OutputTarget::Ndi { name },
-                feed: ExternalFeed::Program(sintonia_core::settings::overlay_mask(
-                    &ext.ndi_overlays,
+        let inputs = self.inputs();
+        // O que a saída mostra: o Output (com as camadas) ou uma entrada crua.
+        let feed_of = |source: ExternalSource,
+                       input: &str,
+                       overlays: &[bool]|
+         -> Result<ExternalFeed, String> {
+            match source {
+                ExternalSource::Output => Ok(ExternalFeed::Program(
+                    sintonia_core::settings::overlay_mask(overlays),
                 )),
+                ExternalSource::Entrada => inputs
+                    .iter()
+                    .find(|x| x.title == input && x.has_video)
+                    .map(|x| ExternalFeed::Input(x.id))
+                    .ok_or_else(|| format!("a entrada \"{input}\" não está aberta")),
+            }
+        };
+        for (i, out) in ext.ndi.iter().enumerate() {
+            if !out.enabled {
+                continue;
+            }
+            let title = out.title();
+            if out.name.trim().is_empty() {
+                errors.push("NDI: dê um nome na rede para a saída".to_owned());
+                continue;
+            }
+            if let Some(other) = ext.ndi[..i].iter().find(|o| o.enabled && o.same_name(out)) {
+                errors.push(format!(
+                    "NDI · {title}: o nome já é usado por outra saída (\"{}\")",
+                    other.title()
+                ));
+                continue;
+            }
+            let feed = match feed_of(out.source, &out.input, &out.overlays) {
+                Ok(f) => f,
+                Err(e) => {
+                    errors.push(format!("NDI · {title}: {e}"));
+                    continue;
+                }
+            };
+            let (width, height) = out.size(&format);
+            let (fps_num, fps_den) = out.rate(&format);
+            let quality = if out.is_full(&format) {
+                String::new()
+            } else {
+                format!(" · {}", out.quality_label(&format))
+            };
+            jobs.push(ExternalJob {
+                kind: ExternalKind::Ndi(i),
+                label: format!("NDI · {title}{quality}"),
+                target: OutputTarget::Ndi {
+                    name: title,
+                    width,
+                    height,
+                    fps_num,
+                    fps_den,
+                },
+                feed,
             });
         }
         let found = sintonia_output::decklink_outputs();
-        let inputs = self.inputs();
         for (i, out) in ext.sdi.iter().enumerate() {
             if !out.enabled {
                 continue;
@@ -617,21 +667,11 @@ impl Engine {
                 ));
                 continue;
             }
-            let feed = match out.source {
-                SdiSource::Output => {
-                    ExternalFeed::Program(sintonia_core::settings::overlay_mask(&out.overlays))
-                }
-                SdiSource::Entrada => {
-                    match inputs.iter().find(|x| x.title == out.input && x.has_video) {
-                        Some(x) => ExternalFeed::Input(x.id),
-                        None => {
-                            errors.push(format!(
-                                "SDI · {title}: a entrada \"{}\" não está aberta",
-                                out.input
-                            ));
-                            continue;
-                        }
-                    }
+            let feed = match feed_of(out.source, &out.input, &out.overlays) {
+                Ok(f) => f,
+                Err(e) => {
+                    errors.push(format!("SDI · {title}: {e}"));
+                    continue;
                 }
             };
             let mode = out.resolved_mode(&format);
@@ -650,13 +690,18 @@ impl Engine {
         }
         if jobs.is_empty() && errors.is_empty() {
             return Err(EngineError::Multiple(
-                "ligue o NDI ou uma saída SDI na engrenagem ao lado de Externa".into(),
+                "ligue uma saída NDI ou SDI na engrenagem ao lado de Externa".into(),
             ));
         }
         let mut started = Vec::new();
         let mut failed: Vec<(String, String)> = errors
             .iter()
-            .map(|e| (e.split(':').next().unwrap_or("SDI").to_owned(), e.clone()))
+            .map(|e| {
+                (
+                    e.split(':').next().unwrap_or("Externa").to_owned(),
+                    e.clone(),
+                )
+            })
             .collect();
         for job in jobs {
             let config = OutputConfig {
@@ -694,6 +739,9 @@ impl Engine {
         }
         let n = started.len();
         *self.inner.external.lock() = started;
+        // A mesma falha em várias saídas (ex.: sem o NDI Runtime) aparece uma vez.
+        let mut seen = std::collections::HashSet::new();
+        errors.retain(|e| seen.insert(e.clone()));
         if n == 0 {
             return Err(EngineError::Multiple(errors.join(" · ")));
         }
@@ -1548,6 +1596,7 @@ impl Engine {
             modo: String::new(),
             conexao: String::new(),
             captura: *setting,
+            qualidade_ndi: Default::default(),
         };
         Ok((
             LiveVideo::Camera {
@@ -1641,7 +1690,11 @@ impl Engine {
                     Some(LiveVideo::Url(url.trim().to_owned())),
                 )
             }
-            Some(VideoChoice::NdiSource { name, address }) => {
+            Some(VideoChoice::NdiSource {
+                name,
+                address,
+                quality,
+            }) => {
                 let label = if name.trim().is_empty() {
                     address.trim()
                 } else {
@@ -1651,12 +1704,40 @@ impl Engine {
                 video_recipe = Some(PresetVideo::Ndi {
                     name: name.trim().to_owned(),
                     address: address.trim().to_owned(),
+                    qualidade: *quality,
                 });
                 (
                     InputKind::Ndi,
                     Some(LiveVideo::NdiName {
                         name: name.trim().to_owned(),
                         address: address.trim().to_owned(),
+                        quality: *quality,
+                    }),
+                )
+            }
+            Some(VideoChoice::Ndi { key, quality }) => {
+                let (dev, handle) = self.device(key)?;
+                if dev.category != DeviceCategory::Ndi {
+                    return Err(EngineError::InvalidCapture(format!(
+                        "{} não é uma fonte NDI",
+                        dev.name
+                    )));
+                }
+                names.push(dev.describe());
+                video_recipe = Some(PresetVideo::Dispositivo {
+                    key: dev.key.clone(),
+                    name: dev.name.clone(),
+                    ndi: true,
+                    modo: String::new(),
+                    conexao: String::new(),
+                    captura: CameraSetting::AUTO,
+                    qualidade_ndi: *quality,
+                });
+                (
+                    InputKind::Ndi,
+                    Some(LiveVideo::Ndi {
+                        device: handle,
+                        quality: *quality,
                     }),
                 )
             }
@@ -1696,6 +1777,7 @@ impl Engine {
                         modo: String::new(),
                         conexao: String::new(),
                         captura: CameraSetting::AUTO,
+                        qualidade_ndi: Default::default(),
                     });
                     (dev.category.input_kind(), Some(LiveVideo::Device(handle)))
                 }
@@ -1720,6 +1802,7 @@ impl Engine {
                     modo: mode.trim().to_owned(),
                     conexao: connection.trim().to_owned(),
                     captura: CameraSetting::AUTO,
+                    qualidade_ndi: Default::default(),
                 });
                 (
                     dev.category.input_kind(),
@@ -2252,6 +2335,45 @@ impl Engine {
             "formato da câmera trocado"
         );
         Ok(mode)
+    }
+
+    /// Entrada NDI: a qualidade da recepção (`None` se não for NDI).
+    pub fn ndi_quality(&self, id: InputId) -> Option<NdiQuality> {
+        let inputs = self.inner.inputs.read();
+        match &inputs.iter().find(|e| e.input.id() == id)?.input {
+            Source::Live(live) => live.ndi_quality(),
+            _ => None,
+        }
+    }
+
+    /// Entrada NDI: troca a qualidade da recepção com a entrada aberta (ela
+    /// reconecta em seguida, alguns instantes sem imagem). Não bloqueia.
+    pub fn set_ndi_quality(&self, id: InputId, quality: NdiQuality) -> EngineResult<()> {
+        let mut inputs = self.inner.inputs.write();
+        let entry = inputs
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .ok_or(EngineError::InputNotFound(id))?;
+        let Source::Live(live) = &entry.input else {
+            return Err(EngineError::InvalidCapture("esta entrada não é NDI".into()));
+        };
+        if !live.set_ndi_quality(quality) {
+            return Err(EngineError::InvalidCapture("esta entrada não é NDI".into()));
+        }
+        let title = live.title().to_owned();
+        match &mut entry.origin {
+            PresetSource::AoVivo {
+                video: Some(PresetVideo::Dispositivo { qualidade_ndi, .. }),
+                ..
+            } => *qualidade_ndi = quality,
+            PresetSource::AoVivo {
+                video: Some(PresetVideo::Ndi { qualidade, .. }),
+                ..
+            } => *qualidade = quality,
+            _ => {}
+        }
+        tracing::info!(entrada = %title, qualidade = ?quality, "qualidade do NDI trocada");
+        Ok(())
     }
 
     fn with_input<R>(&self, id: InputId, f: impl FnOnce(&Source) -> R) -> EngineResult<R> {
@@ -2808,11 +2930,14 @@ impl Drop for Engine {
 fn external_error(kind: ExternalKind, label: &str, raw: &str) -> String {
     let lower = raw.to_lowercase();
     match kind {
-        ExternalKind::Ndi if lower.contains("ndisink") || lower.contains("ndi") => {
+        ExternalKind::Ndi(_) if lower.contains("ndisink") && lower.contains("ausente") => {
             "NDI indisponível: instale o NDI Tools (ou o NDI Runtime) e abra o Sintonia de novo"
                 .into()
         }
-        ExternalKind::Ndi => format!("NDI: {raw}"),
+        ExternalKind::Ndi(_) if lower.contains("ndi") && !lower.contains("nome") => {
+            format!("{label}: o NDI não abriu (o NDI Tools/Runtime está instalado?) — {raw}")
+        }
+        ExternalKind::Ndi(_) => format!("{label}: {raw}"),
         ExternalKind::Sdi(_) if lower.contains("decklink") && lower.contains("ausente") => {
             "SDI indisponível: instale o Blackmagic Desktop Video".into()
         }

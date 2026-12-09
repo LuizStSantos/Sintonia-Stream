@@ -5,7 +5,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
-use sintonia_core::sdi::{SdiOutput, SdiSource};
+use sintonia_core::ndi::NdiOutput;
+use sintonia_core::sdi::{ExternalSource, SdiOutput};
 use sintonia_core::settings::{RecordingContainer, Settings};
 use sintonia_core::{TransitionConfig, TransitionKind, VideoFormat};
 use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions};
@@ -183,12 +184,12 @@ fn playlist_plays_items_in_order_and_stops_or_loops() -> anyhow::Result<()> {
 fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
     let dir = temp_dir("externa");
     let mut s = settings(&dir);
-    s.external.ndi_enabled = false;
+    s.external.ndi[0].enabled = false;
     s.external.sdi[0].enabled = false;
     let engine = Engine::new(s, None)?;
     // Nada ligado na engrenagem.
     let err = engine.start_external().expect_err("sem saídas").to_string();
-    assert!(err.contains("NDI ou uma saída SDI"), "{err}");
+    assert!(err.contains("saída NDI ou SDI"), "{err}");
     assert!(!engine.is_external());
 
     // Duas saídas no mesmo conector e uma entrada que não existe: explica
@@ -209,8 +210,25 @@ fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
                 enabled: true,
                 name: "Retorno".into(),
                 device: 2,
-                source: SdiSource::Entrada,
+                source: ExternalSource::Entrada,
                 input: "Câmera que não existe".into(),
+                ..Default::default()
+            },
+        ];
+        // Dois NDI com o mesmo nome na rede e um com uma entrada que não existe.
+        s.external.ndi = vec![
+            NdiOutput::main(),
+            NdiOutput {
+                enabled: true,
+                name: "sintonia stream ".into(),
+                height: 720,
+                ..Default::default()
+            },
+            NdiOutput {
+                enabled: true,
+                name: "Câmera crua".into(),
+                source: ExternalSource::Entrada,
+                input: "Outra que não existe".into(),
                 ..Default::default()
             },
         ];
@@ -234,6 +252,14 @@ fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
         text.contains("\"Câmera que não existe\" não está aberta"),
         "{text}"
     );
+    assert!(
+        text.contains("NDI · sintonia stream: o nome já é usado por outra saída"),
+        "{text}"
+    );
+    assert!(
+        text.contains("NDI · Câmera crua: a entrada \"Outra que não existe\" não está aberta"),
+        "{text}"
+    );
     engine.stop_external();
     assert!(!engine.is_external());
     assert!(engine.external_infos().is_empty());
@@ -245,7 +271,7 @@ fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
             enabled: true,
             ..Default::default()
         }];
-        s.external.ndi_enabled = true;
+        s.external.ndi = vec![NdiOutput::main()];
     })?;
     match engine.start_external() {
         Err(e) => {

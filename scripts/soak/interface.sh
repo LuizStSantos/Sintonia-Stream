@@ -4,7 +4,7 @@
 # pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área;
 # Fontes de dados: escolher a linha pela lista, pela busca e na tabela;
 # Configurações → Tela cheia e a abertura dela ao iniciar; janela da Saída
-# Externa com as saídas SDI) e
+# Externa com duas saídas NDI e a saída SDI) e
 # pela API de controle remoto (JSON, web e TCP do vMix, e um cliente WebSocket
 # conectado o tempo todo) por N minutos. Reprova se o programa fechar sozinho,
 # se aparecer um relatório de travamento ("travamento-*.txt") ou "panicked" no
@@ -44,9 +44,11 @@ API_SENHA="soak-da-api"
 # Tela cheia: a setinha (1332,25) abre o menu; "Onde" (1390,313) abre
 # Configurações → Tela cheia, com os cartões "Numa janela" (807,265) e
 # "Monitor 1" (807,323); Cancelar em (1114,800).
-# Saída Externa: a engrenagem (377,853) abre a janela; na Saída SDI 1, o
-# botão Ligada/Desligada fica em (699,429) e a lista "Mostra" em (600,733),
-# que abre para cima com "Entrada · camera" em (510,638); Cancelar em (1027,857).
+# Saída Externa: a engrenagem (377,853) abre a janela; "Adicionar saída NDI"
+# (523,673) cria o 2º cartão NDI, com Tamanho em (985,385) → 640×360 (865,480),
+# e "Mostra" em (985,538) → "Entrada · camera" (890,633). A roda do mouse em
+# (790,600) desce até a SDI: Ligada/Desligada em (728,306), "Mostra" em
+# (597,610) → "Entrada · camera" (528,705). Cancelar em (1031,857).
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -65,8 +67,9 @@ PASSOS=(
   "type 22" "key Return" "clique 1263 107"
   "clique 1332 25" "clique 1390 313" "espera" "clique 807 323" "clique 807 265"
   "clique 1114 800"
-  "clique 377 853" "espera" "clique 699 429" "clique 600 733" "clique 510 638"
-  "clique 1027 857"
+  "clique 377 853" "espera" "clique 523 673" "clique 985 385" "clique 865 480"
+  "clique 985 538" "clique 890 633" "mousemove 790 600 click --repeat 10 5"
+  "clique 728 306" "clique 597 610" "clique 528 705" "clique 1031 857"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"

@@ -225,7 +225,7 @@ impl SintoniaApp {
         let label = if outs.is_empty() {
             "Externa".to_owned()
         } else {
-            // "NDI", "SDI", "NDI+SDI", "NDI+SDI×2" (as que falharam não contam).
+            // "NDI", "SDI", "NDI×2+SDI", "NDI+SDI×2" (as que falharam não contam).
             let on = |prefix: &str| {
                 outs.iter()
                     .filter(|(l, i)| {
@@ -234,8 +234,10 @@ impl SintoniaApp {
                     .count()
             };
             let mut parts = Vec::new();
-            if on("NDI") > 0 {
-                parts.push("NDI".to_owned());
+            match on("NDI") {
+                0 => {}
+                1 => parts.push("NDI".to_owned()),
+                n => parts.push(format!("NDI×{n}")),
             }
             match on("SDI") {
                 0 => {}

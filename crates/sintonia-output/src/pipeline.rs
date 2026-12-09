@@ -32,8 +32,15 @@ pub enum OutputTarget {
         container: RecordingContainer,
         split: Option<Duration>,
     },
-    /// NDI na rede local (sem encoder nosso: o NDI comprime).
-    Ndi { name: String },
+    /// NDI na rede local (sem encoder nosso: o NDI comprime), no tamanho e
+    /// na cadência pedidos (iguais ao projeto = sem escala).
+    Ndi {
+        name: String,
+        width: u32,
+        height: u32,
+        fps_num: u32,
+        fps_den: u32,
+    },
     /// Placa Blackmagic DeckLink (SDI/HDMI), sem compressão.
     DeckLink {
         /// Número da saída (0 = a primeira); vale sem `persistent_id`.
@@ -76,7 +83,18 @@ impl std::fmt::Debug for OutputTarget {
                 .field("container", container)
                 .field("split", split)
                 .finish(),
-            Self::Ndi { name } => f.debug_struct("Ndi").field("name", name).finish(),
+            Self::Ndi {
+                name,
+                width,
+                height,
+                fps_num,
+                fps_den,
+            } => f
+                .debug_struct("Ndi")
+                .field("name", name)
+                .field("size", &(width, height))
+                .field("fps", &(fps_num, fps_den))
+                .finish(),
             Self::DeckLink {
                 device,
                 persistent_id,
@@ -379,6 +397,59 @@ fn sdi_video_chain(
     Ok(chain)
 }
 
+/// Vídeo da saída NDI: UYVY no tamanho e na cadência pedidos (escala e troca
+/// de cadência só quando diferem do projeto).
+fn ndi_video_chain(
+    project: &VideoFormat,
+    size: (u32, u32),
+    rate: (u32, u32),
+    convert: &gst::Element,
+) -> OutputResult<Vec<gst::Element>> {
+    let int = |v: u32, fallback: i32| i32::try_from(v).unwrap_or(fallback);
+    let threads = if project.width >= 3840 {
+        std::thread::available_parallelism()
+            .map_or(4, |n| n.get().min(8))
+            .to_string()
+    } else {
+        "1".into()
+    };
+    crate::encoder::set_prop(convert, "n-threads", &threads);
+    let (w, h) = if size.0 == 0 || size.1 == 0 {
+        (project.width, project.height)
+    } else {
+        size
+    };
+    let (num, den) = if rate.0 == 0 || rate.1 == 0 {
+        (project.fps_num, project.fps_den)
+    } else {
+        rate
+    };
+    let mut chain = Vec::new();
+    if (w, h) != (project.width, project.height) {
+        let scale = make("videoscale")?;
+        crate::encoder::set_prop(&scale, "n-threads", &threads);
+        chain.push(scale);
+    }
+    if (num, den) != (project.fps_num, project.fps_den) {
+        let videorate = make("videorate")?;
+        crate::encoder::set_prop(&videorate, "drop-only", "false");
+        chain.push(videorate);
+    }
+    let caps = make("capsfilter")?;
+    caps.set_property(
+        "caps",
+        gst::Caps::builder("video/x-raw")
+            .field("format", "UYVY")
+            .field("width", int(w, 1920))
+            .field("height", int(h, 1080))
+            .field("framerate", gst::Fraction::new(int(num, 30), int(den, 1)))
+            .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+            .build(),
+    );
+    chain.push(caps);
+    Ok(chain)
+}
+
 /// Põe a propriedade de enumeração `name` no valor de apelido `nick` (ex.:
 /// `mode` = `2160p2997`). Erro se o GStreamer instalado não conhece o valor
 /// (sem isso a placa ficaria no padrão, NTSC).
@@ -639,30 +710,35 @@ impl OutputPipeline {
         let aresample = make("audioresample")?;
 
         match &config.target {
-            OutputTarget::Ndi { name } => {
+            OutputTarget::Ndi {
+                name,
+                width,
+                height,
+                fps_num,
+                fps_den,
+            } => {
                 if name.trim().is_empty() {
                     return Err(OutputError::InvalidTarget(
                         "dê um nome para a saída NDI".into(),
                     ));
                 }
-                let vcaps = make("capsfilter")?;
-                vcaps.set_property(
-                    "caps",
-                    gst::Caps::builder("video/x-raw")
-                        .field("format", "UYVY")
-                        .build(),
-                );
+                let chain =
+                    ndi_video_chain(&format, (*width, *height), (*fps_num, *fps_den), &vconvert)?;
                 let combiner = make("ndisinkcombiner")?;
                 let sink = make("ndisink")?;
                 sink.set_property("ndi-name", name.trim());
-                let video = [&video_src_el, &vqueue, &vconvert, &vcaps];
+                let mut video: Vec<&gst::Element> = vec![&video_src_el, &vqueue, &vconvert];
+                video.extend(chain.iter());
                 let audio = [&audio_src_el, &aqueue, &aconvert, &aresample];
-                pipeline.add_many(video)?;
+                pipeline.add_many(video.iter().copied())?;
                 pipeline.add_many(audio)?;
                 pipeline.add_many([&combiner, &sink])?;
-                gst::Element::link_many(video)?;
+                gst::Element::link_many(video.iter().copied())?;
                 gst::Element::link_many(audio)?;
-                vcaps.link_pads(Some("src"), &combiner, Some("video"))?;
+                let last = chain
+                    .last()
+                    .ok_or_else(|| OutputError::Gst("vídeo do NDI vazio".into()))?;
+                last.link_pads(Some("src"), &combiner, Some("video"))?;
                 link_request(&aresample, &combiner, "audio")?;
                 combiner.link(&sink)?;
             }
@@ -1061,8 +1137,19 @@ mod tests {
     /// Passa quadros RGBA do projeto pela cadeia da SDI e devolve as caps que
     /// chegariam na placa.
     fn chain_caps(mode: &str, ten_bit: bool) -> gst::Caps {
-        gst::init().expect("gst");
         let m = sintonia_core::sdi::sdi_mode(mode).expect("modo");
+        negotiate(&VideoFormat::new(640, 360, 30, 1), mode, |convert| {
+            sdi_video_chain(m, ten_bit, convert).expect("cadeia")
+        })
+    }
+
+    /// Quadros RGBA do `project` → conversão → `make_chain` → caps negociadas.
+    fn negotiate(
+        project: &VideoFormat,
+        mode: &str,
+        make_chain: impl FnOnce(&gst::Element) -> Vec<gst::Element>,
+    ) -> gst::Caps {
+        gst::init().expect("gst");
         let pipeline = gst::Pipeline::new();
         let src = make("videotestsrc").expect("src");
         src.set_property("num-buffers", 6i32);
@@ -1071,13 +1158,16 @@ mod tests {
             "caps",
             gst::Caps::builder("video/x-raw")
                 .field("format", "RGBA")
-                .field("width", 640i32)
-                .field("height", 360i32)
-                .field("framerate", gst::Fraction::new(30, 1))
+                .field("width", project.width as i32)
+                .field("height", project.height as i32)
+                .field(
+                    "framerate",
+                    gst::Fraction::new(project.fps_num as i32, project.fps_den as i32),
+                )
                 .build(),
         );
         let convert = make("videoconvert").expect("convert");
-        let chain = sdi_video_chain(m, ten_bit, &convert).expect("cadeia");
+        let chain = make_chain(&convert);
         let sink = make("fakesink").expect("sink");
         let mut all = vec![&src, &src_caps, &convert];
         all.extend(chain.iter());
@@ -1129,5 +1219,29 @@ mod tests {
             let mode_field = s.get::<&str>("interlace-mode").unwrap_or("progressive");
             assert_eq!(mode_field != "progressive", interlaced, "{mode}: {caps}");
         }
+    }
+
+    #[test]
+    fn ndi_quality_scales_and_changes_the_rate() {
+        let project = VideoFormat::new(1280, 720, 30, 1);
+        // Menor e mais lento (retorno de palco, monitor na rede).
+        let caps = negotiate(&project, "ndi 640x360 15", |convert| {
+            ndi_video_chain(&project, (640, 360), (15, 1), convert).expect("cadeia")
+        });
+        let s = caps.structure(0).expect("estrutura");
+        assert_eq!(s.get::<&str>("format").ok(), Some("UYVY"), "{caps}");
+        assert_eq!(s.get::<i32>("width").ok(), Some(640));
+        assert_eq!(s.get::<i32>("height").ok(), Some(360));
+        let fps = s.get::<gst::Fraction>("framerate").expect("fps");
+        assert_eq!((fps.numer(), fps.denom()), (15, 1));
+        // Igual ao projeto: só a conversão de cor.
+        let convert = make("videoconvert").expect("convert");
+        let same = ndi_video_chain(&project, (1280, 720), (30, 1), &convert).expect("cadeia");
+        assert_eq!(same.len(), 1);
+        let caps = negotiate(&project, "ndi igual", |convert| {
+            ndi_video_chain(&project, (0, 0), (0, 0), convert).expect("cadeia")
+        });
+        let s = caps.structure(0).expect("estrutura");
+        assert_eq!(s.get::<i32>("width").ok(), Some(1280), "{caps}");
     }
 }

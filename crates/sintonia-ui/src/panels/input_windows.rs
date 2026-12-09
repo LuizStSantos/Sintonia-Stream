@@ -472,7 +472,8 @@ impl SintoniaApp {
     }
 
     /// Entradas ao vivo: o sinal que está chegando e, nas câmeras, o tamanho,
-    /// o fps e o formato pedidos (trocar reabre só esta câmera).
+    /// o fps e o formato pedidos (trocar reabre só esta câmera); no NDI, a
+    /// qualidade da recepção (trocar reconecta só esta entrada).
     fn signal_section(&mut self, ui: &mut egui::Ui, info: &InputInfo) {
         let live = matches!(
             info.kind,
@@ -502,6 +503,19 @@ impl SintoniaApp {
             );
             if changed && let Err(e) = self.engine.set_camera_format(id, setting) {
                 self.toasts.error(format!("Câmera: {e}"));
+            }
+        }
+        if info.kind == InputKind::Ndi
+            && let Some(mut quality) = self.engine.ndi_quality(id)
+        {
+            field_label(ui, "Qualidade do NDI");
+            if crate::dialogs::ndi_quality_combo(
+                ui,
+                &format!("ndi-qualidade-{}", id.raw()),
+                &mut quality,
+            ) && let Err(e) = self.engine.set_ndi_quality(id, quality)
+            {
+                self.toasts.error(format!("NDI: {e}"));
             }
         }
         let signal = self

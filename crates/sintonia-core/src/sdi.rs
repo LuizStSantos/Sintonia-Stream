@@ -266,10 +266,10 @@ pub fn sdi_mode_for(format: &VideoFormat) -> &'static str {
     sdi_mode(&format!("{prefix}{rate}")).map_or("1080p30", |m| m.id)
 }
 
-/// De onde vem a imagem de uma saída SDI.
+/// De onde vem a imagem de uma saída externa (SDI ou NDI).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum SdiSource {
+pub enum ExternalSource {
     /// O Output (com as camadas de overlay marcadas).
     #[default]
     Output,
@@ -295,7 +295,7 @@ pub struct SdiOutput {
     pub mode: String,
     /// 10 bits (v210) em vez de 8.
     pub ten_bit: bool,
-    pub source: SdiSource,
+    pub source: ExternalSource,
     /// Entrada mostrada quando `source` = Entrada (pelo nome).
     pub input: String,
     pub overlays: [bool; OVERLAY_CHANNELS],
@@ -311,7 +311,7 @@ impl Default for SdiOutput {
             device_name: String::new(),
             mode: "auto".into(),
             ten_bit: false,
-            source: SdiSource::Output,
+            source: ExternalSource::Output,
             input: String::new(),
             overlays: [true; OVERLAY_CHANNELS],
         }

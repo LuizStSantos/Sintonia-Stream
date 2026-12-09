@@ -88,7 +88,17 @@ pub enum VideoChoice {
     Url(String),
     /// Fonte NDI digitada pelo nome ("MÁQUINA (Fonte)") e/ou endereço IP:porta,
     /// para quando ela não aparece na lista.
-    NdiSource { name: String, address: String },
+    NdiSource {
+        name: String,
+        address: String,
+        quality: crate::ndi::NdiQuality,
+    },
+    /// Fonte NDI da lista, pela [`CaptureDevice::key`], recebida na qualidade
+    /// escolhida (`Device(key)` = qualidade alta).
+    Ndi {
+        key: String,
+        quality: crate::ndi::NdiQuality,
+    },
     /// Tela do computador: `monitor` começa em 0; `cursor` mostra o ponteiro.
     Screen { monitor: u32, cursor: bool },
     /// Placa Blackmagic com formato do sinal e conexão escolhidos (placas que não
@@ -347,7 +357,7 @@ impl CaptureRequest {
     pub fn is_valid(&self) -> bool {
         match &self.video {
             Some(VideoChoice::Url(url)) if validate_stream_url(url).is_err() => return false,
-            Some(VideoChoice::NdiSource { name, address })
+            Some(VideoChoice::NdiSource { name, address, .. })
                 if name.trim().is_empty() && address.trim().is_empty() =>
             {
                 return false;
@@ -447,6 +457,7 @@ mod tests {
             video: Some(VideoChoice::NdiSource {
                 name: " ".into(),
                 address: String::new(),
+                quality: Default::default(),
             }),
             audio: AudioChoice::Embedded,
             title: None,

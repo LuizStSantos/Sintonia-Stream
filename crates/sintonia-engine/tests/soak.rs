@@ -1581,10 +1581,27 @@ fn presets(s: &mut Soak) -> anyhow::Result<Option<String>> {
 
 fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
-    // NDI e duas saídas SDI (DeckLink Duo): o Output em 4K e a Câmera A crua
-    // em 1080i 10 bits, em conectores diferentes.
+    // Três NDI (o Output inteiro, um retorno leve em 720p 15 e a Câmera A
+    // crua) e duas saídas SDI (DeckLink Duo): o Output em 4K e a Câmera A
+    // crua em 1080i 10 bits, em conectores diferentes.
     e.update_settings(|c| {
-        c.external.ndi_enabled = true;
+        c.external.ndi = vec![
+            sintonia_core::ndi::NdiOutput::main(),
+            sintonia_core::ndi::NdiOutput {
+                enabled: true,
+                name: "Sintonia Retorno".into(),
+                height: 720,
+                fps: "15".into(),
+                ..Default::default()
+            },
+            sintonia_core::ndi::NdiOutput {
+                enabled: true,
+                name: "Sintonia Câmera A".into(),
+                source: sintonia_core::sdi::ExternalSource::Entrada,
+                input: CAM_A.into(),
+                ..Default::default()
+            },
+        ];
         c.external.sdi = vec![
             sintonia_core::sdi::SdiOutput {
                 enabled: true,
@@ -1597,7 +1614,7 @@ fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 device: 1,
                 mode: "1080i5994".into(),
                 ten_bit: true,
-                source: sintonia_core::sdi::SdiSource::Entrada,
+                source: sintonia_core::sdi::ExternalSource::Entrada,
                 input: CAM_A.into(),
                 ..Default::default()
             },
@@ -1621,7 +1638,9 @@ fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         bail!("a Externa ficou ligada");
     }
     e.update_settings(|c| {
-        c.external.ndi_enabled = false;
+        for out in &mut c.external.ndi {
+            out.enabled = false;
+        }
         for out in &mut c.external.sdi {
             out.enabled = false;
         }

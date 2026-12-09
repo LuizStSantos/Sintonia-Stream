@@ -23,6 +23,7 @@ use gst::prelude::*;
 use parking_lot::Mutex;
 use sintonia_core::camera::CameraMode;
 use sintonia_core::look::InputLook;
+use sintonia_core::ndi::NdiQuality;
 use sintonia_core::state::{InputInfo, InputKind, PlaybackState};
 use sintonia_core::{FrameSlot, InputId, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
@@ -62,6 +63,13 @@ pub enum LiveVideo {
     NdiName {
         name: String,
         address: String,
+        quality: NdiQuality,
+    },
+    /// Fonte NDI da lista, recebida na qualidade escolhida (pode mudar com a
+    /// entrada aberta: [`CaptureInput::set_ndi_quality`]).
+    Ndi {
+        device: DeviceHandle,
+        quality: NdiQuality,
     },
     /// Tela do computador (monitor a partir de 0), com ou sem o ponteiro.
     Screen {
@@ -113,6 +121,8 @@ struct Shared {
     /// Câmera: o filtro com o modo pedido e o pad de saída da câmera (o que
     /// ela está mandando de fato).
     camera: Mutex<Option<CameraLink>>,
+    /// NDI: o receptor e a qualidade pedida.
+    ndi: Mutex<Option<(gst::Element, NdiQuality)>>,
 }
 
 #[derive(Debug, Clone)]
@@ -173,6 +183,7 @@ impl CaptureInput {
             stop: AtomicBool::new(false),
             reopen: AtomicBool::new(false),
             camera: Mutex::new(None),
+            ndi: Mutex::new(None),
         });
         let branches = Arc::new(Branches {
             pipeline: pipeline.downgrade(),
@@ -297,6 +308,31 @@ impl CaptureInput {
             .map_or_else(gst::Caps::new_any, crate::camera::caps_for);
         link.filter.set_property("caps", &caps);
         link.mode = mode;
+        drop(guard);
+        *self.shared.state.lock() = PlaybackState::Loading;
+        self.shared.reopen.store(true, Ordering::Release);
+        true
+    }
+
+    /// NDI: a qualidade com que a fonte está sendo recebida (`None` se a
+    /// entrada não for NDI).
+    pub fn ndi_quality(&self) -> Option<NdiQuality> {
+        self.shared.ndi.lock().as_ref().map(|(_, q)| *q)
+    }
+
+    /// NDI: troca a qualidade da recepção com a entrada aberta (ela reconecta
+    /// em seguida, alguns instantes sem imagem). Não bloqueia. `false` se a
+    /// entrada não for NDI.
+    pub fn set_ndi_quality(&self, quality: NdiQuality) -> bool {
+        let mut guard = self.shared.ndi.lock();
+        let Some((src, current)) = guard.as_mut() else {
+            return false;
+        };
+        if *current == quality {
+            return true;
+        }
+        set_ndi_bandwidth(src, quality);
+        *current = quality;
         drop(guard);
         *self.shared.state.lock() = PlaybackState::Loading;
         self.shared.reopen.store(true, Ordering::Release);
@@ -436,6 +472,47 @@ fn limit_ndi_queue(src: &gst::Element) {
     }
 }
 
+/// Qualidade pedida ao transmissor NDI (`bandwidth` do `ndisrc`: um número no
+/// plugin atual, uma lista de nomes em versões antigas). Plugin sem a opção:
+/// recebe como vier (avisa no log).
+fn set_ndi_bandwidth(src: &gst::Element, quality: NdiQuality) {
+    let Some(pspec) = src.find_property("bandwidth") else {
+        tracing::warn!("este plugin NDI não escolhe a qualidade: recebe como vier");
+        return;
+    };
+    if pspec.value_type() == i32::static_type() {
+        src.set_property("bandwidth", quality.bandwidth());
+    } else if let Err(e) = set_enum_nick(src, "bandwidth", quality.bandwidth_nick()) {
+        tracing::warn!("qualidade do NDI não aplicada: {e}");
+    }
+}
+
+/// Receptor NDI: fila curta, qualidade escolhida e o demuxer que separa vídeo
+/// e áudio (ramos dinâmicos). O `src` já tem de estar configurado (nome/IP).
+fn attach_ndi(
+    pipeline: &gst::Pipeline,
+    src: &gst::Element,
+    quality: NdiQuality,
+    branches: &Arc<Branches>,
+    shared: &Arc<Shared>,
+) -> MediaResult<()> {
+    limit_ndi_queue(src);
+    set_ndi_bandwidth(src, quality);
+    *shared.ndi.lock() = Some((src.clone(), quality));
+    let demux = make("ndisrcdemux")?;
+    pipeline.add_many([src, &demux])?;
+    src.link(&demux)?;
+    let b = Arc::clone(branches);
+    let s = Arc::clone(shared);
+    demux.connect_pad_added(move |_, pad| {
+        if let Err(e) = b.on_pad_added(pad) {
+            tracing::error!("falha ao montar ramo do NDI: {e}");
+            *s.state.lock() = PlaybackState::Error(e.to_string());
+        }
+    });
+    Ok(())
+}
+
 /// Monta as fontes e liga aos ramos comuns. Devolve os `appsrc` da entrada
 /// Navegador (quem os alimenta é o [`BrowserLink`]).
 fn build(
@@ -464,26 +541,26 @@ fn build(
                 }
             });
         }
-        Some(LiveVideo::NdiName { name, address }) => {
+        Some(LiveVideo::NdiName {
+            name,
+            address,
+            quality,
+        }) => {
             let src = make("ndisrc")?;
-            limit_ndi_queue(&src);
             if !name.trim().is_empty() {
                 src.set_property("ndi-name", name.trim());
             }
             if !address.trim().is_empty() {
                 src.set_property("url-address", address.trim());
             }
-            let demux = make("ndisrcdemux")?;
-            pipeline.add_many([&src, &demux])?;
-            src.link(&demux)?;
-            let b = Arc::clone(branches);
-            let s = Arc::clone(shared);
-            demux.connect_pad_added(move |_, pad| {
-                if let Err(e) = b.on_pad_added(pad) {
-                    tracing::error!("falha ao montar ramo do NDI: {e}");
-                    *s.state.lock() = PlaybackState::Error(e.to_string());
-                }
-            });
+            attach_ndi(pipeline, &src, *quality, branches, shared)?;
+        }
+        Some(LiveVideo::Ndi { device, quality }) => {
+            let src = device
+                .0
+                .create_element(None)
+                .map_err(|e| MediaError::Gst(format!("fonte NDI indisponível: {e}")))?;
+            attach_ndi(pipeline, &src, *quality, branches, shared)?;
         }
         Some(LiveVideo::Screen { monitor, cursor }) => {
             let last = screen_source(pipeline, *monitor, *cursor)?;
@@ -554,31 +631,29 @@ fn build(
                 .factory()
                 .map(|f| f.name().to_string())
                 .unwrap_or_default();
-            pipeline.add(&src)?;
-            let downstream = if factory == "ndisrc" {
-                limit_ndi_queue(&src);
+            if factory == "ndisrc" {
                 // NDI chega multiplexado: o demuxer separa vídeo e áudio.
-                make("ndisrcdemux")?
+                attach_ndi(pipeline, &src, NdiQuality::Alta, branches, shared)?;
             } else {
+                pipeline.add(&src)?;
                 if factory.starts_with("decklink") {
                     decklink = Some(DeckLinkPort::of(&src));
                 }
                 // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
                 // (e só repassa quando já é vídeo cru).
-                let decode = make("decodebin")?;
-                crate::util::limit_decoder_threads(&decode);
-                decode
-            };
-            pipeline.add(&downstream)?;
-            src.link(&downstream)?;
-            let b = Arc::clone(branches);
-            let s = Arc::clone(shared);
-            downstream.connect_pad_added(move |_, pad| {
-                if let Err(e) = b.on_pad_added(pad) {
-                    tracing::error!("falha ao montar ramo da entrada ao vivo: {e}");
-                    *s.state.lock() = PlaybackState::Error(e.to_string());
-                }
-            });
+                let downstream = make("decodebin")?;
+                crate::util::limit_decoder_threads(&downstream);
+                pipeline.add(&downstream)?;
+                src.link(&downstream)?;
+                let b = Arc::clone(branches);
+                let s = Arc::clone(shared);
+                downstream.connect_pad_added(move |_, pad| {
+                    if let Err(e) = b.on_pad_added(pad) {
+                        tracing::error!("falha ao montar ramo da entrada ao vivo: {e}");
+                        *s.state.lock() = PlaybackState::Error(e.to_string());
+                    }
+                });
+            }
         }
     }
 

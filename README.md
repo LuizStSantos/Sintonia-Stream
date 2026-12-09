@@ -254,16 +254,19 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   citadas pelo nome (valem depois de abrir um preset). O registro mostra o que disparou
   e o que deu errado.
 - **Externa (NDI e SDI)** — o Output (ou uma entrada) sem compressão para outros
-  equipamentos, pelo botão **Externa** (engrenagem: o que liga). **NDI** na rede local
+  equipamentos, pelo botão **Externa**. A engrenagem abre a janela no molde da
+  Transmissão: à esquerda a **lista das saídas** (NDI e SDI, com a bolinha do estado),
+  com o **+** de cada grupo para criar mais uma; à direita os ajustes da escolhida, o
+  botão **Ligada/Desligada** (só as Ligadas entram no ar) e, no rodapé, **Salvar e
+  ligar**. **NDI** na rede local
   (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime), com **várias
-  saídas ao mesmo tempo** (**Adicionar saída NDI**), cada uma com o **nome na rede**,
+  saídas ao mesmo tempo**, cada uma com o **nome na rede**,
   a **qualidade** — tamanho (igual ao projeto ou menor: 1080, 720, 540, 360 linhas) e
   quadros por segundo (do projeto para baixo, até 10) —, **o que mostra** (o Output
   com o som do master e as camadas escolhidas, ou uma entrada crua com o som dela) — ex.:
   o programa inteiro para o OBS, um retorno leve em 720p 15 para o palco e a câmera 2
   crua para outra mesa. E **SDI/HDMI** por placas **Blackmagic DeckLink** (precisa do Desktop Video): **uma
-  saída por conector**, várias ao mesmo tempo (DeckLink Duo/Quad/8K Pro — **Adicionar
-  saída SDI**). Cada uma tem nome ("Telão"), o conector da placa pelo nome que o sistema
+  saída por conector**, várias ao mesmo tempo (DeckLink Duo/Quad/8K Pro). Cada uma tem nome ("Telão"), o conector da placa pelo nome que o sistema
   mostra, o **formato** — resolução (SD 480i/576i, 720p, 1080i, 1080p, 2K DCI, **4K UHD**
   e **4K DCI**), quadros por segundo (23,98 a 60) e cor (**8 ou 10 bits**), ou igual ao
   projeto —, **o que mostra** (o Output ou uma entrada crua, ex.: a câmera do palco) e

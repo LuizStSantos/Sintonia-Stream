@@ -44,11 +44,12 @@ API_SENHA="soak-da-api"
 # Tela cheia: a setinha (1332,25) abre o menu; "Onde" (1390,313) abre
 # Configurações → Tela cheia, com os cartões "Numa janela" (807,265) e
 # "Monitor 1" (807,323); Cancelar em (1114,800).
-# Saída Externa: a engrenagem (377,853) abre a janela; "Adicionar saída NDI"
-# (523,673) cria o 2º cartão NDI, com Tamanho em (985,385) → 640×360 (865,480),
-# e "Mostra" em (985,538) → "Entrada · camera" (890,633). A roda do mouse em
-# (790,600) desce até a SDI: Ligada/Desligada em (728,306), "Mostra" em
-# (597,610) → "Entrada · camera" (528,705). Cancelar em (1031,857).
+# Saída Externa: a engrenagem (377,853) abre a janela (lista à esquerda,
+# ajustes à direita); o "+" do NDI (595,224) cria e escolhe a 2ª saída NDI, com
+# Tamanho em (1020,462) → 640×360 (851,557) e "Mostra" em (1020,426) →
+# "Entrada · camera" (875,521). A linha da SDI fica em (475,438): Ligada/Desligada
+# em (1193,225), "Mostra" em (1020,609) → "Entrada · camera" (880,704).
+# Cancelar em (1104,730).
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -67,9 +68,9 @@ PASSOS=(
   "type 22" "key Return" "clique 1263 107"
   "clique 1332 25" "clique 1390 313" "espera" "clique 807 323" "clique 807 265"
   "clique 1114 800"
-  "clique 377 853" "espera" "clique 523 673" "clique 985 385" "clique 865 480"
-  "clique 985 538" "clique 890 633" "mousemove 790 600 click --repeat 10 5"
-  "clique 728 306" "clique 597 610" "clique 528 705" "clique 1031 857"
+  "clique 377 853" "espera" "clique 595 224" "clique 1020 462" "clique 851 557"
+  "clique 1020 426" "clique 875 521" "clique 475 438" "clique 1193 225"
+  "clique 1020 609" "clique 880 704" "clique 1104 730"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"

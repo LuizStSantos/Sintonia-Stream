@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 34573,
+   "bytes": 34803,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "2b05271f678235857fdff23de982fc4e43abc86ab8b38db2c3d5d6d4e41ad5d3",
+   "sha256": "290868db5b00f7975ba9aba12138494ad9e07f07a2dd3353a8aa61185b744e45",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -20771,231 +20771,287 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/external.rs": {
-   "bytes": 36117,
+   "bytes": 44148,
    "linguagem": "Rust",
-   "resumo": "Janela Externa (engrenagem ao lado do botão): saídas NDI para a rede (vários",
-   "sha256": "473a5a671f6f41eef8360235376ea4183dfcfafcdee4929cbe62e205a0c295ae",
+   "resumo": "Janela Externa (engrenagem ao lado do botão), no molde da Transmissão: à",
+   "sha256": "8361cd3965c163d1e603438a1e302dacf6222536c10577518b4b8307dafb2ffa",
    "simbolos": [
     {
-     "linha": 23,
-     "nome": "CARD_W",
+     "linha": 32,
+     "nome": "LIST_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 24,
-     "nome": "GAP",
-     "publico": false,
-     "teste": false,
-     "tipo": "const"
-    },
-    {
-     "linha": 26,
+     "linha": 34,
      "nome": "MAX_SDI",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 28,
+     "linha": 38,
+     "nome": "Selected",
+     "publico": false,
+     "teste": false,
+     "tipo": "enum"
+    },
+    {
+     "linha": 45,
+     "nome": "Live",
+     "publico": false,
+     "teste": false,
+     "tipo": "enum"
+    },
+    {
+     "linha": 52,
+     "nome": "Live",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 55,
+     "nome": "of",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 72,
+     "nome": "dot",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 82,
      "nome": "ExternalDialog",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 32,
+     "linha": 87,
      "nome": "ExternalDialog",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 33,
+     "linha": 88,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 37,
+     "linha": 100,
+     "nome": "save",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 112,
+     "nome": "clamp_selection",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 125,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 81,
-     "nome": "running_state",
+     "linha": 171,
+     "nome": "outputs_list",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 103,
-     "nome": "status",
+     "linha": 258,
+     "nome": "detail_header",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 118,
-     "nome": "header",
+     "linha": 323,
+     "nome": "ndi_detail",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 152,
-     "nome": "layers_row",
+     "linha": 451,
+     "nome": "sdi_detail",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 179,
-     "nome": "ndi_section",
-     "publico": false,
-     "teste": false,
-     "tipo": "fn"
-    },
-    {
-     "linha": 259,
-     "nome": "sdi_section",
-     "publico": false,
-     "teste": false,
-     "tipo": "fn"
-    },
-    {
-     "linha": 359,
+     "linha": 573,
      "nome": "footer",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 392,
-     "nome": "CardAction",
+     "linha": 628,
+     "nome": "Head",
      "publico": false,
      "teste": false,
-     "tipo": "enum"
+     "tipo": "struct"
     },
     {
-     "linha": 398,
+     "linha": 637,
+     "nome": "Row",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 648,
+     "nome": "group_header",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 662,
+     "nome": "list_row",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 739,
+     "nome": "form_grid",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 747,
+     "nome": "overlay_and_sound",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 803,
      "nome": "video_inputs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 408,
-     "nome": "NdiContext",
-     "publico": false,
-     "teste": false,
-     "tipo": "struct"
-    },
-    {
-     "linha": 415,
-     "nome": "ndi_card",
+     "linha": 813,
+     "nome": "ndi_size_combo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 514,
-     "nome": "ndi_quality_picker",
+     "linha": 846,
+     "nome": "ndi_rate_combo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 597,
+     "linha": 882,
      "nome": "shows",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 606,
+     "linha": 891,
      "nome": "next_ndi_output",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 623,
-     "nome": "SdiContext",
-     "publico": false,
-     "teste": false,
-     "tipo": "struct"
-    },
-    {
-     "linha": 631,
-     "nome": "sdi_card",
+     "linha": 908,
+     "nome": "devices_found",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 727,
-     "nome": "connector_picker",
+     "linha": 919,
+     "nome": "connector_combo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 769,
-     "nome": "format_picker",
+     "linha": 967,
+     "nome": "sdi_format_rows",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 864,
+     "linha": 1054,
      "nome": "source_picker",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 905,
+     "linha": 1101,
      "nome": "next_output",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 941,
+     "linha": 1137,
      "nome": "hint",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 945,
+     "linha": 1141,
      "nome": "warn",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 950,
+     "linha": 1146,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 954,
+     "linha": 1150,
      "nome": "new_output_takes_the_next_free_connector",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 983,
+     "linha": 1179,
      "nome": "new_ndi_output_gets_a_free_name",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1193,
+     "nome": "selection_stays_inside_the_lists",
      "publico": false,
      "teste": true,
      "tipo": "fn"
@@ -21003,247 +21059,287 @@
    ],
    "textos": [
     {
-     "linha": 42,
-     "texto": "Saída Externa"
-    },
-    {
-     "linha": 90,
-     "texto": "NO AR {}"
-    },
-    {
-     "linha": 137,
-     "texto": "Ligada"
-    },
-    {
-     "linha": 139,
-     "texto": "Desligada"
-    },
-    {
-     "linha": 142,
-     "texto": "Liga/desliga esta saída quando a Externa estiver no ar"
-    },
-    {
-     "linha": 153,
-     "texto": "Camadas de overlay que saem"
-    },
-    {
-     "linha": 167,
-     "texto": "Sai nesta saída — clique para tirar só daqui"
-    },
-    {
-     "linha": 169,
-     "texto": "Não sai nesta saída — clique para incluir"
-    },
-    {
-     "linha": 180,
-     "texto": "NDI — PELA REDE LOCAL"
-    },
-    {
-     "linha": 241,
-     "texto": "Adicionar saída NDI"
-    },
-    {
-     "linha": 246,
-     "texto": "Mais um nome na rede (retorno, câmera crua, versão leve…)"
-    },
-    {
-     "linha": 252,
-     "texto": "Precisa do NDI Tools (ou NDI Runtime) instalado no computador."
-    },
-    {
-     "linha": 260,
-     "texto": "SDI / HDMI — PLACAS BLACKMAGIC"
-    },
-    {
-     "linha": 323,
-     "texto": "Adicionar saída SDI"
-    },
-    {
-     "linha": 328,
-     "texto": "Mais um conector da placa (DeckLink Duo, Quad, 8K Pro)"
-    },
-    {
-     "linha": 335,
-     "texto": "Procurar as placas de novo"
-    },
-    {
-     "linha": 339,
-     "texto": "procurando as placas…"
-    },
-    {
-     "linha": 340,
-     "texto": "nenhuma placa Blackmagic achada"
-    },
-    {
-     "linha": 341,
-     "texto": "1 saída de placa achada"
-    },
-    {
-     "linha": 367,
-     "texto": "Salve e clique em Externa para ligar."
-    },
-    {
-     "linha": 373,
-     "texto": "Salvar"
-    },
-    {
-     "linha": 377,
-     "texto": "Saída Externa salva."
-    },
-    {
-     "linha": 380,
+     "linha": 105,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 383,
-     "texto": "Cancelar"
+     "linha": 130,
+     "texto": "Saída Externa"
     },
     {
-     "linha": 424,
+     "linha": 180,
+     "texto": "NDI · PELA REDE"
+    },
+    {
+     "linha": 182,
+     "texto": "Adicionar saída NDI (retorno, câmera crua, versão leve…)"
+    },
+    {
+     "linha": 193,
      "texto": "NDI · {title}"
     },
     {
-     "linha": 446,
-     "texto": "Tirar esta saída"
+     "linha": 212,
+     "texto": "SDI / HDMI · BLACKMAGIC"
     },
     {
-     "linha": 454,
-     "texto": "Nome na rede"
+     "linha": 214,
+     "texto": "Adicionar saída SDI (outro conector da DeckLink Duo, Quad…)"
     },
     {
-     "linha": 459,
-     "texto": "Sintonia Stream"
-    },
-    {
-     "linha": 465,
-     "texto": "Dê um nome: é por ele que os outros programas acham a saída."
-    },
-    {
-     "linha": 473,
-     "texto": "Outra saída já usa o nome \\\"{}\\\": escolha outro."
-    },
-    {
-     "linha": 480,
-     "texto": "Aparece nos outros programas como \\\"NOME-DO-PC (nome)\\\"."
-    },
-    {
-     "linha": 486,
-     "texto": "Mostra"
-    },
-    {
-     "linha": 499,
-     "texto": "Com o som do Output (o master)."
-    },
-    {
-     "linha": 522,
-     "texto": "Igual ao projeto ({}×{})"
-    },
-    {
-     "linha": 524,
-     "texto": "Igual ao projeto ({})"
-    },
-    {
-     "linha": 529,
-     "texto": "Tamanho"
-    },
-    {
-     "linha": 557,
-     "texto": "Quadros por segundo"
-    },
-    {
-     "linha": 599,
-     "texto": "Output"
-    },
-    {
-     "linha": 600,
-     "texto": "Entrada"
-    },
-    {
-     "linha": 612,
-     "texto": "Sintonia Stream {n}"
-    },
-    {
-     "linha": 640,
+     "linha": 227,
      "texto": "SDI · {title}"
     },
     {
-     "linha": 670,
+     "linha": 283,
+     "texto": "NO AR {}"
+    },
+    {
+     "linha": 285,
+     "texto": "COM PROBLEMA"
+    },
+    {
+     "linha": 292,
+     "texto": "Tirar esta saída"
+    },
+    {
+     "linha": 295,
+     "texto": "Ligada"
+    },
+    {
+     "linha": 297,
+     "texto": "Desligada"
+    },
+    {
+     "linha": 359,
+     "texto": "NA REDE"
+    },
+    {
+     "linha": 361,
+     "texto": "Nome na rede"
+    },
+    {
+     "linha": 368,
+     "texto": "Sintonia Stream"
+    },
+    {
+     "linha": 373,
+     "texto": "Dê um nome: é por ele que os outros programas acham a saída."
+    },
+    {
+     "linha": 382,
+     "texto": "Outra saída já usa o nome \\\"{}\\\": escolha outro."
+    },
+    {
+     "linha": 390,
+     "texto": "Aparece nos outros programas como \\\"NOME-DO-PC ({})\\\"."
+    },
+    {
+     "linha": 402,
+     "texto": "Mostra"
+    },
+    {
+     "linha": 412,
+     "texto": "Tamanho"
+    },
+    {
+     "linha": 415,
+     "texto": "Quadros por segundo"
+    },
+    {
+     "linha": 430,
+     "texto": "OVERLAY E SOM"
+    },
+    {
+     "linha": 441,
+     "texto": "Precisa do NDI Tools (ou do NDI Runtime) instalado neste computador."
+    },
+    {
+     "linha": 490,
      "texto": "Nome"
     },
     {
-     "linha": 675,
+     "linha": 496,
      "texto": "Telão, Retorno do palco…"
     },
     {
-     "linha": 678,
-     "texto": "Conector da placa"
+     "linha": 499,
+     "texto": "Conector"
     },
     {
-     "linha": 689,
+     "linha": 503,
+     "texto": "Procurar as placas de novo"
+    },
+    {
+     "linha": 516,
      "texto": "É o mesmo conector de \\\"{}\\\": escolha outro."
     },
     {
-     "linha": 729,
+     "linha": 534,
+     "texto": "IMAGEM E SOM"
+    },
+    {
+     "linha": 580,
+     "texto": "Desligar a Externa"
+    },
+    {
+     "linha": 592,
+     "texto": "Salvar e ligar"
+    },
+    {
+     "linha": 597,
+     "texto": "Salva e põe no ar todas as saídas Ligadas"
+    },
+    {
+     "linha": 602,
+     "texto": "Externa: {e}"
+    },
+    {
+     "linha": 607,
+     "texto": "Nome, placa, formato e fonte valem ao religar; as camadas, na hora."
+    },
+    {
+     "linha": 609,
+     "texto": "Também liga e desliga pelo botão Externa, embaixo."
+    },
+    {
+     "linha": 615,
+     "texto": "Salvar"
+    },
+    {
+     "linha": 616,
+     "texto": "Saída Externa salva."
+    },
+    {
+     "linha": 619,
+     "texto": "Cancelar"
+    },
+    {
+     "linha": 720,
+     "texto": "com problema"
+    },
+    {
+     "linha": 754,
+     "texto": "Camadas de overlay"
+    },
+    {
+     "linha": 770,
+     "texto": "Sai nesta saída — clique para tirar só daqui"
+    },
+    {
+     "linha": 772,
+     "texto": "Não sai nesta saída — clique para incluir"
+    },
+    {
+     "linha": 790,
+     "texto": "Som"
+    },
+    {
+     "linha": 793,
+     "texto": "O do Output (o master)"
+    },
+    {
+     "linha": 794,
+     "texto": "O da própria entrada"
+    },
+    {
+     "linha": 816,
+     "texto": "Igual ao projeto ({}×{})"
+    },
+    {
+     "linha": 850,
+     "texto": "Igual ao projeto ({})"
+    },
+    {
+     "linha": 884,
+     "texto": "Output"
+    },
+    {
+     "linha": 885,
+     "texto": "Entrada"
+    },
+    {
+     "linha": 897,
+     "texto": "Sintonia Stream {n}"
+    },
+    {
+     "linha": 910,
+     "texto": "Procurando as placas…"
+    },
+    {
+     "linha": 911,
+     "texto": "Nenhuma placa Blackmagic achada neste computador."
+    },
+    {
+     "linha": 912,
+     "texto": "1 saída de placa achada."
+    },
+    {
+     "linha": 927,
      "texto": "Saída {} da placa"
     },
     {
-     "linha": 780,
+     "linha": 971,
      "texto": "Resolução"
     },
     {
-     "linha": 837,
+     "linha": 1036,
      "texto": "Cor"
     },
     {
-     "linha": 840,
+     "linha": 1040,
      "texto": "10 bits"
     },
     {
-     "linha": 840,
-     "texto": "8 bits"
+     "linha": 1042,
+     "texto": "8 bits (o padrão)"
     },
     {
-     "linha": 843,
-     "texto": "O padrão; todo equipamento aceita"
+     "linha": 1046,
+     "texto": "Todo equipamento aceita"
     },
     {
-     "linha": 845,
+     "linha": 1048,
      "texto": "Menos faixas em degradês; o outro lado precisa aceitar"
     },
     {
-     "linha": 873,
+     "linha": 1063,
+     "texto": "Output (o que está no ar)"
+    },
+    {
+     "linha": 1064,
      "texto": "Entrada (escolha)"
     },
     {
-     "linha": 874,
+     "linha": 1065,
      "texto": "Entrada · {input}"
     },
     {
-     "linha": 890,
+     "linha": 1085,
      "texto": "Entrada · {title}"
     },
     {
-     "linha": 899,
+     "linha": 1094,
      "texto": "A entrada \\\"{input}\\\" não está aberta agora."
     },
     {
-     "linha": 957,
+     "linha": 1153,
      "texto": "DeckLink Duo (1)"
     },
     {
-     "linha": 962,
+     "linha": 1158,
      "texto": "DeckLink Duo (2)"
     },
     {
-     "linha": 986,
+     "linha": 1182,
      "texto": "Sintonia Stream 2"
     },
     {
-     "linha": 990,
+     "linha": 1186,
      "texto": "sintonia stream 3"
     },
     {
-     "linha": 993,
+     "linha": 1189,
      "texto": "Sintonia Stream 4"
     }
    ]
@@ -30917,27 +31013,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 14531,
+   "bytes": 14543,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "a9f84a7c359ff7744e0b9ce01628a8fead31f0c8c1a39261cf9a0d4f30800b83",
+   "sha256": "b489dc4db2b58975a0089f91c50f2811e125f177c6e32e49bf0b74a3e5defc8c",
    "simbolos": [
     {
-     "linha": 203,
+     "linha": 204,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 227,
+     "linha": 228,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 238,
+     "linha": 239,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

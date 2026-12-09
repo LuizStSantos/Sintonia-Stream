@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1278 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1288 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -181,7 +181,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/dialogs/add_input.rs` | Janela "Adicionar Entrada" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI, | `AddTab` · `AddInputDialog` · `new` · `tab` · `show` |
 | `src/dialogs/api.rs` | Página "Controle remoto (API)" da janela Configurações: liga a API | `ApiPanel` · `new` · `page` |
 | `src/dialogs/camera_format.rs` | Tamanho, quadros por segundo e formato de uma câmera: os três menus usados | `picker` |
-| `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saídas NDI para a rede (vários | `ExternalDialog` · `new` · `show` |
+| `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão), no molde da Transmissão: à | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/fullscreen.rs` | Configurações → Tela cheia: em qual monitor a Tela cheia de retorno (o | `page` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
 | `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_vertical_window` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` |

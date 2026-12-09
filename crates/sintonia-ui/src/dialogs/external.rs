@@ -1,384 +1,620 @@
-//! Janela Externa (engrenagem ao lado do botão): saídas NDI para a rede (vários
-//! nomes ao mesmo tempo, cada um com qualidade própria) e as saídas SDI/HDMI
-//! das placas Blackmagic DeckLink — uma por conector (Duo/Quad: várias ao mesmo
-//! tempo), cada uma com formato (resolução, quadros por segundo, 8/10 bits).
-//! Toda saída mostra o Output (com as camadas de overlay escolhidas e o som
-//! do master) ou uma entrada crua com o som dela.
+//! Janela Externa (engrenagem ao lado do botão), no molde da Transmissão: à
+//! esquerda a lista das saídas — NDI para a rede (vários nomes ao mesmo tempo)
+//! e SDI/HDMI das placas Blackmagic DeckLink (uma por conector; Duo/Quad:
+//! várias) — e à direita os ajustes da escolhida: nome, imagem (tamanho ou
+//! formato, quadros por segundo, 8/10 bits) e o que ela mostra (o Output com as
+//! camadas escolhidas e o som do master, ou uma entrada crua com o som dela).
 
-use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Ui, vec2};
+use std::time::Duration;
+
+use egui::{
+    Align, Align2, ComboBox, CornerRadius, FontId, Grid, Label, Layout, RichText, ScrollArea,
+    Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+};
+use sintonia_engine::core::VideoFormat;
 use sintonia_engine::core::ndi::{MAX_NDI_OUTPUTS, NDI_HEIGHTS, NDI_RATES, NdiOutput, fps_label};
 use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
 use sintonia_engine::core::sdi::{
     ExternalSource, SDI_RESOLUTIONS, SdiDevice, SdiOutput, sdi_mode, sdi_modes_of,
 };
 use sintonia_engine::core::settings::ExternalSettings;
+use sintonia_engine::core::state::OutputState;
+use sintonia_engine::core::time::format_hms;
 
-use super::{field_label, primary_button, secondary_button};
+use super::{divider, field_label, primary_button, secondary_button, section, status_dot};
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::kit;
 use crate::theme::{self, color};
-use crate::widgets::{icon_button, labeled_button};
+use crate::widgets::{icon_button, labeled_button, paint_fit_text};
 
-const CARD_W: f32 = 372.0;
-const GAP: f32 = 12.0;
+/// Largura da lista de saídas (à esquerda).
+const LIST_W: f32 = 280.0;
 /// Saídas SDI que dá para criar (DeckLink 8K Pro / Quad 2 têm até 8 conectores).
 const MAX_SDI: usize = 8;
 
+/// A saída escolhida na lista.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Selected {
+    Ndi(usize),
+    Sdi(usize),
+}
+
+/// Como uma saída está agora.
+#[derive(Debug, Clone, PartialEq)]
+enum Live {
+    Parada,
+    Ligando,
+    NoAr(Duration),
+    Problema(String),
+}
+
+impl Live {
+    /// Pelo rótulo que a engine dá à saída ligada ("NDI · Retorno",
+    /// "SDI · Telão"): o rótulo é o nome ou o nome seguido de " · detalhes".
+    fn of(app: &SintoniaApp, name: &str) -> Self {
+        let Some((_, info)) = app.snapshot.external.iter().find(|(label, _)| {
+            label
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(" · "))
+        }) else {
+            return Self::Parada;
+        };
+        match &info.state {
+            OutputState::Running { since } => Self::NoAr(since.elapsed()),
+            OutputState::Error(e) => Self::Problema(info.note.clone().unwrap_or_else(|| e.clone())),
+            OutputState::Idle => Self::Parada,
+            OutputState::Starting | OutputState::Stopping => Self::Ligando,
+        }
+    }
+
+    /// Cor da bolinha na lista (nenhuma = saída desligada).
+    fn dot(&self, enabled: bool) -> Option<egui::Color32> {
+        match self {
+            Self::NoAr(_) => Some(color::program()),
+            Self::Ligando | Self::Problema(_) => Some(color::warning()),
+            Self::Parada if enabled => Some(color::text_faint()),
+            Self::Parada => None,
+        }
+    }
+}
+
 pub(crate) struct ExternalDialog {
     draft: ExternalSettings,
+    selected: Selected,
 }
 
 impl ExternalDialog {
     pub(crate) fn new(draft: ExternalSettings) -> Self {
-        Self { draft }
+        // Abre na primeira saída ligada (a que o operador mais deve querer ver).
+        let selected = if let Some(i) = draft.ndi.iter().position(|o| o.enabled) {
+            Selected::Ndi(i)
+        } else if let Some(i) = draft.sdi.iter().position(|o| o.enabled) {
+            Selected::Sdi(i)
+        } else {
+            Selected::Ndi(0)
+        };
+        Self { draft, selected }
     }
 
+    fn save(&self, app: &mut SintoniaApp) -> bool {
+        let draft = self.draft.clone();
+        match app.engine.update_settings(|s| s.external = draft) {
+            Ok(()) => true,
+            Err(e) => {
+                app.toasts.error(format!("Falha ao salvar: {e}"));
+                false
+            }
+        }
+    }
+
+    /// Mantém a escolha dentro das listas (depois de tirar uma saída).
+    fn clamp_selection(&mut self) {
+        let (ndi, sdi) = (self.draft.ndi.len(), self.draft.sdi.len());
+        self.selected = match self.selected {
+            Selected::Ndi(i) if i < ndi => Selected::Ndi(i),
+            Selected::Sdi(i) if i < sdi => Selected::Sdi(i),
+            Selected::Ndi(_) if ndi > 0 => Selected::Ndi(ndi - 1),
+            Selected::Sdi(_) if sdi > 0 => Selected::Sdi(sdi - 1),
+            _ if ndi > 0 => Selected::Ndi(0),
+            _ => Selected::Sdi(0),
+        };
+    }
+
+    /// Desenha a janela. Retorna `false` quando deve fechar.
     pub(crate) fn show(&mut self, ctx: &egui::Context, app: &mut SintoniaApp) -> bool {
         let mut open = true;
         let mut keep = true;
-        let max_h = (ctx.content_rect().height() - 220.0).max(280.0);
+        self.clamp_selection();
         egui::Window::new(
             RichText::new("Saída Externa")
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
         .id(egui::Id::unique("janela-externa"))
-        .pivot(egui::Align2::CENTER_CENTER)
+        .pivot(Align2::CENTER_CENTER)
         .default_pos(ctx.content_rect().center())
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .min_width(2.0 * CARD_W + GAP + 16.0)
-        .max_width(2.0 * CARD_W + GAP + 16.0)
+        .fixed_size([
+            940.0,
+            (ctx.content_rect().height() - 110.0).clamp(460.0, 620.0),
+        ])
         .show(ctx, |ui| {
-            ui.label(
-                RichText::new(
-                    "Manda o Output (ou uma entrada) sem compressão para outros equipamentos: \
-                     pela rede (NDI) para OBS, vMix, TriCaster e monitores NDI, ou por placas \
-                     Blackmagic (SDI/HDMI) para telão, retorno de palco, gravador ou outra mesa.",
-                )
-                .color(color::text_dim()),
-            );
-            ui.add_space(10.0);
-            ScrollArea::vertical()
-                .max_height(max_h)
-                .auto_shrink([false, true])
-                .min_scrolled_height(max_h.min(560.0))
-                .show(ui, |ui| {
-                    self.ndi_section(ui, app);
-                    ui.add_space(14.0);
-                    self.sdi_section(ui, app);
+            egui::Panel::bottom("externa_rodape")
+                .show_separator_line(true)
+                .frame(egui::Frame::new().inner_margin(super::FOOTER_MARGIN))
+                .show(ui, |ui| self.footer(ui, app, &mut keep));
+            egui::Panel::left("externa_saidas")
+                .exact_size(LIST_W)
+                .resizable(false)
+                .frame(egui::Frame::new().inner_margin(egui::Margin {
+                    left: 0,
+                    right: 16,
+                    top: 4,
+                    bottom: 10,
+                }))
+                .show(ui, |ui| self.outputs_list(ui, app));
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().inner_margin(super::CONTENT_MARGIN))
+                .show(ui, |ui| match self.selected {
+                    Selected::Ndi(i) => self.ndi_detail(ui, app, i),
+                    Selected::Sdi(i) => self.sdi_detail(ui, app, i),
                 });
-            super::divider(ui);
-            self.footer(ui, app, &mut keep);
         });
         open && keep
     }
 
-    /// Estado de uma saída ligada (pelo nome dela, ex.: "NDI · Retorno",
-    /// "SDI · Telão"): o rótulo é o nome ou o nome seguido de " · detalhes".
-    fn running_state(app: &SintoniaApp, name: &str) -> Option<(String, egui::Color32)> {
-        let (_, info) = app.snapshot.external.iter().find(|(label, _)| {
-            label
-                .strip_prefix(name)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with(" · "))
-        })?;
-        Some(match &info.state {
-            sintonia_engine::core::state::OutputState::Running { since } => (
-                format!(
-                    "NO AR {}",
-                    sintonia_engine::core::time::format_hms(since.elapsed())
-                ),
-                color::program(),
-            ),
-            sintonia_engine::core::state::OutputState::Error(_) => (
-                info.note.clone().unwrap_or_else(|| "ERRO".into()),
-                color::warning(),
-            ),
-            _ => ("LIGANDO".into(), color::warning()),
-        })
+    // ------------------------------------------------------------ lista
+
+    fn outputs_list(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        let project = app.engine.format();
+        let devices = app.engine.sdi_devices();
+        ScrollArea::vertical()
+            .id_salt("externa-lista")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let add = group_header(
+                    ui,
+                    "NDI · PELA REDE",
+                    (self.draft.ndi.len() < MAX_NDI_OUTPUTS)
+                        .then_some("Adicionar saída NDI (retorno, câmera crua, versão leve…)"),
+                );
+                if add {
+                    self.draft.ndi.push(next_ndi_output(&self.draft.ndi));
+                    self.selected = Selected::Ndi(self.draft.ndi.len() - 1);
+                }
+                ui.add_space(4.0);
+                for (i, out) in self.draft.ndi.iter().enumerate() {
+                    let title = out.title();
+                    let row = Row {
+                        icon: Icon::Ndi,
+                        live: Live::of(app, &format!("NDI · {title}")),
+                        name: title,
+                        detail: format!(
+                            "{} · {}",
+                            out.quality_label(&project),
+                            shows(out.source, &out.input)
+                        ),
+                        enabled: out.enabled,
+                        selected: self.selected == Selected::Ndi(i),
+                    };
+                    if list_row(ui, row) {
+                        self.selected = Selected::Ndi(i);
+                    }
+                    ui.add_space(4.0);
+                }
+
+                ui.add_space(12.0);
+                let add = group_header(
+                    ui,
+                    "SDI / HDMI · BLACKMAGIC",
+                    (self.draft.sdi.len() < MAX_SDI)
+                        .then_some("Adicionar saída SDI (outro conector da DeckLink Duo, Quad…)"),
+                );
+                if add {
+                    let mut out = next_output(&self.draft.sdi, devices.as_deref());
+                    out.enabled = true;
+                    self.draft.sdi.push(out);
+                    self.selected = Selected::Sdi(self.draft.sdi.len() - 1);
+                }
+                ui.add_space(4.0);
+                for (i, out) in self.draft.sdi.iter().enumerate() {
+                    let title = out.title();
+                    let row = Row {
+                        icon: Icon::CaptureCard,
+                        live: Live::of(app, &format!("SDI · {title}")),
+                        name: title,
+                        detail: format!(
+                            "{} · {}",
+                            out.resolved_mode(&project).label(),
+                            shows(out.source, &out.input)
+                        ),
+                        enabled: out.enabled,
+                        selected: self.selected == Selected::Sdi(i),
+                    };
+                    if list_row(ui, row) {
+                        self.selected = Selected::Sdi(i);
+                    }
+                    ui.add_space(4.0);
+                }
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(
+                        "Só as saídas Ligadas entram no ar quando você liga a Externa. Se uma \
+                         falhar, as outras continuam.",
+                    )
+                    .size(11.5)
+                    .color(color::text_dim()),
+                );
+            });
     }
 
-    fn status(ui: &mut Ui, running: Option<(String, egui::Color32)>, idle: &str) {
-        match running {
-            Some((text, tone)) if tone == color::program() => {
-                kit::status_pill(ui, &text, tone, true);
-            }
-            // Erro: texto inteiro (quebra a linha), não cabe numa pílula.
-            Some((text, tone)) => {
-                ui.label(RichText::new(text).size(12.0).color(tone));
-            }
-            None => {
-                ui.label(RichText::new(idle).size(11.5).color(color::text_faint()));
-            }
-        }
-    }
+    // ------------------------------------------------------------ detalhe
 
-    fn header(ui: &mut Ui, icon: Icon, title: &str, subtitle: &str, on: &mut bool) {
+    /// Topo da saída escolhida: ícone, nome, estado, Ligada/Desligada e tirar.
+    /// Retorna `true` se clicou em tirar.
+    fn detail_header(ui: &mut Ui, head: Head<'_>, enabled: &mut bool) -> bool {
+        let mut remove = false;
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), egui::Sense::hover());
-            icon.paint(
+            let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+            head.icon.paint(
                 ui.painter(),
                 r,
-                if *on {
+                if *enabled {
                     color::text()
                 } else {
                     color::text_faint()
                 },
             );
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.add(egui::Label::new(RichText::new(title).font(theme::forte(14.0))).truncate());
-                ui.label(RichText::new(subtitle).size(11.5).color(color::text_dim()));
+            let name_w = (ui.available_width() - 330.0).max(80.0);
+            ui.allocate_ui(vec2(name_w, 30.0), |ui| {
+                ui.add(
+                    Label::new(
+                        RichText::new(head.title)
+                            .font(theme::titulo(17.0))
+                            .color(color::text()),
+                    )
+                    .truncate(),
+                );
             });
+            let (text, tone, blink) = match head.live {
+                Live::NoAr(t) => (format!("NO AR {}", format_hms(*t)), color::program(), false),
+                Live::Ligando => ("LIGANDO".to_owned(), color::warning(), true),
+                Live::Problema(_) => ("COM PROBLEMA".to_owned(), color::warning(), true),
+                Live::Parada if *enabled => ("PARADA".to_owned(), color::text_faint(), false),
+                Live::Parada => ("DESLIGADA".to_owned(), color::text_faint(), false),
+            };
+            kit::status_pill(ui, &text, tone, blink);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let (text, fill) = if *on {
-                    ("Ligada", Some(color::info()))
+                if head.removable {
+                    remove = icon_button(ui, Icon::Trash, "Tirar esta saída", None).clicked();
+                }
+                let (icon, text, fill) = if *enabled {
+                    (Icon::Check, "Ligada", Some(color::info()))
                 } else {
-                    ("Desligada", None)
+                    (Icon::Close, "Desligada", None)
                 };
-                if labeled_button(ui, None, text, vec2(96.0, 28.0), fill, true)
-                    .on_hover_text("Liga/desliga esta saída quando a Externa estiver no ar")
+                if labeled_button(ui, Some(icon), text, vec2(118.0, 30.0), fill, true)
+                    .on_hover_text(
+                        "Ligada: entra no ar quando você liga a Externa.\nDesligada: fica \
+                         guardada aqui, mas não sai.",
+                    )
                     .clicked()
                 {
-                    *on = !*on;
+                    *enabled = !*enabled;
                 }
             });
         });
-    }
-
-    /// Botões das camadas de overlay que a saída leva.
-    fn layers_row(ui: &mut Ui, layers: &mut [bool; OVERLAY_CHANNELS]) {
-        field_label(ui, "Camadas de overlay que saem");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            for (i, on) in layers.iter_mut().enumerate() {
-                let icon = if *on { Icon::Check } else { Icon::Close };
-                if labeled_button(
-                    ui,
-                    Some(icon),
-                    &(i + 1).to_string(),
-                    vec2(54.0, 28.0),
-                    on.then(color::info),
-                    true,
-                )
-                .on_hover_text(if *on {
-                    "Sai nesta saída — clique para tirar só daqui"
-                } else {
-                    "Não sai nesta saída — clique para incluir"
-                })
-                .clicked()
-                {
-                    *on = !*on;
-                }
-            }
-        });
-    }
-
-    fn ndi_section(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        super::section(ui, "NDI — PELA REDE LOCAL");
-        ui.label(
-            RichText::new(
-                "Cada saída aparece na rede com o próprio nome: o Output inteiro para o OBS \
-                 ou o vMix, um retorno mais leve para o palco, uma câmera crua para outra mesa.",
-            )
-            .size(12.0)
-            .color(color::text_dim()),
-        );
-        ui.add_space(8.0);
-        let inputs = video_inputs(app);
-        let project = app.engine.format();
-        let mut remove = None;
-        let count = self.draft.ndi.len();
-        let mut i = 0;
-        while i < count {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
-                for k in i..(i + 2).min(count) {
-                    ui.allocate_ui_with_layout(
-                        vec2(CARD_W, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            let others: Vec<NdiOutput> = self
-                                .draft
-                                .ndi
-                                .iter()
-                                .enumerate()
-                                .filter(|(j, _)| *j != k)
-                                .map(|(_, o)| o.clone())
-                                .collect();
-                            let action = ndi_card(
-                                ui,
-                                app,
-                                k,
-                                &mut self.draft.ndi[k],
-                                NdiContext {
-                                    inputs: &inputs,
-                                    project: &project,
-                                    others: &others,
-                                    removable: count > 1,
-                                },
-                            );
-                            if action == CardAction::Remove {
-                                remove = Some(k);
-                            }
-                        },
-                    );
-                }
-            });
-            ui.add_space(GAP);
-            i += 2;
+        if let Live::Problema(note) = head.live {
+            ui.add_space(2.0);
+            warn(ui, note);
         }
-        if let Some(k) = remove {
-            self.draft.ndi.remove(k);
-        }
-        ui.horizontal(|ui| {
-            if self.draft.ndi.len() < MAX_NDI_OUTPUTS
-                && labeled_button(
-                    ui,
-                    Some(Icon::Plus),
-                    "Adicionar saída NDI",
-                    vec2(190.0, 30.0),
-                    None,
-                    true,
-                )
-                .on_hover_text("Mais um nome na rede (retorno, câmera crua, versão leve…)")
-                .clicked()
-            {
-                self.draft.ndi.push(next_ndi_output(&self.draft.ndi));
-            }
-            ui.label(
-                RichText::new("Precisa do NDI Tools (ou NDI Runtime) instalado no computador.")
-                    .size(11.5)
-                    .color(color::text_faint()),
-            );
-        });
-    }
-
-    fn sdi_section(&mut self, ui: &mut Ui, app: &SintoniaApp) {
-        super::section(ui, "SDI / HDMI — PLACAS BLACKMAGIC");
-        ui.label(
-            RichText::new(
-                "Uma saída para cada conector: numa DeckLink Duo ou Quad dá para mandar o \
-                 Output para o telão e uma câmera crua para outro lugar, cada um no seu formato.",
-            )
-            .size(12.0)
-            .color(color::text_dim()),
-        );
-        ui.add_space(8.0);
-        let devices = app.engine.sdi_devices();
-        let inputs = video_inputs(app);
-        let project = app.engine.format();
-        let mut remove = None;
-        let count = self.draft.sdi.len();
-        let mut i = 0;
-        while i < count {
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
-                for k in i..(i + 2).min(count) {
-                    ui.allocate_ui_with_layout(
-                        vec2(CARD_W, 0.0),
-                        Layout::top_down(Align::Min),
-                        |ui| {
-                            let others: Vec<SdiOutput> = self
-                                .draft
-                                .sdi
-                                .iter()
-                                .enumerate()
-                                .filter(|(j, _)| *j != k)
-                                .map(|(_, o)| o.clone())
-                                .collect();
-                            let action = sdi_card(
-                                ui,
-                                app,
-                                k,
-                                &mut self.draft.sdi[k],
-                                SdiContext {
-                                    devices: devices.as_deref(),
-                                    inputs: &inputs,
-                                    project: &project,
-                                    others: &others,
-                                    removable: count > 1,
-                                },
-                            );
-                            if action == CardAction::Remove {
-                                remove = Some(k);
-                            }
-                        },
-                    );
-                }
-            });
-            ui.add_space(GAP);
-            i += 2;
-        }
-        if let Some(k) = remove {
-            self.draft.sdi.remove(k);
-        }
-        ui.horizontal(|ui| {
-            if self.draft.sdi.len() < MAX_SDI
-                && labeled_button(
-                    ui,
-                    Some(Icon::Plus),
-                    "Adicionar saída SDI",
-                    vec2(190.0, 30.0),
-                    None,
-                    true,
-                )
-                .on_hover_text("Mais um conector da placa (DeckLink Duo, Quad, 8K Pro)")
-                .clicked()
-            {
-                self.draft
-                    .sdi
-                    .push(next_output(&self.draft.sdi, devices.as_deref()));
-            }
-            if icon_button(ui, Icon::Refresh, "Procurar as placas de novo", None).clicked() {
-                app.engine.refresh_sdi_devices();
-            }
-            let found = match &devices {
-                None => "procurando as placas…".to_owned(),
-                Some(d) if d.is_empty() => "nenhuma placa Blackmagic achada".to_owned(),
-                Some(d) if d.len() == 1 => "1 saída de placa achada".to_owned(),
-                Some(d) => format!("{} saídas de placa achadas", d.len()),
-            };
-            ui.label(RichText::new(found).size(12.0).color(color::text_faint()));
-        });
         ui.add_space(4.0);
         ui.label(
-            RichText::new(
-                "Precisa do Blackmagic Desktop Video. Duo/Quad: se um conector não aparecer, \
-                 deixe-o como saída no Desktop Video Setup. 4K pede placa 6G/12G-SDI ou HDMI \
-                 2.0 (ex.: DeckLink Mini Monitor 4K, 8K Pro); a Duo 2 e a Quad 2 vão até \
-                 1080p60.",
-            )
-            .size(11.5)
-            .color(color::text_faint()),
+            RichText::new(head.about)
+                .size(12.0)
+                .color(color::text_dim()),
         );
+        remove
     }
+
+    fn ndi_detail(&mut self, ui: &mut Ui, app: &SintoniaApp, index: usize) {
+        let project = app.engine.format();
+        let inputs = video_inputs(app);
+        let count = self.draft.ndi.len();
+        let others: Vec<NdiOutput> = self
+            .draft
+            .ndi
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != index)
+            .map(|(_, o)| o.clone())
+            .collect();
+        let Some(out) = self.draft.ndi.get_mut(index) else {
+            return;
+        };
+        let title = out.title();
+        let live = Live::of(app, &format!("NDI · {title}"));
+        let remove = Self::detail_header(
+            ui,
+            Head {
+                icon: Icon::Ndi,
+                title: &title,
+                live: &live,
+                removable: count > 1,
+                about: "Pela rede local, para OBS, vMix, TriCaster, monitores NDI e outras \
+                        máquinas.",
+            },
+            &mut out.enabled,
+        );
+        ui.add_space(4.0);
+        ScrollArea::vertical()
+            .id_salt("externa-ndi-campos")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let field_w = ui.available_width() - 170.0;
+                divider(ui);
+                section(ui, "NA REDE");
+                form_grid(("externa-ndi-rede", index)).show(ui, |ui| {
+                    field_label(ui, "Nome na rede");
+                    ui.vertical(|ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut out.name)
+                                .id_salt(("externa-ndi-nome", index))
+                                .desired_width(field_w)
+                                .char_limit(60)
+                                .hint_text("Sintonia Stream"),
+                        );
+                        if out.name.trim().is_empty() {
+                            warn(
+                                ui,
+                                "Dê um nome: é por ele que os outros programas acham a saída.",
+                            );
+                        } else if out.enabled
+                            && let Some(other) =
+                                others.iter().find(|o| o.enabled && o.same_name(out))
+                        {
+                            warn(
+                                ui,
+                                &format!(
+                                    "Outra saída já usa o nome \"{}\": escolha outro.",
+                                    other.title()
+                                ),
+                            );
+                        } else {
+                            hint(
+                                ui,
+                                &format!(
+                                    "Aparece nos outros programas como \"NOME-DO-PC ({})\".",
+                                    out.title()
+                                ),
+                            );
+                        }
+                    });
+                    ui.end_row();
+                });
+
+                divider(ui);
+                section(ui, "IMAGEM");
+                form_grid(("externa-ndi-imagem", index)).show(ui, |ui| {
+                    field_label(ui, "Mostra");
+                    source_picker(
+                        ui,
+                        ("externa-ndi-fonte", index),
+                        &mut out.source,
+                        &mut out.input,
+                        &inputs,
+                        field_w,
+                    );
+                    ui.end_row();
+                    field_label(ui, "Tamanho");
+                    ndi_size_combo(ui, index, out, &project, field_w);
+                    ui.end_row();
+                    field_label(ui, "Quadros por segundo");
+                    ui.vertical(|ui| {
+                        ndi_rate_combo(ui, index, out, &project, field_w);
+                        if !out.is_full(&project) {
+                            hint(
+                                ui,
+                                "Mais leve para a rede e para quem recebe (retorno, monitor, \
+                                 gravação de segurança).",
+                            );
+                        }
+                    });
+                    ui.end_row();
+                });
+
+                divider(ui);
+                section(ui, "OVERLAY E SOM");
+                overlay_and_sound(
+                    ui,
+                    ("externa-ndi-som", index),
+                    out.source,
+                    &mut out.overlays,
+                );
+
+                ui.add_space(14.0);
+                hint(
+                    ui,
+                    "Precisa do NDI Tools (ou do NDI Runtime) instalado neste computador.",
+                );
+                ui.add_space(8.0);
+            });
+        if remove {
+            self.draft.ndi.remove(index);
+            self.clamp_selection();
+        }
+    }
+
+    fn sdi_detail(&mut self, ui: &mut Ui, app: &SintoniaApp, index: usize) {
+        let project = app.engine.format();
+        let inputs = video_inputs(app);
+        let devices = app.engine.sdi_devices();
+        let count = self.draft.sdi.len();
+        let others: Vec<SdiOutput> = self
+            .draft
+            .sdi
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != index)
+            .map(|(_, o)| o.clone())
+            .collect();
+        let Some(out) = self.draft.sdi.get_mut(index) else {
+            return;
+        };
+        let title = out.title();
+        let live = Live::of(app, &format!("SDI · {title}"));
+        let remove = Self::detail_header(
+            ui,
+            Head {
+                icon: Icon::CaptureCard,
+                title: &title,
+                live: &live,
+                removable: count > 1,
+                about: "Por um conector da placa Blackmagic, para telão, retorno de palco, \
+                        gravador ou outra mesa.",
+            },
+            &mut out.enabled,
+        );
+        ui.add_space(4.0);
+        ScrollArea::vertical()
+            .id_salt("externa-sdi-campos")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let field_w = ui.available_width() - 170.0;
+                divider(ui);
+                section(ui, "PLACA");
+                form_grid(("externa-sdi-placa", index)).show(ui, |ui| {
+                    field_label(ui, "Nome");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut out.name)
+                            .id_salt(("externa-sdi-nome", index))
+                            .desired_width(field_w)
+                            .char_limit(40)
+                            .hint_text("Telão, Retorno do palco…"),
+                    );
+                    ui.end_row();
+                    field_label(ui, "Conector");
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            connector_combo(ui, index, out, devices.as_deref(), field_w - 34.0);
+                            if icon_button(ui, Icon::Refresh, "Procurar as placas de novo", None)
+                                .clicked()
+                            {
+                                app.engine.refresh_sdi_devices();
+                            }
+                        });
+                        if out.enabled
+                            && let Some(other) =
+                                others.iter().find(|o| o.enabled && o.same_connector(out))
+                        {
+                            warn(
+                                ui,
+                                &format!(
+                                    "É o mesmo conector de \"{}\": escolha outro.",
+                                    other.title()
+                                ),
+                            );
+                        } else {
+                            hint(ui, &devices_found(devices.as_deref()));
+                        }
+                    });
+                    ui.end_row();
+                });
+
+                divider(ui);
+                section(ui, "FORMATO");
+                form_grid(("externa-sdi-formato", index)).show(ui, |ui| {
+                    sdi_format_rows(ui, index, out, &project, field_w);
+                });
+
+                divider(ui);
+                section(ui, "IMAGEM E SOM");
+                form_grid(("externa-sdi-imagem", index)).show(ui, |ui| {
+                    field_label(ui, "Mostra");
+                    source_picker(
+                        ui,
+                        ("externa-sdi-fonte", index),
+                        &mut out.source,
+                        &mut out.input,
+                        &inputs,
+                        field_w,
+                    );
+                    ui.end_row();
+                });
+                ui.add_space(10.0);
+                overlay_and_sound(
+                    ui,
+                    ("externa-sdi-som", index),
+                    out.source,
+                    &mut out.overlays,
+                );
+
+                ui.add_space(14.0);
+                hint(
+                    ui,
+                    "Precisa do Blackmagic Desktop Video. Duo/Quad: se um conector não aparecer, \
+                     deixe-o como saída no Desktop Video Setup. 4K pede placa 6G/12G-SDI ou HDMI \
+                     2.0 (ex.: DeckLink Mini Monitor 4K, 8K Pro); a Duo 2 e a Quad 2 vão até \
+                     1080p60.",
+                );
+                ui.add_space(8.0);
+            });
+        if remove {
+            self.draft.sdi.remove(index);
+            self.clamp_selection();
+        }
+    }
+
+    // ------------------------------------------------------------ rodapé
 
     fn footer(&mut self, ui: &mut Ui, app: &mut SintoniaApp, keep: &mut bool) {
         ui.horizontal(|ui| {
             let running = !app.snapshot.external.is_empty();
+            if running {
+                if labeled_button(
+                    ui,
+                    Some(Icon::Stop),
+                    "Desligar a Externa",
+                    vec2(180.0, 30.0),
+                    Some(color::program()),
+                    true,
+                )
+                .clicked()
+                {
+                    app.engine.stop_external();
+                }
+            } else if labeled_button(
+                ui,
+                Some(Icon::Broadcast),
+                "Salvar e ligar",
+                vec2(160.0, 30.0),
+                None,
+                true,
+            )
+            .on_hover_text("Salva e põe no ar todas as saídas Ligadas")
+            .clicked()
+                && self.save(app)
+                && let Err(e) = app.engine.start_external()
+            {
+                app.toasts.error(format!("Externa: {e}"));
+            }
+            ui.add_space(6.0);
             ui.label(
                 RichText::new(if running {
-                    "A Externa está ligada: nome, placa, formato, qualidade e fonte valem ao \
-                     ligar de novo; as camadas valem na hora."
+                    "Nome, placa, formato e fonte valem ao religar; as camadas, na hora."
                 } else {
-                    "Salve e clique em Externa para ligar."
+                    "Também liga e desliga pelo botão Externa, embaixo."
                 })
                 .size(12.0)
                 .color(color::text_dim()),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if primary_button(ui, "Salvar").clicked() {
-                    let draft = self.draft.clone();
-                    match app.engine.update_settings(|s| s.external = draft) {
-                        Ok(()) => {
-                            app.toasts.info("Saída Externa salva.");
-                            *keep = false;
-                        }
-                        Err(e) => app.toasts.error(format!("Falha ao salvar: {e}")),
-                    }
+                if primary_button(ui, "Salvar").clicked() && self.save(app) {
+                    app.toasts.info("Saída Externa salva.");
+                    *keep = false;
                 }
                 if secondary_button(ui, "Cancelar").clicked() {
                     *keep = false;
@@ -388,10 +624,179 @@ impl ExternalDialog {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CardAction {
-    None,
-    Remove,
+/// O que o topo do detalhe mostra.
+struct Head<'a> {
+    icon: Icon,
+    title: &'a str,
+    live: &'a Live,
+    removable: bool,
+    about: &'a str,
+}
+
+/// Uma linha da lista de saídas.
+struct Row {
+    icon: Icon,
+    name: String,
+    detail: String,
+    enabled: bool,
+    live: Live,
+    selected: bool,
+}
+
+/// Título de um grupo da lista com o "+" de adicionar à direita. `true` se
+/// clicou no "+".
+fn group_header(ui: &mut Ui, text: &str, add_tip: Option<&str>) -> bool {
+    let mut add = false;
+    ui.horizontal(|ui| {
+        section(ui, text);
+        if let Some(tip) = add_tip {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                add = icon_button(ui, Icon::Plus, tip, None).clicked();
+            });
+        }
+    });
+    add
+}
+
+/// Linha pintada da lista (como os destinos da Transmissão). `true` se clicou.
+fn list_row(ui: &mut Ui, row: Row) -> bool {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
+    if !ui.is_rect_visible(rect) {
+        return response.clicked();
+    }
+    let painter = ui.painter_at(rect.expand(1.0));
+    let fill = if row.selected {
+        color::panel_2()
+    } else if response.hovered() {
+        color::border()
+    } else {
+        color::panel()
+    };
+    painter.rect_filled(rect, CornerRadius::same(8), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(8),
+        Stroke::new(
+            if row.selected { 1.5 } else { 1.0 },
+            if row.selected {
+                color::program()
+            } else {
+                color::border()
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    let badge =
+        egui::Rect::from_center_size(pos2(rect.min.x + 24.0, rect.center().y), vec2(30.0, 30.0));
+    painter.rect_filled(badge, CornerRadius::same(7), color::bg());
+    row.icon.paint(
+        &painter,
+        badge.shrink(7.0),
+        if row.enabled {
+            color::text()
+        } else {
+            color::text_faint()
+        },
+    );
+    let top = rect.min.y + 17.0;
+    let x = badge.max.x + 10.0;
+    if let Some(dot) = row.live.dot(row.enabled) {
+        status_dot(ui, pos2(rect.max.x - 14.0, top), dot);
+    }
+    paint_fit_text(
+        &painter,
+        pos2(x, top),
+        Align2::LEFT_CENTER,
+        row.name,
+        theme::forte(13.5),
+        if row.enabled {
+            color::text()
+        } else {
+            color::text_dim()
+        },
+        rect.max.x - 28.0 - x,
+    );
+    let (detail, tone) = match &row.live {
+        Live::Problema(_) => ("com problema".to_owned(), color::warning()),
+        _ if !row.enabled => ("desligada".to_owned(), color::text_faint()),
+        _ => (row.detail, color::text_dim()),
+    };
+    paint_fit_text(
+        &painter,
+        pos2(x, rect.max.y - 15.0),
+        Align2::LEFT_CENTER,
+        detail,
+        FontId::monospace(11.0),
+        tone,
+        rect.max.x - 12.0 - x,
+    );
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+}
+
+/// Grade de 2 colunas dos ajustes (rótulo | campo), igual à da Transmissão.
+fn form_grid(id: impl std::hash::Hash + std::fmt::Debug) -> Grid {
+    Grid::new(id)
+        .num_columns(2)
+        .spacing([14.0, 10.0])
+        .min_col_width(146.0)
+}
+
+/// Camadas de overlay que saem e de onde vem o som.
+fn overlay_and_sound(
+    ui: &mut Ui,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    source: ExternalSource,
+    layers: &mut [bool; OVERLAY_CHANNELS],
+) {
+    form_grid(id).show(ui, |ui| {
+        field_label(ui, "Camadas de overlay");
+        match source {
+            ExternalSource::Output => {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for (i, on) in layers.iter_mut().enumerate() {
+                        let icon = if *on { Icon::Check } else { Icon::Close };
+                        if labeled_button(
+                            ui,
+                            Some(icon),
+                            &(i + 1).to_string(),
+                            vec2(54.0, 28.0),
+                            on.then(color::info),
+                            true,
+                        )
+                        .on_hover_text(if *on {
+                            "Sai nesta saída — clique para tirar só daqui"
+                        } else {
+                            "Não sai nesta saída — clique para incluir"
+                        })
+                        .clicked()
+                        {
+                            *on = !*on;
+                        }
+                    }
+                });
+            }
+            ExternalSource::Entrada => {
+                hint(
+                    ui,
+                    "Nenhuma: a entrada sai crua, sem transições nem overlays (como no \
+                     MultiCorder).",
+                );
+            }
+        }
+        ui.end_row();
+        field_label(ui, "Som");
+        ui.label(
+            RichText::new(match source {
+                ExternalSource::Output => "O do Output (o master)",
+                ExternalSource::Entrada => "O da própria entrada",
+            })
+            .color(color::text()),
+        );
+        ui.end_row();
+    });
 }
 
 /// Entradas com imagem (as que uma saída pode mostrar crua).
@@ -404,167 +809,57 @@ fn video_inputs(app: &SintoniaApp) -> Vec<String> {
         .collect()
 }
 
-/// O que cada cartão NDI precisa saber além da própria saída.
-struct NdiContext<'a> {
-    inputs: &'a [String],
-    project: &'a sintonia_engine::core::VideoFormat,
-    others: &'a [NdiOutput],
-    removable: bool,
-}
-
-fn ndi_card(
-    ui: &mut Ui,
-    app: &SintoniaApp,
-    index: usize,
-    out: &mut NdiOutput,
-    cx: NdiContext<'_>,
-) -> CardAction {
-    let mut action = CardAction::None;
-    let title = out.title();
-    let running = ExternalDialog::running_state(app, &format!("NDI · {title}"));
-    kit::card(running.is_some()).show(ui, |ui| {
-        ui.set_width(CARD_W - 26.0);
-        ui.horizontal(|ui| {
-            let trash = if cx.removable { 34.0 } else { 0.0 };
-            ui.allocate_ui_with_layout(
-                vec2(CARD_W - 26.0 - trash, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ExternalDialog::header(
-                        ui,
-                        Icon::Ndi,
-                        &title,
-                        &format!(
-                            "{} · {}",
-                            out.quality_label(cx.project),
-                            shows(out.source, &out.input)
-                        ),
-                        &mut out.enabled,
-                    );
-                },
-            );
-            if cx.removable && icon_button(ui, Icon::Trash, "Tirar esta saída", None).clicked() {
-                action = CardAction::Remove;
-            }
-        });
-        ui.add_space(8.0);
-        if !out.enabled {
-            ui.disable();
-        }
-        field_label(ui, "Nome na rede");
-        ui.add(
-            egui::TextEdit::singleline(&mut out.name)
-                .desired_width(f32::INFINITY)
-                .char_limit(60)
-                .hint_text("Sintonia Stream"),
-        );
-        ui.add_space(2.0);
-        if out.name.trim().is_empty() {
-            warn(
-                ui,
-                "Dê um nome: é por ele que os outros programas acham a saída.",
-            );
-        } else if out.enabled
-            && let Some(other) = cx.others.iter().find(|o| o.enabled && o.same_name(out))
-        {
-            warn(
-                ui,
-                &format!(
-                    "Outra saída já usa o nome \"{}\": escolha outro.",
-                    other.title()
-                ),
-            );
-        } else {
-            hint(
-                ui,
-                "Aparece nos outros programas como \"NOME-DO-PC (nome)\".",
-            );
-        }
-        ui.add_space(6.0);
-        ndi_quality_picker(ui, index, out, cx.project);
-        ui.add_space(6.0);
-        field_label(ui, "Mostra");
-        source_picker(
-            ui,
-            ("ndi-fonte", index),
-            &mut out.source,
-            &mut out.input,
-            cx.inputs,
-        );
-        ui.add_space(6.0);
-        match out.source {
-            ExternalSource::Output => {
-                ExternalDialog::layers_row(ui, &mut out.overlays);
-                ui.add_space(2.0);
-                hint(ui, "Com o som do Output (o master).");
-            }
-            ExternalSource::Entrada => hint(
-                ui,
-                "Entrada crua: sem transições nem overlays, com o som dela (como no \
-                 MultiCorder).",
-            ),
-        }
-        ui.add_space(8.0);
-        ExternalDialog::status(ui, running, "");
-    });
-    action
-}
-
-/// Tamanho e quadros por segundo da saída NDI (nunca maior que o projeto).
-fn ndi_quality_picker(
-    ui: &mut Ui,
-    index: usize,
-    out: &mut NdiOutput,
-    project: &sintonia_engine::core::VideoFormat,
-) {
-    let (w, h) = out.size(project);
-    let full = (w, h) == (project.width, project.height);
-    let auto_size = format!("Igual ao projeto ({}×{})", project.width, project.height);
-    let auto_rate = format!(
-        "Igual ao projeto ({})",
-        fps_label(project.fps_num, project.fps_den)
-    );
-    let (num, den) = out.rate(project);
-    let same_rate = (num, den) == (project.fps_num, project.fps_den) || out.fps == "auto";
-    field_label(ui, "Tamanho");
-    ComboBox::from_id_salt(("ndi-tamanho", index))
-        .width(CARD_W - 40.0)
+/// Tamanho da saída NDI (nunca maior que o projeto).
+fn ndi_size_combo(ui: &mut Ui, index: usize, out: &mut NdiOutput, project: &VideoFormat, w: f32) {
+    let (width, height) = out.size(project);
+    let full = (width, height) == (project.width, project.height);
+    let auto = format!("Igual ao projeto ({}×{})", project.width, project.height);
+    ComboBox::from_id_salt(("externa-ndi-tamanho", index))
+        .width(w)
         .truncate()
         .selected_text(if full {
-            auto_size.clone()
+            auto.clone()
         } else {
-            format!("{w}×{h}")
+            format!("{width}×{height}")
         })
         .show_ui(ui, |ui| {
-            if ui.selectable_label(full, &auto_size).clicked() {
+            if ui.selectable_label(full, &auto).clicked() {
                 out.height = 0;
             }
-            for height in NDI_HEIGHTS.into_iter().filter(|x| *x < project.height) {
+            for h in NDI_HEIGHTS.into_iter().filter(|x| *x < project.height) {
                 let (cw, ch) = NdiOutput {
-                    height,
+                    height: h,
                     ..Default::default()
                 }
                 .size(project);
                 if ui
-                    .selectable_label(!full && ch == h, format!("{cw}×{ch}"))
+                    .selectable_label(!full && ch == height, format!("{cw}×{ch}"))
                     .clicked()
                 {
-                    out.height = height;
+                    out.height = h;
                 }
             }
         });
-    ui.add_space(4.0);
-    field_label(ui, "Quadros por segundo");
-    ComboBox::from_id_salt(("ndi-cadencia", index))
-        .width(CARD_W - 40.0)
+}
+
+/// Quadros por segundo da saída NDI (nunca mais que o projeto).
+fn ndi_rate_combo(ui: &mut Ui, index: usize, out: &mut NdiOutput, project: &VideoFormat, w: f32) {
+    let (num, den) = out.rate(project);
+    let same = (num, den) == (project.fps_num, project.fps_den) || out.fps == "auto";
+    let auto = format!(
+        "Igual ao projeto ({})",
+        fps_label(project.fps_num, project.fps_den)
+    );
+    ComboBox::from_id_salt(("externa-ndi-cadencia", index))
+        .width(w)
         .truncate()
-        .selected_text(if same_rate {
-            auto_rate.clone()
+        .selected_text(if same {
+            auto.clone()
         } else {
             fps_label(num, den)
         })
         .show_ui(ui, |ui| {
-            if ui.selectable_label(same_rate, &auto_rate).clicked() {
+            if ui.selectable_label(same, &auto).clicked() {
                 out.fps = "auto".into();
             }
             let project_fps = project.fps();
@@ -576,21 +871,11 @@ fn ndi_quality_picker(
                 {
                     continue;
                 }
-                if ui
-                    .selectable_label(!same_rate && out.fps == id, label)
-                    .clicked()
-                {
+                if ui.selectable_label(!same && out.fps == id, label).clicked() {
                     out.fps = id.to_owned();
                 }
             }
         });
-    if !out.is_full(project) {
-        hint(
-            ui,
-            "Mais leve para a rede e para quem recebe (retorno, monitor, gravação de \
-             segurança).",
-        );
-    }
 }
 
 /// "Output" ou o nome da entrada.
@@ -619,119 +904,32 @@ fn next_ndi_output(list: &[NdiOutput]) -> NdiOutput {
     }
 }
 
-/// O que cada cartão SDI precisa saber além da própria saída.
-struct SdiContext<'a> {
-    devices: Option<&'a [SdiDevice]>,
-    inputs: &'a [String],
-    project: &'a sintonia_engine::core::VideoFormat,
-    others: &'a [SdiOutput],
-    removable: bool,
-}
-
-fn sdi_card(
-    ui: &mut Ui,
-    app: &SintoniaApp,
-    index: usize,
-    out: &mut SdiOutput,
-    cx: SdiContext<'_>,
-) -> CardAction {
-    let mut action = CardAction::None;
-    let title = out.title();
-    let running = ExternalDialog::running_state(app, &format!("SDI · {title}"));
-    kit::card(running.is_some()).show(ui, |ui| {
-        ui.set_width(CARD_W - 26.0);
-        ui.horizontal(|ui| {
-            let trash = if cx.removable { 34.0 } else { 0.0 };
-            ui.allocate_ui_with_layout(
-                vec2(CARD_W - 26.0 - trash, 0.0),
-                Layout::top_down(Align::Min),
-                |ui| {
-                    ExternalDialog::header(
-                        ui,
-                        Icon::CaptureCard,
-                        &title,
-                        &format!(
-                            "{} · {}",
-                            out.resolved_mode(cx.project).label(),
-                            shows(out.source, &out.input)
-                        ),
-                        &mut out.enabled,
-                    );
-                },
-            );
-            if cx.removable && icon_button(ui, Icon::Trash, "Tirar esta saída", None).clicked() {
-                action = CardAction::Remove;
-            }
-        });
-        ui.add_space(8.0);
-        if !out.enabled {
-            ui.disable();
-        }
-        field_label(ui, "Nome");
-        ui.add(
-            egui::TextEdit::singleline(&mut out.name)
-                .desired_width(f32::INFINITY)
-                .char_limit(40)
-                .hint_text("Telão, Retorno do palco…"),
-        );
-        ui.add_space(6.0);
-        field_label(ui, "Conector da placa");
-        connector_picker(ui, index, out, cx.devices);
-        if out.enabled
-            && let Some(other) = cx
-                .others
-                .iter()
-                .find(|o| o.enabled && o.same_connector(out))
-        {
-            warn(
-                ui,
-                &format!(
-                    "É o mesmo conector de \"{}\": escolha outro.",
-                    other.title()
-                ),
-            );
-        }
-        ui.add_space(6.0);
-        format_picker(ui, index, out, cx.project);
-        ui.add_space(6.0);
-        field_label(ui, "Mostra");
-        source_picker(
-            ui,
-            ("sdi-fonte", index),
-            &mut out.source,
-            &mut out.input,
-            cx.inputs,
-        );
-        ui.add_space(6.0);
-        match out.source {
-            ExternalSource::Output => ExternalDialog::layers_row(ui, &mut out.overlays),
-            ExternalSource::Entrada => {
-                ui.label(
-                    RichText::new(
-                        "Entrada crua: sem transições nem overlays, com o som dela (como no \
-                         MultiCorder).",
-                    )
-                    .size(11.5)
-                    .color(color::text_faint()),
-                );
-            }
-        }
-        ui.add_space(8.0);
-        ExternalDialog::status(ui, running, "");
-    });
-    action
+/// "2 saídas de placa achadas", "nenhuma placa Blackmagic achada"…
+fn devices_found(devices: Option<&[SdiDevice]>) -> String {
+    match devices {
+        None => "Procurando as placas…".to_owned(),
+        Some([]) => "Nenhuma placa Blackmagic achada neste computador.".to_owned(),
+        Some([_]) => "1 saída de placa achada.".to_owned(),
+        Some(d) => format!("{} saídas de placa achadas.", d.len()),
+    }
 }
 
 /// Conector: as saídas achadas no computador pelo nome; sem placa achada, pelo
 /// número ("Saída 1…8").
-fn connector_picker(ui: &mut Ui, index: usize, out: &mut SdiOutput, devices: Option<&[SdiDevice]>) {
+fn connector_combo(
+    ui: &mut Ui,
+    index: usize,
+    out: &mut SdiOutput,
+    devices: Option<&[SdiDevice]>,
+    w: f32,
+) {
     let selected = if out.device_name.is_empty() {
         format!("Saída {} da placa", out.device + 1)
     } else {
         out.device_name.clone()
     };
-    ComboBox::from_id_salt(("sdi-conector", index))
-        .width(CARD_W - 40.0)
+    ComboBox::from_id_salt(("externa-sdi-conector", index))
+        .width(w)
         .truncate()
         .selected_text(selected)
         .show_ui(ui, |ui| match devices {
@@ -765,99 +963,91 @@ fn connector_picker(ui: &mut Ui, index: usize, out: &mut SdiOutput, devices: Opt
         });
 }
 
-/// Resolução, quadros por segundo e cor (8/10 bits).
-fn format_picker(
-    ui: &mut Ui,
-    index: usize,
-    out: &mut SdiOutput,
-    project: &sintonia_engine::core::VideoFormat,
-) {
+/// Linhas Resolução, Quadros por segundo e Cor (8/10 bits) da saída SDI.
+fn sdi_format_rows(ui: &mut Ui, index: usize, out: &mut SdiOutput, project: &VideoFormat, w: f32) {
     let auto = out.mode.trim().is_empty() || out.mode == "auto";
     let current = out.resolved_mode(project);
     let auto_text = format!("Igual ao projeto ({})", current.label());
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            field_label(ui, "Resolução");
-            let text = if auto {
-                auto_text.clone()
-            } else {
-                SDI_RESOLUTIONS[current.resolution].label.to_owned()
-            };
-            ComboBox::from_id_salt(("sdi-resolucao", index))
-                .width(CARD_W - 40.0)
-                .truncate()
-                .selected_text(text)
-                .show_ui(ui, |ui| {
-                    if ui.selectable_label(auto, &auto_text).clicked() {
-                        out.mode = "auto".into();
-                    }
-                    for (r, res) in SDI_RESOLUTIONS.iter().enumerate() {
-                        let chosen = !auto && current.resolution == r;
-                        if ui.selectable_label(chosen, res.label).clicked() && !chosen {
-                            // Mantém a cadência se a resolução nova tiver.
-                            let pick =
-                                sdi_modes_of(r)
-                                    .find(|m| m.rate == current.rate)
-                                    .or_else(|| {
-                                        sdi_modes_of(r).min_by(|a, b| {
-                                            (a.fps() - current.fps())
-                                                .abs()
-                                                .total_cmp(&(b.fps() - current.fps()).abs())
-                                        })
-                                    });
-                            if let Some(m) = pick {
-                                out.mode = m.id.to_owned();
-                            }
+    field_label(ui, "Resolução");
+    ui.vertical(|ui| {
+        let text = if auto {
+            auto_text.clone()
+        } else {
+            SDI_RESOLUTIONS[current.resolution].label.to_owned()
+        };
+        ComboBox::from_id_salt(("externa-sdi-resolucao", index))
+            .width(w)
+            .truncate()
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(auto, &auto_text).clicked() {
+                    out.mode = "auto".into();
+                }
+                for (r, res) in SDI_RESOLUTIONS.iter().enumerate() {
+                    let chosen = !auto && current.resolution == r;
+                    if ui.selectable_label(chosen, res.label).clicked() && !chosen {
+                        // Mantém a cadência se a resolução nova tiver.
+                        let pick = sdi_modes_of(r)
+                            .find(|m| m.rate == current.rate)
+                            .or_else(|| {
+                                sdi_modes_of(r).min_by(|a, b| {
+                                    (a.fps() - current.fps())
+                                        .abs()
+                                        .total_cmp(&(b.fps() - current.fps()).abs())
+                                })
+                            });
+                        if let Some(m) = pick {
+                            out.mode = m.id.to_owned();
                         }
                     }
-                });
-        });
-    });
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            field_label(ui, "Quadros por segundo");
-            ui.add_enabled_ui(!auto, |ui| {
-                ComboBox::from_id_salt(("sdi-cadencia", index))
-                    .width(200.0)
-                    .selected_text(current.rate_label())
-                    .show_ui(ui, |ui| {
-                        for m in sdi_modes_of(current.resolution) {
-                            if ui
-                                .selectable_label(m.id == current.id, m.rate_label())
-                                .clicked()
-                            {
-                                out.mode = m.id.to_owned();
-                            }
-                        }
-                    });
+                }
             });
-        });
-        ui.vertical(|ui| {
-            field_label(ui, "Cor");
-            ComboBox::from_id_salt(("sdi-bits", index))
-                .width(120.0)
-                .selected_text(if out.ten_bit { "10 bits" } else { "8 bits" })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut out.ten_bit, false, "8 bits")
-                        .on_hover_text("O padrão; todo equipamento aceita");
-                    ui.selectable_value(&mut out.ten_bit, true, "10 bits")
-                        .on_hover_text("Menos faixas em degradês; o outro lado precisa aceitar");
-                });
-        });
+        if !auto && sdi_mode(&out.mode).is_some() && current.width > project.width {
+            hint(
+                ui,
+                &format!(
+                    "O projeto é {}×{}: em {} a imagem é ampliada (não ganha detalhe). Para \
+                     sair com tudo, mude o formato em Configurações → Vídeo.",
+                    project.width,
+                    project.height,
+                    current.label()
+                ),
+            );
+        }
     });
-    if !auto && sdi_mode(&out.mode).is_some() && current.width > project.width {
-        hint(
-            ui,
-            &format!(
-                "O projeto é {}×{}: em {} a imagem é ampliada (não ganha detalhe). Para \
-                 sair com tudo, mude o formato em Configurações → Vídeo.",
-                project.width,
-                project.height,
-                current.label()
-            ),
-        );
-    }
+    ui.end_row();
+    field_label(ui, "Quadros por segundo");
+    ui.add_enabled_ui(!auto, |ui| {
+        ComboBox::from_id_salt(("externa-sdi-cadencia", index))
+            .width(w)
+            .selected_text(current.rate_label())
+            .show_ui(ui, |ui| {
+                for m in sdi_modes_of(current.resolution) {
+                    if ui
+                        .selectable_label(m.id == current.id, m.rate_label())
+                        .clicked()
+                    {
+                        out.mode = m.id.to_owned();
+                    }
+                }
+            });
+    });
+    ui.end_row();
+    field_label(ui, "Cor");
+    ComboBox::from_id_salt(("externa-sdi-bits", index))
+        .width(w)
+        .selected_text(if out.ten_bit {
+            "10 bits"
+        } else {
+            "8 bits (o padrão)"
+        })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut out.ten_bit, false, "8 bits (o padrão)")
+                .on_hover_text("Todo equipamento aceita");
+            ui.selectable_value(&mut out.ten_bit, true, "10 bits")
+                .on_hover_text("Menos faixas em degradês; o outro lado precisa aceitar");
+        });
+    ui.end_row();
 }
 
 /// O que a saída mostra: o Output ou uma entrada crua.
@@ -867,37 +1057,43 @@ fn source_picker(
     source: &mut ExternalSource,
     input: &mut String,
     inputs: &[String],
+    w: f32,
 ) {
     let text = match source {
-        ExternalSource::Output => "Output".to_owned(),
+        ExternalSource::Output => "Output (o que está no ar)".to_owned(),
         ExternalSource::Entrada if input.is_empty() => "Entrada (escolha)".to_owned(),
         ExternalSource::Entrada => format!("Entrada · {input}"),
     };
-    ComboBox::from_id_salt(id)
-        .width(CARD_W - 40.0)
-        .truncate()
-        .selected_text(text)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(*source == ExternalSource::Output, "Output")
-                .clicked()
-            {
-                *source = ExternalSource::Output;
-            }
-            for title in inputs {
-                let chosen = *source == ExternalSource::Entrada && input == title;
+    ui.vertical(|ui| {
+        ComboBox::from_id_salt(id)
+            .width(w)
+            .truncate()
+            .selected_text(text)
+            .show_ui(ui, |ui| {
                 if ui
-                    .selectable_label(chosen, format!("Entrada · {title}"))
+                    .selectable_label(
+                        *source == ExternalSource::Output,
+                        "Output (o que está no ar)",
+                    )
                     .clicked()
                 {
-                    *source = ExternalSource::Entrada;
-                    input.clone_from(title);
+                    *source = ExternalSource::Output;
                 }
-            }
-        });
-    if *source == ExternalSource::Entrada && !input.is_empty() && !inputs.contains(input) {
-        warn(ui, &format!("A entrada \"{input}\" não está aberta agora."));
-    }
+                for title in inputs {
+                    let chosen = *source == ExternalSource::Entrada && input == title;
+                    if ui
+                        .selectable_label(chosen, format!("Entrada · {title}"))
+                        .clicked()
+                    {
+                        *source = ExternalSource::Entrada;
+                        input.clone_from(title);
+                    }
+                }
+            });
+        if *source == ExternalSource::Entrada && !input.is_empty() && !inputs.contains(input) {
+            warn(ui, &format!("A entrada \"{input}\" não está aberta agora."));
+        }
+    });
 }
 
 /// Saída nova: o próximo conector achado que ainda não tem saída, no mesmo
@@ -991,5 +1187,20 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(next_ndi_output(&list).name, "Sintonia Stream 4");
+    }
+
+    #[test]
+    fn selection_stays_inside_the_lists() {
+        let mut dialog = ExternalDialog::new(ExternalSettings::default());
+        // Padrão: a NDI principal vem ligada.
+        assert_eq!(dialog.selected, Selected::Ndi(0));
+        dialog.draft.sdi.push(SdiOutput::default());
+        dialog.selected = Selected::Sdi(1);
+        dialog.draft.sdi.pop();
+        dialog.clamp_selection();
+        assert_eq!(dialog.selected, Selected::Sdi(0));
+        dialog.draft.sdi.clear();
+        dialog.clamp_selection();
+        assert_eq!(dialog.selected, Selected::Ndi(0));
     }
 }

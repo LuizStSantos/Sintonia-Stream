@@ -151,7 +151,8 @@ fn save_and_open_the_daily_production() -> anyhow::Result<()> {
     assert!(engine.inputs().is_empty());
     assert_eq!(engine.current_preset(), None);
     engine.request_open_preset(&path);
-    assert!(engine.preset_progress().is_some());
+    // A abertura roda numa thread e pode já ter terminado aqui (aconteceu no
+    // macOS do CI): não dá para exigir o progresso neste instante.
     match next_event(&engine) {
         PresetEvent::Opened { name, problems } => {
             assert_eq!(name, "Culto de domingo");

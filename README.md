@@ -274,11 +274,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   PlayList pelo nome.
 - **Tela cheia e MultiView** — o botão **Tela cheia** (no alto, à direita) manda o
   **Output**, o **Preview**, o **MultiView** ou uma entrada para outro monitor,
-  projetor ou TV (seta: o que mostrar e em qual monitor — a lista mostra só os
-  monitores ligados, e o **Monitor 1** é sempre o principal; "Numa janela" + duplo
-  clique também põe em tela cheia; Esc sai). Se o monitor escolhido não estiver ligado,
-  abre numa janela em vez de cobrir a sua tela. **Exibir → MultiView** abre Preview e Output
-  grandes e todas as entradas com tally.
+  projetor ou TV (seta: o que mostrar). **Onde** ela abre fica em **Configurações →
+  Tela cheia**: os monitores aparecem com o nome do aparelho ("DELL P2419H", "LG TV")
+  e na ordem em que estão na mesa (o 1 é o da esquerda, com um mapa para clicar) — não
+  na numeração do Windows — ou **Numa janela** (duplo clique põe em tela cheia; Esc
+  sai). Ali também se marca **Abrir a Tela cheia sozinha** ao iniciar o programa, já
+  no monitor escolhido e mostrando o que foi escolhido. Se o monitor não estiver ligado,
+  abre numa janela em vez de cobrir a sua tela (e avisa). **Exibir → MultiView** abre
+  Preview e Output grandes e todas as entradas com tally.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
   coluna fina e escondido/mostrado em **Exibir → Mixer de áudio**. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
@@ -356,7 +359,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `Ctrl+S` / `Ctrl+Shift+S` | Salvar preset / Salvar preset como |
 | `Ctrl+Shift+O` | Abrir preset |
 | `Ctrl+,` (`Cmd+,` no macOS) | Configurações |
-| `F11` | Tela cheia |
+| `F11` | Esta janela (a de controle) em tela cheia — não é a Tela cheia de retorno |
 | `Esc` | Fecha a janela aberta (como Cancelar) |
 | Duplo clique no Preview | Quick Play |
 | Botão direito numa entrada | Menu da entrada (Preview, Cut, loop, áudio, fechar) |

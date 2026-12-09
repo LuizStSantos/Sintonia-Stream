@@ -3,6 +3,8 @@
 //! (projetor, TV, segundo monitor) ou em janela. E a janela MultiView: Preview,
 //! Output e as entradas numa grade.
 
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use egui::{
@@ -11,6 +13,8 @@ use egui::{
 };
 use sintonia_engine::ScreenRequest;
 use sintonia_engine::core::InputId;
+use sintonia_engine::core::automation::TelaCheiaMostra;
+use sintonia_engine::core::settings::FullscreenSettings;
 
 use crate::app::SintoniaApp;
 use crate::theme::color;
@@ -27,55 +31,129 @@ pub(crate) enum ScreenSource {
 }
 
 /// A "Tela cheia" (uma por vez).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct FullScreen {
     pub open: bool,
     pub source: ScreenSource,
-    /// Posição na lista de monitores (0 = "Monitor 1", o principal);
-    /// `None` = numa janela comum.
-    pub monitor: Option<usize>,
+    pub place: Place,
+}
+
+/// Onde a Tela cheia abre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// Numa janela comum.
+    Window,
+    /// Em tela cheia neste monitor.
+    Monitor(MonitorKey),
+    /// Nada escolhido ainda: o primeiro monitor que não é o da janela principal.
+    Auto,
+}
+
+/// Identidade de um monitor que não depende da numeração do sistema.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct MonitorKey {
+    /// Como o sistema o chama (`\\.\DISPLAY2`, `HDMI-1`).
+    pub system: String,
+    /// Nome do aparelho ("DELL P2419H", "LG TV"); vazio se o sistema não diz.
+    pub name: String,
 }
 
 /// Um monitor ligado no computador.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct MonitorChoice {
     /// Posição na lista do sistema (a que a janela usa para abrir lá).
     pub system_index: usize,
+    pub key: MonitorKey,
     pub primary: bool,
+    /// É o monitor onde está a janela principal (a do operador).
+    pub operator: bool,
+    /// Posição na área de trabalho, em pixels (esquerda/direita).
+    pub x: i32,
+    pub y: i32,
     pub width: u32,
     pub height: u32,
     /// Escala do sistema (1,5 = 150%): o tamanho em pontos é o em pixels / escala.
     pub scale: f32,
 }
 
-#[derive(Debug, Clone)]
+impl MonitorChoice {
+    /// Nome para mostrar: o do aparelho; sem ele, o do sistema sem o `\\.\`.
+    pub(crate) fn label(&self) -> String {
+        let name = self.key.name.trim();
+        if !name.is_empty() {
+            return name.to_owned();
+        }
+        self.key.system.trim_start_matches(['\\', '.']).to_owned()
+    }
+
+    /// Tamanho em pontos (o que a janela usa).
+    fn logical_size(&self) -> [f32; 2] {
+        let scale = self.scale.max(0.5);
+        [self.width as f32 / scale, self.height as f32 / scale]
+    }
+}
+
+#[derive(Debug)]
 pub(crate) struct Screens {
     pub full: FullScreen,
     /// Janela MultiView aberta.
     pub multiview: bool,
-    /// Monitores ligados: o principal primeiro ("Monitor 1"), depois os outros.
+    /// Monitores ligados, da esquerda para a direita ("Monitor 1" é o da
+    /// esquerda), como estão na mesa — não na numeração do sistema.
     pub monitors: Vec<MonitorChoice>,
     monitors_at: Option<Instant>,
+    /// Nomes dos aparelhos por nome do sistema, lidos numa thread.
+    names: Arc<Mutex<Option<HashMap<String, String>>>>,
+    /// Monitores (nomes do sistema) da última leitura dos nomes.
+    names_for: Vec<String>,
+    /// Quando o programa abriu (a abertura sozinha espera os nomes até 3 s).
+    started_at: Instant,
+    /// A abertura sozinha ao iniciar já foi decidida.
+    start_done: bool,
+    /// O que está salvo nas configurações (Interface → Tela cheia).
+    pub saved: FullscreenSettings,
     /// Tela cheia aberta agora (para reforçar a tela cheia logo ao abrir).
     shown: Option<(ViewportId, Instant)>,
 }
 
-impl Default for Screens {
-    fn default() -> Self {
+impl Screens {
+    /// Estado inicial a partir das configurações salvas.
+    pub(crate) fn new(saved: &FullscreenSettings) -> Self {
         Self {
             full: FullScreen {
                 open: false,
                 source: ScreenSource::Output,
-                // Normalmente o projetor/TV é o segundo monitor.
-                monitor: Some(1),
+                place: place_from(saved),
             },
             multiview: false,
             monitors: Vec::new(),
             monitors_at: None,
+            names: Arc::new(Mutex::new(None)),
+            names_for: Vec::new(),
+            started_at: Instant::now(),
+            start_done: false,
+            saved: saved.clone(),
             shown: None,
         }
     }
 }
+
+/// Onde abrir, pelo que está salvo.
+pub(crate) fn place_from(saved: &FullscreenSettings) -> Place {
+    if saved.in_window {
+        Place::Window
+    } else if saved.monitor_system.is_empty() && saved.monitor_name.is_empty() {
+        Place::Auto
+    } else {
+        Place::Monitor(MonitorKey {
+            system: saved.monitor_system.clone(),
+            name: saved.monitor_name.clone(),
+        })
+    }
+}
+
+/// Quanto a abertura sozinha espera os nomes dos aparelhos.
+const NAMES_WAIT: Duration = Duration::from_secs(3);
 
 /// Quanto tempo depois de abrir a tela cheia ainda vale insistir.
 const ENFORCE_FOR: Duration = Duration::from_millis(1500);
@@ -94,43 +172,141 @@ impl Screens {
             return;
         };
         let primary = window.primary_monitor();
+        let operator = window.current_monitor();
+        let names = self
+            .names
+            .lock()
+            .map(|n| n.clone().unwrap_or_default())
+            .unwrap_or_default();
         let mut list: Vec<MonitorChoice> = window
             .available_monitors()
             .enumerate()
             .map(|(system_index, m)| {
                 let size = m.size();
+                let pos = m.position();
+                let system = m.name().unwrap_or_default();
                 MonitorChoice {
                     system_index,
+                    key: MonitorKey {
+                        name: names.get(&system).cloned().unwrap_or_default(),
+                        system,
+                    },
                     primary: primary.as_ref() == Some(&m),
+                    operator: operator.as_ref() == Some(&m),
+                    x: pos.x,
+                    y: pos.y,
                     width: size.width,
                     height: size.height,
                     scale: m.scale_factor() as f32,
                 }
             })
             .collect();
-        // O principal é o "Monitor 1"; os outros seguem a ordem do sistema.
-        list.sort_by_key(|m| !m.primary);
+        // Da esquerda para a direita (e de cima para baixo), como na mesa.
+        list.sort_by_key(|m| (m.x, m.y));
+        self.ask_names(&list);
         self.monitors = list;
     }
 
-    /// Índice do sistema para a posição `pos` da lista ("Monitor pos+1").
-    /// Sem lista (ainda não lida), usa a própria posição.
-    fn system_index(&self, pos: usize) -> Option<usize> {
-        if self.monitors.is_empty() {
-            return Some(pos);
+    /// Lê os nomes dos aparelhos numa thread quando os monitores mudam (no
+    /// Windows a consulta passa pelo driver de vídeo: nunca na thread da tela).
+    fn ask_names(&mut self, list: &[MonitorChoice]) {
+        let systems: Vec<String> = list.iter().map(|m| m.key.system.clone()).collect();
+        if systems == self.names_for {
+            return;
         }
-        self.monitors.get(pos).map(|m| m.system_index)
+        self.names_for = systems;
+        let names = Arc::clone(&self.names);
+        let spawned = std::thread::Builder::new()
+            .name("sintonia-monitores".into())
+            .spawn(move || {
+                let found = crate::monitor_names::device_names();
+                if let Ok(mut slot) = names.lock() {
+                    *slot = Some(found);
+                }
+            });
+        if let Err(e) = spawned {
+            tracing::warn!("não foi possível ler os nomes dos monitores: {e}");
+        }
     }
 
-    /// Tamanho do monitor em pontos (o que a janela usa), pelo índice do sistema.
-    fn logical_size(&self, system_index: usize) -> Option<[f32; 2]> {
-        self.monitors
-            .iter()
-            .find(|m| m.system_index == system_index)
-            .map(|m| {
-                let scale = m.scale.max(0.5);
-                [m.width as f32 / scale, m.height as f32 / scale]
-            })
+    /// Os nomes dos aparelhos já foram lidos (pelo menos uma vez).
+    fn names_ready(&self) -> bool {
+        self.names.lock().map(|n| n.is_some()).unwrap_or(true)
+    }
+
+    /// Configurações → Tela cheia salvas: vale na hora (com a Tela cheia
+    /// aberta, ela muda de monitor).
+    pub(crate) fn apply_saved(&mut self, saved: &FullscreenSettings) {
+        self.saved = saved.clone();
+        self.full.place = place_from(saved);
+    }
+
+    /// Onde a Tela cheia abre, em palavras (menu do botão Tela cheia).
+    pub(crate) fn place_label(&self) -> String {
+        let named = |m: &MonitorChoice| {
+            let n = self
+                .monitors
+                .iter()
+                .position(|o| o.system_index == m.system_index)
+                .map_or(1, |i| i + 1);
+            format!("Monitor {n} · {}", m.label())
+        };
+        match &self.full.place {
+            Place::Window => "Numa janela".into(),
+            Place::Auto => self
+                .resolve(&Place::Auto)
+                .map_or_else(|| "Numa janela".into(), named),
+            Place::Monitor(key) => self.find(key).map_or_else(
+                || {
+                    let name = if key.name.is_empty() {
+                        key.system.trim_start_matches(['\\', '.'])
+                    } else {
+                        key.name.as_str()
+                    };
+                    format!("{name} (não está ligado)")
+                },
+                named,
+            ),
+        }
+    }
+
+    /// Põe nos monitores da lista os nomes dos aparelhos já lidos.
+    fn apply_names(&mut self) {
+        let Ok(names) = self.names.lock() else { return };
+        let Some(names) = names.as_ref() else { return };
+        for m in &mut self.monitors {
+            if let Some(name) = names.get(&m.key.system) {
+                m.key.name.clone_from(name);
+            }
+        }
+    }
+
+    /// O monitor com esta identidade: mesmo sistema e mesmo aparelho; senão o
+    /// aparelho (se só um tiver esse nome: a numeração mudou); senão o nome
+    /// do sistema.
+    pub(crate) fn find(&self, key: &MonitorKey) -> Option<&MonitorChoice> {
+        if let Some(m) = self.monitors.iter().find(|m| m.key == *key) {
+            return Some(m);
+        }
+        if !key.name.is_empty() {
+            let mut same = self.monitors.iter().filter(|m| m.key.name == key.name);
+            if let (Some(m), None) = (same.next(), same.next()) {
+                return Some(m);
+            }
+        }
+        if key.system.is_empty() {
+            return None;
+        }
+        self.monitors.iter().find(|m| m.key.system == key.system)
+    }
+
+    /// Monitor onde a Tela cheia abre agora (`None` = numa janela).
+    pub(crate) fn resolve(&self, place: &Place) -> Option<&MonitorChoice> {
+        match place {
+            Place::Window => None,
+            Place::Monitor(key) => self.find(key),
+            Place::Auto => self.monitors.iter().find(|m| !m.operator),
+        }
     }
 
     /// Entradas que precisam do quadro em tamanho cheio (não da miniatura).
@@ -169,24 +345,99 @@ impl SintoniaApp {
         self.screens.full.open = true;
     }
 
+    /// Ao iniciar, com "abrir sempre ao iniciar" marcado: abre a Tela cheia
+    /// sozinha no monitor escolhido. Não abre se ele não estiver ligado ou se
+    /// for o da janela principal (cobriria a tela do operador).
+    fn open_fullscreen_on_start(&mut self) {
+        let screens = &mut self.screens;
+        if screens.start_done {
+            return;
+        }
+        let waited = screens.started_at.elapsed();
+        if screens.monitors.is_empty() || (!screens.names_ready() && waited < NAMES_WAIT) {
+            // Sem a lista de monitores por muito tempo: desiste em silêncio.
+            screens.start_done = waited > Duration::from_secs(10);
+            return;
+        }
+        screens.start_done = true;
+        screens.apply_names();
+        let saved = screens.saved.clone();
+        if !saved.open_on_start || screens.full.open {
+            return;
+        }
+        let place = place_from(&saved);
+        let source = self.saved_source(&saved);
+        if place == Place::Window {
+            self.screens.full.place = Place::Window;
+            self.screens.full.source = source;
+            self.screens.full.open = true;
+            return;
+        }
+        match self.screens.resolve(&place).cloned() {
+            Some(m) if !m.operator => {
+                tracing::info!(monitor = %m.label(), "tela cheia aberta ao iniciar");
+                self.screens.full.place = Place::Monitor(m.key);
+                self.screens.full.source = source;
+                self.screens.full.open = true;
+            }
+            Some(m) => self.toasts.notice(format!(
+                "A Tela cheia não abriu sozinha: o monitor escolhido ({}) é o desta janela.",
+                m.label()
+            )),
+            None if place == Place::Auto => self.toasts.notice(
+                "A Tela cheia não abriu sozinha: não há outro monitor ligado além do desta janela.",
+            ),
+            None => self.toasts.error(format!(
+                "Monitor da Tela cheia não encontrado ({}): veja Configurações → Tela cheia.",
+                if saved.monitor_name.is_empty() {
+                    saved.monitor_system.trim_start_matches(['\\', '.'])
+                } else {
+                    saved.monitor_name.as_str()
+                }
+            )),
+        }
+    }
+
+    /// O que a Tela cheia mostra ao abrir sozinha (o que foi escolhido por último).
+    fn saved_source(&self, saved: &FullscreenSettings) -> ScreenSource {
+        match saved.show {
+            TelaCheiaMostra::Output | TelaCheiaMostra::Fechar => ScreenSource::Output,
+            TelaCheiaMostra::Preview => ScreenSource::Preview,
+            TelaCheiaMostra::MultiView => ScreenSource::MultiView,
+            TelaCheiaMostra::Vertical if self.snapshot.vertical.is_some() => ScreenSource::Vertical,
+            TelaCheiaMostra::Vertical => ScreenSource::Output,
+            TelaCheiaMostra::Entrada => self
+                .snapshot
+                .inputs
+                .iter()
+                .find(|i| i.title == saved.input)
+                .map_or(ScreenSource::Output, |i| ScreenSource::Input(i.id)),
+        }
+    }
+
     pub(crate) fn screen_windows(&mut self, ctx: &egui::Context) {
+        self.open_fullscreen_on_start();
         if self.screens.full.open {
-            let full = self.screens.full;
-            // Monitor escolhido que não existe (ex.: "Monitor 2" com um monitor só):
-            // abre numa janela em vez de cobrir a tela do operador.
-            let target = full.monitor.and_then(|pos| self.screens.system_index(pos));
-            if full.monitor.is_some() && target.is_none() {
-                self.screens.full.monitor = None;
+            let full = self.screens.full.clone();
+            // Monitor escolhido que não está ligado: abre numa janela em vez de
+            // cobrir a tela do operador (a escolha salva continua valendo).
+            let chosen = self.screens.resolve(&full.place).cloned();
+            if matches!(full.place, Place::Monitor(_))
+                && chosen.is_none()
+                && !self.screens.monitors.is_empty()
+            {
+                self.screens.full.place = Place::Window;
                 self.toasts
                     .error("O monitor escolhido não está ligado: a Tela cheia abriu numa janela.");
             }
+            let target = chosen.as_ref().map(|m| m.system_index);
             // Como no Sintonia Teleprompter: a janela já nasce do tamanho do
             // monitor (em pontos) e pede a tela cheia nele. No Windows a tela
             // cheia pedida ao criar pode se perder; aí sobrava o tamanho da
             // janela (960×540 = um quarto de uma tela 1080p).
-            let size = target
-                .and_then(|m| self.screens.logical_size(m))
-                .unwrap_or([960.0, 540.0]);
+            let size = chosen
+                .as_ref()
+                .map_or([960.0, 540.0], MonitorChoice::logical_size);
             let mut builder = ViewportBuilder::default()
                 .with_title("Sintonia Stream — Tela cheia")
                 .with_inner_size(size);

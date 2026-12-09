@@ -51,6 +51,8 @@ pub(crate) enum Icon {
     Speaker,
     SpeakerMute,
     Monitor,
+    /// Janela comum (barra de título com os três pontos).
+    Window,
     Layers,
     TextT,
     Square,
@@ -530,6 +532,14 @@ impl Icon {
                 );
                 painter.line_segment([p(0.5, 0.66), p(0.5, 0.82)], stroke);
                 painter.line_segment([p(0.3, 0.84), p(0.7, 0.84)], stroke);
+            }
+            Self::Window => {
+                let frame = Rect::from_min_max(p(0.1, 0.18), p(0.9, 0.82));
+                painter.rect_stroke(frame, CornerRadius::same(2), stroke, StrokeKind::Inside);
+                painter.line_segment([p(0.1, 0.36), p(0.9, 0.36)], stroke);
+                for x in [0.2, 0.3, 0.4] {
+                    painter.circle_filled(p(x, 0.27), s * 0.03, color);
+                }
             }
             Self::Layers => {
                 for (dy, filled) in [(0.18, true), (0.0, false), (-0.18, false)] {

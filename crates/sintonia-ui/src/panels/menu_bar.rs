@@ -158,7 +158,7 @@ impl SintoniaApp {
             ui.separator();
             menu_toggle(ui, &mut self.light_theme, "Tema claro");
             let fullscreen = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
-            if MenuItem::new("Tela cheia")
+            if MenuItem::new("Esta janela em tela cheia")
                 .toggle(fullscreen)
                 .shortcut("F11")
                 .show(ui)
@@ -258,7 +258,7 @@ impl SintoniaApp {
     /// (Output, Preview, MultiView ou uma entrada) e onde (monitor ou janela).
     fn fullscreen_button(&mut self, ui: &mut Ui) {
         use crate::screens::ScreenSource;
-        let full = self.screens.full;
+        let full = self.screens.full.clone();
         let caret = crate::widgets::icon_button(
             ui,
             Icon::ChevronDown,
@@ -279,58 +279,56 @@ impl SintoniaApp {
         {
             self.screens.full.open = !full.open;
         }
+        let inputs: Vec<(InputId, String)> = self
+            .snapshot
+            .inputs
+            .iter()
+            .filter(|i| i.has_video || i.kind == InputKind::Title)
+            .map(|i| (i.id, format!("Entrada {} · {}", i.number, i.title)))
+            .collect();
+        let vertical = self.snapshot.vertical.is_some();
+        let place = self.screens.place_label();
         egui::Popup::menu(&caret)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 menu_spacing(ui);
                 crate::menu::menu_header(ui, "Mostrar");
+                let mut picked = None;
                 let mut pick = |ui: &mut Ui, text: &str, src: ScreenSource| {
                     if MenuItem::new(text)
                         .selected(full.source == src)
                         .show(ui)
                         .clicked()
                     {
-                        self.screens.full.source = src;
-                        self.screens.full.open = true;
+                        picked = Some(src);
                         ui.close();
                     }
                 };
                 pick(ui, "Output", ScreenSource::Output);
                 pick(ui, "Preview", ScreenSource::Preview);
                 pick(ui, "MultiView", ScreenSource::MultiView);
-                if self.snapshot.vertical.is_some() {
+                if vertical {
                     pick(ui, "Vertical 9:16", ScreenSource::Vertical);
                 }
-                let inputs: Vec<(InputId, String)> = self
-                    .snapshot
-                    .inputs
-                    .iter()
-                    .filter(|i| i.has_video || i.kind == InputKind::Title)
-                    .map(|i| (i.id, format!("Entrada {} · {}", i.number, i.title)))
-                    .collect();
-                for (id, label) in inputs {
-                    pick(ui, &label, ScreenSource::Input(id));
+                for (id, label) in &inputs {
+                    pick(ui, label, ScreenSource::Input(*id));
+                }
+                if let Some(src) = picked {
+                    self.screens.full.source = src;
+                    self.screens.full.open = true;
                 }
                 ui.separator();
                 crate::menu::menu_header(ui, "Onde");
-                let mut place = |ui: &mut Ui, text: &str, monitor: Option<usize>| {
-                    if MenuItem::new(text)
-                        .selected(full.monitor == monitor)
-                        .show(ui)
-                        .clicked()
-                    {
-                        self.screens.full.monitor = monitor;
-                        ui.close();
-                    }
-                };
-                place(ui, "Numa janela", None);
-                // Só os monitores ligados (o principal é o 1). Sem a lista, os 3 de sempre.
-                let count = match self.screens.monitors.len() {
-                    0 => 3,
-                    n => n,
-                };
-                for pos in 0..count {
-                    place(ui, &format!("Monitor {}", pos + 1), Some(pos));
+                if MenuItem::new(&place)
+                    .icon(Icon::Gear)
+                    .show(ui)
+                    .on_hover_text(
+                        "Escolher o monitor e abrir sozinha ao iniciar: Configurações → Tela cheia",
+                    )
+                    .clicked()
+                {
+                    ui.close();
+                    self.open_settings(crate::dialogs::SettingsPage::TelaCheia);
                 }
             });
     }

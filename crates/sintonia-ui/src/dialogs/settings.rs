@@ -17,6 +17,7 @@ pub(crate) enum SettingsPage {
     Video,
     Audio,
     Vertical,
+    TelaCheia,
     Transicoes,
     Coluna,
     Overlay,
@@ -28,11 +29,12 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 12] = [
+    const ALL: [Self; 13] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
         Self::Vertical,
+        Self::TelaCheia,
         Self::Transicoes,
         Self::Coluna,
         Self::Overlay,
@@ -49,6 +51,7 @@ impl SettingsPage {
             Self::Video => "Vídeo",
             Self::Audio => "Áudio",
             Self::Vertical => "Saída vertical",
+            Self::TelaCheia => "Tela cheia",
             Self::Transicoes => "Transições",
             Self::Coluna => "Coluna central",
             Self::Overlay => "Camadas de overlay",
@@ -126,6 +129,7 @@ impl SettingsDialog {
         }) {
             Ok(()) => {
                 self.vertical.mark_saved();
+                app.screens.apply_saved(&self.interface.fullscreen);
                 if restart {
                     app.toasts
                         .info("O novo formato de vídeo vale ao reiniciar o Sintonia Stream.");
@@ -172,6 +176,9 @@ impl SettingsDialog {
                             }
                             SettingsPage::Video => "O formato do projeto vale ao reiniciar.",
                             SettingsPage::Api => "Salvar liga, desliga ou muda a API na hora.",
+                            SettingsPage::TelaCheia => {
+                                "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
+                            }
                             _ => "As mudanças de áudio valem na hora, sem reiniciar.",
                         };
                         ui.label(RichText::new(note).color(color::text_dim()));
@@ -215,6 +222,18 @@ impl SettingsDialog {
                                         "9:16 para Instagram, TikTok, Shorts e Kwai",
                                     );
                                     self.vertical.page(ui, app);
+                                }
+                                SettingsPage::TelaCheia => {
+                                    Self::title(
+                                        ui,
+                                        "Tela cheia",
+                                        "o Output num monitor, projetor ou TV",
+                                    );
+                                    super::fullscreen::page(
+                                        ui,
+                                        &mut self.interface.fullscreen,
+                                        app,
+                                    );
                                 }
                                 SettingsPage::Transicoes => self.page_transitions(ui),
                                 SettingsPage::Coluna => self.page_column(ui),
@@ -865,7 +884,7 @@ fn page_shortcuts(ui: &mut Ui) {
                     },
                     "Abrir preset",
                 ),
-                ("F11", "Tela cheia"),
+                ("F11", "Esta janela em tela cheia"),
                 ("Esc", "Fecha a janela aberta"),
                 ("Duplo clique no Preview", "Quick Play"),
                 ("Arrastar arquivos", "Adiciona entradas"),

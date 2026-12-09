@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1209 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1236 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 144 arquivos
+- Rust: 146 arquivos
 - Markdown: 22 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
@@ -68,7 +68,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `VideoFit` · `Shape` · `TextAlign` · `FontFamily` |
 | `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetProject` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` |
 | `src/safe_area.rs` | Áreas seguras (como no vMix): guias sobre o Preview/Output para não pôr | `SafeAreaMode` · `SafeAreaSettings` · `FrameRect` · `VerticalMapping` · `SocialZone` · `label` |
-| `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `AudioSettings` · `MonitorSettings` · `StreamSettings` |
+| `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `FullscreenSettings` · `AudioSettings` · `MonitorSettings` |
 | `src/state.rs` | Snapshots de estado consumidos pela interface. | `InputKind` · `PlaybackState` · `InputInfo` · `OutputState` · `OutputInfo` · `TransitionStatus` |
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
 | `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `ClickAction` · `label` · `new` · `duration` |
@@ -179,6 +179,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/dialogs/api.rs` | Página "Controle remoto (API)" da janela Configurações: liga a API | `ApiPanel` · `new` · `page` |
 | `src/dialogs/camera_format.rs` | Tamanho, quadros por segundo e formato de uma câmera: os três menus usados | `picker` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão): saída NDI para a rede e saída | `ExternalDialog` · `new` · `show` |
+| `src/dialogs/fullscreen.rs` | Configurações → Tela cheia: em qual monitor a Tela cheia de retorno (o | `page` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
 | `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_vertical_window` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` |
 | `src/dialogs/multicorder.rs` | Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar, | `MultiCorderDialog` · `new` · `show` |
@@ -190,6 +191,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/kit.rs` | Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de | `card` · `paint_chip` · `paint_chip_right` · `status_pill` · `video_thumb` · `progress` |
 | `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `StartInfo` · `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `swatch` · `toggle` |
+| `src/monitor_names.rs` | Nomes dos aparelhos ("DELL P2419H", "LG TV") para escolher o monitor da | `device_names` · `device_names` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
 | `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem, | `ComposerState` · `select_model` · `composer_window` |
 | `src/overlay/composer/canvas.rs` | Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao | `GuideDrag` · `snap` · `composer_canvas` |
@@ -211,11 +213,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
 | `src/presets.rs` | Presets na interface (como o *Save/Open Preset* do vMix): itens do menu | `PresetUi` · `preset_open_dialog` · `preset_save` · `preset_save_as` · `preset_open` · `preset_new` |
 | `src/safe_areas.rs` | Áreas seguras sobre os monitores (como no vMix) e a guia da vertical 9:16: | `paint_guides` · `paint_vertical_guide` · `paint_social_zones` · `paint_safe_areas` · `safe_area_menu` · `button_tip` |
-| `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `MonitorChoice` · `Screens` · `refresh_monitors` · `full_vertical` |
+| `src/screens.rs` | Telas extras (como a "Fullscreen" do vMix): o Output, o Preview, o MultiView | `ScreenSource` · `FullScreen` · `Place` · `MonitorKey` · `MonitorChoice` · `Screens` |
 | `src/shortcuts.rs` | Atalhos de teclado (ativos quando nenhum campo de texto tem o foco). | `handle_shortcuts` |
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
-| `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `error` · `show` |
+| `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `notice` · `error` · `show` |
 | `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` · `icon_button` · `indicator` |
 
 ## `apps/sintonia-navegador/` — Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF)

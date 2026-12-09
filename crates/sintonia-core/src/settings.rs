@@ -92,6 +92,30 @@ pub struct InterfaceSettings {
     pub safe_areas: crate::safe_area::SafeAreaSettings,
     /// Coluna central: botões que aparecem e relógios por fuso.
     pub center_column: crate::center_column::CenterColumn,
+    /// Tela cheia de retorno (Output num monitor, projetor ou TV).
+    pub fullscreen: FullscreenSettings,
+}
+
+/// Tela cheia de retorno: em qual monitor abre, o que mostra e se abre
+/// sozinha ao iniciar o programa.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FullscreenSettings {
+    /// Abrir sozinha, em tela cheia, no monitor escolhido toda vez que o
+    /// programa iniciar.
+    pub open_on_start: bool,
+    /// Numa janela comum, em vez de tela cheia num monitor.
+    pub in_window: bool,
+    /// Monitor escolhido, como o sistema o chama (`\\.\DISPLAY2`, `HDMI-1`)…
+    pub monitor_system: String,
+    /// …e o nome do aparelho ("DELL P2419H", "LG TV"): acha o mesmo monitor
+    /// mesmo se a numeração do sistema mudar. Os dois vazios = ainda não
+    /// escolhido (vai no primeiro monitor que não é o da janela principal).
+    pub monitor_name: String,
+    /// O que mostra ao abrir sozinha.
+    pub show: crate::automation::TelaCheiaMostra,
+    /// Entrada (pelo nome), quando `show` é uma entrada.
+    pub input: String,
 }
 
 impl Default for InterfaceSettings {
@@ -104,6 +128,7 @@ impl Default for InterfaceSettings {
             confirm_close: true,
             safe_areas: crate::safe_area::SafeAreaSettings::default(),
             center_column: crate::center_column::CenterColumn::default(),
+            fullscreen: FullscreenSettings::default(),
         }
     }
 }
@@ -1038,6 +1063,26 @@ mod tests {
     fn missing_file_gives_default() {
         let s = Settings::load(Path::new("/caminho/que/nao/existe/settings.toml")).expect("padrão");
         assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn fullscreen_monitor_survives_save_and_old_files() {
+        let mut s = Settings::default();
+        s.interface.fullscreen = FullscreenSettings {
+            open_on_start: true,
+            in_window: false,
+            monitor_system: r"\\.\DISPLAY2".into(),
+            monitor_name: "LG TV".into(),
+            show: crate::automation::TelaCheiaMostra::Preview,
+            input: String::new(),
+        };
+        let text = toml::to_string(&s).expect("salvar");
+        let back: Settings = toml::from_str(&text).expect("ler");
+        assert_eq!(back.interface.fullscreen, s.interface.fullscreen);
+        // Arquivo de antes (sem a seção): nada escolhido, não abre sozinha.
+        let old: Settings = toml::from_str("[interface]\nlight_theme = true\n").expect("antigo");
+        assert_eq!(old.interface.fullscreen, FullscreenSettings::default());
+        assert!(!old.interface.fullscreen.open_on_start);
     }
 
     #[test]

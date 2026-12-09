@@ -20,5 +20,10 @@ pollster.workspace = true
 image.workspace = true
 tracing.workspace = true
 
+# Nome de verdade dos monitores ("DELL P2419H") na Tela cheia: o sistema só
+# dá "\\.\DISPLAY2".
+[target.'cfg(windows)'.dependencies]
+display-info = "0.5"
+
 [lints]
 workspace = true

@@ -2,7 +2,8 @@
 # Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com
 # entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play) e
 # pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área;
-# Fontes de dados: escolher a linha pela lista, pela busca e na tabela) e
+# Fontes de dados: escolher a linha pela lista, pela busca e na tabela;
+# Configurações → Tela cheia e a abertura dela ao iniciar) e
 # pela API de controle remoto (JSON, web e TCP do vMix, e um cliente WebSocket
 # conectado o tempo todo) por N minutos. Reprova se o programa fechar sozinho,
 # se aparecer um relatório de travamento ("travamento-*.txt") ou "panicked" no
@@ -39,6 +40,9 @@ API_SENHA="soak-da-api"
 # (1040,594), a seta "próxima linha" em (1187,594) e Fechar em (1155,652).
 # Menu Overlay (341,27) → Fontes de dados… (400,149): uma linha da tabela em
 # (1150,666), a lista da linha em (880,513) e o X da janela em (1263,107).
+# Tela cheia: a setinha (1332,25) abre o menu; "Onde" (1390,313) abre
+# Configurações → Tela cheia, com os cartões "Numa janela" (807,265) e
+# "Monitor 1" (807,323); Cancelar em (1114,800).
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -55,6 +59,8 @@ PASSOS=(
   "clique 1187 594" "clique 1040 594" "type 7" "key Return" "clique 1155 652"
   "clique 341 27" "clique 400 149" "espera" "clique 1150 666" "clique 880 513"
   "type 22" "key Return" "clique 1263 107"
+  "clique 1332 25" "clique 1390 313" "espera" "clique 807 323" "clique 807 265"
+  "clique 1114 800"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -150,6 +156,11 @@ timezone = "America/Sao_Paulo"
 [[interface.center_column.clocks]]
 timezone = "Europe/Lisbon"
 seconds = false
+
+# Tela cheia "sozinha ao iniciar" no automático: no Xvfb só há um monitor,
+# então ela não abre e aparece o aviso (o caminho da abertura roda inteiro).
+[interface.fullscreen]
+open_on_start = true
 
 [audio.monitor]
 enabled = false
@@ -328,7 +339,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

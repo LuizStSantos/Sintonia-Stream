@@ -132,7 +132,7 @@ impl SintoniaApp {
             playlist_from_selected: false,
             playlist_rename: None,
             playlist_confirm_delete: false,
-            screens: crate::screens::Screens::default(),
+            screens: crate::screens::Screens::new(&interface.fullscreen),
             presets: crate::presets::PresetUi::default(),
             automation: crate::automation::AutomationUi::default(),
             brand: theme::textura_marca(&cc.egui_ctx),

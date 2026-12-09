@@ -23,6 +23,7 @@ mod dialogs;
 mod icons;
 mod kit;
 mod menu;
+mod monitor_names;
 mod overlay;
 mod panels;
 mod picker;

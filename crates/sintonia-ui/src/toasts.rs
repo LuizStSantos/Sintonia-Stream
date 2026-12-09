@@ -28,6 +28,14 @@ impl Toasts {
         self.push(text.into(), ToastKind::Info, Duration::from_secs(4));
     }
 
+    /// Informação que não pode passar batido (ex.: dada logo ao abrir o
+    /// programa, quando o operador ainda está olhando para outro lugar).
+    pub(crate) fn notice(&mut self, text: impl Into<String>) {
+        let text = text.into();
+        tracing::info!("{text}");
+        self.push(text, ToastKind::Info, Duration::from_secs(8));
+    }
+
     pub(crate) fn error(&mut self, text: impl Into<String>) {
         let text = text.into();
         tracing::warn!("{text}");

@@ -253,9 +253,15 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Externa (NDI e SDI)** — o Output sem compressão para outros equipamentos, pelo
   botão **Externa** (engrenagem: o que liga). **NDI** na rede local com o nome que
   você escolher (OBS, vMix, TriCaster, monitores NDI; precisa do NDI Tools/Runtime) e
-  **SDI/HDMI** por placa **Blackmagic DeckLink** (saída da placa e formato — igual ao
-  projeto ou 1080p/1080i/720p/4K; precisa do Desktop Video). Cada saída escolhe as
-  camadas de overlay que leva (ex.: telão sem o terço inferior).
+  **SDI/HDMI** por placas **Blackmagic DeckLink** (precisa do Desktop Video): **uma
+  saída por conector**, várias ao mesmo tempo (DeckLink Duo/Quad/8K Pro — **Adicionar
+  saída SDI**). Cada uma tem nome ("Telão"), o conector da placa pelo nome que o sistema
+  mostra, o **formato** — resolução (SD 480i/576i, 720p, 1080i, 1080p, 2K DCI, **4K UHD**
+  e **4K DCI**), quadros por segundo (23,98 a 60) e cor (**8 ou 10 bits**), ou igual ao
+  projeto —, **o que mostra** (o Output ou uma entrada crua, ex.: a câmera do palco) e
+  as camadas de overlay que leva (ex.: telão sem o terço inferior). Saída que não liga
+  (conector repetido, entrada fechada, placa sem aquele formato) aparece no botão com o
+  motivo, e as outras continuam.
 - **MultiCorder** — grava **cada entrada marcada num arquivo separado**, com o sinal
   cru dela (sem transições, overlays nem volume), além da gravação normal; pode incluir
   o Output. Engrenagem ao lado do botão: entradas, formato, qualidade, encoder, pasta e

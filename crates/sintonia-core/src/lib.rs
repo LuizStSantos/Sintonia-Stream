@@ -24,6 +24,7 @@ pub mod navegador;
 pub mod overlay;
 pub mod preset;
 pub mod safe_area;
+pub mod sdi;
 pub mod settings;
 pub mod state;
 pub mod time;

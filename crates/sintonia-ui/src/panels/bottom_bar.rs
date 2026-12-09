@@ -225,11 +225,28 @@ impl SintoniaApp {
         let label = if outs.is_empty() {
             "Externa".to_owned()
         } else {
-            let kinds: Vec<&str> = outs
-                .iter()
-                .map(|(l, _)| if l.starts_with("NDI") { "NDI" } else { "SDI" })
-                .collect();
-            kinds.join("+")
+            // "NDI", "SDI", "NDI+SDI", "NDI+SDI×2" (as que falharam não contam).
+            let on = |prefix: &str| {
+                outs.iter()
+                    .filter(|(l, i)| {
+                        l.starts_with(prefix) && !matches!(i.state, OutputState::Error(_))
+                    })
+                    .count()
+            };
+            let mut parts = Vec::new();
+            if on("NDI") > 0 {
+                parts.push("NDI".to_owned());
+            }
+            match on("SDI") {
+                0 => {}
+                1 => parts.push("SDI".to_owned()),
+                n => parts.push(format!("SDI×{n}")),
+            }
+            if parts.is_empty() {
+                "Externa".to_owned()
+            } else {
+                parts.join("+")
+            }
         };
         let tip = if outs.is_empty() {
             "Liga a saída Externa (NDI e/ou SDI, configuradas na engrenagem)".to_owned()

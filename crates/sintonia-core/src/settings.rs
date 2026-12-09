@@ -796,20 +796,17 @@ impl Default for MultiCorderSettings {
 }
 
 /// Saída Externa (botão "Externa", como no vMix): o Output sem compressão para a
-/// rede (NDI) e/ou para uma placa Blackmagic DeckLink (SDI/HDMI).
+/// rede (NDI) e/ou para placas Blackmagic DeckLink (SDI/HDMI) — uma saída por
+/// conector, cada uma com formato e fonte próprios (DeckLink Duo/Quad).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, from = "ExternalFile")]
 pub struct ExternalSettings {
     pub ndi_enabled: bool,
     /// Nome que aparece na rede (ex.: "Sintonia Stream").
     pub ndi_name: String,
     pub ndi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
-    pub sdi_enabled: bool,
-    /// Placa/saída DeckLink (0 = a primeira).
-    pub sdi_device: u32,
-    /// Formato da saída SDI (`auto` = o do projeto, ou ex.: `1080p30`, `1080i5994`).
-    pub sdi_mode: String,
-    pub sdi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
+    /// Saídas SDI/HDMI (pelo menos uma, mesmo desligada).
+    pub sdi: Vec<crate::sdi::SdiOutput>,
 }
 
 impl Default for ExternalSettings {
@@ -818,10 +815,62 @@ impl Default for ExternalSettings {
             ndi_enabled: true,
             ndi_name: "Sintonia Stream".into(),
             ndi_overlays: [true; crate::overlay::OVERLAY_CHANNELS],
-            sdi_enabled: false,
-            sdi_device: 0,
-            sdi_mode: "auto".into(),
-            sdi_overlays: [true; crate::overlay::OVERLAY_CHANNELS],
+            sdi: vec![crate::sdi::SdiOutput::default()],
+        }
+    }
+}
+
+/// Como a Externa fica no arquivo, inclusive o formato antigo (uma saída SDI
+/// só: `sdi_enabled`, `sdi_device`, `sdi_mode`, `sdi_overlays`).
+#[derive(Deserialize)]
+#[serde(default)]
+struct ExternalFile {
+    ndi_enabled: bool,
+    ndi_name: String,
+    ndi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
+    sdi: Option<Vec<crate::sdi::SdiOutput>>,
+    sdi_enabled: bool,
+    sdi_device: u32,
+    sdi_mode: String,
+    sdi_overlays: [bool; crate::overlay::OVERLAY_CHANNELS],
+}
+
+impl Default for ExternalFile {
+    fn default() -> Self {
+        let new = ExternalSettings::default();
+        let old = crate::sdi::SdiOutput::default();
+        Self {
+            ndi_enabled: new.ndi_enabled,
+            ndi_name: new.ndi_name,
+            ndi_overlays: new.ndi_overlays,
+            sdi: None,
+            sdi_enabled: old.enabled,
+            sdi_device: old.device,
+            sdi_mode: old.mode,
+            sdi_overlays: old.overlays,
+        }
+    }
+}
+
+impl From<ExternalFile> for ExternalSettings {
+    fn from(f: ExternalFile) -> Self {
+        let mut sdi = f.sdi.unwrap_or_else(|| {
+            vec![crate::sdi::SdiOutput {
+                enabled: f.sdi_enabled,
+                device: f.sdi_device,
+                mode: f.sdi_mode,
+                overlays: f.sdi_overlays,
+                ..Default::default()
+            }]
+        });
+        if sdi.is_empty() {
+            sdi.push(crate::sdi::SdiOutput::default());
+        }
+        Self {
+            ndi_enabled: f.ndi_enabled,
+            ndi_name: f.ndi_name,
+            ndi_overlays: f.ndi_overlays,
+            sdi,
         }
     }
 }
@@ -833,96 +882,6 @@ pub fn overlay_mask(layers: &[bool]) -> u8 {
         .enumerate()
         .filter(|(_, on)| **on)
         .fold(0, |m, (i, _)| m | (1 << i))
-}
-
-/// Formatos de saída SDI das placas Blackmagic (nome da placa, rótulo).
-pub const SDI_MODES: [(&str, &str); 16] = [
-    ("1080p2398", "1080p 23,98"),
-    ("1080p24", "1080p 24"),
-    ("1080p25", "1080p 25"),
-    ("1080p2997", "1080p 29,97"),
-    ("1080p30", "1080p 30"),
-    ("1080i50", "1080i 50"),
-    ("1080i5994", "1080i 59,94"),
-    ("1080i60", "1080i 60"),
-    ("1080p50", "1080p 50"),
-    ("1080p5994", "1080p 59,94"),
-    ("1080p60", "1080p 60"),
-    ("720p50", "720p 50"),
-    ("720p5994", "720p 59,94"),
-    ("720p60", "720p 60"),
-    ("2160p30", "4K 30"),
-    ("2160p60", "4K 60"),
-];
-
-/// Formato SDI que combina com o projeto (720p30 e 720p25 não existem em SDI:
-/// sai 1080p na mesma cadência).
-pub fn sdi_mode_for(format: &VideoFormat) -> &'static str {
-    let fps = format.fps_num as f64 / format.fps_den.max(1) as f64;
-    let near = |x: f64| (fps - x).abs() < 0.01;
-    let rate = if near(23.976) {
-        "2398"
-    } else if near(24.0) {
-        "24"
-    } else if near(25.0) {
-        "25"
-    } else if near(29.97) {
-        "2997"
-    } else if near(50.0) {
-        "50"
-    } else if near(59.94) {
-        "5994"
-    } else if near(60.0) {
-        "60"
-    } else {
-        "30"
-    };
-    match (format.height, rate) {
-        (720, "50") => "720p50",
-        (720, "5994") => "720p5994",
-        (720, "60") => "720p60",
-        (h, "30") if h >= 2160 => "2160p30",
-        (h, "60") if h >= 2160 => "2160p60",
-        (_, r) => match r {
-            "2398" => "1080p2398",
-            "24" => "1080p24",
-            "25" => "1080p25",
-            "2997" => "1080p2997",
-            "50" => "1080p50",
-            "5994" => "1080p5994",
-            "60" => "1080p60",
-            _ => "1080p30",
-        },
-    }
-}
-
-/// Resolução e cadência (num/den) de um formato SDI pelo nome.
-pub fn sdi_mode_geometry(mode: &str) -> (u32, u32, u32, u32) {
-    let (w, h) = if mode.starts_with("2160") {
-        (3840, 2160)
-    } else if mode.starts_with("720") {
-        (1280, 720)
-    } else {
-        (1920, 1080)
-    };
-    let rate = mode
-        .trim_start_matches(|c: char| c.is_ascii_digit())
-        .trim_start_matches(['p', 'i']);
-    let interlaced = mode.contains('i');
-    let (num, den) = match rate {
-        "2398" => (24_000, 1001),
-        "24" => (24, 1),
-        "25" => (25, 1),
-        "2997" => (30_000, 1001),
-        "50" if interlaced => (25, 1),
-        "5994" if interlaced => (30_000, 1001),
-        "60" if interlaced => (30, 1),
-        "50" => (50, 1),
-        "5994" => (60_000, 1001),
-        "60" => (60, 1),
-        _ => (30, 1),
-    };
-    (w, h, num, den)
 }
 
 /// Abaixo deste espaço livre o operador é avisado.
@@ -1007,28 +966,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sdi_mode_matches_project() {
-        assert_eq!(
-            sdi_mode_for(&VideoFormat::new(1920, 1080, 30, 1)),
-            "1080p30"
-        );
-        assert_eq!(sdi_mode_for(&VideoFormat::new(1280, 720, 30, 1)), "1080p30");
-        assert_eq!(sdi_mode_for(&VideoFormat::new(1280, 720, 60, 1)), "720p60");
-        assert_eq!(
-            sdi_mode_for(&VideoFormat::new(1920, 1080, 30_000, 1001)),
-            "1080p2997"
-        );
-        assert_eq!(
-            sdi_mode_for(&VideoFormat::new(3840, 2160, 60, 1)),
-            "2160p60"
-        );
-        assert_eq!(sdi_mode_geometry("1080i5994"), (1920, 1080, 30_000, 1001));
-        assert_eq!(sdi_mode_geometry("720p50"), (1280, 720, 50, 1));
-        assert_eq!(sdi_mode_geometry("2160p30"), (3840, 2160, 30, 1));
-        assert_eq!(overlay_mask(&[true, false, true, true]), 0b1101);
-        for (m, _) in SDI_MODES {
-            assert!(sdi_mode_geometry(m).0 >= 1280, "{m}");
-        }
+    fn old_single_sdi_output_becomes_the_first_of_the_list() {
+        let old: Settings = toml::from_str(
+            "[external]\nndi_enabled = false\nsdi_enabled = true\nsdi_device = 2\n\
+             sdi_mode = \"1080i5994\"\nsdi_overlays = [true, false, true, true]\n",
+        )
+        .expect("antigo");
+        assert!(!old.external.ndi_enabled);
+        assert_eq!(old.external.sdi.len(), 1);
+        let out = &old.external.sdi[0];
+        assert!(out.enabled);
+        assert_eq!((out.device, out.mode.as_str()), (2, "1080i5994"));
+        assert_eq!(overlay_mask(&out.overlays), 0b1101);
+        // Sem nada da Externa: uma saída desligada, no formato do projeto.
+        let empty: Settings = toml::from_str("").expect("vazio");
+        assert_eq!(empty.external, ExternalSettings::default());
+        // O novo formato volta igual depois de salvo.
+        let mut s = Settings::default();
+        s.external.sdi.push(crate::sdi::SdiOutput {
+            enabled: true,
+            name: "Telão".into(),
+            device: 1,
+            persistent_id: 77,
+            mode: "2160p30".into(),
+            ten_bit: true,
+            source: crate::sdi::SdiSource::Entrada,
+            input: "Câmera 1".into(),
+            ..Default::default()
+        });
+        let text = toml::to_string(&s).expect("salva");
+        assert!(!text.contains("sdi_enabled"), "{text}");
+        let back: Settings = toml::from_str(&text).expect("lê");
+        assert_eq!(back.external, s.external);
     }
 
     #[test]

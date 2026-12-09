@@ -36,10 +36,14 @@ pub enum OutputTarget {
     Ndi { name: String },
     /// Placa Blackmagic DeckLink (SDI/HDMI), sem compressão.
     DeckLink {
-        /// Número da saída (0 = a primeira).
+        /// Número da saída (0 = a primeira); vale sem `persistent_id`.
         device: u32,
-        /// Formato da placa (ex.: `1080p30`, `1080i5994`).
+        /// Identificação permanente do conector (DeckLink Duo/Quad), se houver.
+        persistent_id: Option<i64>,
+        /// Formato da placa (ex.: `1080p30`, `1080i5994`, `2160p2997`).
         mode: String,
+        /// 10 bits (v210) em vez de 8.
+        ten_bit: bool,
     },
 }
 
@@ -73,10 +77,17 @@ impl std::fmt::Debug for OutputTarget {
                 .field("split", split)
                 .finish(),
             Self::Ndi { name } => f.debug_struct("Ndi").field("name", name).finish(),
-            Self::DeckLink { device, mode } => f
+            Self::DeckLink {
+                device,
+                persistent_id,
+                mode,
+                ten_bit,
+            } => f
                 .debug_struct("DeckLink")
                 .field("device", device)
+                .field("persistent_id", persistent_id)
                 .field("mode", mode)
+                .field("ten_bit", ten_bit)
                 .finish(),
         }
     }
@@ -309,6 +320,81 @@ fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst:
             Ok((mux, sink))
         }
     }
+}
+
+/// Depois do `videoconvert`: escala, cadência e formato de pixel do modo da
+/// placa, e o `interlace` nos entrelaçados (1080i, SD). Para 4K, a conversão
+/// e a escala usam várias threads (senão não fecham 60 quadros por segundo).
+fn sdi_video_chain(
+    m: &sintonia_core::sdi::SdiMode,
+    ten_bit: bool,
+    convert: &gst::Element,
+) -> OutputResult<Vec<gst::Element>> {
+    let int = |v: u32, fallback: i32| i32::try_from(v).unwrap_or(fallback);
+    let threads = if m.width >= 3840 {
+        std::thread::available_parallelism()
+            .map_or(4, |n| n.get().min(8))
+            .to_string()
+    } else {
+        "1".into()
+    };
+    crate::encoder::set_prop(convert, "n-threads", &threads);
+    let scale = make("videoscale")?;
+    crate::encoder::set_prop(&scale, "n-threads", &threads);
+    let rate = make("videorate")?;
+    crate::encoder::set_prop(&rate, "drop-only", "false");
+    // Entrelaçado: quadros progressivos no dobro da cadência viram campos.
+    let (num, den) = if m.interlaced {
+        (m.fps_num * 2, m.fps_den)
+    } else {
+        (m.fps_num, m.fps_den)
+    };
+    let caps = make("capsfilter")?;
+    caps.set_property(
+        "caps",
+        gst::Caps::builder("video/x-raw")
+            .field("format", if ten_bit { "v210" } else { "UYVY" })
+            .field("width", int(m.width, 1920))
+            .field("height", int(m.height, 1080))
+            .field("framerate", gst::Fraction::new(int(num, 30), int(den, 1)))
+            // SD tem pixel retangular: o `videoscale` põe as bordas para manter
+            // a proporção da imagem.
+            .field(
+                "pixel-aspect-ratio",
+                gst::Fraction::new(int(m.par.0, 1), int(m.par.1, 1)),
+            )
+            .build(),
+    );
+    let mut chain = vec![scale, rate, caps];
+    if m.interlaced {
+        let e = make("interlace")?;
+        crate::encoder::set_prop(&e, "field-pattern", "1:1");
+        crate::encoder::set_prop(
+            &e,
+            "top-field-first",
+            if m.top_field_first { "true" } else { "false" },
+        );
+        chain.push(e);
+    }
+    Ok(chain)
+}
+
+/// Põe a propriedade de enumeração `name` no valor de apelido `nick` (ex.:
+/// `mode` = `2160p2997`). Erro se o GStreamer instalado não conhece o valor
+/// (sem isso a placa ficaria no padrão, NTSC).
+fn set_enum_nick(element: &gst::Element, name: &str, nick: &str) -> OutputResult<()> {
+    let pspec = element.find_property(name).ok_or_else(|| {
+        OutputError::InvalidTarget(format!("{} sem a opção \"{name}\"", element.name()))
+    })?;
+    let value = gst::glib::EnumClass::with_type(pspec.value_type())
+        .and_then(|class| class.to_value_by_nick(nick))
+        .ok_or_else(|| {
+            OutputError::InvalidTarget(format!(
+                "este GStreamer não tem o formato \"{nick}\" para a placa"
+            ))
+        })?;
+    element.set_property_from_value(name, &value);
+    Ok(())
 }
 
 impl OutputPipeline {
@@ -580,48 +666,23 @@ impl OutputPipeline {
                 link_request(&aresample, &combiner, "audio")?;
                 combiner.link(&sink)?;
             }
-            OutputTarget::DeckLink { device, mode } => {
-                let (w, h, num, den) = sintonia_core::settings::sdi_mode_geometry(mode);
-                let interlaced = mode.contains('i');
-                let scale = make("videoscale")?;
-                let rate = make("videorate")?;
-                crate::encoder::set_prop(&rate, "drop-only", "false");
-                // Entrelaçado (1080i): quadros progressivos no dobro da cadência
-                // viram campos no `interlace`.
-                let (pnum, pden) = if interlaced {
-                    (num * 2, den)
-                } else {
-                    (num, den)
-                };
-                let vcaps = make("capsfilter")?;
-                vcaps.set_property(
-                    "caps",
-                    gst::Caps::builder("video/x-raw")
-                        .field("format", "UYVY")
-                        .field("width", i32::try_from(w).unwrap_or(1920))
-                        .field("height", i32::try_from(h).unwrap_or(1080))
-                        .field(
-                            "framerate",
-                            gst::Fraction::new(
-                                i32::try_from(pnum).unwrap_or(30),
-                                i32::try_from(pden).unwrap_or(1),
-                            ),
-                        )
-                        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
-                        .build(),
-                );
-                let interlace = if interlaced {
-                    let e = make("interlace")?;
-                    crate::encoder::set_prop(&e, "field-pattern", "1:1");
-                    crate::encoder::set_prop(&e, "top-field-first", "true");
-                    Some(e)
-                } else {
-                    None
-                };
+            OutputTarget::DeckLink {
+                device,
+                persistent_id,
+                mode,
+                ten_bit,
+            } => {
+                let m = sintonia_core::sdi::sdi_mode(mode).ok_or_else(|| {
+                    OutputError::InvalidTarget(format!("formato SDI desconhecido: {mode}"))
+                })?;
+                let chain = sdi_video_chain(m, *ten_bit, &vconvert)?;
                 let vsink = make("decklinkvideosink")?;
-                crate::encoder::set_prop(&vsink, "mode", mode);
-                crate::encoder::set_prop(&vsink, "video-format", "8bit-yuv");
-                vsink.set_property("device-number", i32::try_from(*device).unwrap_or(0));
+                set_enum_nick(&vsink, "mode", m.id)?;
+                set_enum_nick(
+                    &vsink,
+                    "video-format",
+                    if *ten_bit { "10bit-yuv" } else { "8bit-yuv" },
+                )?;
                 let acaps = make("capsfilter")?;
                 acaps.set_property(
                     "caps",
@@ -632,12 +693,19 @@ impl OutputPipeline {
                         .build(),
                 );
                 let asink = make("decklinkaudiosink")?;
-                asink.set_property("device-number", i32::try_from(*device).unwrap_or(0));
-                let mut video: Vec<&gst::Element> =
-                    vec![&video_src_el, &vqueue, &vconvert, &scale, &rate, &vcaps];
-                if let Some(i) = &interlace {
-                    video.push(i);
+                // Vídeo e áudio no mesmo conector (Duo/Quad: pelo `persistent-id`).
+                for sink in [&vsink, &asink] {
+                    match persistent_id {
+                        Some(id) if sink.has_property("persistent-id") => {
+                            sink.set_property("persistent-id", *id);
+                        }
+                        _ => {
+                            sink.set_property("device-number", i32::try_from(*device).unwrap_or(0))
+                        }
+                    }
                 }
+                let mut video: Vec<&gst::Element> = vec![&video_src_el, &vqueue, &vconvert];
+                video.extend(chain.iter());
                 video.push(&vsink);
                 let audio = [
                     &audio_src_el,
@@ -982,6 +1050,84 @@ fn bus_loop(bus: &gst::Bus, pipeline: &gst::glib::WeakRef<gst::Pipeline>, shared
                 }
             }
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Passa quadros RGBA do projeto pela cadeia da SDI e devolve as caps que
+    /// chegariam na placa.
+    fn chain_caps(mode: &str, ten_bit: bool) -> gst::Caps {
+        gst::init().expect("gst");
+        let m = sintonia_core::sdi::sdi_mode(mode).expect("modo");
+        let pipeline = gst::Pipeline::new();
+        let src = make("videotestsrc").expect("src");
+        src.set_property("num-buffers", 6i32);
+        let src_caps = make("capsfilter").expect("caps");
+        src_caps.set_property(
+            "caps",
+            gst::Caps::builder("video/x-raw")
+                .field("format", "RGBA")
+                .field("width", 640i32)
+                .field("height", 360i32)
+                .field("framerate", gst::Fraction::new(30, 1))
+                .build(),
+        );
+        let convert = make("videoconvert").expect("convert");
+        let chain = sdi_video_chain(m, ten_bit, &convert).expect("cadeia");
+        let sink = make("fakesink").expect("sink");
+        let mut all = vec![&src, &src_caps, &convert];
+        all.extend(chain.iter());
+        all.push(&sink);
+        pipeline.add_many(all.iter().copied()).expect("add");
+        gst::Element::link_many(all.iter().copied()).expect("link");
+        pipeline.set_state(gst::State::Playing).expect("play");
+        let bus = pipeline.bus().expect("bus");
+        let msg = bus
+            .timed_pop_filtered(
+                gst::ClockTime::from_seconds(20),
+                &[gst::MessageType::Eos, gst::MessageType::Error],
+            )
+            .expect("terminou");
+        if let gst::MessageView::Error(e) = msg.view() {
+            panic!("{mode}: {}", e.error());
+        }
+        let caps = sink
+            .static_pad("sink")
+            .and_then(|p| p.current_caps())
+            .expect("caps negociadas");
+        let _ = pipeline.set_state(gst::State::Null);
+        caps
+    }
+
+    #[test]
+    fn every_kind_of_sdi_mode_negotiates() {
+        for (mode, ten_bit, format, w, h, interlaced) in [
+            ("1080p2997", false, "UYVY", 1920, 1080, false),
+            ("1080i5994", false, "UYVY", 1920, 1080, true),
+            ("720p50", true, "v210", 1280, 720, false),
+            ("ntsc", false, "UYVY", 720, 486, true),
+            ("pal-widescreen", false, "UYVY", 720, 576, true),
+            ("2160p2997", true, "v210", 3840, 2160, false),
+            ("4kdcip24", false, "UYVY", 4096, 2160, false),
+        ] {
+            let caps = chain_caps(mode, ten_bit);
+            let s = caps.structure(0).expect("estrutura");
+            assert_eq!(s.get::<&str>("format").ok(), Some(format), "{mode}: {caps}");
+            assert_eq!(s.get::<i32>("width").ok(), Some(w), "{mode}");
+            assert_eq!(s.get::<i32>("height").ok(), Some(h), "{mode}");
+            let m = sintonia_core::sdi::sdi_mode(mode).expect("modo");
+            let fps = s.get::<gst::Fraction>("framerate").expect("fps");
+            assert_eq!(
+                (fps.numer(), fps.denom()),
+                (m.fps_num as i32, m.fps_den as i32),
+                "{mode}: {caps}"
+            );
+            let mode_field = s.get::<&str>("interlace-mode").unwrap_or("progressive");
+            assert_eq!(mode_field != "progressive", interlaced, "{mode}: {caps}");
         }
     }
 }

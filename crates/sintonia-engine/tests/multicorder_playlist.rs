@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
+use sintonia_core::sdi::{SdiOutput, SdiSource};
 use sintonia_core::settings::{RecordingContainer, Settings};
 use sintonia_core::{TransitionConfig, TransitionKind, VideoFormat};
 use sintonia_engine::{Engine, PlaylistItem, PlaylistOptions};
@@ -183,17 +184,67 @@ fn external_reports_missing_outputs_clearly() -> anyhow::Result<()> {
     let dir = temp_dir("externa");
     let mut s = settings(&dir);
     s.external.ndi_enabled = false;
-    s.external.sdi_enabled = false;
+    s.external.sdi[0].enabled = false;
     let engine = Engine::new(s, None)?;
     // Nada ligado na engrenagem.
     let err = engine.start_external().expect_err("sem saídas").to_string();
-    assert!(err.contains("NDI ou SDI"), "{err}");
+    assert!(err.contains("NDI ou uma saída SDI"), "{err}");
     assert!(!engine.is_external());
+
+    // Duas saídas no mesmo conector e uma entrada que não existe: explica
+    // cada uma pelo nome, sem tentar abrir a placa.
+    engine.update_settings(|s| {
+        s.external.sdi = vec![
+            SdiOutput {
+                enabled: true,
+                name: "Telão".into(),
+                ..Default::default()
+            },
+            SdiOutput {
+                enabled: true,
+                name: "Palco".into(),
+                ..Default::default()
+            },
+            SdiOutput {
+                enabled: true,
+                name: "Retorno".into(),
+                device: 2,
+                source: SdiSource::Entrada,
+                input: "Câmera que não existe".into(),
+                ..Default::default()
+            },
+        ];
+    })?;
+    // Sem placa, nada liga e o erro diz tudo; com placa, o Telão liga e as
+    // outras duas aparecem como erro no botão.
+    let text = match engine.start_external() {
+        Err(e) => e.to_string(),
+        Ok(_) => engine
+            .external_infos()
+            .iter()
+            .filter_map(|(_, i)| i.note.clone())
+            .collect::<Vec<_>>()
+            .join(" · "),
+    };
+    assert!(
+        text.contains("Palco: é o mesmo conector de \"Telão\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("\"Câmera que não existe\" não está aberta"),
+        "{text}"
+    );
+    engine.stop_external();
+    assert!(!engine.is_external());
+    assert!(engine.external_infos().is_empty());
 
     // SDI sem placa (ou sem o plugin) e NDI sem o runtime: erro que o operador entende,
     // sem travar e sem deixar nada meio ligado.
     engine.update_settings(|s| {
-        s.external.sdi_enabled = true;
+        s.external.sdi = vec![SdiOutput {
+            enabled: true,
+            ..Default::default()
+        }];
         s.external.ndi_enabled = true;
     })?;
     match engine.start_external() {

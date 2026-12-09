@@ -1581,9 +1581,27 @@ fn presets(s: &mut Soak) -> anyhow::Result<Option<String>> {
 
 fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let e = &s.engine;
+    // NDI e duas saídas SDI (DeckLink Duo): o Output em 4K e a Câmera A crua
+    // em 1080i 10 bits, em conectores diferentes.
     e.update_settings(|c| {
         c.external.ndi_enabled = true;
-        c.external.sdi_enabled = true;
+        c.external.sdi = vec![
+            sintonia_core::sdi::SdiOutput {
+                enabled: true,
+                name: "Telão".into(),
+                mode: "2160p30".into(),
+                ..Default::default()
+            },
+            sintonia_core::sdi::SdiOutput {
+                enabled: true,
+                device: 1,
+                mode: "1080i5994".into(),
+                ten_bit: true,
+                source: sintonia_core::sdi::SdiSource::Entrada,
+                input: CAM_A.into(),
+                ..Default::default()
+            },
+        ];
     })?;
     let result = match e.start_external() {
         Ok(_) => {
@@ -1604,7 +1622,9 @@ fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
     }
     e.update_settings(|c| {
         c.external.ndi_enabled = false;
-        c.external.sdi_enabled = false;
+        for out in &mut c.external.sdi {
+            out.enabled = false;
+        }
     })?;
     Ok(result)
 }

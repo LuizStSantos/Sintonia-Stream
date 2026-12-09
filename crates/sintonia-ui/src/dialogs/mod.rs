@@ -66,6 +66,7 @@ impl SintoniaApp {
 
     pub(crate) fn open_external_dialog(&mut self) {
         self.close_editing_dialogs();
+        self.engine.refresh_sdi_devices();
         self.dialogs.external = Some(ExternalDialog::new(self.engine.settings().external));
     }
 

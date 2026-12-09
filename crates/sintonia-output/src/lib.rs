@@ -12,11 +12,13 @@
 //! Cada destino roda em um pipeline independente: se um servidor RTMP cair,
 //! a gravação e os demais destinos continuam.
 
+mod decklink;
 mod encoder;
 mod error;
 mod monitor;
 mod pipeline;
 
+pub use decklink::{decklink_outputs, probe_decklink_outputs};
 pub use encoder::{
     AudioEncoderSpec, VideoEncoderSpec, available_audio_encoders, available_video_encoders,
     select_audio_encoder, select_video_encoder,

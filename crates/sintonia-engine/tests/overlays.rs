@@ -362,8 +362,9 @@ fn video_on_overlay_channel_plays_and_pauses_by_itself() -> anyhow::Result<()> {
         state()
     );
     engine.overlay_toggle_input(2, video)?;
+    // Folga para runners lentos (macOS do CI): pausar troca o estado do pipeline.
     assert!(
-        wait_until(Duration::from_secs(3), || state()
+        wait_until(Duration::from_secs(10), || state()
             == Some(PlaybackState::Paused)),
         "o vídeo não pausou ao sair da camada: {:?}",
         state()

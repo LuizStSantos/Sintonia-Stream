@@ -84,8 +84,9 @@ fn produce_record_and_automate() -> anyhow::Result<()> {
     engine.cut();
     assert_eq!(engine.mixer_status().program, Some(b));
     assert_eq!(engine.mixer_status().preview, Some(a));
+    // Folga para runners lentos (macOS do CI): pausar troca o estado do pipeline.
     assert!(
-        wait_until(Duration::from_secs(3), || engine.inputs()[0].state
+        wait_until(Duration::from_secs(10), || engine.inputs()[0].state
             == PlaybackState::Paused),
         "o clipe não pausou ao sair do ar: {:?}",
         engine.inputs()[0].state

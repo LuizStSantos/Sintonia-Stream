@@ -6,6 +6,45 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.3.0 — 2026-12-14
+
+### Novidades
+
+- Tela cheia abre sozinha no monitor escolhido (Configurações → Tela cheia)
+- Saída Externa com várias saídas SDI, formato da Blackmagic (4K, 10 bits) e fonte por saída
+- Várias saídas NDI na Externa com fonte e qualidade; qualidade da entrada NDI
+- Saída Externa em lista + detalhe, no molde da Transmissão
+- Automação e API ligam/desligam uma saída externa pelo nome
+- Composer ajusta a imagem escolhida (do tamanho do projeto ocupa a tela)
+- Composer lista cada estilo das fontes do computador (Gotham Bold, Thin…)
+- Divisória arrastável entre o Preview/Output e as entradas
+- Primeira vez pergunta o formato do projeto e "Reabrir agora" ao trocar o formato
+- Composer toca a animação na tela e liga campos a uma fonte de dados
+- Coluna central esconde as transições 4→1 ao encolher em vez de apertar
+- Composer com desfazer e refazer (Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y)
+- Automação chama a API de outro programa (POST/GET/PUT/DELETE)
+
+### Correções
+
+- Monitores de dispositivos ligados e desligados um por vez
+- Monitor de dispositivos só desliga depois de terminar de ligar
+- Caixa Adicionar Entrada não pula ao escolher uma câmera
+- Planilha com abas, cabeçalho certo, ▲▼ e linha fixa no título
+- Dica do rodapé das Fontes de dados não cai em cima do texto de baixo
+- Tela em pé e telas estreitas sem sobreposição, coluna e monitores como no vMix
+- Entrada RTSP aceita rtspt:// (só por TCP) e o soak lê o retorno RTSP por TCP
+
+### Documentação
+
+- Índice do mapa atualizado
+
+### Testes
+
+- Estresse do monitor desligado no meio da partida e foto vertical sem flake
+- Abertura de preset em thread pode já ter terminado na checagem
+- Clipe mais longo no teste de gravar e automatizar (instável no Windows)
+- Mais folga para pausar o clipe nos runners lentos do macOS
+
 ## 0.2.0 — 2026-12-08
 
 ### Novidades

@@ -168,6 +168,10 @@ pub(crate) struct AddInputDialog {
     ndi_quality: NdiQuality,
     /// A descoberta NDI já foi reiniciada ao abrir a aba (uma vez por janela).
     ndi_kicked: bool,
+    /// Altura do que fica embaixo da lista de dispositivos (título, formato,
+    /// áudio, NDI digitado), medida no quadro anterior: a lista encolhe para
+    /// tudo caber e a janela (centralizada) não cresce nem "pula".
+    below_list: f32,
     /// Modelo do Composer escolhido na aba Título.
     title_model: Option<u32>,
     /// Blackmagic: formato do sinal e conexão (vazio = automático).
@@ -203,6 +207,7 @@ impl AddInputDialog {
             ndi_addr: String::new(),
             ndi_quality: NdiQuality::Alta,
             ndi_kicked: false,
+            below_list: 0.0,
             title_model: None,
             card_mode: String::new(),
             card_connection: String::new(),
@@ -622,60 +627,75 @@ impl AddInputDialog {
                     self.refreshed = None;
                 }
                 self.device_list(ui, app);
-                let manual_ndi = self.tab == AddTab::Ndi
-                    && self.selected.is_none()
-                    && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
-                if self.tab == AddTab::Ndi {
-                    ui.add_space(10.0);
-                    self.ndi_manual(ui);
+                let top = ui.cursor().top();
+                self.below_device_list(ui, app);
+                // Mudou o que vai embaixo (escolheu uma câmera, digitou um NDI):
+                // refaz o quadro com a lista na altura certa, sem mostrar a
+                // janela maior por um instante.
+                let below = ui.cursor().top() - top;
+                if (below - self.below_list).abs() > 0.5 {
+                    self.below_list = below;
+                    ui.ctx().request_discard("altura da lista de dispositivos");
                 }
-                if manual_ndi {
-                    ui.add_space(8.0);
-                    let hint = if self.ndi_name.trim().is_empty() {
-                        self.ndi_addr.trim().to_owned()
-                    } else {
-                        self.ndi_name.trim().to_owned()
-                    };
-                    self.title_row(ui, &hint);
-                    ui.add_space(6.0);
-                    self.ndi_quality_row(ui);
-                    ui.add_space(6.0);
-                    self.audio_row(ui, app);
-                } else if self.selected.is_some() {
-                    ui.add_space(12.0);
-                    let hint = self
-                        .selected_device()
-                        .map(|d| d.name.clone())
-                        .unwrap_or_default();
-                    self.title_row(ui, &hint);
-                    if self.tab == AddTab::Blackmagic {
-                        ui.add_space(6.0);
-                        self.card_format_row(ui);
-                    }
-                    if self.tab == AddTab::Ndi {
-                        ui.add_space(6.0);
-                        self.ndi_quality_row(ui);
-                    }
-                    if self.tab == AddTab::Camera {
-                        ui.add_space(6.0);
-                        let modes = self
-                            .devices
-                            .iter()
-                            .find(|d| self.selected.as_ref() == Some(&d.key))
-                            .map_or(&[][..], |d| d.modes.as_slice());
-                        super::camera_format::picker(
-                            ui,
-                            "adicionar-camera",
-                            modes,
-                            &mut self.camera_setting,
-                            &app.engine.format(),
-                        );
-                    }
-                    if self.tab != AddTab::Audio {
-                        ui.add_space(6.0);
-                        self.audio_row(ui, app);
-                    }
-                }
+            }
+        }
+    }
+
+    /// O que vem embaixo da lista de dispositivos: NDI digitado, título,
+    /// formato da placa/câmera, qualidade do NDI e áudio.
+    fn below_device_list(&mut self, ui: &mut Ui, app: &SintoniaApp) {
+        let manual_ndi = self.tab == AddTab::Ndi
+            && self.selected.is_none()
+            && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
+        if self.tab == AddTab::Ndi {
+            ui.add_space(10.0);
+            self.ndi_manual(ui);
+        }
+        if manual_ndi {
+            ui.add_space(8.0);
+            let hint = if self.ndi_name.trim().is_empty() {
+                self.ndi_addr.trim().to_owned()
+            } else {
+                self.ndi_name.trim().to_owned()
+            };
+            self.title_row(ui, &hint);
+            ui.add_space(6.0);
+            self.ndi_quality_row(ui);
+            ui.add_space(6.0);
+            self.audio_row(ui, app);
+        } else if self.selected.is_some() {
+            ui.add_space(12.0);
+            let hint = self
+                .selected_device()
+                .map(|d| d.name.clone())
+                .unwrap_or_default();
+            self.title_row(ui, &hint);
+            if self.tab == AddTab::Blackmagic {
+                ui.add_space(6.0);
+                self.card_format_row(ui);
+            }
+            if self.tab == AddTab::Ndi {
+                ui.add_space(6.0);
+                self.ndi_quality_row(ui);
+            }
+            if self.tab == AddTab::Camera {
+                ui.add_space(6.0);
+                let modes = self
+                    .devices
+                    .iter()
+                    .find(|d| self.selected.as_ref() == Some(&d.key))
+                    .map_or(&[][..], |d| d.modes.as_slice());
+                super::camera_format::picker(
+                    ui,
+                    "adicionar-camera",
+                    modes,
+                    &mut self.camera_setting,
+                    &app.engine.format(),
+                );
+            }
+            if self.tab != AddTab::Audio {
+                ui.add_space(6.0);
+                self.audio_row(ui, app);
             }
         }
     }
@@ -757,20 +777,8 @@ impl AddInputDialog {
             });
         });
         ui.add_space(4.0);
-        // Espaço embaixo da lista: título/áudio (110) e, no NDI, a fonte digitada (64).
-        let manual_ndi = self.tab == AddTab::Ndi
-            && (!self.ndi_name.trim().is_empty() || !self.ndi_addr.trim().is_empty());
-        let below = if self.selected.is_some() || manual_ndi {
-            110.0
-                + if self.tab == AddTab::Blackmagic {
-                    34.0
-                } else {
-                    0.0
-                }
-        } else {
-            0.0
-        } + if self.tab == AddTab::Ndi { 76.0 } else { 0.0 };
-        let list_h = (ui.available_height() - below).max(90.0);
+        // Embaixo da lista vem o que foi medido no quadro anterior.
+        let list_h = (ui.available_height() - self.below_list - 4.0).max(90.0);
         egui::Frame::new()
             .fill(color::bg())
             .stroke(egui::Stroke::new(1.0, color::border()))

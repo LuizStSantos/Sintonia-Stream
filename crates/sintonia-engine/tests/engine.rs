@@ -51,7 +51,10 @@ fn produce_record_and_automate() -> anyhow::Result<()> {
     let dir = temp_dir("e2e");
     let clip = dir.join("clipe.mkv");
     let image = dir.join("logo.png");
-    testing::write_test_clip(&clip, Duration::from_secs(3), 320, 240)?;
+    // Longo o bastante para não acabar antes do corte: no Windows do CI a
+    // gravação demora a começar e um clipe de 3 s chegava ao fim (Ended, não
+    // Paused).
+    testing::write_test_clip(&clip, Duration::from_secs(10), 320, 240)?;
     testing::write_test_image(&image, 160, 160, "ball")?;
 
     let engine = Engine::new(settings(&dir), None)?;
@@ -81,9 +84,12 @@ fn produce_record_and_automate() -> anyhow::Result<()> {
     engine.cut();
     assert_eq!(engine.mixer_status().program, Some(b));
     assert_eq!(engine.mixer_status().preview, Some(a));
-    assert!(wait_until(Duration::from_secs(3), || engine.inputs()[0]
-        .state
-        == PlaybackState::Paused));
+    assert!(
+        wait_until(Duration::from_secs(3), || engine.inputs()[0].state
+            == PlaybackState::Paused),
+        "o clipe não pausou ao sair do ar: {:?}",
+        engine.inputs()[0].state
+    );
     thread::sleep(Duration::from_millis(500));
 
     engine.stop_recording();

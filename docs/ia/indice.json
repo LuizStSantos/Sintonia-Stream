@@ -12150,10 +12150,10 @@
    ]
   },
   "crates/sintonia-engine/tests/engine.rs": {
-   "bytes": 9041,
+   "bytes": 9310,
    "linguagem": "Rust",
    "resumo": "Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer).",
-   "sha256": "c1b87ae84fdacee45d491551ba224c2a5b0c6e5e10c7bb153b46b5b46c0cfdd3",
+   "sha256": "6ca26cb2ee65792cc4d8ddd2d0beaaaed40e77e71daacaff19d919b600f78ca9",
    "simbolos": [
     {
      "linha": 15,
@@ -12184,42 +12184,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 106,
+     "linha": 112,
      "nome": "streaming_without_destination_is_an_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 121,
+     "linha": 127,
      "nome": "removing_input_on_air_goes_black",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 139,
+     "linha": 145,
      "nome": "input_click_does_what_the_input_settings_say",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 209,
+     "linha": 215,
      "nome": "recording_uses_file_name_template",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 229,
+     "linha": 235,
      "nome": "stream_reconnects_automatically_after_failure",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 255,
+     "linha": 261,
      "nome": "audio_monitor_without_device_does_not_break_engine",
      "publico": false,
      "teste": false,

@@ -12234,10 +12234,10 @@
    ]
   },
   "crates/sintonia-engine/tests/engine.rs": {
-   "bytes": 9310,
+   "bytes": 9394,
    "linguagem": "Rust",
    "resumo": "Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer).",
-   "sha256": "6ca26cb2ee65792cc4d8ddd2d0beaaaed40e77e71daacaff19d919b600f78ca9",
+   "sha256": "aff0b5b5ad072cdf93618cbd8316198567dcfa3e7557c703749b4fbf79a72012",
    "simbolos": [
     {
      "linha": 15,
@@ -12268,42 +12268,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 112,
+     "linha": 113,
      "nome": "streaming_without_destination_is_an_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 127,
+     "linha": 128,
      "nome": "removing_input_on_air_goes_black",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 145,
+     "linha": 146,
      "nome": "input_click_does_what_the_input_settings_say",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 215,
+     "linha": 216,
      "nome": "recording_uses_file_name_template",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 235,
+     "linha": 236,
      "nome": "stream_reconnects_automatically_after_failure",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 261,
+     "linha": 262,
      "nome": "audio_monitor_without_device_does_not_break_engine",
      "publico": false,
      "teste": false,
@@ -12412,10 +12412,10 @@
    ]
   },
   "crates/sintonia-engine/tests/overlays.rs": {
-   "bytes": 15780,
+   "bytes": 15864,
    "linguagem": "Rust",
    "resumo": "Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos",
-   "sha256": "485a9f5616d174dd3ac49e17b2210157dd593ea5b978c11386ac830453f4cf17",
+   "sha256": "172826e6c196cb16fc83765212eb21a6540355e00469ad4cdb8298b385adc364",
    "simbolos": [
     {
      "linha": 15,
@@ -12481,7 +12481,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 376,
+     "linha": 377,
      "nome": "locked_channel_only_moves_by_automation",
      "publico": false,
      "teste": false,

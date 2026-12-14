@@ -16,6 +16,12 @@ use crate::toasts::Toasts;
 pub struct SintoniaApp {
     /// Avisar (até o operador fechar) que a última execução não fechou normalmente.
     pub(crate) crash_notice: bool,
+    /// Primeira vez: a pergunta do formato do projeto aberta, com a escolha.
+    pub(crate) first_run: Option<sintonia_engine::core::VideoFormat>,
+    /// O formato mudou em Configurações: perguntar se reabre agora.
+    pub(crate) reopen_prompt: bool,
+    /// Ligado = o programa reabre depois de fechar (ver `StartInfo::relaunch`).
+    pub(crate) relaunch: Arc<std::sync::atomic::AtomicBool>,
     /// Avisa o programa que a janela fechou (vigia do fechamento).
     on_exit: Option<fn()>,
     /// Pasta dos logs (Ajuda → Abrir pasta de logs).
@@ -118,6 +124,9 @@ impl SintoniaApp {
         let toasts = Toasts::default();
         Self {
             crash_notice: start.closed_unexpectedly,
+            first_run: start.first_run.then(|| engine.format()),
+            reopen_prompt: false,
+            relaunch: start.relaunch,
             logs_dir: start.logs_dir,
             on_exit: start.on_exit,
             egui_ctx: cc.egui_ctx.clone(),

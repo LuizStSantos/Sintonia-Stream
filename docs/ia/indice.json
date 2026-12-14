@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 36978,
+   "bytes": 37359,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "1ef851a657ffc678d9773412260fcf9f78b28981652ab5fed6219f913c7fd6d7",
+   "sha256": "0685fbc330c1fd0ce23956a655f27c02c80af365c9e3fbe18c481fce5567458e",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -816,119 +816,126 @@
    ]
   },
   "apps/sintonia-stream/src/main.rs": {
-   "bytes": 12910,
+   "bytes": 14206,
    "linguagem": "Rust",
    "resumo": "Sintonia Stream — ponto de entrada do aplicativo.",
-   "sha256": "0db25f827c0529a3adeb49f998839b834daaa216ffe309c08fc916a2bcc35392",
+   "sha256": "4b7e16952aef1448818de49a8b65ef8aa2fa6d9bad4ea83f0dce1f01c464b77c",
    "simbolos": [
     {
-     "linha": 22,
+     "linha": 23,
      "nome": "LOG_DAYS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 24,
+     "linha": 25,
      "nome": "RUNNING_MARK",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 30,
+     "linha": 31,
      "nome": "SHUTDOWN_LIMIT",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 33,
+     "linha": 34,
      "nome": "SHUTDOWN_STEP",
      "publico": false,
      "teste": false,
      "tipo": "static"
     },
     {
-     "linha": 38,
+     "linha": 39,
      "nome": "Cli",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 65,
+     "linha": 66,
      "nome": "init_logging",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 103,
+     "linha": 104,
      "nome": "remove_old_logs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 127,
+     "linha": 128,
      "nome": "install_crash_report",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 159,
+     "linha": 160,
      "nome": "mark_running",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 180,
+     "linha": 181,
      "nome": "shutdown_step",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 189,
+     "linha": 190,
      "nome": "watch_shutdown",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 190,
+     "linha": 191,
      "nome": "ARMED",
      "publico": false,
      "teste": false,
      "tipo": "static"
     },
     {
-     "linha": 212,
+     "linha": 213,
      "nome": "end_process",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 218,
+     "linha": 219,
      "nome": "CREATE_NO_WINDOW",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 236,
+     "linha": 237,
      "nome": "fatal",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 246,
+     "linha": 247,
      "nome": "main",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 384,
+     "nome": "reopen",
      "publico": false,
      "teste": false,
      "tipo": "fn"
@@ -19388,10 +19395,10 @@
    "simbolos": []
   },
   "crates/sintonia-ui/src/app.rs": {
-   "bytes": 20979,
+   "bytes": 21513,
    "linguagem": "Rust",
    "resumo": "Aplicativo egui: estado da interface e montagem do layout.",
-   "sha256": "6fa3b2be8d1e0dabf3a5511262244e0e6906b90383d0d5ffa09972c2c1b3ba3d",
+   "sha256": "e5e819d002d42b5c9d4bc18d8c3c2ca7596b741db09321b9f71b0d361bf9f32d",
    "simbolos": [
     {
      "linha": 16,
@@ -19401,126 +19408,126 @@
      "tipo": "struct"
     },
     {
-     "linha": 101,
+     "linha": 107,
      "nome": "std::fmt::Debug for SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 102,
+     "linha": 108,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 107,
+     "linha": 113,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 108,
+     "linha": 114,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 171,
+     "linha": 180,
      "nome": "save_interface",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 205,
+     "linha": 214,
      "nome": "input_label",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 212,
+     "linha": 221,
      "nome": "add_files",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 227,
+     "linha": 236,
      "nome": "pick_files",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 233,
+     "linha": 242,
      "nome": "collect_picked_files",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 242,
+     "linha": 251,
      "nome": "collect_capture_results",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 251,
+     "linha": 260,
      "nome": "handle_dropped_files",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 265,
+     "linha": 274,
      "nome": "refresh_textures",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 311,
+     "linha": 320,
      "nome": "disk_warning",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 326,
+     "linha": 335,
      "nome": "handle_close_request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 407,
+     "linha": 416,
      "nome": "missing_plugins_banner",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 433,
+     "linha": 442,
      "nome": "eframe::App for SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 434,
+     "linha": 443,
      "nome": "on_exit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 441,
+     "linha": 450,
      "nome": "ui",
      "publico": false,
      "teste": false,
@@ -19529,55 +19536,55 @@
    ],
    "textos": [
     {
-     "linha": 103,
+     "linha": 109,
      "texto": "SintoniaApp"
     },
     {
-     "linha": 200,
+     "linha": 209,
      "texto": "Falha ao salvar preferências: {e}"
     },
     {
-     "linha": 216,
+     "linha": 225,
      "texto": "Entrada adicionada: {}"
     },
     {
-     "linha": 221,
+     "linha": 230,
      "texto": "Não foi possível abrir: {e}"
     },
     {
-     "linha": 316,
+     "linha": 325,
      "texto": "Pouco espaço no disco da gravação: {:.1} GB livres."
     },
     {
-     "linha": 342,
+     "linha": 351,
      "texto": "Fechar o Sintonia Stream?"
     },
     {
-     "linha": 357,
+     "linha": 366,
      "texto": "As entradas abertas serão fechadas."
     },
     {
-     "linha": 364,
+     "linha": 373,
      "texto": "Mudanças não salvas no preset \\\"{name}\\\" se perdem (Ctrl+S salva)."
     },
     {
-     "linha": 373,
+     "linha": 382,
      "texto": "Encerrar e fechar"
     },
     {
-     "linha": 373,
+     "linha": 382,
      "texto": "Fechar"
     },
     {
-     "linha": 386,
+     "linha": 395,
      "texto": "Continuar no ar"
     },
     {
-     "linha": 386,
+     "linha": 395,
      "texto": "Cancelar"
     },
     {
-     "linha": 423,
+     "linha": 432,
      "texto": "good\\\", \\\"bad\\\", \\\"ugly\\\" e \\\"libav\\\"."
     }
    ]
@@ -21879,10 +21886,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/mod.rs": {
-   "bytes": 22732,
+   "bytes": 22821,
    "linguagem": "Rust",
    "resumo": "Janelas: Transmissão, Gravação, Configurações e Loudness do master.",
-   "sha256": "1d387c8cedbbe2e58004339e357bc04b73d6e336672e0a31e988c5ad65128d12",
+   "sha256": "d2bbdd88731d518d2123d93574f95bb8d8abc7efde2720b110b9feaa2396eed1",
    "simbolos": [
     {
      "linha": 3,
@@ -21935,230 +21942,237 @@
     },
     {
      "linha": 10,
-     "nome": "recording",
+     "nome": "project_format",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 11,
-     "nome": "settings",
+     "nome": "recording",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 12,
-     "nome": "stream",
+     "nome": "settings",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
      "linha": 13,
+     "nome": "stream",
+     "publico": false,
+     "teste": false,
+     "tipo": "mod"
+    },
+    {
+     "linha": 14,
      "nome": "vertical",
      "publico": false,
      "teste": false,
      "tipo": "mod"
     },
     {
-     "linha": 34,
+     "linha": 35,
      "nome": "Dialogs",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 47,
+     "linha": 48,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 50,
+     "linha": 51,
      "nome": "close_editing_dialogs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 63,
+     "linha": 64,
      "nome": "open_vertical_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 67,
+     "linha": 68,
      "nome": "open_external_dialog",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 73,
+     "linha": 74,
      "nome": "open_multicorder_dialog",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 79,
+     "linha": 80,
      "nome": "open_add_input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 85,
+     "linha": 86,
      "nome": "open_stream_dialog",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 91,
+     "linha": 92,
      "nome": "open_recording_dialog",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 97,
+     "linha": 98,
      "nome": "open_settings",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 104,
+     "linha": 105,
      "nome": "crash_notice_dialog",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 147,
+     "linha": 148,
      "nome": "rename_dialog",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 198,
+     "linha": 199,
      "nome": "show_dialogs",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 266,
+     "linha": 269,
      "nome": "divider",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 273,
+     "linha": 276,
      "nome": "CONTENT_MARGIN",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 281,
+     "linha": 284,
      "nome": "FOOTER_MARGIN",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 288,
+     "linha": 291,
      "nome": "section",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 298,
+     "linha": 301,
      "nome": "field_label",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 305,
+     "linha": 308,
      "nome": "ndi_quality_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 328,
+     "linha": 331,
      "nome": "primary_button",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 337,
+     "linha": 340,
      "nome": "secondary_button",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 343,
+     "linha": 346,
      "nome": "choice_card",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 395,
+     "linha": 398,
      "nome": "status_dot",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 401,
+     "linha": 404,
      "nome": "quality_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 433,
+     "linha": 436,
      "nome": "advanced_quality",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 526,
+     "linha": 529,
      "nome": "encoder_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 583,
+     "linha": 586,
      "nome": "status_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 594,
+     "linha": 597,
      "nome": "paint_loudness_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 635,
+     "linha": 638,
      "nome": "loudness_color",
      "publico": true,
      "teste": false,
@@ -22167,87 +22181,87 @@
    ],
    "textos": [
     {
-     "linha": 112,
+     "linha": 113,
      "texto": "O Sintonia Stream fechou sem querer da última vez"
     },
     {
-     "linha": 121,
+     "linha": 122,
      "texto": "travamento-…\\\" se houver."
     },
     {
-     "linha": 132,
+     "linha": 133,
      "texto": "Abrir pasta de logs"
     },
     {
-     "linha": 156,
+     "linha": 157,
      "texto": "Renomear entrada"
     },
     {
-     "linha": 178,
+     "linha": 179,
      "texto": "Renomear"
     },
     {
-     "linha": 181,
+     "linha": 182,
      "texto": "Cancelar"
     },
     {
-     "linha": 190,
+     "linha": 191,
      "texto": "Renomear: {e}"
     },
     {
-     "linha": 412,
+     "linha": 415,
      "texto": "Personalizada · {}"
     },
     {
-     "linha": 426,
+     "linha": 429,
      "texto": "Qualidade avançada"
     },
     {
-     "linha": 442,
+     "linha": 445,
      "texto": "QUALIDADE AVANÇADA"
     },
     {
-     "linha": 458,
+     "linha": 461,
      "texto": "Vídeo"
     },
     {
-     "linha": 464,
+     "linha": 467,
      "texto": " kbps"
     },
     {
-     "linha": 467,
+     "linha": 470,
      "texto": "Áudio"
     },
     {
-     "linha": 483,
+     "linha": 486,
      "texto": "Resolução"
     },
     {
-     "linha": 486,
+     "linha": 489,
      "texto": "Igual ao projeto"
     },
     {
-     "linha": 497,
+     "linha": 500,
      "texto": "Keyframe"
     },
     {
-     "linha": 507,
+     "linha": 510,
      "texto": "Preset x264"
     },
     {
-     "linha": 517,
+     "linha": 520,
      "texto": "só vale no encoder de software (x264)"
     },
     {
-     "linha": 539,
+     "linha": 542,
      "texto": " · hardware"
     },
     {
-     "linha": 541,
+     "linha": 544,
      "texto": "Automático — hardware se houver"
     },
     {
-     "linha": 542,
+     "linha": 545,
      "texto": "Automático — software (x264)"
     }
    ]
@@ -22399,6 +22413,135 @@
     {
      "linha": 391,
      "texto": "Cancelar"
+    }
+   ]
+  },
+  "crates/sintonia-ui/src/dialogs/project_format.rs": {
+   "bytes": 9596,
+   "linguagem": "Rust",
+   "resumo": "Formato do projeto: a pergunta da primeira vez no computador (como no",
+   "sha256": "ffb301377a400a7f1ae9e6435b01cc730e95469f4bcc9feb4b10050ebf86aa06",
+   "simbolos": [
+    {
+     "linha": 15,
+     "nome": "CHOICES",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 48,
+     "nome": "SintoniaApp",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 51,
+     "nome": "close_and_reopen",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 58,
+     "nome": "first_run_dialog",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 177,
+     "nome": "reopen_dialog",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    }
+   ],
+   "textos": [
+    {
+     "linha": 18,
+     "texto": "Full HD 30p"
+    },
+    {
+     "linha": 19,
+     "texto": "O mais usado: YouTube, Facebook, Instagram ao vivo e Twitch."
+    },
+    {
+     "linha": 23,
+     "texto": "Full HD 60p"
+    },
+    {
+     "linha": 24,
+     "texto": "Movimento mais suave (esporte, games); pede mais do computador."
+    },
+    {
+     "linha": 28,
+     "texto": "Full HD 29,97p"
+    },
+    {
+     "linha": 29,
+     "texto": "Padrão de TV no Brasil (emissoras, SDI para switchers e gravadores)."
+    },
+    {
+     "linha": 33,
+     "texto": "HD 720p 30p"
+    },
+    {
+     "linha": 34,
+     "texto": "Computador mais simples ou internet de upload fraca."
+    },
+    {
+     "linha": 39,
+     "texto": "Máxima definição; exige computador e placa de vídeo fortes."
+    },
+    {
+     "linha": 43,
+     "texto": "Vertical 9:16"
+    },
+    {
+     "linha": 44,
+     "texto": "Projeto em pé: Reels, TikTok e Shorts."
+    },
+    {
+     "linha": 67,
+     "texto": "Bem-vindo ao Sintonia Stream"
+    },
+    {
+     "linha": 122,
+     "texto": "Outro formato:"
+    },
+    {
+     "linha": 146,
+     "texto": "Começar"
+    },
+    {
+     "linha": 164,
+     "texto": "Não deu para salvar o formato do projeto: {e}"
+    },
+    {
+     "linha": 169,
+     "texto": "Formato do projeto: {}"
+    },
+    {
+     "linha": 188,
+     "texto": "Reabrir no novo formato?"
+    },
+    {
+     "linha": 216,
+     "texto": "Mudanças não salvas no preset \\\"{name}\\\" se perdem (Ctrl+S salva)."
+    },
+    {
+     "linha": 225,
+     "texto": "Reabrir agora"
+    },
+    {
+     "linha": 228,
+     "texto": "Depois"
+    },
+    {
+     "linha": 246,
+     "texto": "O novo formato de vídeo vale ao reabrir o Sintonia Stream."
     }
    ]
   },
@@ -22566,10 +22709,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/settings.rs": {
-   "bytes": 38116,
+   "bytes": 38272,
    "linguagem": "Rust",
    "resumo": "Janela Configurações: menu lateral com páginas (como o vMix).",
-   "sha256": "bd4106436eff95cdef82892709cf4e5591c99b14626e851513db7fce9bd2f090",
+   "sha256": "97bace083a453aa7ffac7c1b505e3cbdaeae4a14f8d027fdaad88ff44bf53d04",
    "simbolos": [
     {
      "linha": 15,
@@ -22642,91 +22785,91 @@
      "tipo": "fn"
     },
     {
-     "linha": 266,
+     "linha": 268,
      "nome": "nav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 300,
+     "linha": 302,
      "nome": "title",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 312,
+     "linha": 314,
      "nome": "page_general",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 348,
+     "linha": 350,
      "nome": "page_video",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 398,
+     "linha": 403,
      "nome": "page_audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 566,
+     "linha": 571,
      "nome": "loudness_values",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 616,
+     "linha": 621,
      "nome": "page_overlay",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 646,
+     "linha": 651,
      "nome": "page_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 753,
+     "linha": 758,
      "nome": "page_transitions",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 797,
+     "linha": 802,
      "nome": "page_outputs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 834,
+     "linha": 839,
      "nome": "page_shortcuts",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 899,
+     "linha": 904,
      "nome": "page_diagnostics",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 958,
+     "linha": 963,
      "nome": "page_about",
      "publico": false,
      "teste": false,
@@ -22787,10 +22930,6 @@
      "texto": "Sobre"
     },
     {
-     "linha": 135,
-     "texto": "O novo formato de vídeo vale ao reiniciar o Sintonia Stream."
-    },
-    {
      "linha": 137,
      "texto": "Configurações salvas."
     },
@@ -22807,443 +22946,439 @@
      "texto": "A prévia mostra as mudanças na hora; Salvar guarda."
     },
     {
-     "linha": 177,
-     "texto": "O formato do projeto vale ao reiniciar."
-    },
-    {
      "linha": 178,
-     "texto": "Salvar liga, desliga ou muda a API na hora."
+     "texto": "O formato do projeto vale ao reabrir o programa."
     },
     {
      "linha": 180,
-     "texto": "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
+     "texto": "Salvar liga, desliga ou muda a API na hora."
     },
     {
      "linha": 182,
+     "texto": "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
+    },
+    {
+     "linha": 184,
      "texto": "As mudanças de áudio valem na hora, sem reiniciar."
     },
     {
-     "linha": 186,
+     "linha": 188,
      "texto": "Salvar"
     },
     {
-     "linha": 189,
+     "linha": 191,
      "texto": "Cancelar"
     },
     {
-     "linha": 222,
+     "linha": 224,
      "texto": "9:16 para Instagram, TikTok, Shorts e Kwai"
     },
     {
-     "linha": 230,
+     "linha": 232,
      "texto": "o Output num monitor, projetor ou TV"
     },
     {
-     "linha": 246,
+     "linha": 248,
      "texto": "Companion, Stream Deck e sistemas próprios"
     },
     {
-     "linha": 313,
+     "linha": 315,
      "texto": "aparência e comportamento"
     },
     {
-     "linha": 320,
+     "linha": 322,
      "texto": "Escuro (padrão do Sintonia)"
     },
     {
-     "linha": 322,
+     "linha": 324,
      "texto": "Claro"
     },
     {
-     "linha": 329,
+     "linha": 331,
      "texto": "Mostrar o mixer de áudio ao lado das entradas"
     },
     {
-     "linha": 334,
+     "linha": 336,
      "texto": "Começar com o mixer de áudio minimizado"
     },
     {
-     "linha": 339,
+     "linha": 341,
      "texto": "Perguntar antes de fechar o programa"
     },
     {
-     "linha": 344,
+     "linha": 346,
      "texto": "Perguntar sempre que houver transmissão ou gravação no ar"
     },
     {
-     "linha": 349,
+     "linha": 351,
      "texto": "formato do projeto"
     },
     {
-     "linha": 354,
+     "linha": 356,
      "texto": "Formato do projeto"
     },
     {
-     "linha": 368,
-     "texto": "O novo formato será aplicado ao reiniciar o Sintonia Stream."
-    },
-    {
-     "linha": 402,
+     "linha": 407,
      "texto": "loudness do master e fones/caixas do computador"
     },
     {
-     "linha": 406,
+     "linha": 411,
      "texto": "PADRÃO DE LOUDNESS DO MASTER"
     },
     {
-     "linha": 433,
+     "linha": 438,
      "texto": "AJUSTE AUTOMÁTICO DO VOLUME"
     },
     {
-     "linha": 440,
+     "linha": 445,
      "texto": "Só medir"
     },
     {
-     "linha": 441,
+     "linha": 446,
      "texto": "mostra LUFS e pico real; não mexe no volume"
     },
     {
-     "linha": 445,
+     "linha": 450,
      "texto": "Normalizar"
     },
     {
-     "linha": 446,
+     "linha": 451,
      "texto": "ajusta o volume devagar, sem \\\"bombar\\\", até o alvo"
     },
     {
-     "linha": 450,
+     "linha": 455,
      "texto": "Normalizar + limitador"
     },
     {
-     "linha": 451,
+     "linha": 456,
      "texto": "e segura o pico real abaixo do máximo"
     },
     {
-     "linha": 476,
+     "linha": 481,
      "texto": "Medidor do master"
     },
     {
-     "linha": 479,
+     "linha": 484,
      "texto": "LUFS + pico real"
     },
     {
-     "linha": 479,
+     "linha": 484,
      "texto": "Só pico (dBFS)"
     },
     {
-     "linha": 499,
+     "linha": 504,
      "texto": "OUVIR NO COMPUTADOR (FONES / CAIXAS)"
     },
     {
-     "linha": 506,
+     "linha": 511,
      "texto": "Monitor"
     },
     {
-     "linha": 507,
+     "linha": 512,
      "texto": "Tocar o master no computador"
     },
     {
-     "linha": 510,
+     "linha": 515,
      "texto": "Dispositivo"
     },
     {
-     "linha": 515,
+     "linha": 520,
      "texto": "Padrão do sistema"
     },
     {
-     "linha": 527,
+     "linha": 532,
      "texto": "Volume"
     },
     {
-     "linha": 557,
+     "linha": 562,
      "texto": "Só para você ouvir: não muda o volume da transmissão nem da gravação."
     },
     {
-     "linha": 587,
+     "linha": 592,
      "texto": "Alvo"
     },
     {
-     "linha": 592,
+     "linha": 597,
      "texto": " LUFS"
     },
     {
-     "linha": 595,
+     "linha": 600,
      "texto": "Pico real máximo"
     },
     {
-     "linha": 600,
+     "linha": 605,
      "texto": " dBTP"
     },
     {
-     "linha": 603,
+     "linha": 608,
      "texto": "Tolerância"
     },
     {
-     "linha": 609,
+     "linha": 614,
      "texto": " LU"
     },
     {
-     "linha": 617,
+     "linha": 622,
      "texto": "travar para só a automação mexer"
     },
     {
-     "linha": 618,
+     "linha": 623,
      "texto": "CAMADAS TRAVADAS"
     },
     {
-     "linha": 634,
+     "linha": 639,
      "texto": "Travar a camada {}"
     },
     {
-     "linha": 636,
+     "linha": 641,
      "texto": "no ar: {}"
     },
     {
-     "linha": 637,
+     "linha": 642,
      "texto": "só no Preview: {}"
     },
     {
-     "linha": 647,
+     "linha": 652,
      "texto": "entre o Preview e o Output"
     },
     {
-     "linha": 649,
+     "linha": 654,
      "texto": "O QUE APARECE"
     },
     {
-     "linha": 660,
+     "linha": 665,
      "texto": "Quick Play"
     },
     {
-     "linha": 661,
+     "linha": 666,
      "texto": "Cut"
     },
     {
-     "linha": 664,
+     "linha": 669,
      "texto": "Transição {} ({kind})"
     },
     {
-     "linha": 666,
+     "linha": 671,
      "texto": "FTB (Fade To Black)"
     },
     {
-     "linha": 667,
+     "linha": 672,
      "texto": "Overlay 1–4"
     },
     {
-     "linha": 671,
+     "linha": 676,
      "texto": "T-bar (com a linha \\\"Pronto\\\" embaixo)"
     },
     {
-     "linha": 675,
+     "linha": 680,
      "texto": "RELÓGIOS"
     },
     {
-     "linha": 703,
+     "linha": 708,
      "texto": "Remover"
     },
     {
-     "linha": 718,
+     "linha": 723,
      "texto": "Nome"
     },
     {
-     "linha": 726,
+     "linha": 731,
      "texto": "Fuso"
     },
     {
-     "linha": 734,
+     "linha": 739,
      "texto": "Mostrar os segundos"
     },
     {
-     "linha": 743,
+     "linha": 748,
      "texto": "+ Adicionar relógio"
     },
     {
-     "linha": 754,
+     "linha": 759,
      "texto": "Quick Play, botões 1–4 e FTB"
     },
     {
-     "linha": 769,
+     "linha": 774,
      "texto": " ms"
     },
     {
-     "linha": 781,
+     "linha": 786,
      "texto": "Botão {}"
     },
     {
-     "linha": 782,
+     "linha": 787,
      "texto": "tr{i}"
     },
     {
-     "linha": 785,
+     "linha": 790,
      "texto": "Fade To Black"
     },
     {
-     "linha": 801,
+     "linha": 806,
      "texto": "o que este computador consegue codificar"
     },
     {
-     "linha": 804,
+     "linha": 809,
      "texto": "ENCODERS DE VÍDEO (H.264)"
     },
     {
-     "linha": 823,
+     "linha": 828,
      "texto": "ENCODERS DE ÁUDIO (AAC)"
     },
     {
-     "linha": 829,
+     "linha": 834,
      "texto": "Escolha o encoder de cada saída nas janelas Transmissão e Gravação."
     },
     {
-     "linha": 842,
+     "linha": 847,
      "texto": "Coloca a entrada N no Preview"
     },
     {
-     "linha": 843,
+     "linha": 848,
      "texto": "Espaço"
     },
     {
-     "linha": 843,
+     "linha": 848,
      "texto": "Quick Play (transição padrão)"
     },
     {
-     "linha": 844,
+     "linha": 849,
      "texto": "Enter"
     },
     {
-     "linha": 846,
+     "linha": 851,
      "texto": "Play/Pause da entrada no Preview"
     },
     {
-     "linha": 849,
+     "linha": 854,
      "texto": "Cmd+O"
     },
     {
-     "linha": 851,
+     "linha": 856,
      "texto": "Ctrl+O"
     },
     {
-     "linha": 853,
+     "linha": 858,
      "texto": "Adicionar entrada"
     },
     {
-     "linha": 857,
+     "linha": 862,
      "texto": "Cmd+,"
     },
     {
-     "linha": 859,
+     "linha": 864,
      "texto": "Ctrl+,"
     },
     {
-     "linha": 865,
+     "linha": 870,
      "texto": "Cmd+S"
     },
     {
-     "linha": 867,
+     "linha": 872,
      "texto": "Ctrl+S"
     },
     {
-     "linha": 869,
+     "linha": 874,
      "texto": "Salvar preset"
     },
     {
-     "linha": 873,
+     "linha": 878,
      "texto": "Cmd+Shift+S"
     },
     {
-     "linha": 875,
+     "linha": 880,
      "texto": "Ctrl+Shift+S"
     },
     {
-     "linha": 877,
+     "linha": 882,
      "texto": "Salvar preset como"
     },
     {
-     "linha": 881,
+     "linha": 886,
      "texto": "Cmd+Shift+O"
     },
     {
-     "linha": 883,
+     "linha": 888,
      "texto": "Ctrl+Shift+O"
     },
     {
-     "linha": 885,
+     "linha": 890,
      "texto": "Abrir preset"
     },
     {
-     "linha": 887,
+     "linha": 892,
      "texto": "Esta janela em tela cheia"
     },
     {
-     "linha": 888,
+     "linha": 893,
      "texto": "Esc"
     },
     {
-     "linha": 888,
+     "linha": 893,
      "texto": "Fecha a janela aberta"
     },
     {
-     "linha": 889,
+     "linha": 894,
      "texto": "Duplo clique no Preview"
     },
     {
-     "linha": 890,
+     "linha": 895,
      "texto": "Arrastar arquivos"
     },
     {
-     "linha": 890,
+     "linha": 895,
      "texto": "Adiciona entradas"
     },
     {
-     "linha": 900,
+     "linha": 905,
      "texto": "motor de vídeo e desempenho"
     },
     {
-     "linha": 907,
+     "linha": 912,
      "texto": "GStreamer"
     },
     {
-     "linha": 910,
+     "linha": 915,
      "texto": "Plugins ausentes"
     },
     {
-     "linha": 917,
+     "linha": 922,
      "texto": "Render"
     },
     {
-     "linha": 923,
+     "linha": 928,
      "texto": "Saída de áudio"
     },
     {
-     "linha": 934,
+     "linha": 939,
      "texto": "Encoders de vídeo"
     },
     {
-     "linha": 937,
+     "linha": 942,
      "texto": "Encoders de áudio"
     },
     {
-     "linha": 940,
+     "linha": 945,
      "texto": "Captura"
     },
     {
-     "linha": 946,
+     "linha": 951,
      "texto": "não"
     },
     {
-     "linha": 969,
+     "linha": 974,
      "texto": "Sintonia"
     },
     {
-     "linha": 973,
+     "linha": 978,
      "texto": "Stream"
     },
     {
-     "linha": 977,
+     "linha": 982,
      "texto": "Versão {}"
     },
     {
-     "linha": 978,
+     "linha": 983,
      "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
     }
    ]
@@ -23936,10 +24071,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/lib.rs": {
-   "bytes": 4227,
+   "bytes": 4539,
    "linguagem": "Rust",
    "resumo": "Interface gráfica do Sintonia Stream, inspirada no layout clássico de",
-   "sha256": "847ec5fda88cfad8811274878727ab0f99aa0b6cd0e1fdc0c55ae75d5296b9d3",
+   "sha256": "2dca6c1e28960b3f08b3893e026c2d1db9243072f910b49dc0dd8e80ed7f1987",
    "simbolos": [
     {
      "linha": 19,
@@ -24103,7 +24238,7 @@
      "tipo": "struct"
     },
     {
-     "linha": 89,
+     "linha": 95,
      "nome": "run",
      "publico": true,
      "teste": false,
@@ -31390,10 +31525,10 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 15479,
+   "bytes": 16939,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "9efc2cbe56dc2e65a53d9595df882ea93d919a268af162b05c2993b65c055e53",
+   "sha256": "cd449eb252f80b32a43a14a5188482418d97b8a7dae18ad03212012a4356e3df",
    "simbolos": [
     {
      "linha": 215,
@@ -31403,14 +31538,14 @@
      "tipo": "função"
     },
     {
-     "linha": 239,
+     "linha": 271,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 250,
+     "linha": 282,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

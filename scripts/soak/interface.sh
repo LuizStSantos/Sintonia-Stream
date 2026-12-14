@@ -220,6 +220,38 @@ limpar() {
 trap limpar EXIT
 sleep 2
 
+# Primeira vez neste computador (sem arquivo de configurações): a pergunta do
+# formato do projeto aparece; Enter = Começar (Full HD 30p, já marcado) e as
+# configurações ficam gravadas, sem reabrir.
+echo "== primeira vez (pergunta do formato do projeto)"
+PRIMEIRA="$SAIDA/primeira-vez.toml"
+rm -f "$PRIMEIRA"
+find "$SAIDA/dados" -name 'em-execucao.txt' -delete 2>/dev/null || true
+"$BIN" --settings "$PRIMEIRA" > "$SAIDA/primeira-vez.log" 2>&1 &
+PRIMEIRO=$!
+JANELA=""
+for _ in $(seq 1 60); do
+  JANELA="$(xdotool search --name '^Sintonia Stream' 2>/dev/null | head -1 || true)"
+  [ -n "$JANELA" ] && break
+  sleep 1
+done
+[ -n "$JANELA" ] || { echo "primeira vez: a janela não apareceu em 60 s"; exit 1; }
+xdotool windowsize "$JANELA" 1600 900 windowmove "$JANELA" 0 0 2>/dev/null || true
+sleep 4
+import -window root "$SAIDA/primeira-vez.png" 2>/dev/null || true
+xdotool windowfocus "$JANELA" 2>/dev/null || true
+xdotool key --window "$JANELA" Return 2>/dev/null || true
+for _ in $(seq 1 20); do
+  [ -f "$PRIMEIRA" ] && break
+  sleep 0.5
+done
+kill "$PRIMEIRO" 2>/dev/null || true
+wait "$PRIMEIRO" 2>/dev/null || true
+find "$SAIDA/dados" -name 'em-execucao.txt' -delete 2>/dev/null || true
+grep -A3 '^\[video\]' "$PRIMEIRA" 2>/dev/null | grep -q '^width = 1920' \
+  || { echo "primeira vez: o formato do projeto não foi gravado"; tail -20 "$SAIDA/primeira-vez.log"; exit 1; }
+echo "primeira vez: formato do projeto gravado (Full HD 30p)"
+
 echo "== abrindo o Sintonia Stream"
 "$BIN" --settings "$SAIDA/configuracoes.toml" --preset "$SAIDA/entradas.sintonia" \
   > "$SAIDA/programa.log" 2>&1 &
@@ -362,7 +394,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

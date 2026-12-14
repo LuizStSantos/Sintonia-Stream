@@ -367,7 +367,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Formato do projeto** (Configurações → Vídeo): 720p, 1080p (25/29,97/30/60),
   **2K** (1440p) e **4K** (2160p), e também **vertical** (720×1280 e 1080×1920) para
   produzir só para Instagram, TikTok e Shorts — aí Preview e Output já ficam em pé e a
-  Saída vertical extra não é necessária.
+  Saída vertical extra não é necessária. **Na primeira vez** que o Sintonia Stream abre
+  num computador (como no vMix), ele pergunta o formato (Full HD 30p já vem marcado;
+  Enter = Começar). O formato vale ao abrir o programa: escolher outro na primeira vez,
+  ou trocar depois em Configurações → Vídeo e salvar, oferece **Reabrir agora** — o
+  programa fecha direitinho e abre de novo sozinho no formato novo.
 - **Logs e travamentos** — tudo o que acontece vai para um arquivo por dia (os últimos
   14 dias ficam guardados), junto com os avisos do GStreamer (placas, drivers,
   codecs). Se uma parte do programa der erro grave, sai um relatório

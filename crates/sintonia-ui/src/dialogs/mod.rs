@@ -7,6 +7,7 @@ mod external;
 mod fullscreen;
 mod loudness;
 mod multicorder;
+mod project_format;
 mod recording;
 mod settings;
 mod stream;
@@ -198,6 +199,8 @@ impl SintoniaApp {
     pub(crate) fn show_dialogs(&mut self, ctx: &egui::Context) {
         self.rename_dialog(ctx);
         self.crash_notice_dialog(ctx);
+        self.first_run_dialog(ctx);
+        self.reopen_dialog(ctx);
         // Esc fecha a janela aberta (como Cancelar), a não ser que um menu/lista
         // esteja aberto ou um campo de texto esteja em edição — aí o Esc é deles.
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))

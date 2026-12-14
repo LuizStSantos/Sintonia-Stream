@@ -7,6 +7,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -263,10 +264,17 @@ fn main() -> ExitCode {
     }
 
     let settings_path = cli.settings.clone().or_else(Settings::default_path);
+    // Primeira vez neste computador (sem arquivo de configurações e sem preset
+    // pedido): a interface pergunta o formato do projeto, já marcado no Full
+    // HD 30p, que é o mais usado (escolher outro reabre o programa).
+    let first_run = cli.preset.is_none() && settings_path.as_deref().is_some_and(|p| !p.exists());
     let mut settings = settings_path
         .as_deref()
         .map(Settings::load_or_default)
         .unwrap_or_default();
+    if first_run {
+        settings.video = sintonia_core::VideoFormat::FHD_1080P30;
+    }
     if let Some(path) = &settings_path {
         tracing::info!(path = %path.display(), "configurações");
     }
@@ -322,6 +330,7 @@ fn main() -> ExitCode {
 
     // API de controle remoto: segue Configurações → API (vem desligada).
     let api = Arc::new(sintonia_api::ApiServer::start(Arc::clone(&engine)));
+    let relaunch = Arc::new(AtomicBool::new(false));
     let result = sintonia_ui::run(
         Arc::clone(&engine),
         Arc::clone(&api),
@@ -330,6 +339,8 @@ fn main() -> ExitCode {
             logs_dir: logs_dir.clone(),
             closed_unexpectedly,
             on_exit: Some(watch_shutdown),
+            first_run,
+            relaunch: Arc::clone(&relaunch),
         },
     );
     // Fecha a API (ninguém manda comandos durante o fechamento) e finaliza
@@ -351,6 +362,10 @@ fn main() -> ExitCode {
     if let Some(dir) = &logs_dir {
         let _ = fs::remove_file(dir.join(RUNNING_MARK));
     }
+    // Formato do projeto trocado: abre de novo, com os mesmos argumentos.
+    if result.is_ok() && relaunch.load(Ordering::SeqCst) {
+        reopen();
+    }
 
     let code: u8 = match result {
         Ok(()) => 0,
@@ -363,4 +378,22 @@ fn main() -> ExitCode {
         end_process(i32::from(code));
     }
     ExitCode::from(code)
+}
+
+/// Abre o programa de novo (depois de fechar tudo), com os mesmos argumentos.
+fn reopen() {
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            tracing::error!("não deu para reabrir: {e}");
+            return;
+        }
+    };
+    match std::process::Command::new(&exe)
+        .args(std::env::args_os().skip(1))
+        .spawn()
+    {
+        Ok(_) => tracing::info!("reabrindo o Sintonia Stream"),
+        Err(e) => tracing::error!(exe = %exe.display(), "não deu para reabrir: {e}"),
+    }
 }

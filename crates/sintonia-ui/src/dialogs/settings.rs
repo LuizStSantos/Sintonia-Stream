@@ -131,8 +131,8 @@ impl SettingsDialog {
                 self.vertical.mark_saved();
                 app.screens.apply_saved(&self.interface.fullscreen);
                 if restart {
-                    app.toasts
-                        .info("O novo formato de vídeo vale ao reiniciar o Sintonia Stream.");
+                    // O formato só vale ao abrir: pergunta se reabre agora.
+                    app.reopen_prompt = true;
                 } else {
                     app.toasts.info("Configurações salvas.");
                 }
@@ -174,7 +174,9 @@ impl SettingsDialog {
                             SettingsPage::Vertical => {
                                 "A prévia mostra as mudanças na hora; Salvar guarda."
                             }
-                            SettingsPage::Video => "O formato do projeto vale ao reiniciar.",
+                            SettingsPage::Video => {
+                                "O formato do projeto vale ao reabrir o programa."
+                            }
                             SettingsPage::Api => "Salvar liga, desliga ou muda a API na hora.",
                             SettingsPage::TelaCheia => {
                                 "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
@@ -365,8 +367,11 @@ impl SettingsDialog {
         ui.add_space(6.0);
         if self.video != app.engine.format() {
             ui.label(
-                RichText::new("O novo formato será aplicado ao reiniciar o Sintonia Stream.")
-                    .color(color::warning()),
+                RichText::new(
+                    "O formato vale ao abrir o programa: ao salvar, o Sintonia Stream \
+                     pergunta se reabre agora.",
+                )
+                .color(color::warning()),
             );
         }
         ui.label(

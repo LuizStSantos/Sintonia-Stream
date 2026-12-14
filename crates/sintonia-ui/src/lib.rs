@@ -83,6 +83,12 @@ pub struct StartInfo {
     pub closed_unexpectedly: bool,
     /// Chamada quando a janela principal fecha (antes de liberar a interface).
     pub on_exit: Option<fn()>,
+    /// Primeira vez neste computador (sem arquivo de configurações): pergunta
+    /// o formato do projeto.
+    pub first_run: bool,
+    /// A interface liga quando o programa deve reabrir depois de fechar
+    /// (formato do projeto trocado).
+    pub relaunch: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Abre a janela principal e bloqueia até ela ser fechada.

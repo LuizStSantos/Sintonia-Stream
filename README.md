@@ -66,7 +66,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
     depois na engrenagem da entrada (ela reconecta sozinha);
   - **Stream / URL**: é só colar o endereço — o tipo é **reconhecido sozinho** e
     aparece embaixo do campo: **SRT** (inclusive recebendo do OBS, `srt://:9000`),
-    **RTMP** buscado de um servidor, **RTSP** (câmeras IP), **HLS/HTTP** (`.m3u8`) e
+    **RTMP** buscado de um servidor, **RTSP** (câmeras IP; `rtspt://` em vez de
+    `rtsp://` força o envio por TCP — use com câmera em Wi-Fi ou quando a imagem
+    falha e o som chega), **HLS/HTTP** (`.m3u8`) e
     **UDP/RTP** (MPEG-TS). Sem o protocolo (`192.168.0.50:554/stream1`), ele sugere pela
     porta (554 → RTSP, 1935 → RTMP, 9000 → SRT…). Senha e chave do endereço não
     aparecem na tela nem na lista de entradas;

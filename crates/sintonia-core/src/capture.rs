@@ -164,7 +164,7 @@ pub fn blackmagic_label(list: &[(&str, &'static str)], nick: &str) -> &'static s
 
 /// Protocolos aceitos como entrada de stream.
 pub const STREAM_SCHEMES: &[&str] = &[
-    "srt", "rtmp", "rtmps", "rtsp", "rtsps", "http", "https", "udp", "rtp", "file",
+    "srt", "rtmp", "rtmps", "rtsp", "rtspt", "rtsps", "http", "https", "udp", "rtp", "file",
 ];
 
 /// Confere um endereço de stream; devolve a mensagem de erro para o operador.
@@ -249,11 +249,13 @@ pub fn describe_stream_url(url: &str) -> Result<StreamKind, String> {
                 at((scheme == "rtmp").then_some(1935))
             ),
         },
-        "rtsp" | "rtsps" => StreamKind {
+        // rtspt:// = só por TCP (sem perder pacotes em Wi-Fi ou rede ruim).
+        "rtsp" | "rtspt" | "rtsps" => StreamKind {
             protocol: "RTSP",
             detail: format!(
-                "câmera IP / servidor {}",
-                at((scheme == "rtsp").then_some(554))
+                "câmera IP / servidor {}{}",
+                at((scheme != "rtsps").then_some(554)),
+                if scheme == "rtspt" { " (por TCP)" } else { "" }
             ),
         },
         "http" | "https" if lower.contains(".m3u8") => StreamKind {
@@ -397,6 +399,12 @@ mod tests {
         assert_eq!(rtsp.protocol, "RTSP");
         assert_eq!(rtsp.detail, "câmera IP / servidor 192.168.0.50:554");
         assert!(!rtsp.detail.contains("senha"));
+        let tcp = k("rtspt://192.168.0.50/stream1");
+        assert_eq!(tcp.protocol, "RTSP");
+        assert_eq!(
+            tcp.detail,
+            "câmera IP / servidor 192.168.0.50:554 (por TCP)"
+        );
         assert_eq!(k("https://cdn.exemplo.com/live/index.m3u8").protocol, "HLS");
         assert_eq!(k("https://exemplo.com/video.mp4").protocol, "HTTP");
         assert!(k("udp://239.0.0.1:1234").detail.contains("multicast"));

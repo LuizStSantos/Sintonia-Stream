@@ -1405,7 +1405,12 @@ fn transmissao_mediamtx(s: &mut Soak) -> anyhow::Result<Option<String>> {
             format!("rtmp://{}:1935/{rtmp_path}", mtx.host),
             RETORNO_RTMP,
         )?;
-        let back_rtsp = match open(format!("rtsp://{}:8554/{srt_path}", mtx.host), RETORNO_RTSP) {
+        // RTSP por TCP (rtspt://): por UDP o vídeo às vezes se perdia na
+        // máquina do CI e o retorno ficava só com o áudio.
+        let back_rtsp = match open(
+            format!("rtspt://{}:8554/{srt_path}", mtx.host),
+            RETORNO_RTSP,
+        ) {
             Ok(id) => id,
             Err(err) => {
                 let _ = e.remove_input(back_rtmp);

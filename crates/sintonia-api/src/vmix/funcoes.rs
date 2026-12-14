@@ -248,9 +248,18 @@ pub fn comando(funcao: &str, param: &dyn Fn(&str) -> Option<String>) -> Result<C
         "startmulticorder" => Comando::MultiCorder(Some(true)),
         "stopmulticorder" => Comando::MultiCorder(Some(false)),
         "startstopmulticorder" => Comando::MultiCorder(None),
-        "startexternal" => Comando::Externa(Some(true)),
-        "stopexternal" => Comando::Externa(Some(false)),
-        "startstopexternal" => Comando::Externa(None),
+        "startexternal" => Comando::Externa {
+            ligado: Some(true),
+            saida: None,
+        },
+        "stopexternal" => Comando::Externa {
+            ligado: Some(false),
+            saida: None,
+        },
+        "startstopexternal" => Comando::Externa {
+            ligado: None,
+            saida: None,
+        },
         "startplaylist" => Comando::PlaylistIniciar(None),
         "stopplaylist" => Comando::PlaylistParar,
         "nextplaylistentry" => Comando::PlaylistProximo,

@@ -125,7 +125,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         automacao,
     ),
     ("Presets: salvar e abrir", presets),
-    ("Externa (NDI/SDI)", externa),
+    (
+        "Externa (NDI/SDI): todas as marcadas e uma saída pelo nome",
+        externa,
+    ),
     ("Composer: exportar e importar modelos", pacote_de_modelos),
     ("Configurações: áreas seguras e categorias", configuracoes),
     (
@@ -1634,6 +1637,30 @@ fn externa(s: &mut Soak) -> anyhow::Result<Option<String>> {
             Some(format!("sem NDI/SDI neste computador ({text})"))
         }
     };
+    // Uma saída só, pelo nome (a automação "Ligar a saída externa …"),
+    // sem ligar as outras.
+    match e.start_external_output("sintonia retorno") {
+        Ok(label) => {
+            if !e.is_external_output("Sintonia Retorno") {
+                bail!("a saída {label} não ficou no ar");
+            }
+            if e.is_external_output("Sintonia Câmera A") {
+                bail!("ligar uma saída pelo nome ligou outra junto");
+            }
+            if !e.stop_external_output("Sintonia Retorno")? {
+                bail!("a saída {label} não estava no ar para desligar");
+            }
+        }
+        Err(err) => {
+            let text = err.to_string();
+            if !text.contains("NDI") {
+                bail!("erro da saída pelo nome sem explicar o que falta: {text}");
+            }
+        }
+    }
+    if e.start_external_output("Saída que não existe").is_ok() {
+        bail!("ligou uma saída externa que não existe");
+    }
     if e.is_external() {
         bail!("a Externa ficou ligada");
     }

@@ -606,8 +606,17 @@ pub enum Action {
     PararGravacao,
     IniciarMultiCorder,
     PararMultiCorder,
-    IniciarExterna,
-    PararExterna,
+    /// Liga a Externa: uma saída NDI/SDI pelo nome (mesmo com outras já no ar)
+    /// ou, vazio, as marcadas.
+    IniciarExterna {
+        #[serde(default)]
+        saida: String,
+    },
+    /// Desliga uma saída da Externa pelo nome ou, vazio, todas.
+    PararExterna {
+        #[serde(default)]
+        saida: String,
+    },
     /// Leva a entrada ao Output.
     Output {
         input: String,
@@ -724,8 +733,8 @@ impl Action {
             Self::PararGravacao => 3,
             Self::IniciarMultiCorder => 4,
             Self::PararMultiCorder => 5,
-            Self::IniciarExterna => 6,
-            Self::PararExterna => 7,
+            Self::IniciarExterna { .. } => 6,
+            Self::PararExterna { .. } => 7,
             Self::Output { .. } => 8,
             Self::Preview { .. } => 9,
             Self::OverlayLigar { .. } => 10,
@@ -762,6 +771,14 @@ impl Action {
                 mostrar: TelaCheiaMostra::Entrada,
                 input,
             } => Some(input),
+            _ => None,
+        }
+    }
+
+    /// Saída da Externa citada pela ação (vazio = as marcadas / todas).
+    pub fn external_output(&self) -> Option<&str> {
+        match self {
+            Self::IniciarExterna { saida } | Self::PararExterna { saida } => Some(saida),
             _ => None,
         }
     }
@@ -806,8 +823,12 @@ impl Action {
             3 => Self::PararGravacao,
             4 => Self::IniciarMultiCorder,
             5 => Self::PararMultiCorder,
-            6 => Self::IniciarExterna,
-            7 => Self::PararExterna,
+            6 => Self::IniciarExterna {
+                saida: self.external_output().unwrap_or_default().to_owned(),
+            },
+            7 => Self::PararExterna {
+                saida: self.external_output().unwrap_or_default().to_owned(),
+            },
             8 => Self::Output {
                 input,
                 mode: TakeMode::default(),
@@ -859,6 +880,12 @@ impl Action {
             }
             Self::PararTransmissao { destination } if !destination.trim().is_empty() => {
                 format!("Parar transmissão: {destination}")
+            }
+            Self::IniciarExterna { saida } if !saida.trim().is_empty() => {
+                format!("Ligar a saída externa {saida}")
+            }
+            Self::PararExterna { saida } if !saida.trim().is_empty() => {
+                format!("Desligar a saída externa {saida}")
             }
             Self::Output { input, mode } => {
                 format!("{} no Output{}", or_any(input), mode.suffix())
@@ -1217,5 +1244,28 @@ mod tests {
         );
         assert!(RecordingOrigin::Qualquer.accepts(RecordingOrigin::Gravacao));
         assert!(!RecordingOrigin::MultiCorder.accepts(RecordingOrigin::Gravacao));
+    }
+
+    #[test]
+    fn external_output_by_name() {
+        // Regras antigas (sem saída) continuam ligando as marcadas.
+        let a: Action = toml::from_str(r#"tipo = "iniciar_externa""#).expect("ler");
+        assert_eq!(
+            a,
+            Action::IniciarExterna {
+                saida: String::new()
+            }
+        );
+        assert_eq!(a.describe(), "Ligar Externa (NDI/SDI)");
+        let a: Action = toml::from_str("tipo = \"parar_externa\"\nsaida = \"NDI 2\"").expect("ler");
+        assert_eq!(a.external_output(), Some("NDI 2"));
+        assert_eq!(a.describe(), "Desligar a saída externa NDI 2");
+        // Trocar o tipo da ação no editor mantém a saída escolhida.
+        assert_eq!(
+            a.with_kind(6),
+            Action::IniciarExterna {
+                saida: "NDI 2".into()
+            }
+        );
     }
 }

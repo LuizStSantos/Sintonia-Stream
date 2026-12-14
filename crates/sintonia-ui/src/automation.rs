@@ -271,6 +271,7 @@ impl SintoniaApp {
             .collect();
         let playlists = self.engine.playlist().lists;
         let destinations = self.engine.stream_destination_labels();
+        let outputs = self.engine.external_output_names();
         let selected = self.automation.selected;
         let was_dirty = self.automation.dirty;
         let mut delete = false;
@@ -337,6 +338,7 @@ impl SintoniaApp {
                         inputs: &inputs,
                         playlists: &playlists,
                         destinations: &destinations,
+                        outputs: &outputs,
                     };
                     let mut folder = FolderPick {
                         picker: &mut *picker,
@@ -617,6 +619,8 @@ struct Lists<'a> {
     inputs: &'a [String],
     playlists: &'a [String],
     destinations: &'a [String],
+    /// Saídas da Externa (NDI/SDI), pelo nome.
+    outputs: &'a [String],
 }
 
 /// Janela "Procurar…" da pasta de "Copiar os arquivos".
@@ -715,11 +719,13 @@ fn action_params(
         inputs,
         playlists,
         destinations,
+        outputs,
     } = *lists;
     let needs = action.input().is_some()
         || action.channel().is_some()
         || action.playlist().is_some()
         || action.destination().is_some()
+        || action.external_output().is_some()
         || matches!(
             action,
             Action::CopiarArquivos { .. }
@@ -786,6 +792,35 @@ fn action_params(
                     ui.selectable_value(destination, String::new(), "todos os habilitados");
                     for d in destinations {
                         ui.selectable_value(destination, d.clone(), d);
+                    }
+                });
+        }
+        Action::IniciarExterna { saida } | Action::PararExterna { saida } => {
+            // Ligar: vazio = as marcadas; desligar: vazio = todas.
+            let all = if matches!(action_kind, 6) {
+                "as marcadas (botão Externa)"
+            } else {
+                "todas"
+            };
+            field_label(ui, "Saída");
+            let missing = !saida.is_empty()
+                && !outputs
+                    .iter()
+                    .any(|o| o.to_lowercase() == saida.to_lowercase());
+            let text = if saida.is_empty() {
+                RichText::new(all)
+            } else if missing {
+                RichText::new(format!("{saida} (não existe)")).color(color::warning())
+            } else {
+                RichText::new(saida.as_str())
+            };
+            ComboBox::from_id_salt(("acao-saida-externa", i))
+                .width(240.0)
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(saida, String::new(), all);
+                    for o in outputs {
+                        ui.selectable_value(saida, o.clone(), o);
                     }
                 });
         }

@@ -236,7 +236,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **entrada entra/sai do Output**; quando um **vídeo termina**; quando a transmissão ou a
   gravação começa; quando a **gravação para** — dispara assim que os arquivos ficam
   prontos no disco (a normal, o MultiCorder ou qualquer uma). *Faça* (em ordem, com **esperas** entre as ações): iniciar/parar
-  transmissão (todos os destinos ou um escolhido pelo nome — a regra acompanha se você renomear o destino), gravação, MultiCorder e Externa; **tocar um vídeo do início no Output**; levar uma entrada ao Output (corte, Quick
+  transmissão (todos os destinos ou um escolhido pelo nome — a regra acompanha se você renomear o destino), gravação, MultiCorder e Externa (todas as saídas marcadas ou **uma
+  saída NDI/SDI pelo nome**, mesmo com outras já no ar — ex.: ligar o "NDI 2"); **tocar um vídeo do início no Output**; levar uma entrada ao Output (corte, Quick
   Play ou transição 1–4) ou ao Preview; **ligar/tirar overlay** numa camada; play, pausa,
   voltar ao início; iniciar uma **PlayList pelo nome** ou só **deixá-la pronta** (o botão
   PlayList toca quando você quiser), parar, próximo; Fade To Black; ligar/desligar a

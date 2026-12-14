@@ -95,6 +95,7 @@ curl -u x:minha-senha -d '{"comando":"texto","entrada":"Terço inferior","campo"
 | `gravar` | `ligado?` | Gravação |
 | `transmitir` | `ligado?`, `destino?` (1–5 ou nome) | Transmissão (todos os destinos ou um) |
 | `multicorder` / `externa` | `ligado?` | MultiCorder / saída Externa (NDI/SDI) |
+| `externa` com `saida` | `saida` (nome da saída NDI/SDI), `ligado?` | Só aquela saída da Externa (as outras continuam como estão) |
 | `playlist_iniciar` | `nome?` | Inicia a PlayList (a escolhida ou pelo nome) |
 | `playlist_parar` / `playlist_proximo` / `playlist_anterior` | — | PlayList |
 | `playlist_escolher` | `nome` | Escolhe a PlayList |

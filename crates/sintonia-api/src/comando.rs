@@ -165,7 +165,11 @@ pub enum Comando {
         destino: Option<Destino>,
     },
     MultiCorder(Option<bool>),
-    Externa(Option<bool>),
+    /// A Externa inteira ou, com `saida`, só aquela saída NDI/SDI (pelo nome).
+    Externa {
+        ligado: Option<bool>,
+        saida: Option<String>,
+    },
     PlaylistIniciar(Option<String>),
     PlaylistParar,
     PlaylistProximo,
@@ -286,8 +290,8 @@ pub const COMANDOS: &[(&str, &str, &str)] = &[
     ("multicorder", "Liga/desliga o MultiCorder.", "ligado?"),
     (
         "externa",
-        "Liga/desliga a saída Externa (NDI/SDI).",
-        "ligado?",
+        "Liga/desliga a saída Externa (NDI/SDI) ou só uma saída dela pelo nome.",
+        "ligado?, saida? (nome da saída NDI/SDI)",
     ),
     (
         "playlist_iniciar",
@@ -430,7 +434,10 @@ impl Comando {
                 destino: param("destino").as_deref().and_then(destino_1),
             },
             "multicorder" => Self::MultiCorder(ligado()),
-            "externa" => Self::Externa(ligado()),
+            "externa" => Self::Externa {
+                ligado: ligado(),
+                saida: param("saida").filter(|n| !n.trim().is_empty()),
+            },
             "playlist_iniciar" => Self::PlaylistIniciar(param("nome").filter(|n| !n.is_empty())),
             "playlist_parar" => Self::PlaylistParar,
             "playlist_proximo" => Self::PlaylistProximo,
@@ -593,7 +600,20 @@ impl Comando {
                     engine.stop_multicorder();
                 }
             }
-            Self::Externa(ligado) => {
+            Self::Externa {
+                ligado,
+                saida: Some(nome),
+            } => {
+                if liga(*ligado, engine.is_external_output(nome)) {
+                    engine.start_external_output(nome).map_err(erro)?;
+                } else {
+                    engine.stop_external_output(nome).map_err(erro)?;
+                }
+            }
+            Self::Externa {
+                ligado,
+                saida: None,
+            } => {
                 if liga(*ligado, engine.is_external()) {
                     if !engine.is_external() {
                         engine.start_external().map_err(erro)?;
@@ -806,6 +826,20 @@ mod tests {
             Ok(Comando::Transmitir {
                 ligado: Some(true),
                 destino: Some(Destino::Indice(1))
+            })
+        );
+        assert_eq!(
+            Comando::de_json(&json!({"comando": "externa", "ligado": true, "saida": "NDI 2"})),
+            Ok(Comando::Externa {
+                ligado: Some(true),
+                saida: Some("NDI 2".into())
+            })
+        );
+        assert_eq!(
+            Comando::de_json(&json!({"comando": "externa"})),
+            Ok(Comando::Externa {
+                ligado: None,
+                saida: None
             })
         );
         assert!(Comando::de_json(&json!({"comando": "overlay_sai", "camada": 7})).is_err());

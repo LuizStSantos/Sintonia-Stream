@@ -517,14 +517,30 @@ impl Engine {
                 self.stop_multicorder();
                 Ok("MultiCorder parado".into())
             }
-            Action::IniciarExterna => {
+            Action::IniciarExterna { saida } if !saida.trim().is_empty() => {
+                let label = self
+                    .start_external_output(saida)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!("saída externa no ar: {label}"))
+            }
+            Action::IniciarExterna { .. } => {
                 if self.is_external() {
                     return Ok("a Externa já estava ligada".into());
                 }
                 let n = self.start_external().map_err(|e| e.to_string())?;
                 Ok(format!("Externa ligada ({n} saída(s))"))
             }
-            Action::PararExterna => {
+            Action::PararExterna { saida } if !saida.trim().is_empty() => {
+                let was = self
+                    .stop_external_output(saida)
+                    .map_err(|e| e.to_string())?;
+                Ok(if was {
+                    format!("saída externa {} desligada", saida.trim())
+                } else {
+                    format!("a saída externa {} já estava desligada", saida.trim())
+                })
+            }
+            Action::PararExterna { .. } => {
                 self.stop_external();
                 Ok("Externa desligada".into())
             }

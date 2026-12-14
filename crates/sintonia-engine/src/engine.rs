@@ -588,105 +588,45 @@ impl Engine {
             return Ok(self.inner.external.lock().len());
         }
         let ext = self.inner.settings.read().external.clone();
-        let format = self.inner.format;
-        let mut jobs: Vec<ExternalJob> = Vec::new();
+        let mut kinds = Vec::new();
         let mut errors = Vec::new();
-        let inputs = self.inputs();
-        // O que a saída mostra: o Output (com as camadas) ou uma entrada crua.
-        let feed_of = |source: ExternalSource,
-                       input: &str,
-                       overlays: &[bool]|
-         -> Result<ExternalFeed, String> {
-            match source {
-                ExternalSource::Output => Ok(ExternalFeed::Program(
-                    sintonia_core::settings::overlay_mask(overlays),
-                )),
-                ExternalSource::Entrada => inputs
-                    .iter()
-                    .find(|x| x.title == input && x.has_video)
-                    .map(|x| ExternalFeed::Input(x.id))
-                    .ok_or_else(|| format!("a entrada \"{input}\" não está aberta")),
-            }
-        };
         for (i, out) in ext.ndi.iter().enumerate() {
             if !out.enabled {
                 continue;
             }
-            let title = out.title();
-            if out.name.trim().is_empty() {
-                errors.push("NDI: dê um nome na rede para a saída".to_owned());
-                continue;
-            }
             if let Some(other) = ext.ndi[..i].iter().find(|o| o.enabled && o.same_name(out)) {
                 errors.push(format!(
-                    "NDI · {title}: o nome já é usado por outra saída (\"{}\")",
+                    "NDI · {}: o nome já é usado por outra saída (\"{}\")",
+                    out.title(),
                     other.title()
                 ));
                 continue;
             }
-            let feed = match feed_of(out.source, &out.input, &out.overlays) {
-                Ok(f) => f,
-                Err(e) => {
-                    errors.push(format!("NDI · {title}: {e}"));
-                    continue;
-                }
-            };
-            let (width, height) = out.size(&format);
-            let (fps_num, fps_den) = out.rate(&format);
-            let quality = if out.is_full(&format) {
-                String::new()
-            } else {
-                format!(" · {}", out.quality_label(&format))
-            };
-            jobs.push(ExternalJob {
-                kind: ExternalKind::Ndi(i),
-                label: format!("NDI · {title}{quality}"),
-                target: OutputTarget::Ndi {
-                    name: title,
-                    width,
-                    height,
-                    fps_num,
-                    fps_den,
-                },
-                feed,
-            });
+            kinds.push(ExternalKind::Ndi(i));
         }
-        let found = sintonia_output::decklink_outputs();
         for (i, out) in ext.sdi.iter().enumerate() {
             if !out.enabled {
                 continue;
             }
-            let title = out.title();
             if let Some(other) = ext.sdi[..i]
                 .iter()
                 .find(|o| o.enabled && o.same_connector(out))
             {
                 errors.push(format!(
-                    "SDI · {title}: é o mesmo conector de \"{}\" (escolha outro)",
+                    "SDI · {}: é o mesmo conector de \"{}\" (escolha outro)",
+                    out.title(),
                     other.title()
                 ));
                 continue;
             }
-            let feed = match feed_of(out.source, &out.input, &out.overlays) {
-                Ok(f) => f,
-                Err(e) => {
-                    errors.push(format!("SDI · {title}: {e}"));
-                    continue;
-                }
-            };
-            let mode = out.resolved_mode(&format);
-            let (device, persistent_id) = sdi_port(out, found.as_deref());
-            jobs.push(ExternalJob {
-                kind: ExternalKind::Sdi(i),
-                label: format!("SDI · {title} · {}", mode.label()),
-                target: OutputTarget::DeckLink {
-                    device,
-                    persistent_id,
-                    mode: mode.id.to_owned(),
-                    ten_bit: out.ten_bit,
-                },
-                feed,
-            });
+            kinds.push(ExternalKind::Sdi(i));
+        }
+        let mut jobs = Vec::new();
+        for kind in kinds {
+            match self.external_job(&ext, kind) {
+                Ok(job) => jobs.push(job),
+                Err(e) => errors.push(e),
+            }
         }
         if jobs.is_empty() && errors.is_empty() {
             return Err(EngineError::Multiple(
@@ -704,36 +644,11 @@ impl Engine {
             })
             .collect();
         for job in jobs {
-            let config = OutputConfig {
-                target: job.target,
-                encoder: Default::default(),
-                format,
-                detail: job.label.clone(),
-            };
-            match OutputPipeline::start(&config) {
-                Ok(pipeline) => {
-                    let sink = match job.feed {
-                        ExternalFeed::Program(mask) => self
-                            .inner
-                            .mixer
-                            .add_sink_with_overlays(pipeline.feeder(), mask),
-                        ExternalFeed::Input(id) => {
-                            self.inner.mixer.add_input_sink(id, pipeline.feeder())
-                        }
-                    };
-                    started.push(ExternalOut {
-                        kind: job.kind,
-                        label: job.label,
-                        active: ActiveOutput {
-                            pipeline,
-                            sink: SinkRef::Mixer(sink),
-                        },
-                    });
-                }
-                Err(e) => {
-                    let text = external_error(job.kind, &job.label, &e.to_string());
+            match self.start_external_job(job) {
+                Ok(out) => started.push(out),
+                Err((label, text)) => {
                     errors.push(text.clone());
-                    failed.push((job.label, text));
+                    failed.push((label, text));
                 }
             }
         }
@@ -751,6 +666,225 @@ impl Engine {
         }
         tracing::info!(saidas = n, "Externa ligada");
         Ok(n)
+    }
+
+    /// Nomes das saídas da Externa (NDI pelo nome na rede, SDI pelo nome ou
+    /// conector), na ordem da janela, marcadas ou não: o que a automação usa.
+    pub fn external_output_names(&self) -> Vec<String> {
+        let settings = self.inner.settings.read();
+        let ext = &settings.external;
+        ext.ndi
+            .iter()
+            .map(sintonia_core::ndi::NdiOutput::title)
+            .chain(ext.sdi.iter().map(sintonia_core::sdi::SdiOutput::title))
+            .collect()
+    }
+
+    /// Liga uma saída da Externa pelo nome, marcada ou não, mesmo com outras
+    /// já no ar ("estou com a Externa ligada e quero o NDI 2 também").
+    /// Devolve o nome dela no botão.
+    pub fn start_external_output(&self, name: &str) -> EngineResult<String> {
+        let ext = self.inner.settings.read().external.clone();
+        let kind = external_kind_by_name(&ext, name)?;
+        {
+            let running = self.inner.external.lock();
+            if let Some(o) = running.iter().find(|o| o.kind == kind) {
+                return Ok(o.label.clone());
+            }
+            if let Some(o) = running.iter().find(|o| external_clash(&ext, kind, o.kind)) {
+                let what = match kind {
+                    ExternalKind::Ndi(_) => "o mesmo nome na rede",
+                    ExternalKind::Sdi(_) => "o mesmo conector",
+                };
+                return Err(EngineError::Multiple(format!(
+                    "{}: {what} de \"{}\", que está no ar",
+                    name.trim(),
+                    o.label
+                )));
+            }
+        }
+        let job = self
+            .external_job(&ext, kind)
+            .map_err(EngineError::Multiple)?;
+        let prefix = external_prefix(&ext, kind);
+        let out = self
+            .start_external_job(job)
+            .map_err(|(_, text)| EngineError::Multiple(text))?;
+        let label = out.label.clone();
+        {
+            let mut running = self.inner.external.lock();
+            if running.iter().any(|o| o.kind == kind) {
+                // Outra chamada ligou a mesma saída enquanto esta abria.
+                drop(running);
+                self.inner.finish_in_background(out.active);
+                return Ok(label);
+            }
+            running.push(out);
+        }
+        self.inner
+            .external_failed
+            .lock()
+            .retain(|(l, _)| !l.starts_with(&prefix));
+        tracing::info!(saida = %label, "Externa: saída ligada");
+        Ok(label)
+    }
+
+    /// A saída da Externa com este nome está no ar.
+    pub fn is_external_output(&self, name: &str) -> bool {
+        let ext = self.inner.settings.read().external.clone();
+        external_kind_by_name(&ext, name)
+            .is_ok_and(|kind| self.inner.external.lock().iter().any(|o| o.kind == kind))
+    }
+
+    /// Desliga uma saída da Externa pelo nome; as outras continuam. Devolve se
+    /// ela estava no ar.
+    pub fn stop_external_output(&self, name: &str) -> EngineResult<bool> {
+        let ext = self.inner.settings.read().external.clone();
+        let kind = external_kind_by_name(&ext, name)?;
+        let prefix = external_prefix(&ext, kind);
+        let (out, none_left) = {
+            let mut running = self.inner.external.lock();
+            let out = running
+                .iter()
+                .position(|o| o.kind == kind)
+                .map(|i| running.remove(i));
+            (out, running.is_empty())
+        };
+        {
+            let mut failed = self.inner.external_failed.lock();
+            if none_left {
+                // A Externa desligou de vez: as falhas somem do botão.
+                failed.clear();
+            } else {
+                failed.retain(|(l, _)| !l.starts_with(&prefix));
+            }
+        }
+        Ok(match out {
+            Some(o) => {
+                tracing::info!(saida = %o.label, "Externa: saída desligada");
+                self.inner.finish_in_background(o.active);
+                true
+            }
+            None => false,
+        })
+    }
+
+    /// Monta uma saída da Externa (o que ela mostra, tamanho, conector).
+    fn external_job(
+        &self,
+        ext: &sintonia_core::settings::ExternalSettings,
+        kind: ExternalKind,
+    ) -> Result<ExternalJob, String> {
+        let format = self.inner.format;
+        // O que a saída mostra: o Output (com as camadas) ou uma entrada crua.
+        let feed_of = |source: ExternalSource,
+                       input: &str,
+                       overlays: &[bool]|
+         -> Result<ExternalFeed, String> {
+            match source {
+                ExternalSource::Output => Ok(ExternalFeed::Program(
+                    sintonia_core::settings::overlay_mask(overlays),
+                )),
+                ExternalSource::Entrada => self
+                    .inputs()
+                    .iter()
+                    .find(|x| x.title == input && x.has_video)
+                    .map(|x| ExternalFeed::Input(x.id))
+                    .ok_or_else(|| format!("a entrada \"{input}\" não está aberta")),
+            }
+        };
+        match kind {
+            ExternalKind::Ndi(i) => {
+                let out = ext
+                    .ndi
+                    .get(i)
+                    .ok_or_else(|| "NDI: a saída não existe mais".to_owned())?;
+                let title = out.title();
+                if out.name.trim().is_empty() {
+                    return Err("NDI: dê um nome na rede para a saída".to_owned());
+                }
+                let feed = feed_of(out.source, &out.input, &out.overlays)
+                    .map_err(|e| format!("NDI · {title}: {e}"))?;
+                let (width, height) = out.size(&format);
+                let (fps_num, fps_den) = out.rate(&format);
+                let quality = if out.is_full(&format) {
+                    String::new()
+                } else {
+                    format!(" · {}", out.quality_label(&format))
+                };
+                Ok(ExternalJob {
+                    kind,
+                    label: format!("NDI · {title}{quality}"),
+                    target: OutputTarget::Ndi {
+                        name: title,
+                        width,
+                        height,
+                        fps_num,
+                        fps_den,
+                    },
+                    feed,
+                })
+            }
+            ExternalKind::Sdi(i) => {
+                let out = ext
+                    .sdi
+                    .get(i)
+                    .ok_or_else(|| "SDI: a saída não existe mais".to_owned())?;
+                let title = out.title();
+                let feed = feed_of(out.source, &out.input, &out.overlays)
+                    .map_err(|e| format!("SDI · {title}: {e}"))?;
+                let mode = out.resolved_mode(&format);
+                let found = sintonia_output::decklink_outputs();
+                let (device, persistent_id) = sdi_port(out, found.as_deref());
+                Ok(ExternalJob {
+                    kind,
+                    label: format!("SDI · {title} · {}", mode.label()),
+                    target: OutputTarget::DeckLink {
+                        device,
+                        persistent_id,
+                        mode: mode.id.to_owned(),
+                        ten_bit: out.ten_bit,
+                    },
+                    feed,
+                })
+            }
+        }
+    }
+
+    /// Abre o pipeline de uma saída da Externa e liga no mixer. No erro,
+    /// devolve (nome, texto amigável).
+    fn start_external_job(&self, job: ExternalJob) -> Result<ExternalOut, (String, String)> {
+        let config = OutputConfig {
+            target: job.target,
+            encoder: Default::default(),
+            format: self.inner.format,
+            detail: job.label.clone(),
+        };
+        match OutputPipeline::start(&config) {
+            Ok(pipeline) => {
+                let sink = match job.feed {
+                    ExternalFeed::Program(mask) => self
+                        .inner
+                        .mixer
+                        .add_sink_with_overlays(pipeline.feeder(), mask),
+                    ExternalFeed::Input(id) => {
+                        self.inner.mixer.add_input_sink(id, pipeline.feeder())
+                    }
+                };
+                Ok(ExternalOut {
+                    kind: job.kind,
+                    label: job.label,
+                    active: ActiveOutput {
+                        pipeline,
+                        sink: SinkRef::Mixer(sink),
+                    },
+                })
+            }
+            Err(e) => {
+                let text = external_error(job.kind, &job.label, &e.to_string());
+                Err((job.label, text))
+            }
+        }
     }
 
     /// Saídas das placas Blackmagic achadas no computador (`None` enquanto a
@@ -2955,6 +3089,67 @@ struct ExternalJob {
     label: String,
     target: OutputTarget,
     feed: ExternalFeed,
+}
+
+/// Uma saída da Externa pelo nome (sem diferença de maiúsculas): NDI
+/// primeiro, depois SDI.
+fn external_kind_by_name(
+    ext: &sintonia_core::settings::ExternalSettings,
+    name: &str,
+) -> EngineResult<ExternalKind> {
+    let wanted = name.trim().to_lowercase();
+    ext.ndi
+        .iter()
+        .position(|o| o.title().to_lowercase() == wanted)
+        .map(ExternalKind::Ndi)
+        .or_else(|| {
+            ext.sdi
+                .iter()
+                .position(|o| o.title().to_lowercase() == wanted)
+                .map(ExternalKind::Sdi)
+        })
+        .ok_or_else(|| {
+            EngineError::Multiple(format!(
+                "não há saída externa chamada \"{}\" (veja a engrenagem ao lado de Externa)",
+                name.trim()
+            ))
+        })
+}
+
+/// As duas saídas não podem estar no ar juntas: mesmo nome NDI na rede ou
+/// mesmo conector SDI.
+fn external_clash(
+    ext: &sintonia_core::settings::ExternalSettings,
+    a: ExternalKind,
+    b: ExternalKind,
+) -> bool {
+    match (a, b) {
+        (ExternalKind::Ndi(a), ExternalKind::Ndi(b)) if a != b => ext
+            .ndi
+            .get(a)
+            .zip(ext.ndi.get(b))
+            .is_some_and(|(x, y)| x.same_name(y)),
+        (ExternalKind::Sdi(a), ExternalKind::Sdi(b)) if a != b => ext
+            .sdi
+            .get(a)
+            .zip(ext.sdi.get(b))
+            .is_some_and(|(x, y)| x.same_connector(y)),
+        _ => false,
+    }
+}
+
+/// Começo do nome da saída no botão ("NDI · Retorno"), para achar as falhas dela.
+fn external_prefix(ext: &sintonia_core::settings::ExternalSettings, kind: ExternalKind) -> String {
+    match kind {
+        ExternalKind::Ndi(i) => format!(
+            "NDI · {}",
+            ext.ndi.get(i).map(|o| o.title()).unwrap_or_default()
+        ),
+        ExternalKind::Sdi(i) => format!(
+            "SDI · {}",
+            ext.sdi.get(i).map(|o| o.title()).unwrap_or_default()
+        ),
+    }
 }
 
 /// O que alimenta uma saída da Externa.

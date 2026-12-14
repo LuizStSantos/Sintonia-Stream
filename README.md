@@ -128,10 +128,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   ícone, **Adicionar Entrada** vira só o **+** e, se nem assim couber, o
   **Transmitir** também vai para o **Mais** (Gravar e o Mais ficam sempre à vista).
   Com os monitores baixos (janela em pé ou divisória lá em cima), a coluna de
-  transições se aperta como no vMix para caber na altura deles: **Quick Play** e
-  **Cut** lado a lado, **FTB** junto dos overlays 1–4, relógios em uma linha (ou
-  escondidos) e a T-bar com o que sobrar. Os tempos embaixo dos monitores diminuem
-  para não cortar.
+  transições fica mais limpa em vez de esmagar os botões: conforme ela encolhe, saem
+  a **Transição 4**, depois a 3, a 2 e a 1 (continuam nos atalhos 1–4, na automação e
+  na API) e voltam quando há espaço. Nem assim cabe: ela se aperta como no vMix —
+  **Quick Play** e **Cut** lado a lado, **FTB** junto dos overlays 1–4, relógios em uma
+  linha (ou escondidos) e a T-bar com o que sobrar. Os tempos embaixo dos monitores
+  diminuem para não cortar.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e

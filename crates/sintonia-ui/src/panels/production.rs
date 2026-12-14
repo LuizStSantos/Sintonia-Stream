@@ -5,7 +5,7 @@ use egui::{
     vec2,
 };
 use sintonia_engine::core::automation::timezone_label;
-use sintonia_engine::core::center_column::{ColumnClock, MAX_CLOCKS};
+use sintonia_engine::core::center_column::{CenterColumn, ColumnClock, MAX_CLOCKS};
 use sintonia_engine::core::state::PlaybackState;
 use sintonia_engine::core::{InputId, TransitionKind};
 
@@ -35,6 +35,9 @@ const GAP: f32 = 6.0;
 const MIN_INPUTS_H: f32 = 210.0;
 /// T-bar mais baixa que ainda dá para arrastar com calma.
 const MIN_TBAR_H: f32 = 36.0;
+/// Curso da T-bar que a coluna guarda antes de mostrar uma transição a mais
+/// (abaixo disso, a Transição 4, 3, 2, 1 sai da coluna).
+const TBAR_ROOM: f32 = 64.0;
 /// O menor painel de produção na divisória (monitores ainda legíveis).
 const MIN_PRODUCTION_H: f32 = HEADER_H + 120.0 + MEDIA_BAR_H + 12.0;
 /// Folga de cada lado do vídeo no monitor vertical.
@@ -660,28 +663,30 @@ impl SintoniaApp {
         // escondido continua nos atalhos de teclado e na API.
         let settings = self.engine.settings();
         let column = &settings.interface.center_column;
-        let shown_rows: Vec<usize> = (0..settings.transitions.len())
+        let mut shown_rows: Vec<usize> = (0..settings.transitions.len())
             .filter(|slot| column.transitions.get(*slot).copied().unwrap_or(true))
             .collect();
         // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na
-        // T-bar. Monitores baixos (tela em pé, divisória lá em cima): como no
-        // vMix, a coluna se aperta para caber na altura deles — Quick Play e
-        // Cut lado a lado, FTB junto dos overlays e T-bar sem a linha de status.
+        // T-bar. Monitores baixos (divisória lá em cima, tela em pé): em vez de
+        // esmagar, a coluna vai escondendo as transições de baixo para cima
+        // (4, 3, 2, 1 — seguem nos atalhos e na API). Nem assim cabe: como no
+        // vMix, Quick Play e Cut lado a lado, FTB junto dos overlays e T-bar
+        // sem a linha de status.
         let compact = height < 400.0;
-        let compact_need = f32::from(u8::from(column.quick_play)) * 36.0
-            + f32::from(u8::from(column.cut)) * 36.0
-            + shown_rows.len() as f32 * 30.0
-            + 4.0
-            + f32::from(u8::from(column.ftb)) * 34.0
-            + f32::from(u8::from(column.overlays)) * 47.0
-            + f32::from(u8::from(column.tbar)) * (60.0 + 24.0);
-        let tight = compact && inner_h < compact_need;
-        let (qp_h, cut_h, row_h, ftb_h, gap) = if tight {
-            (28.0, 28.0, 24.0, 24.0, 3.0)
-        } else if compact {
+        let sizes = if compact {
             (32.0, 28.0, 26.0, 28.0, 4.0)
         } else {
             (40.0, 36.0, 34.0, 36.0, 6.0)
+        };
+        let need = |rows: usize| column_need(column, rows, sizes);
+        while !shown_rows.is_empty() && inner_h < need(shown_rows.len()) {
+            shown_rows.pop();
+        }
+        let tight = compact && inner_h < need(0);
+        let (qp_h, cut_h, row_h, ftb_h, gap) = if tight {
+            (28.0, 28.0, 24.0, 24.0, 3.0)
+        } else {
+            sizes
         };
 
         if tight && column.quick_play && column.cut {
@@ -1122,6 +1127,28 @@ fn format_duration_ms(ms: u32) -> String {
     } else {
         format!("{secs:.1} s").replace('.', ",")
     }
+}
+
+/// Altura que a coluna central pede com `rows` linhas de transição e a T-bar
+/// com `TBAR_ROOM` de curso; `sizes` = (Quick Play, Cut, linha, FTB, espaço),
+/// como desenhados em `transition_column` (relógios só entram se sobrar).
+fn column_need(
+    column: &CenterColumn,
+    rows: usize,
+    (qp, cut, row, ftb, gap): (f32, f32, f32, f32, f32),
+) -> f32 {
+    let on = |shown: bool| f32::from(u8::from(shown));
+    let transitions = if rows == 0 {
+        0.0
+    } else {
+        rows as f32 * (row + gap) + 4.0
+    };
+    on(column.quick_play) * (qp + gap)
+        + on(column.cut) * (cut + gap + 4.0)
+        + transitions
+        + on(column.ftb) * (ftb + gap + 2.0)
+        + on(column.overlays) * (14.0 + 3.0 + row - 2.0 + gap + 2.0)
+        + on(column.tbar) * (TBAR_ROOM + gap + 16.0)
 }
 
 /// Relógios da coluna central: a hora grande e o nome (ou o fuso) embaixo.

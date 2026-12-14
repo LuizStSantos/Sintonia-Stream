@@ -54,7 +54,8 @@ API_SENHA="soak-da-api"
 # Divisória entre o Preview/Output e as entradas: o puxador fica em (790,526);
 # arrastar até (790,400) encolhe os monitores e o duplo clique nele (agora em
 # y=400) volta ao tamanho automático.
-# Com a divisória em y=400 a coluna de transições fica no modo apertado
+# Com a divisória em y=400 a coluna de transições esconde as Transições 3 e 4
+# (ficam Fade e Wipe); mais baixa ainda, esconde todas e só então se aperta
 # (Quick Play e Cut lado a lado, FTB junto dos overlays).
 # Tela estreita/em pé: "janela L A" muda o tamanho da janela. Com 720x900 a
 # barra de cima compacta (marca só com o ícone, Tela cheia só ícone) e na de

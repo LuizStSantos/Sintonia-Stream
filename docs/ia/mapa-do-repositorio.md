@@ -211,7 +211,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/panels/menu_bar.rs` | Barra superior: marca, menus e indicadores de "no ar". | `menu_bar` |
 | `src/panels/mod.rs` | Painéis da janela principal. |  |
 | `src/panels/playlist.rs` | Janela PlayList (engrenagem ao lado do botão), como no vMix: várias listas | `playlist_window` · `playlist_pick_valid` |
-| `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_area` |
+| `src/panels/production.rs` | Área de produção: monitor de Preview, painel de transições e monitor de Output. | `production_height` · `production_splitter` · `production_area` |
 | `src/picker.rs` | Janelas de escolha de arquivos/pastas do sistema, fora da thread da interface. | `Picker` · `busy` · `pick_media_files` · `pick_image` · `pick_preset` · `save_preset` |
 | `src/platform.rs` | Integrações com o sistema operacional. | `open_folder` |
 | `src/presets.rs` | Presets na interface (como o *Save/Open Preset* do vMix): itens do menu | `PresetUi` · `preset_open_dialog` · `preset_save` · `preset_save_as` · `preset_open` · `preset_new` |

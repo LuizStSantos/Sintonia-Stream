@@ -33,6 +33,10 @@ enum Monitor {
 const GAP: f32 = 6.0;
 /// Altura mínima reservada para a lista de entradas.
 const MIN_INPUTS_H: f32 = 210.0;
+/// T-bar mais baixa que ainda dá para arrastar com calma.
+const MIN_TBAR_H: f32 = 36.0;
+/// O menor painel de produção na divisória (monitores ainda legíveis).
+const MIN_PRODUCTION_H: f32 = HEADER_H + 120.0 + MEDIA_BAR_H + 12.0;
 /// Folga de cada lado do vídeo no monitor vertical.
 const VERTICAL_PAD: f32 = 8.0;
 
@@ -65,6 +69,9 @@ impl SintoniaApp {
                 video_h = max_h;
                 video_w = video_h * aspect;
             }
+            // Limitado pela altura (divisória, tela baixa): a coluna encolhe
+            // junto e o grupo fica no meio (`production_area`).
+            let column_w = column_w.min((video_w + METER_W + 4.0).max(240.0));
             return Sizes {
                 column_w,
                 video_w,
@@ -94,11 +101,71 @@ impl SintoniaApp {
         }
     }
 
-    /// Altura do painel de produção dada a área total disponível.
+    /// Altura do painel de produção dada a área total disponível: a escolhida
+    /// na divisória (entre o mínimo e a automática) ou a automática.
     pub(crate) fn production_height(&self, avail: egui::Vec2) -> f32 {
+        let auto = self.auto_production_height(avail);
+        match self.production_share {
+            Some(share) => (avail.y * share).clamp(MIN_PRODUCTION_H.min(auto), auto),
+            None => auto,
+        }
+    }
+
+    /// Monitores do maior tamanho que cabe, deixando espaço para as entradas.
+    fn auto_production_height(&self, avail: egui::Vec2) -> f32 {
         let usable = egui::vec2(avail.x - 12.0, (avail.y - MIN_INPUTS_H).max(200.0));
         let video_h = self.monitor_video_size(usable).video_h;
         HEADER_H + video_h + MEDIA_BAR_H + 12.0
+    }
+
+    /// Divisória entre o Preview/Output e as entradas (como no vMix): arrastar
+    /// diminui os monitores e abre espaço para as entradas; arrastar até o
+    /// fim ou dar duplo clique volta ao tamanho automático.
+    pub(crate) fn production_splitter(&mut self, ui: &mut Ui, production: Rect, area: egui::Vec2) {
+        let y = production.bottom();
+        let rect = Rect::from_x_y_ranges(production.x_range(), (y - 4.0)..=(y + 4.0));
+        let response = ui
+            .interact(
+                rect,
+                egui::Id::unique("divisoria-producao"),
+                Sense::click_and_drag(),
+            )
+            .on_hover_cursor(egui::CursorIcon::ResizeVertical);
+        if response.dragged()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let auto = self.auto_production_height(area);
+            let h = pointer.y - production.top();
+            self.production_share =
+                (h < auto - 2.0).then(|| (h / area.y.max(1.0)).clamp(0.05, 1.0));
+            self.splitter_dragging = true;
+        }
+        if response.drag_stopped() {
+            self.splitter_dragging = false;
+        }
+        if response.double_clicked() {
+            self.production_share = None;
+        }
+        // Puxador discreto no meio; a linha acende ao passar o mouse.
+        let active = response.hovered() || response.dragged();
+        let painter = ui.painter();
+        if active {
+            painter.hline(
+                production.x_range().shrink(6.0),
+                y,
+                Stroke::new(2.0, color::accent()),
+            );
+        }
+        let grip = Rect::from_center_size(pos2(production.center().x, y), vec2(44.0, 4.0));
+        painter.rect_filled(
+            grip,
+            2.0,
+            if active {
+                color::accent()
+            } else {
+                color::text_faint()
+            },
+        );
     }
 
     pub(crate) fn production_area(&mut self, ui: &mut Ui) {
@@ -111,9 +178,16 @@ impl SintoniaApp {
             vertical_w,
         } = self.monitor_video_size(avail);
 
+        // Monitores menores que a largura: o grupo fica no meio.
+        let used = column_w * 2.0 + CENTER_WIDTH + gap * 2.0 + vertical_w.map_or(0.0, |w| w + gap);
+        let lead = ((avail.x - used) / 2.0).max(0.0);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
+            if lead > 0.5 {
+                ui.add_space(lead - gap);
+            }
             ui.allocate_ui(vec2(column_w, avail.y), |ui| {
+                ui.set_min_width(column_w);
                 self.monitor(ui, Monitor::Preview, column_w, video_w, video_h);
             });
             ui.allocate_ui_with_layout(
@@ -122,6 +196,7 @@ impl SintoniaApp {
                 |ui| self.transition_panel(ui, HEADER_H + video_h + MEDIA_BAR_H),
             );
             ui.allocate_ui(vec2(column_w, avail.y), |ui| {
+                ui.set_min_width(column_w);
                 self.monitor(ui, Monitor::Output, column_w, video_w, video_h);
             });
             if let Some(w) = vertical_w {
@@ -534,135 +609,156 @@ impl SintoniaApp {
             .inner_margin(Margin::same(8))
             .show(ui, |ui| {
                 ui.set_width(CENTER_WIDTH - 18.0);
-                ui.set_min_height(height - 18.0);
-                ui.set_max_height(height - 18.0);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                let w = ui.available_width();
-                let transition = self.snapshot.mixer.transition;
-                let auto_running = transition.is_some_and(|t| !t.manual);
-                // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na T-bar.
-                let compact = height < 400.0;
-                let (qp_h, cut_h, row_h, ftb_h, gap) = if compact {
-                    (32.0, 28.0, 26.0, 28.0, 4.0)
-                } else {
-                    (40.0, 36.0, 34.0, 36.0, 6.0)
-                };
-
-                // O que aparece é escolhido em Configurações → Coluna central; o
-                // escondido continua nos atalhos de teclado e na API.
-                let settings = self.engine.settings();
-                let column = &settings.interface.center_column;
-                if column.quick_play {
-                    let qp_active = auto_running.then_some(color::accent());
-                    if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
-                        .on_hover_text("Transição do Preview para o Output (Espaço)")
-                        .clicked()
-                    {
-                        self.engine.quick_play();
-                    }
-                    ui.add_space(gap);
-                }
-                if column.cut {
-                    if switcher_button(ui, "Cut", vec2(w, cut_h), None)
-                        .on_hover_text("Corte seco do Preview para o Output (Enter)")
-                        .clicked()
-                    {
-                        self.engine.cut();
-                    }
-                    ui.add_space(gap + 4.0);
-                }
-                let mut any_transition = false;
-                for (slot, cfg) in settings.transitions.iter().enumerate() {
-                    if !column.transitions.get(slot).copied().unwrap_or(true) {
-                        continue;
-                    }
-                    self.transition_row(ui, slot, *cfg, w, row_h, transition);
-                    ui.add_space(gap);
-                    any_transition = true;
-                }
-                if any_transition {
-                    ui.add_space(4.0);
-                }
-                if column.ftb {
-                    let ftb = &self.snapshot.mixer;
-                    let ftb_fill = if ftb.ftb_active {
-                        let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
-                        Some(if blink || ftb.ftb_level < 1.0 {
-                            color::program()
-                        } else {
-                            color::program().gamma_multiply(0.6)
-                        })
-                    } else {
-                        None
-                    };
-                    if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
-                        .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
-                        .clicked()
-                    {
-                        self.engine.toggle_fade_to_black();
-                    }
-                    ui.add_space(gap + 2.0);
-                }
-
-                // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
-                // livre, põe a entrada do Preview naquela camada.
-                if column.overlays {
-                    self.overlay_buttons(ui, w, row_h - 2.0);
-                    ui.add_space(gap + 2.0);
-                }
-
-                // Relógios, cada um no seu fuso.
-                // Sem altura para eles e uma T-bar com curso, ficam numa linha só.
-                if !column.clocks.is_empty() {
-                    let tbar_room = if column.tbar { 90.0 + 16.0 + gap } else { 0.0 };
-                    let room = ui.available_height() - tbar_room - gap - 2.0;
-                    clocks(ui, w, &column.clocks, compact, room);
-                    ui.add_space(gap + 2.0);
-                }
-                if !column.tbar {
-                    return;
-                }
-
-                // T-bar com toda a altura que sobrou, como no vMix.
-                let status_h = 16.0;
-                let tbar_h = (ui.available_height() - status_h - gap).max(36.0);
-                let mut value = self.tbar;
-                let response = ui
-                    .horizontal(|ui| {
-                        ui.add_space((w - 60.0) / 2.0);
-                        tbar(ui, &mut value, vec2(60.0, tbar_h))
-                    })
-                    .inner;
-                if response.dragged() || response.clicked() {
-                    self.tbar = value;
-                    self.engine.set_tbar(value.min(0.995));
-                }
-                if response.drag_stopped() && self.tbar >= 0.95 {
-                    self.engine.set_tbar(1.0);
-                    self.tbar = 0.0;
-                }
-                if !response.dragged() && !transition.is_some_and(|t| t.manual) {
-                    self.tbar = 0.0;
-                }
-                ui.add_space(gap);
-                let status = match transition {
-                    Some(t) => format!(
-                        "{} {}: {:.0}%",
-                        if t.manual { "T-bar" } else { "Transição" },
-                        t.kind.label(),
-                        t.progress * 100.0
-                    ),
-                    None => "Pronto".to_owned(),
-                };
-                crate::widgets::fixed_text(
-                    ui,
-                    vec2(w, status_h),
-                    status,
-                    egui::FontId::proportional(11.0),
-                    color::text_dim(),
-                    egui::Align2::CENTER_CENTER,
-                );
+                let inner_h = height - 18.0;
+                ui.set_min_height(inner_h);
+                ui.set_max_height(inner_h);
+                // Coluna mais baixa que os botões (divisória, monitor em pé): rola
+                // em vez de cortar.
+                egui::ScrollArea::vertical()
+                    .id_salt("coluna-transicoes")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.transition_column(ui, height, inner_h));
             });
+    }
+
+    /// Conteúdo da coluna de transições; `inner_h` é a altura visível (a T-bar
+    /// fica com o que sobrar, nunca menos que `MIN_TBAR_H`).
+    fn transition_column(&mut self, ui: &mut Ui, height: f32, inner_h: f32) {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let top = ui.cursor().top();
+        let left = |ui: &Ui| inner_h - (ui.cursor().top() - top);
+        let w = ui.available_width();
+        let transition = self.snapshot.mixer.transition;
+        let auto_running = transition.is_some_and(|t| !t.manual);
+        // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na T-bar.
+        let compact = height < 400.0;
+        let (qp_h, cut_h, row_h, ftb_h, gap) = if compact {
+            (32.0, 28.0, 26.0, 28.0, 4.0)
+        } else {
+            (40.0, 36.0, 34.0, 36.0, 6.0)
+        };
+
+        // O que aparece é escolhido em Configurações → Coluna central; o
+        // escondido continua nos atalhos de teclado e na API.
+        let settings = self.engine.settings();
+        let column = &settings.interface.center_column;
+        if column.quick_play {
+            let qp_active = auto_running.then_some(color::accent());
+            if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
+                .on_hover_text("Transição do Preview para o Output (Espaço)")
+                .clicked()
+            {
+                self.engine.quick_play();
+            }
+            ui.add_space(gap);
+        }
+        if column.cut {
+            if switcher_button(ui, "Cut", vec2(w, cut_h), None)
+                .on_hover_text("Corte seco do Preview para o Output (Enter)")
+                .clicked()
+            {
+                self.engine.cut();
+            }
+            ui.add_space(gap + 4.0);
+        }
+        let mut any_transition = false;
+        for (slot, cfg) in settings.transitions.iter().enumerate() {
+            if !column.transitions.get(slot).copied().unwrap_or(true) {
+                continue;
+            }
+            self.transition_row(ui, slot, *cfg, w, row_h, transition);
+            ui.add_space(gap);
+            any_transition = true;
+        }
+        if any_transition {
+            ui.add_space(4.0);
+        }
+        if column.ftb {
+            let ftb = &self.snapshot.mixer;
+            let ftb_fill = if ftb.ftb_active {
+                let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
+                Some(if blink || ftb.ftb_level < 1.0 {
+                    color::program()
+                } else {
+                    color::program().gamma_multiply(0.6)
+                })
+            } else {
+                None
+            };
+            if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
+                .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
+                .clicked()
+            {
+                self.engine.toggle_fade_to_black();
+            }
+            ui.add_space(gap + 2.0);
+        }
+
+        // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
+        // livre, põe a entrada do Preview naquela camada.
+        if column.overlays {
+            self.overlay_buttons(ui, w, row_h - 2.0);
+            ui.add_space(gap + 2.0);
+        }
+
+        // Relógios, cada um no seu fuso.
+        // Sem altura para eles e uma T-bar com curso, ficam numa linha só.
+        // Coluna apertada: os relógios saem antes da T-bar encolher.
+        let shown = column.clocks.len().min(MAX_CLOCKS) as f32;
+        let tbar_min = if column.tbar {
+            MIN_TBAR_H + 16.0 + gap
+        } else {
+            0.0
+        };
+        if !column.clocks.is_empty() && left(ui) - tbar_min - gap - 2.0 >= shown * 27.0 {
+            let tbar_room = if column.tbar { 90.0 + 16.0 + gap } else { 0.0 };
+            let room = left(ui) - tbar_room - gap - 2.0;
+            clocks(ui, w, &column.clocks, compact, room);
+            ui.add_space(gap + 2.0);
+        }
+        if !column.tbar {
+            return;
+        }
+
+        // T-bar com toda a altura que sobrou, como no vMix.
+        let status_h = 16.0;
+        let tbar_h = (left(ui) - status_h - gap).max(MIN_TBAR_H);
+        let mut value = self.tbar;
+        let response = ui
+            .horizontal(|ui| {
+                ui.add_space((w - 60.0) / 2.0);
+                tbar(ui, &mut value, vec2(60.0, tbar_h))
+            })
+            .inner;
+        if response.dragged() || response.clicked() {
+            self.tbar = value;
+            self.engine.set_tbar(value.min(0.995));
+        }
+        if response.drag_stopped() && self.tbar >= 0.95 {
+            self.engine.set_tbar(1.0);
+            self.tbar = 0.0;
+        }
+        if !response.dragged() && !transition.is_some_and(|t| t.manual) {
+            self.tbar = 0.0;
+        }
+        ui.add_space(gap);
+        let status = match transition {
+            Some(t) => format!(
+                "{} {}: {:.0}%",
+                if t.manual { "T-bar" } else { "Transição" },
+                t.kind.label(),
+                t.progress * 100.0
+            ),
+            None => "Pronto".to_owned(),
+        };
+        crate::widgets::fixed_text(
+            ui,
+            vec2(w, status_h),
+            status,
+            egui::FontId::proportional(11.0),
+            color::text_dim(),
+            egui::Align2::CENTER_CENTER,
+        );
     }
 
     /// Fileira "OVERLAY 1 2 3 4" da coluna de transições.

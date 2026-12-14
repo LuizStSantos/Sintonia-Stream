@@ -94,6 +94,11 @@ pub struct InterfaceSettings {
     pub center_column: crate::center_column::CenterColumn,
     /// Tela cheia de retorno (Output num monitor, projetor ou TV).
     pub fullscreen: FullscreenSettings,
+    /// Altura do Preview/Output escolhida na divisória com as entradas, em
+    /// milésimos da área entre o menu e a barra de baixo. `None` = automática
+    /// (os monitores do maior tamanho que cabe).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub production_share: Option<u16>,
 }
 
 /// Tela cheia de retorno: em qual monitor abre, o que mostra e se abre
@@ -129,6 +134,7 @@ impl Default for InterfaceSettings {
             safe_areas: crate::safe_area::SafeAreaSettings::default(),
             center_column: crate::center_column::CenterColumn::default(),
             fullscreen: FullscreenSettings::default(),
+            production_share: None,
         }
     }
 }

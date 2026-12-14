@@ -111,7 +111,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   (desmarque o que não usa; o escondido continua nos atalhos, na automação e na API) e
   põe até 4 **relógios**, cada um no seu fuso (Brasília, Lisboa, Nova York… com
   horário de verão automático), com nome e com ou sem segundos; ficam entre o
-  OVERLAY e a T-bar.
+  OVERLAY e a T-bar. Coluna baixa demais: os relógios saem antes de a T-bar ficar
+  pequena (esconda a T-bar para preferir os relógios), e o resto rola com a roda do mouse.
+- **Divisória entre os monitores e as entradas** (como no vMix) — arraste a linha
+  logo abaixo do Preview/Output para cima e as entradas ganham espaço (os monitores
+  diminuem e ficam centralizados); arrastar até embaixo ou dar **duplo clique** nela
+  volta ao tamanho automático. A posição fica salva.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e

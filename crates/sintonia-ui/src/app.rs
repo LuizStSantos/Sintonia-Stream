@@ -35,6 +35,11 @@ pub struct SintoniaApp {
     /// Mixer de áudio minimizado (só o master).
     pub(crate) mixer_collapsed: bool,
     pub(crate) light_theme: bool,
+    /// Altura do Preview/Output escolhida na divisória (fração da área entre o
+    /// menu e a barra de baixo); `None` = automática.
+    pub(crate) production_share: Option<f32>,
+    /// A divisória está sendo arrastada (salva só ao soltar).
+    pub(crate) splitter_dragging: bool,
     /// Ícone do Sintonia carregado como textura (marca no topo).
     pub(crate) brand: Option<egui::TextureHandle>,
     /// Pedido de fechar com transmissão/gravação ativa aguardando confirmação.
@@ -147,6 +152,10 @@ impl SintoniaApp {
             safe_areas: interface.safe_areas,
             mixer_collapsed: interface.audio_mixer_collapsed,
             light_theme: interface.light_theme,
+            production_share: interface
+                .production_share
+                .map(|permille| f32::from(permille) / 1000.0),
+            splitter_dragging: false,
             confirm_close: false,
             close_confirmed: false,
             disk_warned: false,
@@ -165,13 +174,22 @@ impl SintoniaApp {
             self.mixer_collapsed,
         );
         let current = self.engine.settings().interface;
+        // A divisória salva ao soltar (não a cada quadro do arrasto).
+        let share = if self.splitter_dragging {
+            current.production_share
+        } else {
+            self.production_share
+                .map(|share| (share * 1000.0).round().clamp(1.0, 1000.0) as u16)
+        };
         if (current.light_theme != light
             || current.show_audio_mixer != mixer
-            || current.audio_mixer_collapsed != collapsed)
+            || current.audio_mixer_collapsed != collapsed
+            || current.production_share != share)
             && let Err(e) = self.engine.update_settings(|s| {
                 s.interface.light_theme = light;
                 s.interface.show_audio_mixer = mixer;
                 s.interface.audio_mixer_collapsed = collapsed;
+                s.interface.production_share = share;
             })
         {
             self.toasts
@@ -455,9 +473,11 @@ impl eframe::App for SintoniaApp {
                     .inner_margin(Margin::symmetric(10, 8)),
             )
             .show(ui, |ui| self.bottom_bar(ui));
-        // Monitores 16:9 dimensionados pela largura; as entradas ocupam o resto.
-        let production_h = self.production_height(ui.available_size());
-        egui::Panel::top("production")
+        // Monitores 16:9 dimensionados pela largura (ou pela divisória); as
+        // entradas ocupam o resto.
+        let area = ui.available_size();
+        let production_h = self.production_height(area);
+        let production = egui::Panel::top("production")
             .exact_size(production_h)
             .show_separator_line(false)
             .frame(Frame::new().fill(color::bg()).inner_margin(Margin::same(6)))
@@ -466,7 +486,9 @@ impl eframe::App for SintoniaApp {
                     ui.disable();
                 }
                 self.production_area(ui);
-            });
+            })
+            .response
+            .rect;
         egui::CentralPanel::default()
             .frame(Frame::new().fill(color::bg()).inner_margin(Margin::same(6)))
             .show(ui, |ui| {
@@ -474,6 +496,7 @@ impl eframe::App for SintoniaApp {
                 // áudio continua ajustável).
                 self.inputs_area(ui);
             });
+        self.production_splitter(ui, production, area);
 
         self.input_windows(&ctx);
         self.browser_window(&ctx);

@@ -50,6 +50,9 @@ API_SENHA="soak-da-api"
 # "Entrada · camera" (875,521). A linha da SDI fica em (475,438): Ligada/Desligada
 # em (1193,225), "Mostra" em (1020,609) → "Entrada · camera" (880,704).
 # Cancelar em (1104,730).
+# Divisória entre o Preview/Output e as entradas: o puxador fica em (790,526);
+# arrastar até (790,400) encolhe os monitores e o duplo clique nele (agora em
+# y=400) volta ao tamanho automático.
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -71,6 +74,7 @@ PASSOS=(
   "clique 377 853" "espera" "clique 595 224" "clique 1020 462" "clique 851 557"
   "clique 1020 426" "clique 875 521" "clique 475 438" "clique 1193 225"
   "clique 1020 609" "clique 880 704" "clique 1104 730"
+  "arrasta 790 526 790 400" "espera" "duplo 790 400"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -349,7 +353,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

@@ -42,6 +42,8 @@ const VERTICAL_PAD: f32 = 8.0;
 
 /// Tamanhos da área de produção.
 struct Sizes {
+    /// Espaço de cada lado da coluna de transições (o monitor fica no meio dele).
+    slot_w: f32,
     column_w: f32,
     video_w: f32,
     video_h: f32,
@@ -69,10 +71,12 @@ impl SintoniaApp {
                 video_h = max_h;
                 video_w = video_h * aspect;
             }
-            // Limitado pela altura (divisória, tela baixa): a coluna encolhe
-            // junto e o grupo fica no meio (`production_area`).
+            // Limitado pela altura (divisória, tela baixa): o monitor encolhe e
+            // fica no meio do seu lado, como no vMix (`production_area`).
+            let slot_w = column_w;
             let column_w = column_w.min((video_w + METER_W + 4.0).max(240.0));
             return Sizes {
+                slot_w,
                 column_w,
                 video_w,
                 video_h,
@@ -94,6 +98,7 @@ impl SintoniaApp {
         let column_w =
             ((avail.x - CENTER_WIDTH - GAP * 3.0 - vertical_w) / 2.0).max(video_w + METER_W + 4.0);
         Sizes {
+            slot_w: column_w,
             column_w,
             video_w,
             video_h,
@@ -112,6 +117,8 @@ impl SintoniaApp {
     }
 
     /// Monitores do maior tamanho que cabe, deixando espaço para as entradas.
+    /// Tela em pé (monitor vertical): como no vMix, o painel fica da altura dos
+    /// monitores e a coluna de transições se aperta para caber nela.
     fn auto_production_height(&self, avail: egui::Vec2) -> f32 {
         let usable = egui::vec2(avail.x - 12.0, (avail.y - MIN_INPUTS_H).max(200.0));
         let video_h = self.monitor_video_size(usable).video_h;
@@ -172,29 +179,39 @@ impl SintoniaApp {
         let avail = ui.available_size();
         let gap = GAP;
         let Sizes {
+            slot_w,
             column_w,
             video_w,
             video_h,
             vertical_w,
         } = self.monitor_video_size(avail);
 
-        // Monitores menores que a largura: o grupo fica no meio.
-        let used = column_w * 2.0 + CENTER_WIDTH + gap * 2.0 + vertical_w.map_or(0.0, |w| w + gap);
+        // Monitores menores que o seu lado (divisória, tela baixa): como no
+        // vMix, a coluna de transições fica parada no meio e cada monitor fica
+        // no meio do seu lado (não colado na coluna).
+        let pad = ((slot_w - column_w) / 2.0).max(0.0);
+        let used = slot_w * 2.0 + CENTER_WIDTH + gap * 2.0 + vertical_w.map_or(0.0, |w| w + gap);
         let lead = ((avail.x - used) / 2.0).max(0.0);
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = gap;
-            if lead > 0.5 {
-                ui.add_space(lead - gap);
+            if lead + pad > 0.5 {
+                ui.add_space(lead + pad);
             }
             ui.allocate_ui(vec2(column_w, avail.y), |ui| {
                 ui.set_min_width(column_w);
                 self.monitor(ui, Monitor::Preview, column_w, video_w, video_h);
             });
+            if pad > 0.5 {
+                ui.add_space(pad);
+            }
             ui.allocate_ui_with_layout(
                 vec2(CENTER_WIDTH, avail.y),
                 Layout::top_down(Align::Min),
                 |ui| self.transition_panel(ui, HEADER_H + video_h + MEDIA_BAR_H),
             );
+            if pad > 0.5 {
+                ui.add_space(pad);
+            }
             ui.allocate_ui(vec2(column_w, avail.y), |ui| {
                 ui.set_min_width(column_w);
                 self.monitor(ui, Monitor::Output, column_w, video_w, video_h);
@@ -500,42 +517,50 @@ impl SintoniaApp {
         // Out); o restante fica âmbar nos últimos 10 s.
         let total = info.play_length();
         let remaining = info.remaining();
-        let font = egui::FontId::monospace(15.0);
-        let mut job = egui::text::LayoutJob::default();
         let fmt = |d: Option<std::time::Duration>| {
             d.map_or_else(
                 || "--:--:--".to_owned(),
                 sintonia_engine::core::time::format_hms,
             )
         };
-        let sep = egui::TextFormat::simple(font.clone(), color::text_faint());
-        job.append(
-            &fmt(info.elapsed()),
-            0.0,
-            egui::TextFormat::simple(font.clone(), color::text()),
-        );
-        job.append("  /  ", 0.0, sep.clone());
-        job.append(
-            &fmt(total),
-            0.0,
-            egui::TextFormat::simple(font.clone(), color::text_dim()),
-        );
-        job.append("  /  ", 0.0, sep);
         let ending = remaining.is_some_and(|r| r <= std::time::Duration::from_secs(10))
             && info.state == PlaybackState::Playing;
-        job.append(
-            &fmt(remaining),
-            0.0,
-            egui::TextFormat::simple(
-                font,
+        let texts = [fmt(info.elapsed()), fmt(total), fmt(remaining)];
+        let line = |size: f32, sep: &str| {
+            let font = egui::FontId::monospace(size);
+            let tones = [
+                color::text(),
+                color::text_dim(),
                 if ending {
                     color::warning()
                 } else {
                     color::text()
                 },
-            ),
-        );
-        let galley = painter.layout_job(job);
+            ];
+            let mut job = egui::text::LayoutJob::default();
+            for (i, (text, tone)) in texts.iter().zip(tones).enumerate() {
+                if i > 0 {
+                    job.append(
+                        sep,
+                        0.0,
+                        egui::TextFormat::simple(font.clone(), color::text_faint()),
+                    );
+                }
+                job.append(text, 0.0, egui::TextFormat::simple(font.clone(), tone));
+            }
+            job
+        };
+        // Monitor estreito (tela em pé): separadores curtos e letra menor, sem
+        // cortar os tempos.
+        let room = rect.width() - 10.0;
+        let mut galley = painter.layout_job(line(15.0, "  /  "));
+        if galley.size().x > room {
+            galley = painter.layout_job(line(15.0, " / "));
+        }
+        if galley.size().x > room {
+            let size = (15.0 * room / galley.size().x).floor().max(9.0);
+            galley = painter.layout_job(line(size, " / "));
+        }
         let top = Rect::from_min_max(rect.min, pos2(rect.max.x, rect.min.y + 26.0));
         painter.galley(
             pos2(
@@ -630,88 +655,99 @@ impl SintoniaApp {
         let w = ui.available_width();
         let transition = self.snapshot.mixer.transition;
         let auto_running = transition.is_some_and(|t| !t.manual);
-        // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na T-bar.
-        let compact = height < 400.0;
-        let (qp_h, cut_h, row_h, ftb_h, gap) = if compact {
-            (32.0, 28.0, 26.0, 28.0, 4.0)
-        } else {
-            (40.0, 36.0, 34.0, 36.0, 6.0)
-        };
 
         // O que aparece é escolhido em Configurações → Coluna central; o
         // escondido continua nos atalhos de teclado e na API.
         let settings = self.engine.settings();
         let column = &settings.interface.center_column;
-        if column.quick_play {
-            let qp_active = auto_running.then_some(color::accent());
-            if switcher_button(ui, "Quick Play", vec2(w, qp_h), qp_active)
-                .on_hover_text("Transição do Preview para o Output (Espaço)")
-                .clicked()
-            {
-                self.engine.quick_play();
-            }
-            ui.add_space(gap);
-        }
-        if column.cut {
-            if switcher_button(ui, "Cut", vec2(w, cut_h), None)
-                .on_hover_text("Corte seco do Preview para o Output (Enter)")
-                .clicked()
-            {
-                self.engine.cut();
-            }
-            ui.add_space(gap + 4.0);
-        }
-        let mut any_transition = false;
-        for (slot, cfg) in settings.transitions.iter().enumerate() {
-            if !column.transitions.get(slot).copied().unwrap_or(true) {
-                continue;
-            }
-            self.transition_row(ui, slot, *cfg, w, row_h, transition);
-            ui.add_space(gap);
-            any_transition = true;
-        }
-        if any_transition {
-            ui.add_space(4.0);
-        }
-        if column.ftb {
-            let ftb = &self.snapshot.mixer;
-            let ftb_fill = if ftb.ftb_active {
-                let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
-                Some(if blink || ftb.ftb_level < 1.0 {
-                    color::program()
-                } else {
-                    color::program().gamma_multiply(0.6)
-                })
-            } else {
-                None
-            };
-            if switcher_button(ui, "FTB", vec2(w, ftb_h), ftb_fill)
-                .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
-                .clicked()
-            {
-                self.engine.toggle_fade_to_black();
-            }
-            ui.add_space(gap + 2.0);
-        }
+        let shown_rows: Vec<usize> = (0..settings.transitions.len())
+            .filter(|slot| column.transitions.get(*slot).copied().unwrap_or(true))
+            .collect();
+        // Telas baixas (ex.: 1280×720): botões mais baixos para sobrar curso na
+        // T-bar. Monitores baixos (tela em pé, divisória lá em cima): como no
+        // vMix, a coluna se aperta para caber na altura deles — Quick Play e
+        // Cut lado a lado, FTB junto dos overlays e T-bar sem a linha de status.
+        let compact = height < 400.0;
+        let compact_need = f32::from(u8::from(column.quick_play)) * 36.0
+            + f32::from(u8::from(column.cut)) * 36.0
+            + shown_rows.len() as f32 * 30.0
+            + 4.0
+            + f32::from(u8::from(column.ftb)) * 34.0
+            + f32::from(u8::from(column.overlays)) * 47.0
+            + f32::from(u8::from(column.tbar)) * (60.0 + 24.0);
+        let tight = compact && inner_h < compact_need;
+        let (qp_h, cut_h, row_h, ftb_h, gap) = if tight {
+            (28.0, 28.0, 24.0, 24.0, 3.0)
+        } else if compact {
+            (32.0, 28.0, 26.0, 28.0, 4.0)
+        } else {
+            (40.0, 36.0, 34.0, 36.0, 6.0)
+        };
 
-        // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
-        // livre, põe a entrada do Preview naquela camada.
-        if column.overlays {
-            self.overlay_buttons(ui, w, row_h - 2.0);
+        if tight && column.quick_play && column.cut {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let bw = (w - 4.0) / 2.0;
+                self.quick_play_button(ui, vec2(bw, qp_h), auto_running);
+                self.cut_button(ui, vec2(bw, cut_h));
+            });
             ui.add_space(gap + 2.0);
+        } else {
+            if column.quick_play {
+                self.quick_play_button(ui, vec2(w, qp_h), auto_running);
+                ui.add_space(gap);
+            }
+            if column.cut {
+                self.cut_button(ui, vec2(w, cut_h));
+                ui.add_space(gap + if tight { 2.0 } else { 4.0 });
+            }
+        }
+        for &slot in &shown_rows {
+            if let Some(cfg) = settings.transitions.get(slot) {
+                self.transition_row(ui, slot, *cfg, w, row_h, transition);
+                ui.add_space(gap);
+            }
+        }
+        if !shown_rows.is_empty() {
+            ui.add_space(if tight { 2.0 } else { 4.0 });
+        }
+        // Overlays 1–4 (como no vMix): acesos = no ar. Clique tira do ar;
+        // livre, põe a entrada do Preview na camada.
+        if tight && column.ftb && column.overlays {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                self.ftb_button(ui, vec2(44.0, ftb_h));
+                self.overlay_buttons(ui, w - 48.0, ftb_h, false);
+            });
+            ui.add_space(gap + 2.0);
+        } else {
+            if column.ftb {
+                self.ftb_button(ui, vec2(w, ftb_h));
+                ui.add_space(gap + 2.0);
+            }
+            if column.overlays {
+                self.overlay_buttons(ui, w, row_h - 2.0, !tight);
+                ui.add_space(gap + 2.0);
+            }
         }
 
         // Relógios, cada um no seu fuso.
         // Sem altura para eles e uma T-bar com curso, ficam numa linha só.
         // Coluna apertada: os relógios saem antes da T-bar encolher.
         let shown = column.clocks.len().min(MAX_CLOCKS) as f32;
+        // Coluna apertada: sem a linha de status embaixo da T-bar.
+        let status_h = if tight { 0.0 } else { 16.0 };
         let tbar_min = if column.tbar {
-            MIN_TBAR_H + 16.0 + gap
+            MIN_TBAR_H + status_h + gap
         } else {
             0.0
         };
         if !column.clocks.is_empty() && left(ui) - tbar_min - gap - 2.0 >= shown * 27.0 {
-            let tbar_room = if column.tbar { 90.0 + 16.0 + gap } else { 0.0 };
+            let tbar_room = if column.tbar {
+                90.0 + status_h + gap
+            } else {
+                0.0
+            };
             let room = left(ui) - tbar_room - gap - 2.0;
             clocks(ui, w, &column.clocks, compact, room);
             ui.add_space(gap + 2.0);
@@ -721,7 +757,6 @@ impl SintoniaApp {
         }
 
         // T-bar com toda a altura que sobrou, como no vMix.
-        let status_h = 16.0;
         let tbar_h = (left(ui) - status_h - gap).max(MIN_TBAR_H);
         let mut value = self.tbar;
         let response = ui
@@ -740,6 +775,9 @@ impl SintoniaApp {
         }
         if !response.dragged() && !transition.is_some_and(|t| t.manual) {
             self.tbar = 0.0;
+        }
+        if tight {
+            return;
         }
         ui.add_space(gap);
         let status = match transition {
@@ -761,20 +799,62 @@ impl SintoniaApp {
         );
     }
 
-    /// Fileira "OVERLAY 1 2 3 4" da coluna de transições.
-    fn overlay_buttons(&mut self, ui: &mut Ui, width: f32, height: f32) {
+    fn quick_play_button(&mut self, ui: &mut Ui, size: egui::Vec2, auto_running: bool) {
+        let active = auto_running.then_some(color::accent());
+        if switcher_button(ui, "Quick Play", size, active)
+            .on_hover_text("Transição do Preview para o Output (Espaço)")
+            .clicked()
+        {
+            self.engine.quick_play();
+        }
+    }
+
+    fn cut_button(&mut self, ui: &mut Ui, size: egui::Vec2) {
+        if switcher_button(ui, "Cut", size, None)
+            .on_hover_text("Corte seco do Preview para o Output (Enter)")
+            .clicked()
+        {
+            self.engine.cut();
+        }
+    }
+
+    fn ftb_button(&mut self, ui: &mut Ui, size: egui::Vec2) {
+        let mixer = &self.snapshot.mixer;
+        let fill = if mixer.ftb_active {
+            let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
+            Some(if blink || mixer.ftb_level < 1.0 {
+                color::program()
+            } else {
+                color::program().gamma_multiply(0.6)
+            })
+        } else {
+            None
+        };
+        if switcher_button(ui, "FTB", size, fill)
+            .on_hover_text("Fade To Black: escurece o Output e o áudio (F)")
+            .clicked()
+        {
+            self.engine.toggle_fade_to_black();
+        }
+    }
+
+    /// Fileira "OVERLAY 1 2 3 4" da coluna de transições (`label` = com o
+    /// rótulo OVERLAY em cima; sem ele na coluna apertada).
+    fn overlay_buttons(&mut self, ui: &mut Ui, width: f32, height: f32, label: bool) {
         let preview = self.snapshot.mixer.preview;
         let preview_name = preview.map(|id| self.input_label(Some(id)));
         let layers = self.snapshot.mixer.overlays;
-        crate::widgets::fixed_text(
-            ui,
-            vec2(width, 14.0),
-            "OVERLAY".to_owned(),
-            egui::FontId::proportional(10.5),
-            color::text_dim(),
-            egui::Align2::LEFT_CENTER,
-        );
-        ui.add_space(3.0);
+        if label {
+            crate::widgets::fixed_text(
+                ui,
+                vec2(width, 14.0),
+                "OVERLAY".to_owned(),
+                egui::FontId::proportional(10.5),
+                color::text_dim(),
+                egui::Align2::LEFT_CENTER,
+            );
+            ui.add_space(3.0);
+        }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             let bw = (width - 12.0) / 4.0;

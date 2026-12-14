@@ -31,7 +31,7 @@ API_SENHA="soak-da-api"
 
 # Passos, em ciclo (teclas do Sintonia; "espera" = só deixa rodar;
 # "clique x y", "duplo x y" e "arrasta x1 y1 x2 y2" = mouse, em pixels da
-# janela 1600x900; "type texto" = digitar).
+# janela 1600x900; "janela L A" = tamanho da janela; "type texto" = digitar).
 # Composer: o botão fica em (1349,873); a tela do modelo "Terço inferior" vai
 # de (421,254) a (1024,593), com a régua de cima em y=244. Engrenagem do título
 # (entrada 4) em (963,722): na janela grande, aba Áudio em (337,290), Fechar em
@@ -53,6 +53,12 @@ API_SENHA="soak-da-api"
 # Divisória entre o Preview/Output e as entradas: o puxador fica em (790,526);
 # arrastar até (790,400) encolhe os monitores e o duplo clique nele (agora em
 # y=400) volta ao tamanho automático.
+# Com a divisória em y=400 a coluna de transições fica no modo apertado
+# (Quick Play e Cut lado a lado, FTB junto dos overlays).
+# Tela estreita/em pé: "janela L A" muda o tamanho da janela. Com 720x900 a
+# barra de cima compacta (marca só com o ícone, Tela cheia só ícone) e na de
+# baixo só ficam "+", Gravar e "Mais" (em 274,853, com Transmitir, Externa,
+# MultiCorder e PlayList); Esc fecha o menu e a janela volta a 1600x900.
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -75,6 +81,7 @@ PASSOS=(
   "clique 1020 426" "clique 875 521" "clique 475 438" "clique 1193 225"
   "clique 1020 609" "clique 880 704" "clique 1104 730"
   "arrasta 790 526 790 400" "espera" "duplo 790 400"
+  "janela 720 900" "espera" "clique 274 853" "key Escape" "janela 1600 900" "espera"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -290,6 +297,8 @@ while [ "$(date +%s)" -lt "$FIM" ]; do
       duplo)
         xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 \
           click --repeat 2 --delay 80 1 2>/dev/null || true ;;
+      janela)
+        xdotool windowsize "$JANELA" "$x" "$y" 2>/dev/null || true ;;
       arrasta)
         xdotool mousemove --window "$JANELA" "$x" "$y" sleep 0.2 mousedown 1 sleep 0.2 \
           mousemove --window "$JANELA" $(( (x + x2) / 2 )) $(( (y + y2) / 2 )) sleep 0.2 \
@@ -353,7 +362,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

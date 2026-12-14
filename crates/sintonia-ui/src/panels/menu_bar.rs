@@ -15,7 +15,7 @@ use crate::widgets::indicator;
 impl SintoniaApp {
     /// Marca do Sintonia: ícone + "Sintonia" em Space Grotesk + subtítulo,
     /// igual à do Sintonia Teleprompter.
-    fn brand_mark(&self, ui: &mut Ui, size: f32) {
+    fn brand_mark(&self, ui: &mut Ui, size: f32, name: bool) {
         ui.horizontal(|ui| {
             if let Some(texture) = &self.brand {
                 ui.add(
@@ -23,6 +23,9 @@ impl SintoniaApp {
                         .fit_to_exact_size(egui::Vec2::splat(size))
                         .corner_radius(size * 0.22),
                 );
+            }
+            if !name {
+                return;
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -41,15 +44,18 @@ impl SintoniaApp {
     }
 
     pub(crate) fn menu_bar(&mut self, ui: &mut Ui) {
+        let fit = self.top_bar_fit(ui);
         ui.horizontal(|ui| {
-            self.brand_mark(ui, 34.0);
+            self.brand_mark(ui, 34.0, fit < TopFit::Brand);
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                self.on_air_indicators(ui);
-                ui.add_space(14.0);
-                self.fullscreen_button(ui);
+                self.on_air_indicators(ui, fit);
+                ui.add_space(if fit < TopFit::Compact { 14.0 } else { 8.0 });
+                self.fullscreen_button(ui, fit < TopFit::Compact);
                 ui.add_space(12.0);
-                self.preset_chip(ui);
+                if fit == TopFit::Full {
+                    self.preset_chip(ui);
+                }
                 // MenuBar de verdade: com um menu aberto, passar o mouse troca de menu.
                 egui::MenuBar::new()
                     .style(|style: &mut egui::Style| {
@@ -57,9 +63,70 @@ impl SintoniaApp {
                         style.spacing.button_padding = egui::vec2(10.0, 5.0);
                         style.spacing.item_spacing.x = 2.0;
                     })
-                    .ui(ui, |ui| self.menus(ui));
+                    .ui(ui, |ui| {
+                        let start = ui.cursor().min.x;
+                        self.menus(ui);
+                        self.menus_width = ui.cursor().min.x - start;
+                    });
             });
         });
+    }
+
+    /// Quanto do canto direito cabe ao lado dos menus. Janela estreita (monitor
+    /// em pé, tela pequena): primeiro some o nome do preset, depois a Tela cheia
+    /// vira só ícone e o formato sai, depois a marca fica só com o ícone e, por
+    /// fim, AO VIVO/REC ficam só com a luz.
+    fn top_bar_fit(&self, ui: &Ui) -> TopFit {
+        let painter = ui.painter();
+        let width = |text: &str, font: egui::FontId| {
+            painter
+                .layout_no_wrap(text.to_owned(), font, color::text())
+                .size()
+                .x
+        };
+        let light = egui::FontId::proportional(12.5);
+        let auto = self.engine.automation_status().enabled;
+        let lights = if auto { 3.0 } else { 2.0 };
+        // Luz (12) + 5 de folga, com 10 entre elas.
+        let dots = lights * 17.0 + (lights - 1.0) * 10.0;
+        let mut labels = width("REC", light.clone()) + width("AO VIVO", light.clone());
+        if auto {
+            labels += width("AUTO", light);
+        }
+        let format = 12.0
+            + width(
+                &self.engine.format().label(),
+                egui::TextStyle::Small.resolve(ui.style()),
+            );
+        let spacing = ui.spacing().item_spacing.x;
+        // Tela cheia: seta (26) + botão (118 com texto, 34 só ícone).
+        let full_screen = 26.0 + spacing + 118.0;
+        let full_screen_icon = 26.0 + spacing + 34.0;
+        let preset = if self.preset_label().is_some() {
+            230.0 + spacing
+        } else {
+            0.0
+        };
+        let brand_name = {
+            let title = width("Sintonia", crate::theme::titulo(34.0 * 0.48));
+            title + spacing
+        };
+        let room = ui.available_width() - 34.0 - 10.0 - self.menus_width - 8.0;
+        let need_full = dots + labels + format + 14.0 + full_screen + 12.0 + preset;
+        let need_no_preset = need_full - preset;
+        let need_compact = dots + labels + 8.0 + full_screen_icon + 12.0;
+        let with_name = room - brand_name;
+        if with_name >= need_full {
+            TopFit::Full
+        } else if with_name >= need_no_preset {
+            TopFit::NoPreset
+        } else if with_name >= need_compact {
+            TopFit::Compact
+        } else if room >= need_compact {
+            TopFit::Brand
+        } else {
+            TopFit::Dots
+        }
     }
 
     fn menus(&mut self, ui: &mut Ui) {
@@ -256,7 +323,7 @@ impl SintoniaApp {
 
     /// "Tela cheia" (como no vMix): botão liga/desliga e seta com o que mostrar
     /// (Output, Preview, MultiView ou uma entrada) e onde (monitor ou janela).
-    fn fullscreen_button(&mut self, ui: &mut Ui) {
+    fn fullscreen_button(&mut self, ui: &mut Ui, label: bool) {
         use crate::screens::ScreenSource;
         let full = self.screens.full.clone();
         let caret = crate::widgets::icon_button(
@@ -266,15 +333,13 @@ impl SintoniaApp {
             None,
         );
         let fill = full.open.then(color::info);
-        if crate::widgets::labeled_button(
-            ui,
-            Some(Icon::Monitor),
-            "Tela cheia",
-            egui::vec2(118.0, 28.0),
-            fill,
-            true,
-        )
-        .on_hover_text("Manda o Output (ou o Preview, o MultiView, uma entrada) para outro monitor, projetor ou TV")
+        let (text, size) = if label {
+            ("Tela cheia", egui::vec2(118.0, 28.0))
+        } else {
+            ("", egui::vec2(34.0, 28.0))
+        };
+        if crate::widgets::labeled_button(ui, Some(Icon::Monitor), text, size, fill, true)
+        .on_hover_text("Tela cheia: manda o Output (ou o Preview, o MultiView, uma entrada) para outro monitor, projetor ou TV")
         .clicked()
         {
             self.screens.full.open = !full.open;
@@ -334,7 +399,8 @@ impl SintoniaApp {
     }
 
     /// Formato de vídeo e luzes de AO VIVO / REC (layout da direita para a esquerda).
-    fn on_air_indicators(&mut self, ui: &mut Ui) {
+    fn on_air_indicators(&mut self, ui: &mut Ui, fit: TopFit) {
+        let labels = fit < TopFit::Dots;
         let recording = self.snapshot.recording.state.is_active();
         let streaming = self.snapshot.streams.iter().any(|s| s.state.is_active());
         let blink = (ui.input(|i| i.time) * 2.0) as i64 % 2 == 0;
@@ -354,16 +420,40 @@ impl SintoniaApp {
                 color::text_dim()
             }
         };
-        indicator(ui, "REC", on_air(recording), text_color(recording));
+        let light = |ui: &mut Ui, name: &str, active: bool| {
+            let text = if labels { name } else { "" };
+            let resp = indicator(ui, text, on_air(active), text_color(active));
+            if !labels {
+                resp.on_hover_text(name);
+            }
+        };
+        light(ui, "REC", recording);
         ui.add_space(10.0);
-        self.automation_indicator(ui);
-        ui.add_space(10.0);
-        indicator(ui, "AO VIVO", on_air(streaming), text_color(streaming));
-        ui.add_space(12.0);
-        ui.label(
-            RichText::new(self.engine.format().label())
-                .color(color::text_dim())
-                .small(),
-        );
+        self.automation_indicator(ui, labels);
+        light(ui, "AO VIVO", streaming);
+        if fit < TopFit::Compact {
+            ui.add_space(12.0);
+            ui.label(
+                RichText::new(self.engine.format().label())
+                    .color(color::text_dim())
+                    .small(),
+            );
+        }
     }
+}
+
+/// O que cabe no canto direito da barra de cima (do mais completo ao mais
+/// enxuto); ver `top_bar_fit`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum TopFit {
+    /// Tudo, com o nome do preset.
+    Full,
+    /// Sem o nome do preset.
+    NoPreset,
+    /// Tela cheia só com o ícone e sem o formato.
+    Compact,
+    /// A marca também fica só com o ícone.
+    Brand,
+    /// AO VIVO/REC também ficam só com a luz.
+    Dots,
 }

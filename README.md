@@ -115,8 +115,21 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   pequena (esconda a T-bar para preferir os relógios), e o resto rola com a roda do mouse.
 - **Divisória entre os monitores e as entradas** (como no vMix) — arraste a linha
   logo abaixo do Preview/Output para cima e as entradas ganham espaço (os monitores
-  diminuem e ficam centralizados); arrastar até embaixo ou dar **duplo clique** nela
+  diminuem e cada um fica no meio do seu lado, com a coluna de transições parada no
+  centro, como no vMix); arrastar até embaixo ou dar **duplo clique** nela
   volta ao tamanho automático. A posição fica salva.
+- **Monitor em pé e telas estreitas** — nada fica um por cima do outro: na barra de
+  cima some primeiro o nome do preset, depois a **Tela cheia** fica só com o ícone
+  (sem o formato), depois a marca fica só com o ícone e, por último, AO VIVO/REC
+  ficam só com a luz (o nome aparece ao passar o mouse). Na barra de baixo, Externa,
+  MultiCorder e PlayList vão para o **Mais**; depois Composer e Overlay ficam só com o
+  ícone, **Adicionar Entrada** vira só o **+** e, se nem assim couber, o
+  **Transmitir** também vai para o **Mais** (Gravar e o Mais ficam sempre à vista).
+  Com os monitores baixos (janela em pé ou divisória lá em cima), a coluna de
+  transições se aperta como no vMix para caber na altura deles: **Quick Play** e
+  **Cut** lado a lado, **FTB** junto dos overlays 1–4, relógios em uma linha (ou
+  escondidos) e a T-bar com o que sobrar. Os tempos embaixo dos monitores diminuem
+  para não cortar.
 - **Caixa de cada entrada** (modelo do vMix) — duas fileiras: **Fechar**, **Quick
   Play**, **Cut**, **Loop**; e **1 2 3 4** (camadas de overlay), **Áudio** (verde
   ligado, vermelho mudo), **monitor** (a entrada numa janela própria) e

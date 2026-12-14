@@ -40,6 +40,9 @@ pub struct SintoniaApp {
     pub(crate) production_share: Option<f32>,
     /// A divisória está sendo arrastada (salva só ao soltar).
     pub(crate) splitter_dragging: bool,
+    /// Largura dos menus da barra de cima (medida no quadro anterior), para
+    /// compactar o canto direito em telas estreitas (monitor em pé).
+    pub(crate) menus_width: f32,
     /// Ícone do Sintonia carregado como textura (marca no topo).
     pub(crate) brand: Option<egui::TextureHandle>,
     /// Pedido de fechar com transmissão/gravação ativa aguardando confirmação.
@@ -156,6 +159,7 @@ impl SintoniaApp {
                 .production_share
                 .map(|permille| f32::from(permille) / 1000.0),
             splitter_dragging: false,
+            menus_width: 450.0,
             confirm_close: false,
             close_confirmed: false,
             disk_warned: false,

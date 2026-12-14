@@ -40,6 +40,7 @@ const STREAM_LEFT_W: f32 = 152.0;
 /// Botão da barra que não coube e foi para o "Mais".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hidden {
+    Stream,
     External,
     MultiCorder,
     PlayList,
@@ -54,11 +55,37 @@ impl SintoniaApp {
         const H: f32 = 32.0;
         const GEAR_W: f32 = 32.0;
         const ICON_W: f32 = 34.0;
+        const MORE_W: f32 = 84.0;
+        const ADD_W: f32 = 162.0;
         let full = ui.max_rect();
 
+        // Janela estreita (monitor em pé, tela pequena), nesta ordem: Externa,
+        // MultiCorder e PlayList vão para o "Mais"; Composer e Overlay ficam só
+        // com o ícone; "Adicionar Entrada" vira só o "+"; e o Transmitir também
+        // vai para o "Mais". Gravar e o "Mais" ficam sempre à vista.
+        let right_full = 104.0 + 108.0 + ICON_W * 2.0 + 4.0 * 4.0;
+        let right_icons = ICON_W * 4.0 + 4.0 * 4.0;
+        // Engrenagem + botão + folgas (4 entre eles, 10 depois).
+        let record_w = GEAR_W + 4.0 + 124.0 + 4.0 + 10.0;
+        let stream_w = GEAR_W + 4.0 + STREAM_W + 4.0 + 10.0;
+        let room = |add: f32, right: f32| full.width() - right - 12.0 - (add + 14.0) - record_w;
+        let need = stream_w + MORE_W + 8.0;
+        let (right_labels, add_label, stream_shown) = if room(ADD_W, right_full) >= need {
+            (true, true, true)
+        } else if room(ADD_W, right_icons) >= need {
+            (false, true, true)
+        } else if room(ICON_W, right_icons) >= need {
+            (false, false, true)
+        } else {
+            (false, false, false)
+        };
+
         // Direita: ícones (sempre clicáveis, mesmo com os controles travados).
-        // Composer (104) + Overlay (108) + 2 ícones, com 4 px entre eles.
-        let right_w = 104.0 + 108.0 + ICON_W * 2.0 + 4.0 * 4.0;
+        let right_w = if right_labels {
+            right_full
+        } else {
+            right_icons
+        };
         let right = Rect::from_min_max(pos2(full.max.x - right_w, full.min.y), full.max);
         let mut rui = ui.new_child(
             egui::UiBuilder::new()
@@ -66,7 +93,7 @@ impl SintoniaApp {
                 .layout(Layout::right_to_left(Align::Center)),
         );
         rui.spacing_mut().item_spacing.x = 4.0;
-        self.bottom_icons(&mut rui, vec2(ICON_W, H));
+        self.bottom_icons(&mut rui, vec2(ICON_W, H), right_labels);
 
         // Esquerda: ações, recortadas antes dos ícones.
         let left = full.with_max_x(right.min.x - 12.0);
@@ -81,52 +108,58 @@ impl SintoniaApp {
             ui.disable();
         }
         ui.spacing_mut().item_spacing.x = 4.0;
-        if labeled_button(
-            ui,
-            Some(Icon::Plus),
-            "Adicionar Entrada",
-            vec2(162.0, H),
-            None,
-            true,
-        )
-        .on_hover_text(
-            "Câmera, Blackmagic, NDI, microfone, arquivo ou gerador \
+        let (add_text, add_w) = if add_label {
+            ("Adicionar Entrada", ADD_W)
+        } else {
+            ("", ICON_W)
+        };
+        if labeled_button(ui, Some(Icon::Plus), add_text, vec2(add_w, H), None, true)
+            .on_hover_text(
+                "Adicionar Entrada: câmera, Blackmagic, NDI, microfone, arquivo ou gerador \
                  (arquivos também podem ser arrastados para a janela)",
-        )
-        .clicked()
+            )
+            .clicked()
         {
             self.open_add_input();
         }
         ui.add_space(10.0);
         self.record_button(ui, GEAR_W, H);
         ui.add_space(10.0);
-        // Botões só aparecem se couberem inteiros (o Transmitir sempre); os que
-        // não cabem vão para o botão "Mais" (telas menores).
-        const MORE_W: f32 = 84.0;
+        // Botões só aparecem se couberem inteiros; os que não cabem vão para o
+        // botão "Mais".
         let fits = |ui: &Ui, w: f32| ui.available_width() >= w + 8.0;
-        let stream_w = GEAR_W + STREAM_W + 8.0;
         let mut hidden: Vec<Hidden> = Vec::new();
-        if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w + MORE_W) {
+        if !stream_shown {
+            // Sem lugar nem para o Transmitir: tudo vai para o "Mais".
+            hidden.extend([
+                Hidden::Stream,
+                Hidden::External,
+                Hidden::MultiCorder,
+                Hidden::PlayList,
+            ]);
+        } else if fits(ui, GEAR_W + 110.0 + 18.0 + stream_w + MORE_W) {
             self.external_button(ui, GEAR_W, H);
             ui.add_space(10.0);
         } else {
             hidden.push(Hidden::External);
         }
-        self.stream_button(ui, GEAR_W, H);
-        ui.add_space(10.0);
-        // Se o PlayList não couber, sobra espaço para o "Mais".
-        let rest = GEAR_W + 124.0 + 10.0 + GEAR_W + 110.0;
-        let all_fit = hidden.is_empty() && fits(ui, rest);
-        if all_fit || fits(ui, GEAR_W + 124.0 + MORE_W) {
-            self.multicorder_button(ui, GEAR_W, H);
+        if stream_shown {
+            self.stream_button(ui, GEAR_W, H);
             ui.add_space(10.0);
-        } else {
-            hidden.push(Hidden::MultiCorder);
-        }
-        if hidden.is_empty() && fits(ui, GEAR_W + 110.0) {
-            self.playlist_button(ui, GEAR_W, H);
-        } else {
-            hidden.push(Hidden::PlayList);
+            // Se o PlayList não couber, sobra espaço para o "Mais".
+            let rest = GEAR_W + 124.0 + 10.0 + GEAR_W + 110.0;
+            let all_fit = hidden.is_empty() && fits(ui, rest);
+            if all_fit || fits(ui, GEAR_W + 124.0 + MORE_W) {
+                self.multicorder_button(ui, GEAR_W, H);
+                ui.add_space(10.0);
+            } else {
+                hidden.push(Hidden::MultiCorder);
+            }
+            if hidden.is_empty() && fits(ui, GEAR_W + 110.0) {
+                self.playlist_button(ui, GEAR_W, H);
+            } else {
+                hidden.push(Hidden::PlayList);
+            }
         }
         if !hidden.is_empty() {
             self.more_button(ui, &hidden, vec2(MORE_W, H));
@@ -137,16 +170,27 @@ impl SintoniaApp {
     fn more_button(&mut self, ui: &mut Ui, hidden: &[Hidden], size: egui::Vec2) {
         // Estado copiado antes: o menu muda `self` ao clicar.
         let state = (
+            self.snapshot.streams.iter().any(|s| s.state.is_active()),
             !self.snapshot.external.is_empty(),
             !self.snapshot.multicorder.is_empty(),
             self.snapshot.playlist_current.is_some(),
         );
         let running = move |h: Hidden| match h {
-            Hidden::External => state.0,
-            Hidden::MultiCorder => state.1,
-            Hidden::PlayList => state.2,
+            Hidden::Stream => state.0,
+            Hidden::External => state.1,
+            Hidden::MultiCorder => state.2,
+            Hidden::PlayList => state.3,
         };
         let any = hidden.iter().any(|h| running(*h));
+        let names: Vec<&str> = hidden
+            .iter()
+            .map(|h| match h {
+                Hidden::Stream => "Transmitir",
+                Hidden::External => "Externa",
+                Hidden::MultiCorder => "MultiCorder",
+                Hidden::PlayList => "PlayList",
+            })
+            .collect();
         let resp = labeled_button(
             ui,
             Some(Icon::More),
@@ -155,7 +199,10 @@ impl SintoniaApp {
             any.then(color::program),
             true,
         )
-        .on_hover_text("Externa, MultiCorder e PlayList (não couberam nesta largura de tela)");
+        .on_hover_text(format!(
+            "{} (não couberam nesta largura de tela)",
+            names.join(", ")
+        ));
         egui::Popup::menu(&resp)
             .align(egui::RectAlign::TOP_START)
             .show(|ui| {
@@ -163,6 +210,7 @@ impl SintoniaApp {
                 for h in hidden {
                     let on = running(*h);
                     let (name, icon) = match h {
+                        Hidden::Stream => ("Transmissão", Icon::Broadcast),
                         Hidden::External => ("Externa (NDI/SDI)", Icon::Broadcast),
                         Hidden::MultiCorder => ("MultiCorder", Icon::Record),
                         Hidden::PlayList => ("PlayList", Icon::Play),
@@ -175,15 +223,23 @@ impl SintoniaApp {
                     {
                         ui.close();
                         let result = match h {
-                            Hidden::External => self.engine.toggle_external().map(|_| ()),
-                            Hidden::MultiCorder => self.engine.toggle_multicorder().map(|_| ()),
+                            Hidden::Stream => self.engine.toggle_streaming(),
+                            Hidden::External => self.engine.toggle_external(),
+                            Hidden::MultiCorder => self.engine.toggle_multicorder(),
                             Hidden::PlayList => {
                                 self.engine.toggle_playlist();
                                 Ok(())
                             }
                         };
-                        if let Err(e) = result {
-                            self.toasts.error(format!("{name}: {e}"));
+                        match result {
+                            Ok(()) => {}
+                            Err(EngineError::NoStreamDestination) => {
+                                self.toasts.error(
+                                    "Configure um destino de transmissão antes de entrar no ar.",
+                                );
+                                self.open_stream_dialog();
+                            }
+                            Err(e) => self.toasts.error(format!("{name}: {e}")),
                         }
                     }
                     if crate::menu::MenuItem::new(&format!("Configurar {name}…"))
@@ -193,6 +249,7 @@ impl SintoniaApp {
                     {
                         ui.close();
                         match h {
+                            Hidden::Stream => self.open_stream_dialog(),
                             Hidden::External => self.open_external_dialog(),
                             Hidden::MultiCorder => self.open_multicorder_dialog(),
                             Hidden::PlayList => self.playlist_open = true,
@@ -371,7 +428,7 @@ impl SintoniaApp {
 
     /// Composer, Overlay, mixer de áudio, multiview, foto do Output e cadeado
     /// (desenhados da direita para a esquerda).
-    fn bottom_icons(&mut self, ui: &mut Ui, size: egui::Vec2) {
+    fn bottom_icons(&mut self, ui: &mut Ui, size: egui::Vec2, labels: bool) {
         let lock_fill = self.locked.then_some(color::accent());
         let lock_icon = if self.locked {
             Icon::Lock
@@ -403,10 +460,17 @@ impl SintoniaApp {
             .iter()
             .filter(|o| o.is_busy())
             .count();
-        let label = if on_air > 0 {
-            format!("Overlay · {on_air}")
-        } else {
-            "Overlay".to_owned()
+        let label = match (labels, on_air) {
+            (true, 0) => "Overlay".to_owned(),
+            (true, n) => format!("Overlay · {n}"),
+            (false, 0) => String::new(),
+            (false, n) => n.to_string(),
+        };
+        // Só ícone (tela estreita): o número de camadas no ar fica ao lado dele.
+        let overlay_w = match (labels, on_air) {
+            (true, _) => 108.0,
+            (false, 0) => size.x,
+            (false, _) => size.x + 16.0,
         };
         let fill = if on_air > 0 {
             Some(color::program())
@@ -417,7 +481,7 @@ impl SintoniaApp {
             ui,
             Some(Icon::Layers),
             &label,
-            vec2(108.0, size.y),
+            vec2(overlay_w, size.y),
             fill,
             true,
         )
@@ -427,11 +491,16 @@ impl SintoniaApp {
             self.overlay.channels_open = !self.overlay.channels_open;
         }
         let composer_fill = self.overlay.composer_open.then(color::info);
+        let (composer_text, composer_w) = if labels {
+            ("Composer", 104.0)
+        } else {
+            ("", size.x)
+        };
         if labeled_button(
             ui,
             Some(Icon::TextT),
-            "Composer",
-            vec2(104.0, size.y),
+            composer_text,
+            vec2(composer_w, size.y),
             composer_fill,
             true,
         )

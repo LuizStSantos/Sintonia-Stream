@@ -417,7 +417,7 @@ impl SintoniaApp {
     }
 
     /// Indicador "AUTO" no alto (com o próximo horário na dica).
-    pub(crate) fn automation_indicator(&mut self, ui: &mut Ui) {
+    pub(crate) fn automation_indicator(&mut self, ui: &mut Ui, label: bool) {
         let status = self.engine.automation_status();
         if !status.enabled {
             return;
@@ -431,7 +431,8 @@ impl SintoniaApp {
         } else {
             color::info().gamma_multiply(0.6)
         };
-        if crate::widgets::indicator(ui, "AUTO", light, color::text())
+        let text = if label { "AUTO" } else { "" };
+        if crate::widgets::indicator(ui, text, light, color::text())
             .on_hover_text(tip)
             .interact(egui::Sense::click())
             .clicked()

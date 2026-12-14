@@ -519,26 +519,24 @@ impl SintoniaApp {
                 .wrap(),
             );
             ui.add_space(2.0);
-            ui.horizontal(|ui| {
-                // O texto quebra antes do botão Salvar (nunca passa por baixo dele).
+            // Fileira com altura de duas linhas: o texto quebra antes do botão
+            // Salvar (nunca passa por baixo dele nem cai no texto de baixo).
+            let row = vec2(ui.available_width(), 38.0);
+            ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
                 let w = (ui.available_width() - 130.0).max(160.0);
-                ui.allocate_ui_with_layout(
-                    vec2(w, 34.0),
-                    Layout::left_to_right(Align::Center).with_main_wrap(true),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(
-                                    "Clique numa linha (ou escolha acima): os títulos que \
+                ui.allocate_ui_with_layout(vec2(w, 34.0), Layout::top_down(Align::Min), |ui| {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(
+                                "Clique numa linha (ou escolha acima): os títulos que \
                                      acompanham a fonte mudam; os de linha fixa, não.",
-                                )
-                                .size(12.0)
-                                .color(color::text_dim()),
                             )
-                            .wrap(),
-                        );
-                    },
-                );
+                            .size(12.0)
+                            .color(color::text_dim()),
+                        )
+                        .wrap(),
+                    );
+                });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let label = if self.overlay.dirty {
                         "Salvar"

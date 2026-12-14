@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com
 # entradas e fica operando pelo teclado (Preview, Quick Play, Cut, FTB, play) e
-# pelo mouse (Composer: mover camada, criar e tirar guia, seleção em área;
+# pelo mouse (Composer: mover camada, desfazer e refazer, criar e tirar guia,
+# seleção em área;
 # Fontes de dados: escolher a linha pela lista, pela busca e na tabela;
 # Configurações → Tela cheia e a abertura dela ao iniciar; janela da Saída
 # Externa com duas saídas NDI e a saída SDI) e
@@ -34,7 +35,9 @@ API_SENHA="soak-da-api"
 # janela 1600x900; "janela L A" = tamanho da janela; "type texto" = digitar).
 # Composer: o botão fica em (1349,873); a tela do modelo "Terço inferior" vai
 # de (421,254) a (1024,593), com a régua de cima em y=244; "Tocar animação" fica
-# embaixo dela, em (478,619) (o Composer fecha no meio da animação: a prévia para). Engrenagem do título
+# embaixo dela, em (478,619) (o Composer fecha no meio da animação: a prévia para).
+# Depois de mover a camada e devolvê-la, Ctrl+Z desfaz a volta e o botão
+# Refazer (884,172) a refaz (o modelo termina como começou). Engrenagem do título
 # (entrada 4) em (963,722): na janela grande, aba Áudio em (337,290), Fechar em
 # (1285,765).
 # Fontes de dados: duplo clique no título (858,610) abre o Editor de título;
@@ -69,7 +72,7 @@ PASSOS=(
   "key f" "espera" "key f" "key 1" "key p" "espera" "key p" "key 2"
   "key space" "key 3" "key Return"
   "clique 1349 873" "espera"
-  "arrasta 590 515 690 415" "arrasta 690 415 590 515"
+  "arrasta 590 515 690 415" "arrasta 690 415 590 515" "key ctrl+z" "clique 884 172"
   "arrasta 700 244 700 400" "arrasta 700 400 700 660"
   "arrasta 860 280 1000 350" "clique 478 619" "espera" "clique 1349 873"
   "clique 963 722" "espera" "clique 337 290" "espera" "clique 1285 765"
@@ -396,7 +399,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer tocando a animação, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

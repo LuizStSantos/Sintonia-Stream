@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1326 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1329 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 150 arquivos
+- Rust: 151 arquivos
 - Markdown: 22 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
@@ -197,8 +197,9 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `swatch` · `toggle` |
 | `src/monitor_names.rs` | Nomes dos aparelhos ("DELL P2419H", "LG TV") para escolher o monitor da | `device_names` · `device_names` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
-| `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem, | `ComposerState` · `select_model` · `close_preview` · `composer_window` |
+| `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem, | `ComposerState` · `select_model` · `close_preview` · `clear_history` · `composer_window` |
 | `src/overlay/composer/canvas.rs` | Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao | `GuideDrag` · `snap` · `composer_canvas` |
+| `src/overlay/composer/history.rs` | Desfazer e refazer no Composer (Ctrl+Z; Ctrl+Shift+Z ou Ctrl+Y). | `Gesture` · `History` · `record` · `undo` · `redo` · `can_undo` |
 | `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |
 | `src/overlay/mod.rs` | Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões | `OverlayUi` · `list_row` · `to_color32` · `from_color32` · `overlay_windows` · `open_title_editor` |
 | `src/overlay/rows.rs` | Escolher a linha (registro) de uma fonte de dados direto pelo valor: um | `Pick` · `row_picker` |

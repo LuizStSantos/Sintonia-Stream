@@ -182,6 +182,7 @@ impl SintoniaApp {
         if !self.overlay.composer_open && !self.overlay.sources_open {
             self.save_overlay_draft(false);
             self.overlay.draft = None;
+            self.overlay.composer.clear_history();
         }
     }
 

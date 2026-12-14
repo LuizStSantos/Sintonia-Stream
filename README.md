@@ -254,7 +254,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   camadas — uma imagem com outra e um texto, por exemplo — para escolher e arrastar
   juntas; com uma só escolhida, **Vincular…** mostra a lista para escolher com qual.
   **Desvincular** (Ctrl+Shift+G) separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as
-  setas fazem o ajuste fino (Shift: passo maior). **Expandir** põe o Composer na tela toda.
+  setas fazem o ajuste fino (Shift: passo maior). **Ctrl+Z** desfaz e **Ctrl+Shift+Z** ou
+  **Ctrl+Y** refazem (também nas setinhas ao lado do Expandir): um arrasto ou o que você
+  digitou num campo volta de uma vez; dentro de um campo de texto o Ctrl+Z desfaz só a
+  digitação dele. **Expandir** põe o Composer na tela toda.
   **Tocar animação** (embaixo da tela do Composer) mostra o modelo como numa camada de
   overlay — animação de entrada, 2 segundos no ar e a de saída — sem nada ir ao ar;
   com **Repetir**, toca sem parar enquanto você ajusta duração e atraso na aba

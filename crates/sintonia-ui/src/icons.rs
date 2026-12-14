@@ -77,6 +77,10 @@ pub(crate) enum Icon {
     SafeArea,
     /// Navegador (globo com meridiano e paralelos).
     Globe,
+    /// Desfazer (seta curva voltando para a esquerda).
+    Undo,
+    /// Refazer (a mesma seta, espelhada).
+    Redo,
 }
 
 /// Ícone de cada tipo de entrada (lista de entradas, menus, janela Adicionar).
@@ -676,6 +680,24 @@ impl Icon {
                     pts.insert(0, p(0.3, 0.48));
                 }
                 painter.add(Shape::line(pts, stroke));
+            }
+            Self::Undo | Self::Redo => {
+                // Seta que sai para a esquerda e faz a curva por cima e pela
+                // direita (refazer: espelhada).
+                let undo = self == Self::Undo;
+                let m = |x: f32, y: f32| if undo { p(x, y) } else { p(1.0 - x, y) };
+                let mut pts = vec![m(0.28, 0.36)];
+                pts.extend((0..=12).map(|i| {
+                    let a = -PI / 2.0 + PI * i as f32 / 12.0;
+                    m(0.58 + 0.2 * a.cos(), 0.56 + 0.2 * a.sin())
+                }));
+                pts.push(m(0.34, 0.76));
+                painter.add(Shape::line(pts, stroke));
+                let mut head = vec![m(0.1, 0.36), m(0.32, 0.2), m(0.32, 0.52)];
+                if !undo {
+                    head.reverse();
+                }
+                painter.add(Shape::convex_polygon(head, color, Stroke::NONE));
             }
             Self::Globe => {
                 let r = s * 0.38;

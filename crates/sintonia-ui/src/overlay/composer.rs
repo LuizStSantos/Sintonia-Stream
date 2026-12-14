@@ -22,6 +22,9 @@ use crate::theme::{self, color};
 use crate::widgets::{checkbox, icon_button, labeled_button, radio_value};
 
 mod canvas;
+mod history;
+
+use history::{Gesture, History};
 
 const LIST_W: f32 = 200.0;
 const INSPECTOR_W: f32 = 360.0;
@@ -98,6 +101,17 @@ pub(crate) struct ComposerState {
     /// Linha de cada fonte de dados mostrada na tela. Só a prévia: a linha
     /// atual da fonte, que vale para os títulos no ar, não muda.
     preview_rows: HashMap<u32, usize>,
+    /// Desfazer/refazer (Ctrl+Z; Ctrl+Shift+Z ou Ctrl+Y).
+    history: History,
+    /// Desfazer/Refazer clicado: vale no próximo quadro.
+    step: Option<Step>,
+}
+
+/// Um passo do histórico pedido pelo teclado ou pelos botões.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Undo,
+    Redo,
 }
 
 impl ComposerState {
@@ -116,6 +130,12 @@ impl ComposerState {
     /// para de redesenhar) e pede o desenho de novo ao abrir.
     pub(crate) fn close_preview(&mut self) -> bool {
         self.sent.take().is_some()
+    }
+
+    /// Rascunho salvo ao fechar ou descartado: o histórico começa do zero.
+    pub(crate) fn clear_history(&mut self) {
+        self.history.clear();
+        self.step = None;
     }
 
     /// Só esta camada escolhida.
@@ -230,6 +250,30 @@ impl SintoniaApp {
             .take()
             .unwrap_or_else(|| engine.overlay_settings());
         let before = draft.clone();
+        // Ctrl+Z desfaz; Ctrl+Shift+Z ou Ctrl+Y refaz. Num campo de texto vale
+        // o desfazer do próprio campo.
+        let step = self.overlay.composer.step.take().or_else(|| {
+            if ctx.text_edit_focused() {
+                return None;
+            }
+            ctx.input_mut(|i| {
+                if i.consume_key(
+                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+                    egui::Key::Z,
+                ) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::Y)
+                {
+                    Some(Step::Redo)
+                } else if i.consume_key(egui::Modifiers::COMMAND, egui::Key::Z) {
+                    Some(Step::Undo)
+                } else {
+                    None
+                }
+            })
+        });
+        // Modelos depois do desfazer: daqui em diante é alteração nova.
+        let stepped = step
+            .filter(|step| self.composer_step(&mut draft, *step))
+            .map(|_| draft.models.clone());
         // Arquivo escolhido na janela do sistema: imagem da camada, ou
         // exportar/importar modelo.
         if let Some(paths) = self.overlay.picker.take() {
@@ -273,7 +317,8 @@ impl SintoniaApp {
             self.overlay.composer.select_model(first);
         }
 
-        // Atalhos (fora de campos de texto): Ctrl+D, Ctrl+G, Ctrl+Shift+G, Delete, setas.
+        // Atalhos (fora de campos de texto): Ctrl+D, Ctrl+G, Ctrl+Shift+G, Delete, setas
+        // (Ctrl+Z e Ctrl+Y ficam lá em cima).
         if !ctx.egui_wants_keyboard_input()
             && let Some(action) = ctx.input_mut(|i| {
                 let step = if i.modifiers.shift { 2.0 } else { 0.5 };
@@ -360,6 +405,19 @@ impl SintoniaApp {
         if draft != before {
             self.overlay.dirty = true;
         }
+        // Mouse apertado (arrasto) ou digitando num campo: um passo só.
+        let gesture = if ctx.input(|i| i.pointer.any_down()) {
+            Some(Gesture::Pointer)
+        } else if ctx.text_edit_focused() {
+            ctx.memory(|m| m.focused()).map(Gesture::Typing)
+        } else {
+            None
+        };
+        let base = stepped.as_deref().unwrap_or(&before.models);
+        self.overlay
+            .composer
+            .history
+            .record(base, &draft.models, gesture);
         self.overlay.draft = Some(draft);
         if save {
             self.save_overlay_draft(true);
@@ -368,6 +426,39 @@ impl SintoniaApp {
             self.overlay.composer_open = false;
         }
         self.composer_render_request();
+    }
+
+    /// Desfaz ou refaz um passo e mostra o modelo que ele mudou; `false` se
+    /// não havia passo.
+    fn composer_step(&mut self, draft: &mut OverlaySettings, step: Step) -> bool {
+        let state = &mut self.overlay.composer;
+        let old = draft.models.clone();
+        let done = match step {
+            Step::Undo => state.history.undo(&mut draft.models),
+            Step::Redo => state.history.redo(&mut draft.models),
+        };
+        if !done {
+            return false;
+        }
+        state.drag = None;
+        state.guide_drag = None;
+        state.marquee = None;
+        if let Some(id) = history::changed_model(&old, &draft.models)
+            && state.model != Some(id)
+        {
+            state.select_model(Some(id));
+        }
+        // Camada escolhida que o passo apagou sai da seleção.
+        let layers: Vec<u32> = state
+            .model
+            .and_then(|id| draft.model(id))
+            .map(|m| m.layers.iter().map(|l| l.id).collect())
+            .unwrap_or_default();
+        state.selection.retain(|id| layers.contains(id));
+        if state.layer.is_some_and(|id| !layers.contains(&id)) {
+            state.layer = state.selection.first().copied();
+        }
+        true
     }
 
     fn composer_model_mut<'a>(
@@ -740,9 +831,15 @@ impl SintoniaApp {
             ui.label(RichText::new("Crie um modelo para começar.").color(color::text_dim()));
             return false;
         };
+        let (can_undo, can_redo) = {
+            let history = &self.overlay.composer.history;
+            (history.can_undo(), history.can_redo())
+        };
         ui.horizontal(|ui| {
             field_label(ui, "Nome");
-            ui.add(egui::TextEdit::singleline(&mut model.name).desired_width(200.0));
+            // Janela estreita: o nome encolhe antes de Desfazer/Expandir sumirem.
+            let name_w = (ui.available_width() - 400.0).clamp(110.0, 200.0);
+            ui.add(egui::TextEdit::singleline(&mut model.name).desired_width(name_w));
             field_label(ui, "Categoria");
             ui.add(
                 egui::TextEdit::singleline(&mut model.group)
@@ -769,6 +866,26 @@ impl SintoniaApp {
                     .clicked()
                 {
                     self.overlay.composer.expanded = !expanded;
+                }
+                ui.add_space(4.0);
+                let steps = [
+                    (
+                        Step::Redo,
+                        Icon::Redo,
+                        can_redo,
+                        "Refazer (Ctrl+Shift+Z ou Ctrl+Y)",
+                    ),
+                    (Step::Undo, Icon::Undo, can_undo, "Desfazer (Ctrl+Z)"),
+                ];
+                for (step, icon, enabled, tip) in steps {
+                    if ui
+                        .add_enabled_ui(enabled, |ui| icon_button(ui, icon, tip, None))
+                        .inner
+                        .clicked()
+                    {
+                        self.overlay.composer.step = Some(step);
+                        ui.ctx().request_repaint();
+                    }
                 }
             });
         });

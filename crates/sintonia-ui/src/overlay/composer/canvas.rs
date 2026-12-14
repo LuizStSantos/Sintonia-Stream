@@ -556,7 +556,7 @@ impl SintoniaApp {
             "Clique: escolher (Ctrl/Shift soma) • arrastar num espaço vazio: escolher várias • \
              arrastar: mover (gruda nas guias, no centro e nas outras camadas; Alt solta) • \
              canto: tamanho • setas: ajuste fino • Ctrl+D duplica • Ctrl+G vincula • \
-             Delete apaga",
+             Delete apaga • Ctrl+Z desfaz",
         );
     }
 }

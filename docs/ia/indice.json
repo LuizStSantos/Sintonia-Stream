@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 38188,
+   "bytes": 38627,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "8fc9ea6cf49726c9b76f38c105ae4e645186954fefadb71015faeec156033614",
+   "sha256": "e0b5d0e911036f5f031698e187fbc15b5f02bff9c9add7869b7a84cb805ab9ad",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -24095,10 +24095,10 @@
    ]
   },
   "crates/sintonia-ui/src/icons.rs": {
-   "bytes": 28448,
+   "bytes": 29463,
    "linguagem": "Rust",
    "resumo": "Ícones vetoriais desenhados com o `Painter` do egui.",
-   "sha256": "bfbcb3241dcea348ef1e0a473b576060f8a29fc2861a621e55965e8e19bfa69c",
+   "sha256": "2998b81d5969135fc769acceb70612dcb1effb83670350e788d2d7fd63392157",
    "simbolos": [
     {
      "linha": 13,
@@ -24108,42 +24108,42 @@
      "tipo": "enum"
     },
     {
-     "linha": 83,
+     "linha": 87,
      "nome": "kind_icon",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 102,
+     "linha": 106,
      "nome": "arc",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 111,
+     "linha": 115,
      "nome": "Icon",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 113,
+     "linha": 117,
      "nome": "paint",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 717,
+     "linha": 739,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 721,
+     "linha": 743,
      "nome": "arc_endpoints",
      "publico": false,
      "teste": true,
@@ -24809,10 +24809,10 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/composer.rs": {
-   "bytes": 78685,
+   "bytes": 83121,
    "linguagem": "Rust",
    "resumo": "Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem,",
-   "sha256": "ac98f71be0927ffef16a348f2c836807e0275e09e738da0c52206a00c69d9078",
+   "sha256": "648223ed2079fb69d2b534ae8410d4af44f4e1c9067dd4f0964aab1bb6959ad0",
    "simbolos": [
     {
      "linha": 24,
@@ -24822,378 +24822,406 @@
      "tipo": "mod"
     },
     {
-     "linha": 26,
+     "linha": 25,
+     "nome": "history",
+     "publico": false,
+     "teste": false,
+     "tipo": "mod"
+    },
+    {
+     "linha": 29,
      "nome": "LIST_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 27,
+     "linha": 30,
      "nome": "INSPECTOR_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 28,
+     "linha": 31,
      "nome": "HANDLE",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 31,
+     "linha": 34,
      "nome": "CLOCK_FORMATS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 40,
+     "linha": 43,
      "nome": "Tab",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 48,
+     "linha": 51,
      "nome": "Tab",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 49,
+     "linha": 52,
      "nome": "ALL",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 51,
+     "linha": 54,
      "nome": "label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 62,
+     "linha": 65,
      "nome": "Drag",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 71,
+     "linha": 74,
      "nome": "ComposerState",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 103,
+     "linha": 112,
+     "nome": "Step",
+     "publico": false,
+     "teste": false,
+     "tipo": "enum"
+    },
+    {
+     "linha": 117,
      "nome": "ComposerState",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 104,
+     "linha": 118,
      "nome": "select_model",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 117,
+     "linha": 131,
      "nome": "close_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 122,
+     "linha": 136,
+     "nome": "clear_history",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 142,
      "nome": "select_only",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 129,
+     "linha": 149,
      "nome": "pick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 158,
+     "linha": 178,
      "nome": "prune",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 172,
+     "linha": 192,
      "nome": "SelectionAction",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 182,
+     "linha": 202,
      "nome": "LayerAction",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 189,
+     "linha": 209,
      "nome": "kind_icon",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 199,
+     "linha": 219,
      "nome": "model_key",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 208,
+     "linha": 228,
      "nome": "new_model",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 224,
+     "linha": 244,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 225,
+     "linha": 245,
      "nome": "composer_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 373,
+     "linha": 433,
+     "nome": "composer_step",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 464,
      "nome": "composer_model_mut",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 381,
+     "linha": 472,
      "nome": "composer_layer_mut",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 393,
+     "linha": 484,
      "nome": "layer_input_choices",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 405,
+     "linha": 496,
      "nome": "composer_values",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 421,
+     "linha": 512,
      "nome": "composer_render_request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 439,
+     "linha": 530,
      "nome": "composer_models",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 547,
+     "linha": 638,
      "nome": "export_model",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 561,
+     "linha": 652,
      "nome": "import_models",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 578,
+     "linha": 669,
      "nome": "measure_image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 595,
+     "linha": 686,
      "nome": "fit_picked_image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 624,
+     "linha": 715,
      "nome": "package_job",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 645,
+     "linha": 736,
      "nome": "package_results",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 731,
+     "linha": 822,
      "nome": "composer_center",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 799,
+     "linha": 916,
      "nome": "SOURCES_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 941,
+     "linha": 1058,
      "nome": "preview_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1045,
+     "linha": 1162,
      "nome": "composer_apply",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1088,
+     "linha": 1205,
      "nome": "composer_inspector",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1369,
+     "linha": 1486,
      "nome": "grid",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1377,
+     "linha": 1494,
      "nome": "percent",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1389,
+     "linha": 1506,
      "nome": "position_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1422,
+     "linha": 1539,
      "nome": "content_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1555,
+     "linha": 1672,
      "nome": "SourceColumns",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1565,
+     "linha": 1682,
      "nome": "data_links",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1689,
+     "linha": 1806,
      "nome": "color_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1705,
+     "linha": 1822,
      "nome": "FontChoice",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1714,
+     "linha": 1831,
      "nome": "style_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1794,
+     "linha": 1911,
      "nome": "font_combo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1875,
+     "linha": 1992,
      "nome": "shape_style",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1944,
+     "linha": 2061,
      "nome": "input_style",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1989,
+     "linha": 2106,
      "nome": "animation_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2042,
+     "linha": 2159,
      "nome": "running_text",
      "publico": false,
      "teste": false,
@@ -25202,504 +25230,512 @@
    ],
    "textos": [
     {
-     "linha": 32,
+     "linha": 35,
      "texto": "Hora (14:05)"
     },
     {
-     "linha": 33,
+     "linha": 36,
      "texto": "Hora com segundos"
     },
     {
-     "linha": 34,
+     "linha": 37,
      "texto": "Data (01/12/2026)"
     },
     {
-     "linha": 35,
+     "linha": 38,
      "texto": "Data e hora"
     },
     {
-     "linha": 36,
+     "linha": 39,
      "texto": "Dia da semana (em inglês)"
     },
     {
-     "linha": 53,
+     "linha": 56,
      "texto": "Posição"
     },
     {
-     "linha": 54,
+     "linha": 57,
      "texto": "Conteúdo"
     },
     {
-     "linha": 55,
+     "linha": 58,
      "texto": "Estilo"
     },
     {
-     "linha": 56,
+     "linha": 59,
      "texto": "Animação"
     },
     {
-     "linha": 218,
+     "linha": 238,
      "texto": "Modelo {id}"
     },
     {
-     "linha": 309,
+     "linha": 354,
      "texto": "Composer"
     },
     {
-     "linha": 469,
+     "linha": 560,
      "texto": "Exportar…"
     },
     {
-     "linha": 483,
+     "linha": 574,
      "texto": "Importar…"
     },
     {
-     "linha": 484,
+     "linha": 575,
      "texto": "Traz um modelo exportado em outro computador"
     },
     {
-     "linha": 494,
+     "linha": 585,
      "texto": "Não"
     },
     {
-     "linha": 499,
+     "linha": 590,
      "texto": "Excluir"
     },
     {
-     "linha": 509,
+     "linha": 600,
      "texto": "Excluir este modelo?"
     },
     {
-     "linha": 513,
+     "linha": 604,
      "texto": "Excluir modelo"
     },
     {
-     "linha": 522,
+     "linha": 613,
      "texto": "Duplicar modelo"
     },
     {
-     "linha": 536,
+     "linha": 627,
      "texto": "+ Novo modelo"
     },
     {
-     "linha": 567,
+     "linha": 658,
      "texto": "Imagens dos modelos"
     },
     {
-     "linha": 639,
+     "linha": 730,
      "texto": "Modelo: {e}"
     },
     {
-     "linha": 661,
+     "linha": 752,
      "texto": "1 {one}"
     },
     {
-     "linha": 671,
+     "linha": 762,
      "texto": "Modelo \\\"{name}\\\" exportado"
     },
     {
-     "linha": 674,
+     "linha": 765,
      "texto": " com {} dentro"
     },
     {
-     "linha": 701,
+     "linha": 792,
      "texto": "Exportar \\\"{name}\\\": {e}"
     },
     {
-     "linha": 717,
+     "linha": 808,
      "texto": "Modelo importado"
     },
     {
-     "linha": 724,
+     "linha": 815,
      "texto": "Importar modelo: {e}"
     },
     {
-     "linha": 740,
+     "linha": 831,
      "texto": "Crie um modelo para começar."
     },
     {
-     "linha": 744,
+     "linha": 839,
      "texto": "Nome"
     },
     {
-     "linha": 746,
+     "linha": 843,
      "texto": "Categoria"
     },
     {
-     "linha": 750,
+     "linha": 847,
      "texto": "ex.: Jornalismo"
     },
     {
-     "linha": 757,
+     "linha": 854,
      "texto": "Restaurar"
     },
     {
-     "linha": 758,
+     "linha": 855,
      "texto": "Volta o Composer ao tamanho de janela"
     },
     {
-     "linha": 763,
+     "linha": 860,
      "texto": "Expandir"
     },
     {
-     "linha": 764,
+     "linha": 861,
      "texto": "Composer na tela toda do programa"
     },
     {
-     "linha": 815,
+     "linha": 876,
+     "texto": "Refazer (Ctrl+Shift+Z ou Ctrl+Y)"
+    },
+    {
+     "linha": 878,
+     "texto": "Desfazer (Ctrl+Z)"
+    },
+    {
+     "linha": 932,
      "texto": "Fontes de dados"
     },
     {
-     "linha": 881,
+     "linha": 998,
      "texto": "Salvar"
     },
     {
-     "linha": 883,
+     "linha": 1000,
      "texto": "Salvo"
     },
     {
-     "linha": 898,
+     "linha": 1015,
      "texto": "Quadriculado"
     },
     {
-     "linha": 900,
+     "linha": 1017,
      "texto": "Fundo quadriculado: o que fica de fora do desenho é transparente"
     },
     {
-     "linha": 907,
+     "linha": 1024,
      "texto": "Réguas e guias"
     },
     {
-     "linha": 917,
+     "linha": 1034,
      "texto": "Ímã"
     },
     {
-     "linha": 928,
+     "linha": 1045,
      "texto": "Tirar guias ({})"
     },
     {
-     "linha": 957,
+     "linha": 1074,
      "texto": "Parar"
     },
     {
-     "linha": 958,
+     "linha": 1075,
      "texto": "Para a animação e mostra o modelo parado"
     },
     {
-     "linha": 963,
+     "linha": 1080,
      "texto": "Tocar animação"
     },
     {
-     "linha": 985,
+     "linha": 1102,
      "texto": "Repetir"
     },
     {
-     "linha": 1002,
+     "linha": 1119,
      "texto": "Fonte apagada"
     },
     {
-     "linha": 1014,
+     "linha": 1131,
      "texto": "Próxima linha"
     },
     {
-     "linha": 1020,
+     "linha": 1137,
      "texto": "carregando…"
     },
     {
-     "linha": 1022,
+     "linha": 1139,
      "texto": "sem linhas"
     },
     {
-     "linha": 1030,
+     "linha": 1147,
      "texto": "Linha anterior"
     },
     {
-     "linha": 1109,
+     "linha": 1226,
      "texto": "CAMADAS (A DE CIMA APARECE NA FRENTE)"
     },
     {
-     "linha": 1127,
+     "linha": 1244,
      "texto": "Duplicar"
     },
     {
-     "linha": 1132,
+     "linha": 1249,
      "texto": "Cria uma cópia das camadas escolhidas (Ctrl+D)"
     },
     {
-     "linha": 1141,
+     "linha": 1258,
      "texto": "Desvincular"
     },
     {
-     "linha": 1159,
+     "linha": 1276,
      "texto": "Vincular…"
     },
     {
-     "linha": 1172,
+     "linha": 1289,
      "texto": "Vincular com"
     },
     {
-     "linha": 1187,
+     "linha": 1304,
      "texto": "Vincular"
     },
     {
-     "linha": 1209,
+     "linha": 1326,
      "texto": "Apaga as camadas escolhidas (Delete)"
     },
     {
-     "linha": 1252,
+     "linha": 1369,
      "texto": "Mostrar/ocultar"
     },
     {
-     "linha": 1256,
+     "linha": 1373,
      "texto": "Para a frente"
     },
     {
-     "linha": 1261,
+     "linha": 1378,
      "texto": "Para trás"
     },
     {
-     "linha": 1342,
+     "linha": 1459,
      "texto": "Escolha uma camada na lista ou clique nela na tela."
     },
     {
-     "linha": 1396,
+     "linha": 1513,
      "texto": "Largura"
     },
     {
-     "linha": 1397,
+     "linha": 1514,
      "texto": "Altura"
     },
     {
-     "linha": 1398,
+     "linha": 1515,
      "texto": "Opacidade"
     },
     {
-     "linha": 1426,
+     "linha": 1543,
      "texto": "Entrada"
     },
     {
-     "linha": 1430,
+     "linha": 1547,
      "texto": "Escolha…"
     },
     {
-     "linha": 1450,
+     "linha": 1567,
      "texto": "Nenhuma entrada com vídeo ainda: adicione as câmeras primeiro."
     },
     {
-     "linha": 1456,
+     "linha": 1573,
      "texto": "Encaixe"
     },
     {
-     "linha": 1472,
+     "linha": 1589,
      "texto": "Texto"
     },
     {
-     "linha": 1477,
+     "linha": 1594,
      "texto": "ex.: {nome}"
     },
     {
-     "linha": 1489,
+     "linha": 1606,
      "texto": "Arquivo (PNG ou JPG)"
     },
     {
-     "linha": 1499,
+     "linha": 1616,
      "texto": "caminho da imagem ou {campo}"
     },
     {
-     "linha": 1505,
+     "linha": 1622,
      "texto": "Escolher imagem…"
     },
     {
-     "linha": 1519,
+     "linha": 1636,
      "texto": "Formato"
     },
     {
-     "linha": 1523,
+     "linha": 1640,
      "texto": "Personalizado"
     },
     {
-     "linha": 1536,
+     "linha": 1653,
      "texto": "%H hora, %M minuto, %S segundo, %d dia, %m mês, %Y ano."
     },
     {
-     "linha": 1583,
+     "linha": 1700,
      "texto": "FONTE DE DADOS"
     },
     {
-     "linha": 1598,
+     "linha": 1715,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 1620,
+     "linha": 1737,
      "texto": "Sem fonte"
     },
     {
-     "linha": 1629,
+     "linha": 1746,
      "texto": "Sem fonte (mostra o {campo})"
     },
     {
-     "linha": 1646,
+     "linha": 1763,
      "texto": "sem colunas (veja a fonte)"
     },
     {
-     "linha": 1722,
+     "linha": 1839,
      "texto": "Fonte"
     },
     {
-     "linha": 1729,
+     "linha": 1846,
      "texto": "Não instalada neste computador: sai com {}."
     },
     {
-     "linha": 1737,
+     "linha": 1854,
      "texto": "Tamanho"
     },
     {
-     "linha": 1743,
+     "linha": 1860,
      "texto": " % da altura"
     },
     {
-     "linha": 1747,
+     "linha": 1864,
      "texto": "Negrito"
     },
     {
-     "linha": 1749,
+     "linha": 1866,
      "texto": "Cor do texto"
     },
     {
-     "linha": 1750,
+     "linha": 1867,
      "texto": "Alinhamento"
     },
     {
-     "linha": 1760,
+     "linha": 1877,
      "texto": "Fundo"
     },
     {
-     "linha": 1762,
+     "linha": 1879,
      "texto": "Com fundo"
     },
     {
-     "linha": 1767,
+     "linha": 1884,
      "texto": "Cor do fundo"
     },
     {
-     "linha": 1768,
+     "linha": 1885,
      "texto": "Forma"
     },
     {
-     "linha": 1779,
+     "linha": 1896,
      "texto": "Cantos"
     },
     {
-     "linha": 1808,
+     "linha": 1925,
      "texto": "Do Sintonia"
     },
     {
-     "linha": 1822,
+     "linha": 1939,
      "texto": "Do computador"
     },
     {
-     "linha": 1827,
+     "linha": 1944,
      "texto": "Procurando as fontes…"
     },
     {
-     "linha": 1833,
+     "linha": 1950,
      "texto": "Buscar fonte ou estilo (ex.: Bold)…"
     },
     {
-     "linha": 1843,
+     "linha": 1960,
      "texto": "Nenhuma fonte encontrada no computador."
     },
     {
-     "linha": 1845,
+     "linha": 1962,
      "texto": "Nenhuma fonte com esse nome."
     },
     {
-     "linha": 1899,
+     "linha": 2016,
      "texto": "Proporção"
     },
     {
-     "linha": 1901,
+     "linha": 2018,
      "texto": "Largura = altura"
     },
     {
-     "linha": 1911,
+     "linha": 2028,
      "texto": "Preenchimento"
     },
     {
-     "linha": 1913,
+     "linha": 2030,
      "texto": "Preenchida"
     },
     {
-     "linha": 1918,
+     "linha": 2035,
      "texto": "Cor"
     },
     {
-     "linha": 1920,
+     "linha": 2037,
      "texto": "Contorno"
     },
     {
-     "linha": 1930,
+     "linha": 2047,
      "texto": "Cor do contorno"
     },
     {
-     "linha": 1936,
+     "linha": 2053,
      "texto": "Sem preenchimento e sem contorno a forma não aparece."
     },
     {
-     "linha": 1967,
+     "linha": 2084,
      "texto": "Borda"
     },
     {
-     "linha": 1978,
+     "linha": 2095,
      "texto": "Cor da borda"
     },
     {
-     "linha": 1983,
+     "linha": 2100,
      "texto": "Elipse com a mesma largura e altura em pixels vira um círculo."
     },
     {
-     "linha": 1999,
+     "linha": 2116,
      "texto": "Saída"
     },
     {
-     "linha": 2012,
+     "linha": 2129,
      "texto": "Duração"
     },
     {
-     "linha": 2017,
+     "linha": 2134,
      "texto": " ms"
     },
     {
-     "linha": 2020,
+     "linha": 2137,
      "texto": "Atraso"
     },
     {
-     "linha": 2044,
+     "linha": 2161,
      "texto": "Texto correndo"
     },
     {
-     "linha": 2055,
+     "linha": 2172,
      "texto": "Velocidade"
     },
     {
-     "linha": 2059,
+     "linha": 2176,
      "texto": " px/s"
     },
     {
-     "linha": 2062,
+     "linha": 2179,
      "texto": "Espaço entre voltas"
     },
     {
-     "linha": 2066,
+     "linha": 2183,
      "texto": " px"
     }
    ]
   },
   "crates/sintonia-ui/src/overlay/composer/canvas.rs": {
-   "bytes": 23098,
+   "bytes": 23116,
    "linguagem": "Rust",
    "resumo": "Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao",
-   "sha256": "a54401e69af28e9299845fafdcb1213279ecbd51f9b1999dc7eb3d2be62b910d",
+   "sha256": "52bf9ed524e3137e322e7caf1f15a7b21a08ce682950b079debd8e532e5de753",
    "simbolos": [
     {
      "linha": 15,
@@ -25787,6 +25823,139 @@
     {
      "linha": 275,
      "texto": "Arraste para a tela: guia vertical"
+    }
+   ]
+  },
+  "crates/sintonia-ui/src/overlay/composer/history.rs": {
+   "bytes": 5691,
+   "linguagem": "Rust",
+   "resumo": "Desfazer e refazer no Composer (Ctrl+Z; Ctrl+Shift+Z ou Ctrl+Y).",
+   "sha256": "cc21197d82412b5f1d0477b64de7d431f715234e32f93010e871c28b80f14d79",
+   "simbolos": [
+    {
+     "linha": 10,
+     "nome": "MAX_STEPS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 14,
+     "nome": "Gesture",
+     "publico": true,
+     "teste": false,
+     "tipo": "enum"
+    },
+    {
+     "linha": 22,
+     "nome": "History",
+     "publico": true,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 29,
+     "nome": "History",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 32,
+     "nome": "record",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 59,
+     "nome": "undo",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 69,
+     "nome": "redo",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 78,
+     "nome": "can_undo",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 82,
+     "nome": "can_redo",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 87,
+     "nome": "clear",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 93,
+     "nome": "changed_model",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 100,
+     "nome": "tests",
+     "publico": false,
+     "teste": true,
+     "tipo": "mod"
+    },
+    {
+     "linha": 103,
+     "nome": "model",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 112,
+     "nome": "each_click_is_a_step_and_undo_redo_walk_them",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 132,
+     "nome": "a_drag_or_typing_is_one_step",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 152,
+     "nome": "new_change_drops_redo_and_old_steps_fall_off",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 168,
+     "nome": "changed_model_finds_the_edited_one",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    }
+   ],
+   "textos": [
+    {
+     "linha": 169,
+     "texto": "), model(2, "
     }
    ]
   },
@@ -25966,10 +26135,10 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/mod.rs": {
-   "bytes": 7662,
+   "bytes": 7713,
    "linguagem": "Rust",
    "resumo": "Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões",
-   "sha256": "df42da2eac80aafb1480afebffa3047a3684420e59931ee3ad586b1f0955ae4e",
+   "sha256": "895deb8d62432d06af935f77f2063456a3207970aa9e17fdf8df51c846fff4d9",
    "simbolos": [
     {
      "linha": 5,
@@ -26084,28 +26253,28 @@
      "tipo": "fn"
     },
     {
-     "linha": 189,
+     "linha": 190,
      "nome": "open_title_editor",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 194,
+     "linha": 195,
      "nome": "save_overlay_draft",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 217,
+     "linha": 218,
      "nome": "open_composer",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 225,
+     "linha": 226,
      "nome": "open_sources",
      "publico": true,
      "teste": false,
@@ -26114,11 +26283,11 @@
    ],
    "textos": [
     {
-     "linha": 209,
+     "linha": 210,
      "texto": "Modelos e fontes salvos"
     },
     {
-     "linha": 213,
+     "linha": 214,
      "texto": "Falha ao salvar os overlays: {e}"
     }
    ]
@@ -29270,10 +29439,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/production.rs": {
-   "bytes": 48166,
+   "bytes": 49133,
    "linguagem": "Rust",
    "resumo": "Área de produção: monitor de Preview, painel de transições e monitor de Output.",
-   "sha256": "154771c6141b61a4bb58cea273dbc6f6b90657ec126a828eb154d8d9584141b5",
+   "sha256": "2c68405e415817a27d16dc98a05b33f188b18bf6a4d080e22a91d861ead7d01d",
    "simbolos": [
     {
      "linha": 20,
@@ -29332,196 +29501,210 @@
      "tipo": "const"
     },
     {
-     "linha": 39,
+     "linha": 40,
+     "nome": "TBAR_ROOM",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 42,
      "nome": "MIN_PRODUCTION_H",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 41,
+     "linha": 44,
      "nome": "VERTICAL_PAD",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 44,
+     "linha": 47,
      "nome": "Sizes",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 54,
+     "linha": 57,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 56,
+     "linha": 59,
      "nome": "show_vertical_monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 61,
+     "linha": 64,
      "nome": "monitor_video_size",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 111,
+     "linha": 114,
      "nome": "production_height",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 122,
+     "linha": 125,
      "nome": "auto_production_height",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 131,
+     "linha": 134,
      "nome": "production_splitter",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 178,
+     "linha": 181,
      "nome": "production_area",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 228,
+     "linha": 231,
      "nome": "vertical_monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 337,
+     "linha": 340,
      "nome": "monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 412,
+     "linha": 415,
      "nome": "safe_area_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 428,
+     "linha": 431,
      "nome": "monitor_overlays",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 473,
+     "linha": 476,
      "nome": "media_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 630,
+     "linha": 633,
      "nome": "transition_panel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 651,
+     "linha": 654,
      "nome": "transition_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 802,
+     "linha": 807,
      "nome": "quick_play_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 812,
+     "linha": 817,
      "nome": "cut_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 821,
+     "linha": 826,
      "nome": "ftb_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 843,
+     "linha": 848,
      "nome": "overlay_buttons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 915,
+     "linha": 920,
      "nome": "transition_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 924,
+     "linha": 929,
      "nome": "CARET_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1100,
+     "linha": 1105,
      "nome": "update_transition",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1115,
+     "linha": 1120,
      "nome": "format_duration_ms",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1130,
+     "linha": 1135,
+     "nome": "column_need",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1157,
      "nome": "clocks",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1204,
+     "linha": 1231,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1208,
+     "linha": 1235,
      "nome": "duration_labels",
      "publico": false,
      "teste": true,
@@ -29530,139 +29713,139 @@
    ],
    "textos": [
     {
-     "linha": 241,
+     "linha": 244,
      "texto": "Vertical 9:16"
     },
     {
-     "linha": 250,
+     "linha": 253,
      "texto": "Configurações da saída vertical"
     },
     {
-     "linha": 276,
+     "linha": 279,
      "texto": "AO VIVO"
     },
     {
-     "linha": 340,
+     "linha": 343,
      "texto": "Preview"
     },
     {
-     "linha": 341,
+     "linha": 344,
      "texto": "Output"
     },
     {
-     "linha": 483,
+     "linha": 486,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 495,
+     "linha": 498,
      "texto": "Ao vivo — {device}"
     },
     {
-     "linha": 496,
+     "linha": 499,
      "texto": "Ao vivo — {}"
     },
     {
-     "linha": 588,
+     "linha": 591,
      "texto": "Repetir (loop)"
     },
     {
-     "linha": 603,
+     "linha": 606,
      "texto": "Restart"
     },
     {
-     "linha": 604,
+     "linha": 607,
      "texto": "Voltar ao início"
     },
     {
-     "linha": 611,
+     "linha": 614,
      "texto": "Pausar"
     },
     {
-     "linha": 613,
+     "linha": 616,
      "texto": "Tocar"
     },
     {
-     "linha": 786,
+     "linha": 791,
      "texto": "T-bar"
     },
     {
-     "linha": 786,
+     "linha": 791,
      "texto": "Transição"
     },
     {
-     "linha": 790,
+     "linha": 795,
      "texto": "Pronto"
     },
     {
-     "linha": 804,
+     "linha": 809,
      "texto": "Quick Play"
     },
     {
-     "linha": 805,
+     "linha": 810,
      "texto": "Transição do Preview para o Output (Espaço)"
     },
     {
-     "linha": 813,
+     "linha": 818,
      "texto": "Cut"
     },
     {
-     "linha": 814,
+     "linha": 819,
      "texto": "Corte seco do Preview para o Output (Enter)"
     },
     {
-     "linha": 834,
+     "linha": 839,
      "texto": "Fade To Black: escurece o Output e o áudio (F)"
     },
     {
-     "linha": 881,
+     "linha": 886,
      "texto": "Camada {}: {n} no ar — clique para tirar"
     },
     {
-     "linha": 883,
+     "linha": 888,
      "texto": "Camada {} livre — clique para pôr {p} (Preview)"
     },
     {
-     "linha": 885,
+     "linha": 890,
      "texto": "Camada {} livre"
     },
     {
-     "linha": 907,
+     "linha": 912,
      "texto": "Overlay: {e}"
     },
     {
-     "linha": 1020,
+     "linha": 1025,
      "texto": "Transição {}: {} em {} (clique para executar)"
     },
     {
-     "linha": 1029,
+     "linha": 1034,
      "texto": "Escolher efeito e duração"
     },
     {
-     "linha": 1034,
+     "linha": 1039,
      "texto": "Transição {}"
     },
     {
-     "linha": 1046,
+     "linha": 1051,
      "texto": "Duração"
     },
     {
-     "linha": 1109,
+     "linha": 1114,
      "texto": "Falha ao salvar configurações: {e}"
     },
     {
-     "linha": 1145,
+     "linha": 1172,
      "texto": "Horário do computador"
     },
     {
-     "linha": 1147,
+     "linha": 1174,
      "texto": "Fuso: {} ({tz})"
     },
     {
-     "linha": 1209,
+     "linha": 1236,
      "texto": "250 ms"
     },
     {
-     "linha": 1213,
+     "linha": 1240,
      "texto": "600 ms"
     }
    ]
@@ -31791,27 +31974,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 17097,
+   "bytes": 17385,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "f5c0f3b34c450135a7f599b4a70f388bf1976831c77b5368627bc8b8a133d573",
+   "sha256": "bdbdd1a4b7d5a32fc1aa00d263c27294317b0e217b51b44c4ef0dd7671ea815d",
    "simbolos": [
     {
-     "linha": 216,
+     "linha": 220,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 272,
+     "linha": 276,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 283,
+     "linha": 287,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

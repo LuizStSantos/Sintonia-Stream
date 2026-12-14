@@ -1,11 +1,14 @@
 //! Automação: regras "quando X, faça Y" de verdade (exige GStreamer).
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, Step, TakeMode, TelaCheiaMostra, TimeTrigger,
-    Trigger,
+    Action, AutomationRule, AutomationSettings, HttpMethod, Step, TakeMode, TelaCheiaMostra,
+    TimeTrigger, Trigger,
 };
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::settings::Settings;
@@ -39,6 +42,61 @@ fn bars(engine: &Engine, title: &str) -> anyhow::Result<InputId> {
         audio: AudioChoice::None,
         title: Some(title.into()),
     })?)
+}
+
+/// Servidor HTTP de mentira em 127.0.0.1: responde `status` aos `count`
+/// primeiros pedidos (ou desiste em 20 s) e guarda cada pedido cru.
+fn fake_api(status: u16, count: usize) -> std::io::Result<(String, Arc<Mutex<Vec<String>>>)> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let base = format!("http://{}", listener.local_addr()?);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let store = Arc::clone(&seen);
+    thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut served = 0;
+        while served < count && Instant::now() < deadline {
+            let Ok((mut stream, _)) = listener.accept() else {
+                thread::sleep(Duration::from_millis(20));
+                continue;
+            };
+            served += 1;
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 4096];
+            while let Ok(n) = stream.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&raw);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let body = text[..end]
+                        .lines()
+                        .filter_map(|l| l.split_once(':'))
+                        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if raw.len() >= end + 4 + body {
+                        break;
+                    }
+                }
+            }
+            store
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(String::from_utf8_lossy(&raw).into_owned());
+            let reason = if status == 200 { "OK" } else { "Conflict" };
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                )
+                .as_bytes(),
+            );
+        }
+    });
+    Ok((base, seen))
 }
 
 fn rule(id: u32, trigger: Trigger, steps: Vec<(f32, Action)>) -> AutomationRule {
@@ -560,5 +618,113 @@ fn rule_changes_what_the_full_screen_shows() -> anyhow::Result<()> {
         .iter()
         .any(|l| l.rule == "Regra 4" && !l.ok)));
     assert_eq!(engine.take_screen_request(), None);
+    Ok(())
+}
+
+#[test]
+fn rule_calls_another_programs_api_without_logging_the_key() -> anyhow::Result<()> {
+    let engine = engine()?;
+    let (base, seen) = fake_api(200, 2)?;
+    let (refused, _) = fake_api(409, 1)?;
+    let call = |metodo, url: String, corpo: &str| Action::ChamarApi {
+        metodo,
+        url,
+        cabecalho: "X-Live-Key".into(),
+        valor: "chave-secreta".into(),
+        corpo: corpo.into(),
+    };
+    engine.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![
+            rule(
+                1,
+                Trigger::TransmissaoComecou,
+                vec![
+                    (
+                        0.0,
+                        call(
+                            HttpMethod::Post,
+                            format!("{base}/live/1/extend?key=chave-secreta&minutes=30"),
+                            r#"{"minutes": 30}"#,
+                        ),
+                    ),
+                    (0.0, call(HttpMethod::Get, format!("{base}/estado"), "")),
+                ],
+            ),
+            rule(
+                2,
+                Trigger::TransmissaoComecou,
+                vec![(
+                    0.0,
+                    call(HttpMethod::Post, format!("{refused}/live/1/end"), ""),
+                )],
+            ),
+            rule(
+                3,
+                Trigger::TransmissaoComecou,
+                vec![(0.0, call(HttpMethod::Post, "ftp://x/y".into(), ""))],
+            ),
+        ],
+    })?;
+    for id in [1, 2, 3] {
+        engine.run_rule_now(id)?;
+    }
+    // Cada regra roda na sua thread: espera as quatro respostas no registro.
+    let done = |engine: &Engine| {
+        let log = engine.automation_status().log;
+        log.iter()
+            .filter(|l| l.text.contains("respondeu 200"))
+            .count()
+            == 2
+            && log.iter().any(|l| l.rule == "Regra 2" && !l.ok)
+            && log.iter().any(|l| l.rule == "Regra 3" && !l.ok)
+    };
+    assert!(
+        wait_until(Duration::from_secs(15), || done(&engine)),
+        "{:?}",
+        engine.automation_status().log
+    );
+    let requests = seen
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    let post = requests[0].to_lowercase();
+    assert!(
+        post.starts_with("post /live/1/extend?key=chave-secreta&minutes=30 http/1.1"),
+        "{post}"
+    );
+    assert!(post.contains("x-live-key: chave-secreta"), "{post}");
+    assert!(post.contains("content-type: application/json"), "{post}");
+    assert!(post.ends_with(r#"{"minutes": 30}"#), "{post}");
+    assert!(
+        requests[1].starts_with("GET /estado HTTP/1.1"),
+        "{}",
+        requests[1]
+    );
+    let log = engine.automation_status().log;
+    let text: Vec<String> = log
+        .iter()
+        .map(|l| format!("{} {} {}", l.rule, l.ok, l.text))
+        .collect();
+    assert!(
+        text.iter().all(|t| !t.contains("chave-secreta")),
+        "a chave apareceu no registro: {text:?}"
+    );
+    assert!(
+        log.iter()
+            .any(|l| l.ok && l.text.ends_with("/live/1/extend respondeu 200 OK")),
+        "{text:?}"
+    );
+    assert!(
+        log.iter()
+            .any(|l| l.rule == "Regra 2" && !l.ok && l.text.contains("respondeu 409")),
+        "{text:?}"
+    );
+    assert!(
+        log.iter()
+            .any(|l| l.rule == "Regra 3" && !l.ok && l.text.contains("http://")),
+        "{text:?}"
+    );
     Ok(())
 }

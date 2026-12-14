@@ -588,6 +588,55 @@ impl TelaCheiaMostra {
     }
 }
 
+/// Método da ação "Chamar API".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum HttpMethod {
+    #[default]
+    Post,
+    Get,
+    Put,
+    Delete,
+}
+
+impl HttpMethod {
+    pub const ALL: [Self; 4] = [Self::Post, Self::Get, Self::Put, Self::Delete];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Post => "POST",
+            Self::Get => "GET",
+            Self::Put => "PUT",
+            Self::Delete => "DELETE",
+        }
+    }
+
+    /// Leva corpo (JSON ou texto).
+    pub fn has_body(self) -> bool {
+        matches!(self, Self::Post | Self::Put)
+    }
+}
+
+/// Endereço para mostrar e registrar: sem `?…`/`#…` (onde vão chaves como
+/// `?key=`) nem usuário e senha. Ex.: `http://192.168.1.22:8787/live/1/end`.
+pub fn safe_url(url: &str) -> String {
+    let url = url.trim();
+    let url = url.split(['?', '#']).next().unwrap_or_default();
+    let (scheme, rest) = match url.split_once("://") {
+        Some((scheme, rest)) => (Some(scheme), rest),
+        None => (None, url),
+    };
+    let (host, path) = match rest.find('/') {
+        Some(i) => rest.split_at(i),
+        None => (rest, ""),
+    };
+    let host = host.rsplit('@').next().unwrap_or(host);
+    match scheme {
+        Some(scheme) => format!("{scheme}://{host}{path}"),
+        None => format!("{host}{path}"),
+    }
+}
+
 /// O que a regra faz.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "tipo", rename_all = "snake_case")]
@@ -691,6 +740,24 @@ pub enum Action {
         #[serde(default)]
         input: String,
     },
+    /// Chama a API de outro programa (encoder, playout, Companion…) por um
+    /// endereço HTTP. A chave vai no cabeçalho (ou no `?key=` do endereço) e
+    /// nunca no registro.
+    ChamarApi {
+        #[serde(default)]
+        metodo: HttpMethod,
+        #[serde(default)]
+        url: String,
+        /// Nome de um cabeçalho extra (ex.: `X-Live-Key`); vazio = nenhum.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        cabecalho: String,
+        /// Valor do cabeçalho (costuma ser a chave: fica escondido na tela).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        valor: String,
+        /// Corpo do POST/PUT (JSON ou texto); vazio = sem corpo.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        corpo: String,
+    },
 }
 
 impl Action {
@@ -723,6 +790,7 @@ impl Action {
         "Trocar o modelo da vertical",
         "Tocar vídeo do início no Output",
         "Trocar o que a tela cheia mostra",
+        "Chamar API (endereço HTTP)",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -754,6 +822,7 @@ impl Action {
             Self::VerticalModelo { .. } => 24,
             Self::TocarNoOutput { .. } => 25,
             Self::TelaCheia { .. } => 26,
+            Self::ChamarApi { .. } => 27,
         }
     }
 
@@ -868,6 +937,13 @@ impl Action {
                 },
                 input,
             },
+            27 => Self::ChamarApi {
+                metodo: HttpMethod::default(),
+                url: String::new(),
+                cabecalho: String::new(),
+                valor: String::new(),
+                corpo: String::new(),
+            },
             _ => Self::FadeToBlack,
         }
     }
@@ -924,6 +1000,10 @@ impl Action {
                 TelaCheiaMostra::Entrada => format!("Tela cheia: {}", or_any(input)),
                 other => format!("Tela cheia: {}", other.label()),
             },
+            Self::ChamarApi { metodo, url, .. } if !url.trim().is_empty() => {
+                format!("Chamar {} {}", metodo.label(), safe_url(url))
+            }
+            Self::ChamarApi { .. } => "Chamar API (informe o endereço)".into(),
             other => Self::KINDS[other.kind_index()].to_owned(),
         }
     }
@@ -966,6 +1046,47 @@ mod tests {
             timezone: tz.into(),
             ..TimeTrigger::default()
         }
+    }
+
+    #[test]
+    fn api_call_never_shows_the_key() {
+        assert_eq!(
+            safe_url(" http://192.168.1.22:8787/live/1/extend?key=SEGREDO&minutes=30 "),
+            "http://192.168.1.22:8787/live/1/extend"
+        );
+        assert_eq!(
+            safe_url("https://usuario:senha@api.exemplo.com/x#frag"),
+            "https://api.exemplo.com/x"
+        );
+        assert_eq!(safe_url("exemplo.com?token=1"), "exemplo.com");
+        let action = Action::ChamarApi {
+            metodo: HttpMethod::Post,
+            url: "http://192.168.1.22:8787/live/1/end?key=SEGREDO".into(),
+            cabecalho: "X-Live-Key".into(),
+            valor: "SEGREDO".into(),
+            corpo: String::new(),
+        };
+        assert_eq!(
+            action.describe(),
+            "Chamar POST http://192.168.1.22:8787/live/1/end"
+        );
+        assert_eq!(action.with_kind(27).kind_index(), 27);
+        // Arquivo: sem os campos vazios e o método em maiúsculas.
+        let text = toml::to_string(&Step {
+            delay_secs: 0.0,
+            action: Action::ChamarApi {
+                metodo: HttpMethod::Get,
+                url: "http://a/b".into(),
+                cabecalho: String::new(),
+                valor: String::new(),
+                corpo: String::new(),
+            },
+        })
+        .expect("toml");
+        assert!(text.contains("metodo = \"GET\""), "{text}");
+        assert!(!text.contains("corpo"), "{text}");
+        let back: Step = toml::from_str(&text).expect("ler");
+        assert_eq!(back.action.kind_index(), 27);
     }
 
     #[test]

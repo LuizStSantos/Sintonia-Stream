@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1329 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1337 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -91,7 +91,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/overlays.rs` | Títulos (entradas feitas com modelos do Composer), as fontes de dados que os | `TitleEntry` · `TitleFields` · `Pending` · `Overlays` · `new` · `id` |
 | `src/playlist.rs` | PlayList (como no vMix): entradas que vão ao Output uma depois da outra, cada | `PlaylistItem` · `PlaylistOptions` · `Playlist` · `PlaylistStatus` · `PlaylistState` · `new` |
 | `src/source.rs` | Entradas de arquivo e ao vivo atrás de uma interface única. | `Source` · `id` · `set_title` · `source_handle` · `thumbnail` · `look` |
-| `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `rule` · `input_on_air_turns_overlay_on_and_off` · `time_rule_fires_once_at_the_time_in_the_timezone` |
+| `tests/automation.rs` | Automação: regras "quando X, faça Y" de verdade (exige GStreamer). | `wait_until` · `engine` · `bars` · `fake_api` · `rule` · `input_on_air_turns_overlay_on_and_off` |
 | `tests/capture.rs` | Entradas ao vivo pela engine: gerador, áudio de outra entrada e dispositivos. | `wait_until` · `settings` · `master_peak` · `camera_uses_microphone_audio_only_when_on_air` · `video_input_uses_sound_of_another_video_input` · `camera_request_can_link_existing_input_directly` |
 | `tests/devices.rs` | Vários engines no mesmo processo (como nos testes, que rodam em paralelo): | `wait_until` · `settings` · `engines_open_and_close_device_monitors_together` |
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |

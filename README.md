@@ -286,7 +286,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   da gravação** para outra pasta — no próprio PC, num HD externo ou no **servidor/NAS**
   pelo caminho da rede (`\\servidor\pasta`). A cópia não trava nada, nunca sobrescreve
   (`nome (2).mp4`) e só aparece com o nome final quando termina; o original fica onde
-  está. Ex.: domingo às 18:55 (Brasília) iniciar a
+  está; **chamar a API de outro programa** (encoder, playout, Stream Deck/Companion, outro
+  Sintonia): **POST**, GET, PUT ou DELETE num endereço `http://` ou `https://`, com um
+  **cabeçalho** opcional para a chave (ex.: `X-Live-Key` — o valor fica escondido como a
+  chave da transmissão) e um **corpo** (JSON ou texto) no POST/PUT. A chamada não trava a
+  tela (espera até 10 s) e o registro mostra a resposta (`respondeu 200 OK`, `409`…)
+  sem a chave: nem o valor do cabeçalho nem o `?key=…` do endereço aparecem nele ou nos
+  logs. Ex.: quando a transmissão parar, `POST http://192.168.1.22:8787/live/1/end` para
+  o playout voltar à grade. Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
   1 e tirar depois de 8 s; quando a transmissão começar, pôr o Output na TV do estúdio;
   quando o MultiCorder terminar, copiar tudo para o NAS. Cada regra tem seu botão **Ligada/Desligada** (desligar uma não mexe nas outras). **Testar agora** executa a regra na hora; a chave geral liga

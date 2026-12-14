@@ -4,8 +4,8 @@
 
 use egui::{Align, ComboBox, Layout, RichText, ScrollArea, Ui, vec2};
 use sintonia_engine::core::automation::{
-    Action, AutomationRule, AutomationSettings, RecordingOrigin, Step, TakeMode, TelaCheiaMostra,
-    TimeTrigger, Trigger, WEEKDAYS,
+    Action, AutomationRule, AutomationSettings, HttpMethod, RecordingOrigin, Step, TakeMode,
+    TelaCheiaMostra, TimeTrigger, Trigger, WEEKDAYS,
 };
 use sintonia_engine::core::vertical::VerticalModel;
 
@@ -732,6 +732,7 @@ fn action_params(
             Action::CopiarArquivos { .. }
                 | Action::VerticalModelo { .. }
                 | Action::TelaCheia { .. }
+                | Action::ChamarApi { .. }
         );
     let action_kind = action.kind_index();
     if !needs {
@@ -902,6 +903,22 @@ fn action_params(
                     .color(color::text_dim()),
             );
         }
+        Action::ChamarApi { metodo, url, .. } => {
+            field_label(ui, "Endereço");
+            ComboBox::from_id_salt(("acao-metodo", i))
+                .width(86.0)
+                .selected_text(metodo.label())
+                .show_ui(ui, |ui| {
+                    for m in HttpMethod::ALL {
+                        ui.selectable_value(metodo, m, m.label());
+                    }
+                });
+            ui.add(
+                egui::TextEdit::singleline(url)
+                    .desired_width(380.0)
+                    .hint_text("http://192.168.1.22:8787/live/1/end"),
+            );
+        }
         Action::CopiarArquivos { pasta } => {
             field_label(ui, "Pasta");
             ui.add(
@@ -931,6 +948,16 @@ fn action_params(
         }
         _ => {}
     });
+    if let Action::ChamarApi {
+        metodo,
+        cabecalho,
+        valor,
+        corpo,
+        ..
+    } = action
+    {
+        api_fields(ui, *metodo, cabecalho, valor, corpo, i);
+    }
     if matches!(action, Action::CopiarArquivos { .. }) {
         ui.add_space(4.0);
         ui.label(
@@ -942,6 +969,69 @@ fn action_params(
             .color(color::text_dim()),
         );
     }
+}
+
+/// Resto da ação "Chamar API": cabeçalho com a chave escondida, corpo (POST e
+/// PUT) e a explicação.
+fn api_fields(
+    ui: &mut Ui,
+    method: HttpMethod,
+    header: &mut String,
+    value: &mut String,
+    body: &mut String,
+    i: usize,
+) {
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        field_label(ui, "Cabeçalho");
+        ui.add(
+            egui::TextEdit::singleline(header)
+                .desired_width(130.0)
+                .hint_text("X-Live-Key"),
+        );
+        ui.add_space(6.0);
+        field_label(ui, "Valor");
+        // A chave fica escondida como a da transmissão; o olho mostra.
+        let id = ui.make_persistent_id(("acao-api-mostrar", i));
+        let show = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+        ui.add(
+            egui::TextEdit::singleline(value)
+                .desired_width(200.0)
+                .password(!show)
+                .hint_text("a chave (opcional)"),
+        );
+        let tip = if show {
+            "Esconder o valor"
+        } else {
+            "Mostrar o valor"
+        };
+        if icon_button(ui, Icon::Eye, tip, show.then(color::info)).clicked() {
+            ui.data_mut(|d| d.insert_temp(id, !show));
+        }
+    });
+    if method.has_body() {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            field_label(ui, "Corpo");
+            ui.add(
+                egui::TextEdit::multiline(body)
+                    .desired_rows(2)
+                    .desired_width(420.0)
+                    .font(egui::TextStyle::Monospace)
+                    .hint_text(r#"{"minutes": 30}   (vazio = sem corpo)"#),
+            );
+        });
+    }
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            "Chama o endereço de outro programa (encoder, playout, Companion…), na hora da \
+             regra, sem travar a tela. A chave no cabeçalho fica escondida aqui e nem ela nem \
+             o ?… do endereço vão para o registro; a resposta (ex.: 200 OK, 409) aparece \
+             no registro abaixo. Espera até 10 s.",
+        )
+        .color(color::text_dim()),
+    );
 }
 
 fn channel_buttons(ui: &mut Ui, channel: &mut u8) {

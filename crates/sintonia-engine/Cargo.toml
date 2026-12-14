@@ -22,6 +22,8 @@ image = { workspace = true, features = ["jpeg"] }
 parking_lot.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+# Ação "Chamar API" da automação (HTTP para outro programa).
+ureq.workspace = true
 
 [dev-dependencies]
 sintonia-core.workspace = true

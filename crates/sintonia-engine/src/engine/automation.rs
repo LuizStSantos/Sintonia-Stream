@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, Utc};
 use sintonia_core::InputId;
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, RecordingOrigin, TakeMode, TelaCheiaMostra,
-    Trigger, describe_next,
+    Action, AutomationRule, AutomationSettings, HttpMethod, RecordingOrigin, TakeMode,
+    TelaCheiaMostra, Trigger, describe_next, safe_url,
 };
 use sintonia_core::state::PlaybackState;
 use sintonia_mixer::MixerEvent;
@@ -663,7 +663,110 @@ impl Engine {
                     other => format!("tela cheia mostrando {}", other.label()),
                 })
             }
+            Action::ChamarApi {
+                metodo,
+                url,
+                cabecalho,
+                valor,
+                corpo,
+            } => call_api(*metodo, url, cabecalho, valor, corpo),
         }
+    }
+}
+
+/// Tempo máximo de uma chamada da ação "Chamar API".
+const API_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Chama a API de outro programa (encoder, playout, Companion…). Bloqueia até
+/// `API_TIMEOUT`: roda na thread da regra, nunca na da interface. O texto de
+/// volta (registro) não leva o `?…` do endereço nem o valor do cabeçalho.
+fn call_api(
+    method: HttpMethod,
+    url: &str,
+    header: &str,
+    value: &str,
+    body: &str,
+) -> Result<String, String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err("informe o endereço".into());
+    }
+    let lower = url.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return Err("o endereço precisa começar com http:// ou https://".into());
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(API_TIMEOUT))
+        .http_status_as_error(false)
+        .user_agent("SintoniaStream")
+        .build()
+        .into();
+    let (header, value, body) = (header.trim(), value.trim(), body.trim());
+    let response = match method {
+        HttpMethod::Get | HttpMethod::Delete => {
+            let mut request = if method == HttpMethod::Get {
+                agent.get(url)
+            } else {
+                agent.delete(url)
+            };
+            if !header.is_empty() {
+                request = request.header(header, value);
+            }
+            request.call()
+        }
+        HttpMethod::Post | HttpMethod::Put => {
+            let mut request = if method == HttpMethod::Post {
+                agent.post(url)
+            } else {
+                agent.put(url)
+            };
+            if !header.is_empty() {
+                request = request.header(header, value);
+            }
+            if body.is_empty() {
+                request.send_empty()
+            } else {
+                let json = body.starts_with('{') || body.starts_with('[');
+                request
+                    .content_type(if json {
+                        "application/json"
+                    } else {
+                        "text/plain; charset=utf-8"
+                    })
+                    .send(body)
+            }
+        }
+    }
+    .map_err(|e| api_error(&e))?;
+    let status = response.status();
+    let code = status.as_u16();
+    let answer = match status.canonical_reason() {
+        Some(reason) => format!("respondeu {code} {reason}"),
+        None => format!("respondeu {code}"),
+    };
+    if status.is_success() {
+        return Ok(format!("{} {} {answer}", method.label(), safe_url(url)));
+    }
+    let hint = match code {
+        401 | 403 => " (acesso negado: confira a chave)",
+        404 => " (endereço não encontrado)",
+        405 => " (o outro programa não aceita esse método)",
+        _ => "",
+    };
+    Err(format!("{answer}{hint}"))
+}
+
+/// Erro da chamada em português, sem o endereço (pode ter a chave).
+fn api_error(error: &ureq::Error) -> String {
+    match error {
+        ureq::Error::Timeout(_) => format!("não respondeu em {} s", API_TIMEOUT.as_secs()),
+        ureq::Error::HostNotFound => "servidor não encontrado (confira o endereço)".into(),
+        ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
+            "sem conexão (o outro programa está aberto? confira o IP e a porta)".into()
+        }
+        ureq::Error::BadUri(_) => "endereço inválido".into(),
+        ureq::Error::Http(_) => "cabeçalho inválido (confira o nome e o valor)".into(),
+        _ => "a chamada falhou".into(),
     }
 }
 

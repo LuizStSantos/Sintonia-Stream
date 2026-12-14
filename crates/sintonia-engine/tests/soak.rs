@@ -24,6 +24,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
+use std::io::{Read, Write as _};
+use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -33,7 +35,7 @@ use anyhow::{Context, bail};
 use parking_lot::Mutex;
 use sintonia_core::audio::ChannelMode;
 use sintonia_core::automation::{
-    Action, AutomationRule, AutomationSettings, Step, TelaCheiaMostra, Trigger,
+    Action, AutomationRule, AutomationSettings, HttpMethod, Step, TelaCheiaMostra, Trigger,
 };
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
@@ -135,6 +137,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     (
         "Automação (regras, executar agora, trocar a tela cheia)",
         automacao,
+    ),
+    (
+        "Automação: chamar a API de outro programa (POST com chave no cabeçalho, GET, erro 409)",
+        automacao_chamar_api,
     ),
     ("Presets: salvar e abrir", presets),
     (
@@ -1745,15 +1751,92 @@ fn automacao(s: &mut Soak) -> anyhow::Result<Option<String>> {
         }
     }
     e.set_automation_enabled(false)?;
+    // Só as regras desta etapa: a "Chamar API" deixa um 409 de propósito no
+    // registro (que passa de uma rodada para a outra).
     let failed: Vec<String> = e
         .automation_status()
         .log
         .iter()
-        .filter(|l| !l.ok)
+        .filter(|l| !l.ok && l.rule.starts_with("Regra "))
         .map(|l| format!("{}: {}", l.rule, l.text))
         .collect();
     if !failed.is_empty() {
         bail!("ações da automação falharam: {failed:?}");
+    }
+    Ok(None)
+}
+
+fn automacao_chamar_api(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let (base, seen) = fake_api(200, 2)?;
+    let (refused, _) = fake_api(409, 1)?;
+    // Nome novo a cada rodada: o registro guarda as rodadas anteriores.
+    static RODADA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let round = RODADA.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = move |id: u32| format!("API {id} (rodada {round})");
+    let call = |id, metodo, url: String, corpo: &str| AutomationRule {
+        id,
+        name: name(id),
+        enabled: true,
+        trigger: Trigger::TransmissaoComecou,
+        steps: vec![Step {
+            delay_secs: 0.0,
+            action: Action::ChamarApi {
+                metodo,
+                url,
+                cabecalho: "X-Live-Key".into(),
+                valor: "chave-do-soak".into(),
+                corpo: corpo.into(),
+            },
+        }],
+    };
+    e.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![
+            call(
+                1,
+                HttpMethod::Post,
+                format!("{base}/live/1/extend?key=chave-do-soak&minutes=30"),
+                r#"{"minutes": 30}"#,
+            ),
+            call(2, HttpMethod::Get, format!("{base}/estado"), ""),
+            call(3, HttpMethod::Post, format!("{refused}/live/1/end"), ""),
+        ],
+    })?;
+    for id in [1, 2, 3] {
+        e.run_rule_now(id)?;
+    }
+    // Cada regra roda na sua thread: espera as três respostas no registro.
+    let answered = |id: u32, ok: bool, text: &str| {
+        e.automation_status()
+            .log
+            .iter()
+            .any(|l| l.rule == name(id) && l.ok == ok && l.text.contains(text))
+    };
+    wait(Duration::from_secs(15), "as 3 chamadas no registro", || {
+        answered(1, true, "respondeu 200")
+            && answered(2, true, "respondeu 200")
+            && answered(3, false, "respondeu 409")
+    })?;
+    e.set_automation_enabled(false)?;
+    let requests = seen.lock().clone();
+    let post = requests
+        .iter()
+        .find(|r| r.starts_with("POST "))
+        .map(|r| r.to_lowercase())
+        .unwrap_or_default();
+    if !post.contains("x-live-key: chave-do-soak") || !post.ends_with(r#"{"minutes": 30}"#) {
+        bail!("POST chegou sem o cabeçalho ou o corpo: {requests:?}");
+    }
+    if !requests.iter().any(|r| r.starts_with("GET /estado ")) {
+        bail!("o GET não chegou: {requests:?}");
+    }
+    if e.automation_status()
+        .log
+        .iter()
+        .any(|l| l.text.contains("chave-do-soak"))
+    {
+        bail!("a chave apareceu no registro da automação");
     }
     Ok(None)
 }
@@ -2669,6 +2752,60 @@ fn env_num(name: &str, default: f64) -> f64 {
         .ok()
         .and_then(|v| v.trim().replace(',', ".").parse().ok())
         .unwrap_or(default)
+}
+
+/// Servidor HTTP de mentira em 127.0.0.1: responde `status` aos `count`
+/// primeiros pedidos (ou desiste em 20 s) e guarda cada pedido cru.
+fn fake_api(status: u16, count: usize) -> std::io::Result<(String, Arc<Mutex<Vec<String>>>)> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    listener.set_nonblocking(true)?;
+    let base = format!("http://{}", listener.local_addr()?);
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let store = Arc::clone(&seen);
+    thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let mut served = 0;
+        while served < count && Instant::now() < deadline {
+            let Ok((mut stream, _)) = listener.accept() else {
+                thread::sleep(Duration::from_millis(20));
+                continue;
+            };
+            served += 1;
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let mut raw = Vec::new();
+            let mut chunk = [0u8; 4096];
+            while let Ok(n) = stream.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                raw.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&raw);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let body = text[..end]
+                        .lines()
+                        .filter_map(|l| l.split_once(':'))
+                        .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                        .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if raw.len() >= end + 4 + body {
+                        break;
+                    }
+                }
+            }
+            store
+                .lock()
+                .push(String::from_utf8_lossy(&raw).into_owned());
+            let reason = if status == 200 { "OK" } else { "Conflict" };
+            let _ = stream.write_all(
+                format!(
+                    "HTTP/1.1 {status} {reason}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                )
+                .as_bytes(),
+            );
+        }
+    });
+    Ok((base, seen))
 }
 
 fn wait(timeout: Duration, what: &str, mut cond: impl FnMut() -> bool) -> anyhow::Result<()> {

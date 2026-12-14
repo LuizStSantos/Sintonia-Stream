@@ -9,11 +9,10 @@ use sintonia_engine::core::InputId;
 use sintonia_engine::core::overlay::FieldBinding;
 
 use crate::app::SintoniaApp;
-use crate::dialogs::{field_label, primary_button, secondary_button};
+use crate::dialogs::{primary_button, secondary_button};
 use crate::icons::Icon;
 use crate::kit;
 use crate::theme::{self, color};
-use crate::widgets::icon_button;
 
 const FIELDS_W: f32 = 470.0;
 const PREVIEW_W: f32 = 320.0;
@@ -256,8 +255,9 @@ impl SintoniaApp {
             });
     }
 
-    /// Campo ligado a uma fonte: o valor é a linha escolhida, e clicar nele
-    /// abre a lista das linhas (com busca) para escolher outra direto.
+    /// Campo ligado a uma fonte: o valor é a linha do título (presa nele, ou a
+    /// linha atual da fonte), e clicar nele abre a lista das linhas (com busca)
+    /// para prender outra direto ou voltar a acompanhar a fonte.
     fn bound_field(
         &mut self,
         ui: &mut Ui,
@@ -285,20 +285,38 @@ impl SintoniaApp {
             .iter()
             .find(|(i, _)| *i == binding.source)
             .map_or("", |(_, n)| n.as_str());
+        let last = status.records.rows.len().saturating_sub(1);
         let (response, picked) = super::rows::row_picker(
             ui,
             ("linha-campo", id.raw(), field),
             &status.records,
-            status.selected_row,
+            binding.row.unwrap_or(status.selected_row).min(last),
             Some(&binding.column),
             ui.available_width(),
+            Some(binding.row.is_none()),
         );
-        response.on_hover_text(format!(
-            "Clique para escolher a linha. Ela vale para todos os campos ligados à fonte \
-             {name} (é o mesmo registro)."
-        ));
-        if let Some(row) = picked {
-            self.engine.data_select_row(binding.source, row);
+        response.on_hover_text(if binding.row.is_some() {
+            format!(
+                "Linha fixa: este título fica nela mesmo quando a linha atual da fonte \
+                 {name} muda (janela Fontes de dados, avanço sozinho, automação). Vale para \
+                 todos os campos dele ligados a essa fonte."
+            )
+        } else {
+            format!(
+                "Acompanha a linha atual da fonte {name}: muda com a janela Fontes de dados, \
+                 o avanço sozinho, a automação e a API. Escolha uma linha para prender o \
+                 título nela."
+            )
+        });
+        let row = match picked {
+            Some(super::rows::Pick::Row(row)) => Some(Some(row)),
+            Some(super::rows::Pick::Current) => Some(None),
+            None => None,
+        };
+        if let Some(row) = row
+            && let Err(e) = self.engine.set_title_source_row(id, binding.source, row)
+        {
+            self.toasts.error(format!("Título: {e}"));
         }
     }
 
@@ -321,6 +339,7 @@ impl SintoniaApp {
             let mut column = b.column.clone();
             ComboBox::from_id_salt(("coluna-campo", field))
                 .width(120.0)
+                .truncate()
                 .selected_text(if column.is_empty() {
                     "coluna".to_owned()
                 } else {
@@ -341,6 +360,7 @@ impl SintoniaApp {
                     Some(FieldBinding {
                         source: b.source,
                         column,
+                        row: b.row,
                     }),
                 )
             {
@@ -353,6 +373,7 @@ impl SintoniaApp {
             .map_or("Digitado".to_owned(), |(_, n)| format!("Fonte: {n}"));
         ComboBox::from_id_salt(("fonte-campo", field))
             .width(150.0)
+            .truncate()
             .selected_text(label)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut source, None, "Digitado");
@@ -374,7 +395,12 @@ impl SintoniaApp {
                     .or_else(|| columns.first())
                     .cloned()
                     .unwrap_or_else(|| field.to_owned());
-                FieldBinding { source: s, column }
+                // A linha vem dos outros campos do título ligados à mesma fonte.
+                FieldBinding {
+                    source: s,
+                    column,
+                    row: None,
+                }
             });
             if let Err(e) = self.engine.set_title_binding(id, field, new) {
                 self.toasts.error(format!("Título: {e}"));
@@ -389,7 +415,7 @@ impl SintoniaApp {
         }
     }
 
-    /// Miniatura do título e as linhas das fontes ligadas.
+    /// Miniatura do título (e o atalho para as fontes de dados).
     fn editor_preview(&mut self, ui: &mut Ui, id: InputId, fields: &TitleFields) {
         kit::column_header(ui, "PRÉVIA", None);
         ui.add_space(6.0);
@@ -408,10 +434,8 @@ impl SintoniaApp {
         };
         kit::video_thumb(ui, rect, self.textures.thumb(id), tally, Icon::TextT);
         ui.add_space(10.0);
-        let mut used: Vec<u32> = fields.bindings.values().map(|b| b.source).collect();
-        used.sort_unstable();
-        used.dedup();
-        if used.is_empty() {
+        // A linha de cada fonte se escolhe no próprio campo (à esquerda).
+        if fields.bindings.is_empty() {
             ui.label(
                 RichText::new(
                     "Ligue um campo a uma fonte de dados (planilha, RSS, JSON) para trocar o texto \
@@ -423,53 +447,6 @@ impl SintoniaApp {
             if ui.button("Fontes de dados…").clicked() {
                 self.open_sources();
             }
-            return;
-        }
-        let names: Vec<(u32, String)> = self
-            .engine
-            .overlay_settings()
-            .sources
-            .into_iter()
-            .map(|s| (s.id, s.name))
-            .collect();
-        for src in used {
-            let name = names
-                .iter()
-                .find(|(i, _)| *i == src)
-                .map_or("fonte apagada", |(_, n)| n.as_str())
-                .to_owned();
-            let status = self.engine.data_status(src);
-            let total = status.as_ref().map_or(0, |s| s.records.rows.len());
-            let row = status.as_ref().map_or(0, |s| s.selected_row);
-            let lines = if total == 1 { "linha" } else { "linhas" };
-            field_label(ui, &format!("Fonte {name} · {total} {lines}"));
-            ui.horizontal(|ui| {
-                if icon_button(ui, Icon::ChevronLeft, "Linha anterior", None).clicked() {
-                    self.engine.data_prev_row(src);
-                }
-                let width = ui.available_width() - 36.0;
-                match &status {
-                    Some(st) => {
-                        let (_, picked) = super::rows::row_picker(
-                            ui,
-                            ("linha-previa", id.raw(), src),
-                            &st.records,
-                            row,
-                            None,
-                            width,
-                        );
-                        if let Some(r) = picked {
-                            self.engine.data_select_row(src, r);
-                        }
-                    }
-                    None => {
-                        ui.label(RichText::new("sem linhas").monospace());
-                    }
-                }
-                if icon_button(ui, Icon::ChevronRight, "Próxima linha", None).clicked() {
-                    self.engine.data_next_row(src);
-                }
-            });
         }
     }
 }

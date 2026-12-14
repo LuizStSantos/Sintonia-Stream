@@ -7,7 +7,7 @@ use egui::{
 };
 use sintonia_engine::core::overlay::{
     DataSourceConfig, DataSourceKind, DataSourceStatus, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS,
-    OverlaySettings,
+    OverlaySettings, SheetTabs, google_sheet_gid, google_sheet_id, google_sheet_tab_url,
 };
 
 use crate::app::SintoniaApp;
@@ -229,6 +229,7 @@ impl SintoniaApp {
             .sources
             .into_iter()
             .find(|s| s.id == id);
+        let tabs = self.engine.data_status(id).and_then(|st| st.sheet_tabs);
         let mut delete = false;
         {
             let src = &mut draft.sources[idx];
@@ -293,6 +294,13 @@ impl SintoniaApp {
                             .font(egui::TextStyle::Monospace),
                     );
                     ui.end_row();
+                    if let DataSourceKind::Csv { url, .. } = &mut src.kind
+                        && let Some(sheet) = google_sheet_id(url)
+                    {
+                        field_label(ui, "Aba da planilha");
+                        sheet_tab_picker(ui, url, &sheet, tabs.as_ref());
+                        ui.end_row();
+                    }
                     if let DataSourceKind::Json { pointer, .. } = &mut src.kind {
                         field_label(ui, "Caminho (JSON)");
                         ui.add(
@@ -410,7 +418,7 @@ impl SintoniaApp {
                 } else {
                     format!("Avançar a cada {} s", src.auto_next_secs)
                 };
-                ComboBox::from_id_salt("fonte-avancar")
+                ComboBox::from_id_salt(("fonte-avancar", id))
                     .width(170.0)
                     .selected_text(label)
                     .show_ui(ui, |ui| {
@@ -440,15 +448,22 @@ impl SintoniaApp {
                             .monospace()
                             .color(color::text_dim()),
                     );
-                    let (_, picked) = super::rows::row_picker(
+                    // O que sobra, tirando a seta da esquerda e o "REGISTROS".
+                    let w = (ui.available_width() - 130.0).clamp(150.0, 300.0);
+                    let (response, picked) = super::rows::row_picker(
                         ui,
                         ("linha-fonte", id),
                         &st.records,
                         st.selected_row,
                         None,
-                        260.0,
+                        w,
+                        None,
                     );
-                    if let Some(row) = picked {
+                    response.on_hover_text(
+                        "Linha atual da fonte: os títulos que acompanham a fonte mostram esta. \
+                         Os campos com linha fixa (Editor de título) não mudam.",
+                    );
+                    if let Some(super::rows::Pick::Row(row)) = picked {
                         self.engine.data_select_row(id, row);
                     }
                 }
@@ -505,13 +520,24 @@ impl SintoniaApp {
             );
             ui.add_space(2.0);
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(
-                        "Clique numa linha (ou escolha na lista acima) e ela vai para os \
-                         títulos ligados a esta fonte.",
-                    )
-                    .size(12.0)
-                    .color(color::text_dim()),
+                // O texto quebra antes do botão Salvar (nunca passa por baixo dele).
+                let w = (ui.available_width() - 130.0).max(160.0);
+                ui.allocate_ui_with_layout(
+                    vec2(w, 34.0),
+                    Layout::left_to_right(Align::Center).with_main_wrap(true),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(
+                                    "Clique numa linha (ou escolha acima): os títulos que \
+                                     acompanham a fonte mudam; os de linha fixa, não.",
+                                )
+                                .size(12.0)
+                                .color(color::text_dim()),
+                            )
+                            .wrap(),
+                        );
+                    },
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let label = if self.overlay.dirty {
@@ -646,6 +672,60 @@ fn records_table(ui: &mut Ui, source: u32, status: &DataSourceStatus) -> Option<
 
 /// Corte das células da tabela (o valor inteiro aparece ao passar o mouse).
 const CELL_CHARS: usize = 60;
+
+/// Aba da planilha do Google: a lista das abas dela (lida ao buscar a fonte);
+/// escolher uma troca o `gid` do link.
+fn sheet_tab_picker(ui: &mut Ui, url: &mut String, sheet: &str, tabs: Option<&SheetTabs>) {
+    let Some(tabs) = tabs.filter(|t| t.sheet == sheet && !t.tabs.is_empty()) else {
+        ui.label(
+            RichText::new(match tabs {
+                Some(t) if t.sheet == sheet => {
+                    "Não deu para ler as abas: a da planilha é a do link (gid=…)."
+                }
+                _ => "Salve para ver as abas da planilha.",
+            })
+            .size(12.0)
+            .color(color::text_dim()),
+        );
+        return;
+    };
+    let gid = google_sheet_gid(url);
+    let current = gid
+        .as_deref()
+        .and_then(|g| tabs.tabs.iter().find(|t| t.gid == g))
+        .or_else(|| gid.is_none().then(|| tabs.tabs.first()).flatten());
+    let text = current.map_or_else(
+        || format!("Aba do link (gid={})", gid.clone().unwrap_or_default()),
+        |t| t.name.clone(),
+    );
+    ui.horizontal(|ui| {
+        ComboBox::from_id_salt("fonte-aba")
+            .width(260.0)
+            .truncate()
+            .selected_text(text)
+            .show_ui(ui, |ui| {
+                for tab in &tabs.tabs {
+                    let on = current.is_some_and(|c| c.gid == tab.gid);
+                    if ui.selectable_label(on, &tab.name).clicked()
+                        && !on
+                        && let Some(new) = google_sheet_tab_url(url, &tab.gid)
+                    {
+                        *url = new;
+                    }
+                }
+            });
+        let n = tabs.tabs.len();
+        ui.label(
+            RichText::new(if n == 1 {
+                "1 aba nesta planilha".to_owned()
+            } else {
+                format!("{n} abas nesta planilha")
+            })
+            .size(12.0)
+            .color(color::text_dim()),
+        );
+    });
+}
 
 fn cut(value: &str) -> String {
     let mut out: String = value.chars().take(CELL_CHARS).collect();

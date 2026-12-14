@@ -38,7 +38,8 @@ use sintonia_core::automation::{
 use sintonia_core::capture::{AudioChoice, CaptureRequest, VideoChoice};
 use sintonia_core::look::{InputLook, KeyMode, KeySettings, Position};
 use sintonia_core::overlay::{
-    Animation, LayerKind, OverlayLayer, OverlayModel, ScrollDirection, Shape, VideoFit,
+    Animation, DataSourceConfig, DataSourceKind, FieldBinding, LayerKind, OverlayLayer,
+    OverlayModel, ScrollDirection, Shape, VideoFit,
 };
 use sintonia_core::safe_area::{SafeAreaMode, VerticalMapping};
 use sintonia_core::settings::{RecordingContainer, Settings, StreamProtocol};
@@ -83,6 +84,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Fade To Black", fade_to_black),
     ("Overlays 1–4 (Output e só Preview)", overlays),
     ("Títulos e Composer", titulos_e_composer),
+    (
+        "Fontes de dados: título acompanha a linha atual, fica numa linha fixa e volta",
+        fontes_de_dados,
+    ),
     (
         "Composer: camada Entrada (câmera e logo lado a lado, no ar, com som das camadas ou de outra entrada)",
         composer_camada_entrada,
@@ -539,6 +544,69 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
     wait(Duration::from_secs(5), "o Composer desenhar", || {
         e.composer_frame().is_some_and(|(seq, _)| seq > before)
     })?;
+    Ok(None)
+}
+
+/// Uma fonte de dados (CSV colado) ligada ao Lettering: o campo acompanha a
+/// linha atual da fonte (◀ ▶), fica preso numa linha fixa (que não muda com a
+/// linha atual) e volta a acompanhar; a fonte sai no fim.
+fn fontes_de_dados(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let title = s.id(LETTERING)?;
+    let fields = e.title_fields(title).context("campos do título")?;
+    let field = fields.fields.first().context("modelo sem campos")?.clone();
+    let mut ov = e.overlay_settings();
+    let source = ov.next_source_id();
+    ov.sources.push(DataSourceConfig {
+        id: source,
+        name: format!("Soak {}", s.round),
+        kind: DataSourceKind::Csv {
+            url: String::new(),
+            text: "valor\nUm\nDois\nTrês\n".into(),
+            header: Default::default(),
+        },
+        refresh_secs: 0,
+        auto_next_secs: 0,
+    });
+    e.save_overlay_settings(ov)?;
+    e.set_title_binding(
+        title,
+        &field,
+        Some(FieldBinding {
+            source,
+            column: "valor".into(),
+            row: None,
+        }),
+    )?;
+    let value = || {
+        e.title_fields(title)
+            .and_then(|f| f.values.get(&field).cloned())
+    };
+    wait(
+        Duration::from_secs(5),
+        "o título mostrar a 1ª linha da fonte",
+        || value().as_deref() == Some("Um"),
+    )?;
+    e.data_next_row(source);
+    if value().as_deref() != Some("Dois") {
+        bail!("o título não acompanhou a linha atual: {:?}", value());
+    }
+    e.set_title_source_row(title, source, Some(2))?;
+    e.data_prev_row(source);
+    if value().as_deref() != Some("Três") {
+        bail!(
+            "a linha fixa mudou com a linha atual da fonte: {:?}",
+            value()
+        );
+    }
+    e.set_title_source_row(title, source, None)?;
+    if value().as_deref() != Some("Um") {
+        bail!("o título não voltou a acompanhar a fonte: {:?}", value());
+    }
+    e.set_title_binding(title, &field, None)?;
+    let mut ov = e.overlay_settings();
+    ov.sources.retain(|d| d.id != source);
+    e.save_overlay_settings(ov)?;
     Ok(None)
 }
 

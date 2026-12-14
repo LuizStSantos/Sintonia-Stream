@@ -127,6 +127,7 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
         Some(FieldBinding {
             source: 1,
             column: "nome".into(),
+            row: None,
         }),
     )?;
     let nome = || {
@@ -141,6 +142,33 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
     assert_eq!(nome().as_deref(), Some("Carlos Mendes"));
     engine.data_prev_row(1);
     assert_eq!(nome().as_deref(), Some("Ana Ribeiro"));
+    // Linha fixa (2ª): não muda com a linha atual da fonte; o cargo, ligado
+    // depois à mesma fonte, entra na mesma linha.
+    engine.set_title_source_row(title, 1, Some(1))?;
+    assert_eq!(nome().as_deref(), Some("Carlos Mendes"));
+    engine.set_title_binding(
+        title,
+        "cargo",
+        Some(FieldBinding {
+            source: 1,
+            column: "cargo".into(),
+            row: None,
+        }),
+    )?;
+    let cargo = || {
+        engine
+            .title_fields(title)
+            .and_then(|f| f.values.get("cargo").cloned())
+    };
+    assert_eq!(cargo().as_deref(), Some("Economista"));
+    engine.data_next_row(1);
+    engine.data_next_row(1);
+    assert_eq!(nome().as_deref(), Some("Carlos Mendes"));
+    // Volta a acompanhar a fonte (que está na 1ª linha).
+    engine.set_title_source_row(title, 1, None)?;
+    assert_eq!(nome().as_deref(), Some("Ana Ribeiro"));
+    assert_eq!(cargo().as_deref(), Some("Secretária"));
+    engine.set_title_binding(title, "cargo", None)?;
     // Desligado da fonte: volta ao texto digitado.
     engine.set_title_binding(title, "nome", None)?;
     assert_eq!(nome().as_deref(), Some("Nome"));

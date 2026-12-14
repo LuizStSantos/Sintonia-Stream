@@ -1,8 +1,9 @@
 //! Escolher a linha (registro) de uma fonte de dados direto pelo valor: um
 //! botão com a linha atual abre a lista de todas (número e valores), com busca
 //! por texto ou pelo número. É o que substitui ficar clicando na setinha até
-//! chegar na linha. Usado em cada campo ligado do Editor de título, na prévia
-//! dele e na janela Fontes de dados.
+//! chegar na linha. Usado em cada campo ligado do Editor de título (onde a
+//! linha escolhida fica presa no título, ou ele acompanha a linha atual da
+//! fonte) e na janela Fontes de dados (que muda a linha atual).
 
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
@@ -26,9 +27,20 @@ struct Search {
     opened: bool,
 }
 
-/// Botão com a linha atual (número e valor); a lista que ele abre mostra
-/// todas as linhas, com busca. `column` é a coluna em destaque (a do campo);
-/// sem ela, o valor da primeira coluna preenchida. Devolve a linha escolhida.
+/// O que escolheram na lista.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Pick {
+    /// Esta linha.
+    Row(usize),
+    /// Acompanhar a linha atual da fonte (só quando `follow` é `Some`).
+    Current,
+}
+
+/// Botão com a linha (número e valor); a lista que ele abre mostra todas as
+/// linhas, com busca. `column` é a coluna em destaque (a do campo); sem ela, o
+/// valor da primeira coluna preenchida. `follow` põe no topo da lista a opção
+/// "Acompanhar a linha atual da fonte" (`Some(true)`: é a escolhida agora;
+/// `Some(false)`: a linha está presa). Devolve o que escolheram.
 pub(super) fn row_picker(
     ui: &mut Ui,
     salt: impl egui::AsIdSalt,
@@ -36,7 +48,8 @@ pub(super) fn row_picker(
     selected: usize,
     column: Option<&str>,
     width: f32,
-) -> (Response, Option<usize>) {
+    follow: Option<bool>,
+) -> (Response, Option<Pick>) {
     let key = Id::unique(salt);
     let memory = key.with("busca");
     let main = column.and_then(|c| records.columns.iter().position(|n| n == c));
@@ -45,7 +58,7 @@ pub(super) fn row_picker(
         .width(width)
         .height(380.0)
         .truncate()
-        .selected_text(current_text(ui, records, selected, main))
+        .selected_text(current_text(ui, records, selected, main, follow))
         // A busca é um campo dentro da lista: clicar nele não pode fechar.
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .show_ui(ui, |ui| {
@@ -53,6 +66,29 @@ pub(super) fn row_picker(
             let mut search: Search = ui.data(|d| d.get_temp(memory)).unwrap_or_default();
             let first = !search.opened;
             search.opened = true;
+            if let Some(following) = follow {
+                if ui
+                    .add(egui::Button::selectable(
+                        following,
+                        "Acompanhar a linha atual da fonte",
+                    ))
+                    .clicked()
+                {
+                    picked = Some(Pick::Current);
+                }
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(
+                            "Muda com a janela Fontes de dados, o avanço sozinho, a automação \
+                             e a API. Escolher uma linha abaixo prende o título nela.",
+                        )
+                        .size(11.0)
+                        .color(color::text_dim()),
+                    )
+                    .wrap(),
+                );
+                ui.separator();
+            }
             let field = ui.add(
                 egui::TextEdit::singleline(&mut search.text)
                     .desired_width(f32::INFINITY)
@@ -72,21 +108,21 @@ pub(super) fn row_picker(
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     for &i in &found {
-                        let on = i == selected;
+                        let on = i == selected && follow != Some(true);
                         let item = ui.add(
                             egui::Button::selectable(on, row_job(ui, records, i, main, on))
                                 .truncate(),
                         );
-                        if first && on {
+                        if first && i == selected {
                             item.scroll_to_me(Some(Align::Center));
                         }
                         if item.clicked() {
-                            picked = Some(i);
+                            picked = Some(Pick::Row(i));
                         }
                     }
                 });
             if enter && picked.is_none() {
-                picked = found.first().copied();
+                picked = found.first().copied().map(Pick::Row);
             }
             if picked.is_some() {
                 ui.close();
@@ -100,8 +136,15 @@ pub(super) fn row_picker(
     (shown.response, picked)
 }
 
-/// O que o botão mostra fechado: o número da linha e o valor principal.
-fn current_text(ui: &Ui, records: &Records, row: usize, main: Option<usize>) -> LayoutJob {
+/// O que o botão mostra fechado: o número da linha (e se ela está presa ou
+/// acompanha a fonte) e o valor principal.
+fn current_text(
+    ui: &Ui,
+    records: &Records,
+    row: usize,
+    main: Option<usize>,
+    follow: Option<bool>,
+) -> LayoutJob {
     let font = TextStyle::Button.resolve(ui.style());
     let mut job = LayoutJob::default();
     if records.rows.is_empty() {
@@ -109,8 +152,13 @@ fn current_text(ui: &Ui, records: &Records, row: usize, main: Option<usize>) -> 
         return job;
     }
     let (head, _) = row_text(records, row, main);
+    let mode = match follow {
+        Some(true) => "atual · ",
+        Some(false) => "fixa · ",
+        None => "",
+    };
     job.append(
-        &format!("linha {}  ", row + 1),
+        &format!("{mode}linha {}  ", row + 1),
         0.0,
         plain(FontId::monospace(font.size), color::text_dim()),
     );

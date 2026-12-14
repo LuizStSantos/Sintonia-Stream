@@ -180,15 +180,18 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   do **Composer** (terço inferior, relógio, letreiro…). O texto se edita no **Editor
   de título** (botão direito na entrada ou duplo clique), com **Ao vivo** para mudar
   no ar. Cada campo `{nome}` pode vir de uma **Fonte de dados** (Google Sheets/CSV,
-  RSS/Atom, JSON): o título mostra a **linha selecionada**. Para trocar, clique no
-  valor do campo (ou na lista da prévia) e escolha a linha direto: a lista mostra
+  RSS/Atom, JSON). Clique no valor do campo e escolha a linha direto: a lista mostra
   todas, com busca por texto (sem ligar para acentos) ou pelo **número da linha**
-  (digite 20 e Enter). Na janela Fontes de dados, basta clicar em qualquer parte da
-  linha na tabela. ◀ ▶ passam uma por uma, e a fonte pode avançar sozinha a cada N
-  segundos. Planilha do Google: cole o link de compartilhamento
-  (a planilha precisa estar como "qualquer pessoa com o link"). Se a primeira linha já
+  (digite 20 e Enter). A linha escolhida no Editor fica **fixa** naquele título (o
+  letreiro das cotações fica na linha dele); no topo da lista, **Acompanhar a linha
+  atual da fonte** faz o título seguir a linha que você troca na janela **Fontes de
+  dados** (clique em qualquer parte da linha na tabela, ◀ ▶ uma por uma, ou avançar
+  sozinha a cada N segundos), na automação e na API. Planilha do Google: cole o link de
+  compartilhamento (a planilha precisa estar como "qualquer pessoa com o link"); a
+  linha **Aba da planilha** troca de aba sem copiar outro link. Se a primeira linha já
   for dado (sem cabeçalho), as colunas viram **A, B, C…** — dá para forçar em
-  *Primeira linha*. O Composer tem um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra
+  *Primeira linha*. Fórmulas com erro (#N/A, #REF!…) contam como dado. O Composer tem
+  um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra
   de baixo) desenha os modelos: camadas de texto, **forma**, imagem, relógio e **Entrada**,
   posição em % da tela e animações de entrada/saída (fade, deslizar, wipe, escala).
   **Fontes**: as do Sintonia ou **qualquer fonte instalada no computador** (aba

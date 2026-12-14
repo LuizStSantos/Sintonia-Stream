@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use parking_lot::Mutex;
-use sintonia_core::overlay::{DataSourceConfig, DataSourceKind, DataSourceStatus, Records};
+use sintonia_core::overlay::{
+    DataSourceConfig, DataSourceKind, DataSourceStatus, Records, SheetTabs, google_sheet_id,
+};
 
 use crate::data;
 
@@ -27,6 +29,8 @@ struct SourceState {
     loading: bool,
     /// Tipo/endereço da última busca (mudou → busca de novo).
     fetched: Option<DataSourceKind>,
+    /// Abas da planilha do Google (buscadas uma vez por planilha).
+    tabs: Option<SheetTabs>,
 }
 
 #[derive(Default)]
@@ -113,6 +117,7 @@ impl DataHub {
             updated_ago_secs: st.updated.map(|t| t.elapsed().as_secs()),
             error: st.error.clone(),
             loading: st.loading,
+            sheet_tabs: st.tabs.clone(),
         })
     }
 
@@ -239,11 +244,43 @@ fn fetch_one(shared: &HubShared, id: u32) {
     }
     shared.bump();
     let result = data::fetch(&config.kind);
+    // Abas da planilha: só quando muda de planilha (a lista quase nunca muda).
+    let sheet = match &config.kind {
+        DataSourceKind::Csv { url, text, .. } if text.trim().is_empty() => google_sheet_id(url),
+        _ => None,
+    };
+    let known = shared
+        .states
+        .lock()
+        .get(&id)
+        .and_then(|st| st.tabs.as_ref().map(|t| t.sheet.clone()));
+    let tabs = match &sheet {
+        Some(sheet) if known.as_ref() != Some(sheet) => {
+            let url = match &config.kind {
+                DataSourceKind::Csv { url, .. } => url.as_str(),
+                _ => "",
+            };
+            let tabs = data::google_sheet_tabs(url).unwrap_or_else(|e| {
+                tracing::info!(fonte = %config.name, "abas da planilha: {e}");
+                Vec::new()
+            });
+            Some(Some(SheetTabs {
+                sheet: sheet.clone(),
+                tabs,
+            }))
+        }
+        Some(_) => None,
+        // Não é mais planilha do Google: esquece as abas.
+        None => Some(None),
+    };
     {
         let mut states = shared.states.lock();
         let st = states.entry(id).or_default();
         st.loading = false;
         st.fetched = Some(config.kind.clone());
+        if let Some(tabs) = tabs {
+            st.tabs = tabs;
+        }
         match result {
             Ok(records) => {
                 st.records = Arc::new(records);

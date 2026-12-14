@@ -12,7 +12,8 @@ use quick_xml::Reader;
 use quick_xml::events::Event;
 use serde_json::Value;
 use sintonia_core::overlay::{
-    CsvHeader, DataSourceKind, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS, Records,
+    CsvHeader, DataSourceKind, MAX_COLUMNS, MAX_RECORDS, MAX_VALUE_CHARS, Records, SheetTab,
+    google_sheet_gid, google_sheet_id,
 };
 
 /// Maior resposta aceita (5 MB).
@@ -32,9 +33,16 @@ pub fn fetch(kind: &DataSourceKind) -> Result<Records, String> {
                 Some(export) => {
                     let text = match read_address(&export) {
                         Ok(t) => t,
-                        Err(first) => google_sheets_gviz_url(url)
-                            .map_or(Err(first.clone()), |g| read_address(&g))
-                            .map_err(|_| first)?,
+                        Err(first) => {
+                            // Endereço fora do log (pode ser planilha privada).
+                            tracing::warn!(
+                                "planilha do Google: a exportação falhou ({first}); usando a \
+                                 consulta direta"
+                            );
+                            google_sheets_gviz_url(url)
+                                .map_or(Err(first.clone()), |g| read_address(&g))
+                                .map_err(|_| first)?
+                        }
                     };
                     parse_csv_with(&text, *header)
                 }
@@ -91,33 +99,82 @@ fn http_get(url: &str) -> Result<String, String> {
         .map_err(|_| "resposta grande demais ou não é texto".to_owned())
 }
 
-/// Link de planilha do Google → link de exportação CSV (a aba do `gid`).
+/// Link de planilha do Google → link de exportação CSV: a aba do `gid` do
+/// link ou, sem `gid`, a primeira aba (nem toda planilha tem a aba 0).
 pub fn google_sheets_csv_url(url: &str) -> Option<String> {
     let url = url.trim();
-    let rest = url.split("docs.google.com/spreadsheets/d/").nth(1)?;
-    if url.contains("/export") || url.contains("output=csv") || rest.starts_with("e/") {
+    if url.contains("/export") || url.contains("output=csv") {
         return None;
     }
-    let id: String = rest
-        .chars()
-        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
-        .collect();
-    if id.is_empty() {
-        return None;
+    let id = google_sheet_id(url)?;
+    Some(match google_sheet_gid(url) {
+        Some(gid) => {
+            format!("https://docs.google.com/spreadsheets/d/{id}/export?format=csv&gid={gid}")
+        }
+        None => format!("https://docs.google.com/spreadsheets/d/{id}/export?format=csv"),
+    })
+}
+
+/// Abas de uma planilha do Google (nome e `gid`), lidas da página pública
+/// dela. Bloqueia: chame fora da thread da UI.
+pub fn google_sheet_tabs(url: &str) -> Result<Vec<SheetTab>, String> {
+    let id = google_sheet_id(url).ok_or_else(|| "não é um link de planilha".to_owned())?;
+    let page = http_get(&format!(
+        "https://docs.google.com/spreadsheets/d/{id}/htmlview"
+    ))?;
+    let tabs = parse_sheet_tabs(&page);
+    if tabs.is_empty() {
+        Err("a página da planilha não mostrou as abas".into())
+    } else {
+        Ok(tabs)
     }
-    let gid = url
-        .split("gid=")
-        .nth(1)
-        .map(|g| {
-            g.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-        })
-        .filter(|g| !g.is_empty())
-        .unwrap_or_else(|| "0".into());
-    Some(format!(
-        "https://docs.google.com/spreadsheets/d/{id}/export?format=csv&gid={gid}"
-    ))
+}
+
+/// As abas na página `htmlview`: `items.push({name: "Cotacoes", pageUrl: "…",
+/// gid: "922480717", …})`.
+pub fn parse_sheet_tabs(page: &str) -> Vec<SheetTab> {
+    let mut tabs: Vec<SheetTab> = Vec::new();
+    for chunk in page.split("items.push({").skip(1) {
+        let Some(name) = js_string_after(chunk, "name:") else {
+            continue;
+        };
+        let Some(gid) = js_string_after(chunk, "gid:") else {
+            continue;
+        };
+        if !gid.is_empty()
+            && gid.chars().all(|c| c.is_ascii_digit() || c == '-')
+            && !tabs.iter().any(|t| t.gid == gid)
+        {
+            tabs.push(SheetTab { name, gid });
+        }
+    }
+    tabs
+}
+
+/// O texto entre aspas logo depois de `key` (com os escapes do JavaScript).
+fn js_string_after(text: &str, key: &str) -> Option<String> {
+    let rest = text.split_once(key)?.1.trim_start();
+    let mut chars = rest.strip_prefix('"')?.chars();
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => match chars.next()? {
+                'x' => {
+                    let hex: String = chars.by_ref().take(2).collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    out.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                }
+                'n' => out.push(' '),
+                other => out.push(other),
+            },
+            c => out.push(c),
+        }
+    }
+    None
 }
 
 fn clip(value: &str) -> String {
@@ -163,11 +220,16 @@ fn finish(columns: Vec<String>, rows: Vec<Vec<String>>) -> Records {
 }
 
 /// Consulta "gviz" do Google Sheets (CSV sem redirecionamento), do mesmo link.
+/// `headers=1`: só a primeira linha é cabeçalho (sem isso o Google às vezes
+/// junta várias linhas num cabeçalho só, ex.: "Boi Soja Vaca…").
 pub fn google_sheets_gviz_url(url: &str) -> Option<String> {
-    let export = google_sheets_csv_url(url)?;
-    let (base, query) = export.split_once("/export?")?;
-    let gid = query.split("gid=").nth(1).unwrap_or("0");
-    Some(format!("{base}/gviz/tq?tqx=out:csv&gid={gid}"))
+    google_sheets_csv_url(url)?;
+    let id = google_sheet_id(url)?;
+    let base = format!("https://docs.google.com/spreadsheets/d/{id}/gviz/tq?tqx=out:csv&headers=1");
+    Some(match google_sheet_gid(url) {
+        Some(gid) => format!("{base}&gid={gid}"),
+        None => base,
+    })
 }
 
 /// Nome de coluna como na planilha: A, B, ..., Z, AA, AB...
@@ -192,6 +254,27 @@ fn looks_like_data(cell: &str) -> bool {
     }
     if !c.chars().any(char::is_alphanumeric) {
         return true; // "▲", "▼", "—"
+    }
+    // Erro de fórmula da planilha: é resultado de célula, nunca nome de coluna.
+    if matches!(
+        c.to_ascii_uppercase().as_str(),
+        "#N/A"
+            | "#N/D"
+            | "#REF!"
+            | "#VALUE!"
+            | "#VALOR!"
+            | "#DIV/0!"
+            | "#NAME?"
+            | "#NOME?"
+            | "#NUM!"
+            | "#NULL!"
+            | "#NULO!"
+            | "#ERROR!"
+            | "#ERRO!"
+            | "#SPILL!"
+            | "#CALC!"
+    ) {
+        return true;
     }
     let digits: String = c
         .trim_start_matches("R$")
@@ -524,12 +607,49 @@ mod tests {
         assert_eq!(
             google_sheets_gviz_url("https://docs.google.com/spreadsheets/d/AbC/edit#gid=7")
                 .as_deref(),
-            Some("https://docs.google.com/spreadsheets/d/AbC/gviz/tq?tqx=out:csv&gid=7")
+            Some("https://docs.google.com/spreadsheets/d/AbC/gviz/tq?tqx=out:csv&headers=1&gid=7")
         );
+        // Sem gid: a primeira aba (a planilha pode não ter a aba 0).
         assert_eq!(
             google_sheets_csv_url("https://docs.google.com/spreadsheets/d/1jW44jS5vA").as_deref(),
-            Some("https://docs.google.com/spreadsheets/d/1jW44jS5vA/export?format=csv&gid=0")
+            Some("https://docs.google.com/spreadsheets/d/1jW44jS5vA/export?format=csv")
         );
+        assert_eq!(
+            google_sheets_gviz_url("https://docs.google.com/spreadsheets/d/1jW44jS5vA").as_deref(),
+            Some("https://docs.google.com/spreadsheets/d/1jW44jS5vA/gviz/tq?tqx=out:csv&headers=1")
+        );
+    }
+
+    #[test]
+    fn formula_errors_are_data_not_header() {
+        // Lista "nome | valor" com fórmulas quebradas: "Boi" não vira coluna.
+        let r = parse_csv("Boi,#N/A\nSoja,#N/A\nDolar,\"5,71\"\n").expect("csv");
+        assert_eq!(r.columns, vec!["A", "B"]);
+        assert_eq!(r.rows.len(), 3);
+        assert_eq!(r.value(0, "A"), Some("Boi"));
+        assert_eq!(r.value(2, "B"), Some("5,71"));
+        assert!(looks_like_data("#REF!") && looks_like_data("#n/a"));
+        assert!(!looks_like_data("#hashtag"));
+    }
+
+    #[test]
+    fn sheet_tabs_from_the_public_page() {
+        let page = r#"var items = [];items.push({name: "P\u00e1gina1", pageUrl: "https:\/\/docs.google.com\/x?gid\x3d1324441037", gid: "1324441037",initialSheet: ("1324441037" == gid)});items.push({name: "Cota\xe7\xf5es \"hoje\"", pageUrl: "u", gid: "922480717",initialSheet: false});items.push({name: "Repetida", pageUrl: "u", gid: "922480717"});"#;
+        let tabs = parse_sheet_tabs(page);
+        assert_eq!(
+            tabs,
+            vec![
+                SheetTab {
+                    name: "Página1".into(),
+                    gid: "1324441037".into()
+                },
+                SheetTab {
+                    name: "Cotações \"hoje\"".into(),
+                    gid: "922480717".into()
+                },
+            ]
+        );
+        assert!(parse_sheet_tabs("<html>sem abas</html>").is_empty());
     }
 
     #[test]
@@ -542,7 +662,7 @@ mod tests {
         assert_eq!(
             google_sheets_csv_url("https://docs.google.com/spreadsheets/d/AbC/edit?usp=sharing")
                 .as_deref(),
-            Some("https://docs.google.com/spreadsheets/d/AbC/export?format=csv&gid=0")
+            Some("https://docs.google.com/spreadsheets/d/AbC/export?format=csv")
         );
         assert!(google_sheets_csv_url("https://example.com/a.csv").is_none());
         assert!(

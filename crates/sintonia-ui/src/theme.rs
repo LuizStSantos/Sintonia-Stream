@@ -271,11 +271,16 @@ pub fn fontes() -> FontDefinitions {
     insere("IBM Plex Mono", FontData::from_static(PLEX_MONO));
     insere("Space Grotesk", variavel(SPACE_GROTESK, 600.0));
 
-    let reserva = defs
+    // Reserva: as do egui e, no fim, a Hack (tem ▲ ▼ ▬ ■, comuns em planilhas
+    // de cotação, que as outras não têm).
+    let mut reserva = defs
         .families
         .get(&FontFamily::Proportional)
         .cloned()
         .unwrap_or_default();
+    if defs.font_data.contains_key("Hack") && !reserva.iter().any(|f| f == "Hack") {
+        reserva.push("Hack".to_owned());
+    }
     let com_reserva = |primeira: &str| {
         let mut v = vec![primeira.to_owned()];
         v.extend(reserva.iter().cloned());

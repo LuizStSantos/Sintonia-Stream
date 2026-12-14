@@ -431,13 +431,18 @@ impl OverlayLayer {
 }
 
 /// Liga um campo `{nome}` de uma entrada de título a uma coluna de uma fonte de
-/// dados. O valor vem da **linha selecionada** da fonte (como no vMix), que o
-/// operador troca no gerenciador de fontes (◀ ▶ ou avanço automático).
+/// dados. Sem `row`, o valor vem da **linha atual** da fonte (como no vMix), que
+/// o operador troca na janela Fontes de dados (◀ ▶, lista, avanço automático,
+/// automação, API). Com `row`, o campo fica preso naquela linha (letreiro com a
+/// linha das cotações, por exemplo) e não muda quando a linha atual muda.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct FieldBinding {
     pub source: u32,
     pub column: String,
+    /// Linha fixa (0 = primeira); `None` acompanha a linha atual da fonte.
+    #[serde(rename = "linha", skip_serializing_if = "Option::is_none")]
+    pub row: Option<usize>,
 }
 
 /// Guia do Composer: linha de ajuda para alinhar camadas (não vai ao ar).
@@ -751,6 +756,56 @@ pub struct DataSourceStatus {
     pub error: Option<String>,
     /// Buscando agora.
     pub loading: bool,
+    /// Abas da planilha do Google (quando a fonte é um link do Sheets).
+    pub sheet_tabs: Option<SheetTabs>,
+}
+
+/// Uma aba de planilha do Google: o nome e o `gid` dela.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SheetTab {
+    pub name: String,
+    pub gid: String,
+}
+
+/// As abas de uma planilha do Google (`sheet` = o ID da planilha no link).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SheetTabs {
+    pub sheet: String,
+    pub tabs: Vec<SheetTab>,
+}
+
+/// ID da planilha num link do Google Sheets ("…/spreadsheets/d/ID/edit…").
+/// Links "publicados na web" (`/d/e/…`) não têm ID de planilha e dão `None`.
+pub fn google_sheet_id(url: &str) -> Option<String> {
+    let rest = url.trim().split("docs.google.com/spreadsheets/d/").nth(1)?;
+    if rest.starts_with("e/") {
+        return None;
+    }
+    let id: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    (!id.is_empty()).then_some(id)
+}
+
+/// A aba (`gid`) que o link aponta, se ele diz.
+pub fn google_sheet_gid(url: &str) -> Option<String> {
+    url.split("gid=")
+        .nth(1)
+        .map(|g| {
+            g.chars()
+                .take_while(char::is_ascii_digit)
+                .collect::<String>()
+        })
+        .filter(|g| !g.is_empty())
+}
+
+/// O link da planilha apontando para a aba `gid`.
+pub fn google_sheet_tab_url(url: &str, gid: &str) -> Option<String> {
+    let id = google_sheet_id(url)?;
+    Some(format!(
+        "https://docs.google.com/spreadsheets/d/{id}/edit#gid={gid}"
+    ))
 }
 
 /// Valores dos campos de um título: os ligados a uma fonte vêm da linha
@@ -765,8 +820,9 @@ pub fn title_values(
         .iter()
         .map(|field| {
             let bound = bindings.get(field).and_then(|b| {
-                let (r, row) = records(b.source)?;
-                r.value(row, &b.column).map(str::to_owned)
+                let (r, current) = records(b.source)?;
+                r.value(b.row.unwrap_or(current), &b.column)
+                    .map(str::to_owned)
             });
             let value = bound
                 .or_else(|| typed.get(field).cloned())
@@ -917,6 +973,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn google_sheet_links() {
+        let url = "https://docs.google.com/spreadsheets/d/1jW-4_x/edit?gid=13#gid=13";
+        assert_eq!(google_sheet_id(url).as_deref(), Some("1jW-4_x"));
+        assert_eq!(google_sheet_gid(url).as_deref(), Some("13"));
+        assert_eq!(
+            google_sheet_tab_url(url, "92").as_deref(),
+            Some("https://docs.google.com/spreadsheets/d/1jW-4_x/edit#gid=92")
+        );
+        assert_eq!(
+            google_sheet_gid("https://docs.google.com/spreadsheets/d/AbC"),
+            None
+        );
+        assert_eq!(
+            google_sheet_id("https://docs.google.com/spreadsheets/d/e/2PACX/pub?output=csv"),
+            None
+        );
+        assert_eq!(google_sheet_id("https://example.com/a.csv"), None);
+    }
+
+    #[test]
     fn finds_and_fills_fields() {
         assert_eq!(
             fields_in("{nome} · {cargo} e {nome}"),
@@ -1015,6 +1091,7 @@ mod tests {
             FieldBinding {
                 source: 9,
                 column: "nome".into(),
+                row: None,
             },
         );
         let recs = std::sync::Arc::new(Records {
@@ -1031,6 +1108,28 @@ mod tests {
         // Fonte sem dados: cai no que foi digitado.
         let v = title_values(&fields, &typed, &bindings, |_| None);
         assert_eq!(v.get("nome").map(String::as_str), Some("ignorado"));
+        // Linha fixa: não acompanha a linha atual da fonte (que é a 2ª).
+        if let Some(b) = bindings.get_mut("nome") {
+            b.row = Some(0);
+        }
+        let v = title_values(&fields, &typed, &bindings, lookup);
+        assert_eq!(v.get("nome").map(String::as_str), Some("Ana"));
+    }
+
+    #[test]
+    fn fixed_row_only_saved_when_set() {
+        let follow = FieldBinding {
+            source: 1,
+            column: "A".into(),
+            row: None,
+        };
+        let text = toml::to_string(&follow).expect("toml");
+        assert!(!text.contains("linha"), "{text}");
+        let fixed: FieldBinding =
+            toml::from_str("source = 1\ncolumn = \"A\"\nlinha = 10").expect("toml");
+        assert_eq!(fixed.row, Some(10));
+        let old: FieldBinding = toml::from_str("source = 1\ncolumn = \"A\"").expect("toml");
+        assert_eq!(old.row, None);
     }
 
     #[test]

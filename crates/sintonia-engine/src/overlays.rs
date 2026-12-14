@@ -172,12 +172,30 @@ impl TitleEntry {
         data: &DataHub,
     ) {
         match binding {
-            Some(b) => {
+            Some(mut b) => {
+                // Os campos do título ligados à mesma fonte mostram o mesmo
+                // registro: o campo novo entra na linha fixa dos outros.
+                if b.row.is_none() {
+                    b.row = self
+                        .bindings
+                        .iter()
+                        .filter(|(f, o)| f.as_str() != field && o.source == b.source)
+                        .find_map(|(_, o)| o.row);
+                }
                 self.bindings.insert(field.to_owned(), b);
             }
             None => {
                 self.bindings.remove(field);
             }
+        }
+        self.refresh(data);
+    }
+
+    /// Prende (`Some`) os campos ligados à fonte `source` numa linha, ou volta
+    /// a acompanhar a linha atual da fonte (`None`).
+    pub(crate) fn set_source_row(&mut self, source: u32, row: Option<usize>, data: &DataHub) {
+        for b in self.bindings.values_mut().filter(|b| b.source == source) {
+            b.row = row;
         }
         self.refresh(data);
     }

@@ -1483,6 +1483,31 @@ impl Engine {
         }
     }
 
+    /// Prende os campos do título ligados à fonte `source` numa linha (`Some`),
+    /// que não muda com ◀ ▶, avanço automático nem automação; `None` volta a
+    /// acompanhar a linha atual da fonte. Recusa se o título estiver numa
+    /// camada travada.
+    pub fn set_title_source_row(
+        &self,
+        id: InputId,
+        source: u32,
+        row: Option<usize>,
+    ) -> EngineResult<()> {
+        self.check_input_unlocked(id)?;
+        let data = &self.inner.overlays.data;
+        if let Some(t) = self
+            .inner
+            .inputs
+            .write()
+            .iter_mut()
+            .find(|e| e.input.id() == id)
+            .and_then(|e| e.input.as_title_mut())
+        {
+            t.set_source_row(source, row, data);
+        }
+        Ok(())
+    }
+
     // ---- fontes de dados
 
     /// Próxima linha da fonte (os títulos ligados a ela trocam na hora).

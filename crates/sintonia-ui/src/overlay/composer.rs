@@ -9,8 +9,8 @@ use egui::{
     Align, Align2, ComboBox, DragValue, Layout, Pos2, RichText, ScrollArea, Sense, Ui, vec2,
 };
 use sintonia_engine::core::overlay::{
-    Animation, FontFamily, LayerKind, OverlayLayer, OverlayModel, OverlaySettings, ScrollDirection,
-    Shape, TextAlign, VideoFit,
+    Animation, FieldBinding, FontFamily, LayerKind, OverlayLayer, OverlayModel, OverlaySettings,
+    ScrollDirection, Shape, TextAlign, VideoFit, fields_in, title_values,
 };
 use sintonia_engine::core::state::InputKind;
 
@@ -93,6 +93,11 @@ pub(crate) struct ComposerState {
     no_snap: bool,
     /// Busca na lista de fontes do computador.
     font_search: String,
+    /// "Repetir" ao tocar a animação na tela.
+    repeat: bool,
+    /// Linha de cada fonte de dados mostrada na tela. Só a prévia: a linha
+    /// atual da fonte, que vale para os títulos no ar, não muda.
+    preview_rows: HashMap<u32, usize>,
 }
 
 impl ComposerState {
@@ -105,6 +110,12 @@ impl ComposerState {
         self.guide_drag = None;
         self.marquee = None;
         self.confirm_delete = false;
+    }
+
+    /// O Composer fechou: devolve `true` se a prévia estava ativa (a engine
+    /// para de redesenhar) e pede o desenho de novo ao abrir.
+    pub(crate) fn close_preview(&mut self) -> bool {
+        self.sent.take().is_some()
     }
 
     /// Só esta camada escolhida.
@@ -388,16 +399,22 @@ impl SintoniaApp {
             .collect()
     }
 
-    /// Valores para desenhar no Composer: o próprio `{campo}`, para ver onde fica.
-    fn composer_values(model: &OverlayModel) -> HashMap<String, String> {
-        model
-            .fields()
-            .into_iter()
-            .map(|f| {
-                let v = format!("{{{f}}}");
-                (f, v)
-            })
-            .collect()
+    /// Valores para desenhar no Composer: campo ligado a uma fonte de dados
+    /// mostra a linha da prévia dela; os outros, o próprio `{campo}`, para ver
+    /// onde fica.
+    fn composer_values(&self, model: &OverlayModel) -> HashMap<String, String> {
+        let fields = model.fields();
+        let typed: BTreeMap<String, String> = fields
+            .iter()
+            .map(|f| (f.clone(), format!("{{{f}}}")))
+            .collect();
+        let rows = &self.overlay.composer.preview_rows;
+        title_values(&fields, &typed, &model.bindings, |id| {
+            let st = self.engine.data_status(id)?;
+            let last = st.records.rows.len().saturating_sub(1);
+            let row = rows.get(&id).copied().unwrap_or(st.selected_row).min(last);
+            Some((st.records, row))
+        })
     }
 
     /// Pede um desenho novo do modelo em edição quando ele muda.
@@ -410,7 +427,7 @@ impl SintoniaApp {
         else {
             return;
         };
-        let values = Self::composer_values(&model);
+        let values = self.composer_values(&model);
         let key = model_key(&model, &values);
         if self.overlay.composer.sent != Some(key) {
             self.overlay.composer.sent = Some(key);
@@ -713,6 +730,11 @@ impl SintoniaApp {
     /// Retorna verdadeiro se clicou em Salvar.
     fn composer_center(&mut self, ui: &mut Ui, draft: &mut OverlaySettings) -> bool {
         let mut save = false;
+        let source_names: Vec<(u32, String)> = draft
+            .sources
+            .iter()
+            .map(|s| (s.id, s.name.clone()))
+            .collect();
         let Some(model) = self.composer_model_mut(draft) else {
             ui.add_space(40.0);
             ui.label(RichText::new("Crie um modelo para começar.").color(color::text_dim()));
@@ -849,7 +871,9 @@ impl SintoniaApp {
         // ---- tela 16:9 (quadriculado, réguas, guias, ímã): canvas.rs
         self.composer_canvas(ui, model);
 
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+        self.preview_bar(ui, model, &source_names);
+        ui.add_space(4.0);
         ui.horizontal(|ui| {
             // Botão primeiro (direita), o texto ocupa o que sobra e corta com "…".
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -912,6 +936,111 @@ impl SintoniaApp {
         save
     }
 
+    /// Embaixo da tela: tocar a animação (entrada, no ar, saída) e escolher a
+    /// linha das fontes de dados ligadas que a tela mostra.
+    fn preview_bar(&mut self, ui: &mut Ui, model: &OverlayModel, source_names: &[(u32, String)]) {
+        // Só as ligações de campos que o modelo ainda usa.
+        let fields = model.fields();
+        let mut sources: Vec<u32> = model
+            .bindings
+            .iter()
+            .filter(|(f, _)| fields.contains(f))
+            .map(|(_, b)| b.source)
+            .collect();
+        sources.sort_unstable();
+        sources.dedup();
+        ui.horizontal(|ui| {
+            let playing = self.engine.composer_playing();
+            let (icon, text, tip) = if playing {
+                (
+                    Icon::Stop,
+                    "Parar",
+                    "Para a animação e mostra o modelo parado",
+                )
+            } else {
+                (
+                    Icon::Play,
+                    "Tocar animação",
+                    "Mostra a animação de entrada, 2 s no ar e a de saída, como numa camada \
+                     de overlay (nada vai ao ar)",
+                )
+            };
+            if labeled_button(
+                ui,
+                Some(icon),
+                text,
+                vec2(150.0, 28.0),
+                playing.then(color::program),
+                true,
+            )
+            .on_hover_text(tip)
+            .clicked()
+            {
+                if playing {
+                    self.engine.composer_stop();
+                } else {
+                    self.engine.composer_play(self.overlay.composer.repeat);
+                }
+            }
+            if checkbox(ui, &mut self.overlay.composer.repeat, "Repetir")
+                .on_hover_text(
+                    "Toca de novo sem parar: mude duração e atraso na aba Animação e veja na hora",
+                )
+                .changed()
+                && playing
+            {
+                self.engine.composer_play(self.overlay.composer.repeat);
+            }
+            if sources.is_empty() {
+                return;
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                for id in sources.iter().rev() {
+                    let name = source_names
+                        .iter()
+                        .find(|(s, _)| s == id)
+                        .map_or("Fonte apagada", |(_, n)| n.as_str());
+                    let status = self.engine.data_status(*id);
+                    let count = status.as_ref().map_or(0, |s| s.records.rows.len());
+                    let current = status.as_ref().map_or(0, |s| s.selected_row);
+                    let rows = &mut self.overlay.composer.preview_rows;
+                    let row = rows
+                        .get(id)
+                        .copied()
+                        .unwrap_or(current)
+                        .min(count.saturating_sub(1));
+                    let tip = "Linha da fonte que a tela do Composer mostra (só aqui: o que está \
+                               no ar não muda)";
+                    let next = icon_button(ui, Icon::ChevronRight, "Próxima linha", None);
+                    let text = if count == 0 {
+                        let loading = status.as_ref().is_some_and(|s| s.loading);
+                        format!(
+                            "{name}: {}",
+                            if loading {
+                                "carregando…"
+                            } else {
+                                "sem linhas"
+                            }
+                        )
+                    } else {
+                        format!("{name}: linha {} de {count}", row + 1)
+                    };
+                    ui.label(RichText::new(text).size(12.0).color(color::text_dim()))
+                        .on_hover_text(tip);
+                    let prev = icon_button(ui, Icon::ChevronLeft, "Linha anterior", None);
+                    if count > 0 {
+                        if next.clicked() {
+                            rows.insert(*id, (row + 1) % count);
+                        }
+                        if prev.clicked() {
+                            rows.insert(*id, row.checked_sub(1).unwrap_or(count - 1));
+                        }
+                    }
+                }
+            });
+        });
+    }
+
     /// Duplicar, agrupar, desagrupar, excluir ou empurrar as camadas escolhidas.
     fn composer_apply(&mut self, draft: &mut OverlaySettings, action: SelectionAction) {
         let Some(id) = self.overlay.composer.model else {
@@ -957,6 +1086,23 @@ impl SintoniaApp {
 
     /// Direita: lista de camadas e o inspetor da camada escolhida.
     fn composer_inspector(&mut self, ui: &mut Ui, draft: &mut OverlaySettings) {
+        // Fontes de dados e as colunas delas (aba Conteúdo: ligar os campos).
+        let sources: Vec<SourceColumns> = draft
+            .sources
+            .iter()
+            .map(|s| {
+                let status = self.engine.data_status(s.id);
+                SourceColumns {
+                    id: s.id,
+                    name: s.name.clone(),
+                    columns: status
+                        .as_ref()
+                        .map(|st| st.records.columns.clone())
+                        .unwrap_or_default(),
+                    loading: status.is_some_and(|st| st.loading),
+                }
+            })
+            .collect();
         let Some(model) = self.composer_model_mut(draft) else {
             return;
         };
@@ -1181,12 +1327,15 @@ impl SintoniaApp {
         };
         let format = self.engine.format();
         let aspect = format.width as f32 / format.height.max(1) as f32;
+        let mut open_sources = false;
         ScrollArea::vertical()
             .id_salt("composer-inspetor")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                let Some(layer) =
-                    layer_id.and_then(|id| model.layers.iter_mut().find(|l| l.id == id))
+                let OverlayModel {
+                    layers, bindings, ..
+                } = &mut *model;
+                let Some(layer) = layer_id.and_then(|id| layers.iter_mut().find(|l| l.id == id))
                 else {
                     ui.add_space(8.0);
                     ui.label(
@@ -1197,12 +1346,18 @@ impl SintoniaApp {
                 };
                 match tab {
                     Tab::Position => position_tab(ui, layer),
-                    Tab::Content => pick_image = content_tab(ui, layer, &choices),
+                    Tab::Content => {
+                        pick_image = content_tab(ui, layer, &choices);
+                        open_sources = data_links(ui, layer, bindings, &sources);
+                    }
                     Tab::Style => style_tab(ui, layer, &mut fonts, aspect),
                     Tab::Animation => animation_tab(ui, layer),
                 }
             });
         self.overlay.composer.font_search = fonts.search;
+        if open_sources {
+            self.overlay.sources_open = true;
+        }
         if pick_image {
             let ctx = self.egui_ctx.clone();
             self.overlay.pick = ComposerPick::Image;
@@ -1394,6 +1549,141 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
         }
     }
     pick
+}
+
+/// Uma fonte de dados e as colunas dela (para ligar campos no Composer).
+struct SourceColumns {
+    id: u32,
+    name: String,
+    columns: Vec<String>,
+    loading: bool,
+}
+
+/// Liga os campos `{…}` da camada a colunas de fontes de dados: a tela do
+/// Composer mostra os dados e títulos novos do modelo já começam ligados.
+/// Devolve `true` para abrir a janela Fontes de dados.
+fn data_links(
+    ui: &mut Ui,
+    layer: &OverlayLayer,
+    bindings: &mut BTreeMap<String, FieldBinding>,
+    sources: &[SourceColumns],
+) -> bool {
+    let mut fields = fields_in(&layer.text);
+    if let Some(img) = layer.image.as_ref().and_then(|p| p.to_str()) {
+        for f in fields_in(img) {
+            if !fields.contains(&f) {
+                fields.push(f);
+            }
+        }
+    }
+    if fields.is_empty() || !matches!(layer.kind, LayerKind::Text | LayerKind::Image) {
+        return false;
+    }
+    ui.add_space(10.0);
+    section(ui, "FONTE DE DADOS");
+    ui.add_space(4.0);
+    let mut open = false;
+    if sources.is_empty() {
+        ui.label(
+            RichText::new(
+                "Nenhuma fonte de dados ainda. Crie uma (planilha, RSS ou JSON) para ver \
+                 os dados de verdade nesta tela.",
+            )
+            .size(11.5)
+            .color(color::text_dim()),
+        );
+        if labeled_button(
+            ui,
+            Some(Icon::Database),
+            "Fontes de dados…",
+            vec2(160.0, 28.0),
+            None,
+            true,
+        )
+        .clicked()
+        {
+            open = true;
+        }
+        return open;
+    }
+    let name_of = |id: u32| {
+        sources
+            .iter()
+            .find(|s| s.id == id)
+            .map_or("Fonte apagada", |s| s.name.as_str())
+    };
+    grid(ui, "composer-ligacoes", |ui| {
+        for field in &fields {
+            field_label(ui, &format!("{{{field}}}"));
+            let current = bindings.get(field).cloned();
+            let text = current.as_ref().map_or_else(
+                || "Sem fonte".to_owned(),
+                |b| format!("{} › {}", name_of(b.source), b.column),
+            );
+            let mut choice: Option<Option<FieldBinding>> = None;
+            ComboBox::from_id_salt(("composer-ligacao", field.as_str()))
+                .width(200.0)
+                .selected_text(text)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(current.is_none(), "Sem fonte (mostra o {campo})")
+                        .clicked()
+                    {
+                        choice = Some(None);
+                    }
+                    for s in sources {
+                        ui.add_space(2.0);
+                        ui.label(
+                            RichText::new(&s.name)
+                                .size(11.0)
+                                .strong()
+                                .color(color::text_dim()),
+                        );
+                        if s.columns.is_empty() {
+                            let why = if s.loading {
+                                "carregando…"
+                            } else {
+                                "sem colunas (veja a fonte)"
+                            };
+                            ui.label(RichText::new(why).size(11.0).color(color::text_faint()));
+                        }
+                        for c in &s.columns {
+                            let on = current
+                                .as_ref()
+                                .is_some_and(|b| b.source == s.id && &b.column == c);
+                            if ui.selectable_label(on, format!("   {c}")).clicked() {
+                                choice = Some(Some(FieldBinding {
+                                    source: s.id,
+                                    column: c.clone(),
+                                    row: None,
+                                }));
+                            }
+                        }
+                    }
+                });
+            match choice {
+                Some(Some(b)) => {
+                    bindings.insert(field.clone(), b);
+                }
+                Some(None) => {
+                    bindings.remove(field);
+                }
+                None => {}
+            }
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new(
+            "A tela mostra os dados da fonte (troque a linha embaixo dela). Títulos novos \
+             feitos com este modelo já começam ligados assim; cada título troca no Editor \
+             de título.",
+        )
+        .size(11.5)
+        .color(color::text_dim()),
+    );
+    open
 }
 
 fn color_row(ui: &mut Ui, label: &str, c: &mut [u8; 4]) {
@@ -1740,7 +2030,8 @@ fn animation_tab(ui: &mut Ui, layer: &mut OverlayLayer) {
     ui.label(
         RichText::new(
             "O atraso escalona a entrada das camadas (ex.: o fundo entra e o nome vem 150 ms depois). \
-             Para ver a animação, ponha o título numa camada (botões 1–4 da caixa dele).",
+             Para ver, use \"Tocar animação\" embaixo da tela (com \"Repetir\", ajuste aqui e \
+             veja na hora).",
         )
         .size(11.5)
         .color(color::text_dim()),

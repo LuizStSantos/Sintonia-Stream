@@ -171,6 +171,9 @@ impl SintoniaApp {
         }
         if self.overlay.composer_open {
             self.composer_window(ctx);
+        } else if self.overlay.composer.close_preview() {
+            // Ninguém olhando: a prévia para de redesenhar (vídeo, letreiro).
+            self.engine.composer_idle();
         }
         if self.overlay.sources_open {
             self.sources_window(ctx);

@@ -175,6 +175,70 @@ fn title_fields_follow_selected_row_of_data_source() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Campos ligados no Composer: títulos novos do modelo já começam ligados, a
+/// tela do Composer toca a animação e para.
+#[test]
+fn model_bindings_prebind_new_titles_and_composer_plays() -> anyhow::Result<()> {
+    let engine = Engine::new(settings(), None)?;
+    let mut ov = engine.overlay_settings();
+    ov.sources.push(DataSourceConfig {
+        id: 1,
+        name: "Entrevistados".into(),
+        kind: DataSourceKind::Csv {
+            url: String::new(),
+            text: "nome,cargo\nAna Ribeiro,Secretária\nCarlos Mendes,Economista\n".into(),
+            header: Default::default(),
+        },
+        refresh_secs: 0,
+        auto_next_secs: 0,
+    });
+    let model = &mut ov.models[0];
+    model.bindings.insert(
+        "nome".into(),
+        FieldBinding {
+            source: 1,
+            column: "nome".into(),
+            row: None,
+        },
+    );
+    // Campo que o modelo não usa: ignorado.
+    model.bindings.insert(
+        "sobra".into(),
+        FieldBinding {
+            source: 1,
+            column: "cargo".into(),
+            row: None,
+        },
+    );
+    let model = model.clone();
+    engine.save_overlay_settings(ov)?;
+    let title = engine.add_title_input(model.id)?;
+    let fields = engine.title_fields(title).expect("campos");
+    assert_eq!(fields.bindings.len(), 1);
+    assert_eq!(fields.bindings["nome"].column, "nome");
+    assert!(wait_until(Duration::from_secs(5), || {
+        engine
+            .title_fields(title)
+            .and_then(|f| f.values.get("nome").cloned())
+            .as_deref()
+            == Some("Ana Ribeiro")
+    }));
+
+    // Tela do Composer: toca (entrada, no ar, saída) e para sozinha.
+    engine.composer_render(model, std::collections::HashMap::new());
+    assert!(wait_until(Duration::from_secs(3), || engine
+        .composer_frame()
+        .is_some()));
+    engine.composer_play(false);
+    assert!(engine.composer_playing());
+    assert!(wait_until(Duration::from_secs(10), || !engine.composer_playing()));
+    engine.composer_play(true);
+    engine.composer_stop();
+    assert!(!engine.composer_playing());
+    engine.composer_idle();
+    Ok(())
+}
+
 #[test]
 fn any_input_on_overlay_preview_then_output_with_channel_effect() -> anyhow::Result<()> {
     let mut s = settings();

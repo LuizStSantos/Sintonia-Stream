@@ -99,6 +99,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Composer: fonte do computador, formas (estrela, círculo vazado) e texto correndo",
         composer_fontes_formas_letreiro,
     ),
+    (
+        "Composer: tocar a animação na tela e campo já ligado a uma fonte (título novo vem ligado)",
+        composer_tocar_e_ligacoes,
+    ),
     ("Mídia: play, pausa, seek, loop, Mark In/Out", midia),
     ("Categorias, nome, ordem e minimizar", organizacao),
     (
@@ -580,6 +584,94 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
     wait(Duration::from_secs(5), "o Composer desenhar", || {
         e.composer_frame().is_some_and(|(seq, _)| seq > before)
     })?;
+    Ok(None)
+}
+
+/// Um modelo com um campo já ligado a uma fonte de dados (no Composer): o
+/// título novo feito com ele começa ligado e mostra o dado. A tela do Composer
+/// toca a animação (entrada, no ar, saída), para sozinha, repete e para com
+/// "Parar". Modelo, fonte e título saem no fim.
+fn composer_tocar_e_ligacoes(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    let mut ov = e.overlay_settings();
+    let source = ov.next_source_id();
+    ov.sources.push(DataSourceConfig {
+        id: source,
+        name: format!("Soak prévia {}", s.round),
+        kind: DataSourceKind::Csv {
+            url: String::new(),
+            text: "nome\nPrimeira\nSegunda\n".into(),
+            header: Default::default(),
+        },
+        refresh_secs: 0,
+        auto_next_secs: 0,
+    });
+    let mut model = ov.models.first().context("sem modelos")?.clone();
+    let field = model.fields().first().context("modelo sem campos")?.clone();
+    model.id = ov.next_model_id();
+    model.name = format!("Soak ligado {}", s.round);
+    model.bindings.clear();
+    model.bindings.insert(
+        field.clone(),
+        FieldBinding {
+            source,
+            column: "nome".into(),
+            row: None,
+        },
+    );
+    for l in &mut model.layers {
+        l.anim_in = Animation::Fade;
+        l.anim_out = Animation::Fade;
+        l.anim_ms = 200;
+        l.delay_ms = 0;
+    }
+    ov.models.push(model.clone());
+    e.save_overlay_settings(ov)?;
+    let title = e.add_title_input(model.id)?;
+    wait(
+        Duration::from_secs(5),
+        "o título novo mostrar o dado da fonte ligada no modelo",
+        || {
+            e.title_fields(title)
+                .and_then(|f| f.values.get(&field).cloned())
+                .as_deref()
+                == Some("Primeira")
+        },
+    )?;
+
+    let mut values = HashMap::new();
+    values.insert(field, "Primeira".to_owned());
+    e.composer_render(model.clone(), values);
+    wait(Duration::from_secs(5), "o Composer desenhar", || {
+        e.composer_frame().is_some()
+    })?;
+    let before = e.composer_frame().map_or(0, |(seq, _)| seq);
+    e.composer_play(false);
+    if !e.composer_playing() {
+        bail!("a tela do Composer não começou a tocar");
+    }
+    wait(
+        Duration::from_secs(10),
+        "a animação do Composer terminar",
+        || !e.composer_playing(),
+    )?;
+    let drawn = e.composer_frame().map_or(0, |(seq, _)| seq) - before;
+    if drawn < 10 {
+        bail!("a animação do Composer desenhou só {drawn} quadros");
+    }
+    e.composer_play(true);
+    thread::sleep(Duration::from_millis(300));
+    e.composer_stop();
+    if e.composer_playing() {
+        bail!("\"Parar\" não parou a animação do Composer");
+    }
+    e.composer_idle();
+
+    e.remove_input(title)?;
+    let mut ov = e.overlay_settings();
+    ov.models.retain(|m| m.id != model.id);
+    ov.sources.retain(|d| d.id != source);
+    e.save_overlay_settings(ov)?;
     Ok(None)
 }
 

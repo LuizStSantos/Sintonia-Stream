@@ -498,6 +498,11 @@ pub struct OverlayModel {
     /// Guias do Composer (só ajudam a montar; o desenho no ar não usa).
     #[serde(rename = "guias", skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<Guide>,
+    /// Campos já ligados a uma coluna de fonte de dados no Composer: a tela
+    /// dele mostra os dados de verdade e títulos novos feitos com o modelo já
+    /// começam ligados assim (cada título troca no Editor de título).
+    #[serde(rename = "ligacoes", skip_serializing_if = "BTreeMap::is_empty")]
+    pub bindings: BTreeMap<String, FieldBinding>,
 }
 
 impl Default for OverlayModel {
@@ -508,6 +513,7 @@ impl Default for OverlayModel {
             group: String::new(),
             layers: Vec::new(),
             guides: Vec::new(),
+            bindings: BTreeMap::new(),
         }
     }
 }
@@ -983,6 +989,7 @@ fn example_lower_third() -> OverlayModel {
         group: "Exemplos".into(),
         layers: vec![bar, panel, name, role],
         guides: Vec::new(),
+        bindings: BTreeMap::new(),
     }
 }
 
@@ -997,6 +1004,7 @@ fn example_clock() -> OverlayModel {
             ..OverlayLayer::new(1, LayerKind::Clock)
         }],
         guides: Vec::new(),
+        bindings: BTreeMap::new(),
     }
 }
 

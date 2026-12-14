@@ -57,7 +57,8 @@ impl SintoniaApp {
         let r = if rulers { RULER } else { 0.0 };
         let avail = vec2(
             ui.available_width() - r,
-            (ui.available_height() - 56.0 - r).max(160.0),
+            // Embaixo: a barra da prévia (tocar, linha da fonte) e a das opções.
+            (ui.available_height() - 92.0 - r).max(160.0),
         );
         let size = if avail.x / avail.y > aspect {
             vec2(avail.y * aspect, avail.y)
@@ -119,12 +120,17 @@ impl SintoniaApp {
             )
         };
 
-        // ---- contornos e seleção
-        let sel = self.overlay.composer.selection.clone();
+        // ---- contornos e seleção (tocando a animação, a tela fica limpa)
+        let playing = self.engine.composer_playing();
+        let sel = if playing {
+            Vec::new()
+        } else {
+            self.overlay.composer.selection.clone()
+        };
         let single = (sel.len() == 1).then(|| sel[0]);
         let additive = ui.input(|i| i.modifiers.shift || i.modifiers.command);
         let free = ui.input(|i| i.modifiers.alt) || self.overlay.composer.no_snap;
-        for l in model.layers.iter().filter(|l| l.visible) {
+        for l in model.layers.iter().filter(|l| l.visible && !playing) {
             let (w, c) = if sel.contains(&l.id) {
                 (1.5, color::program())
             } else {

@@ -200,6 +200,19 @@ impl TitleEntry {
         self.refresh(data);
     }
 
+    /// Título novo: os campos que o modelo já liga a uma fonte de dados (no
+    /// Composer) começam ligados assim.
+    pub(crate) fn use_model_bindings(&mut self, data: &DataHub) {
+        let model = self.input.model();
+        let fields = model.fields();
+        for (field, b) in model.bindings {
+            if fields.contains(&field) {
+                self.bindings.insert(field, b);
+            }
+        }
+        self.refresh(data);
+    }
+
     /// O modelo foi alterado no Composer: campos novos ganham texto inicial.
     pub(crate) fn update_model(&mut self, model: OverlayModel, data: &DataHub) {
         for f in model.fields() {
@@ -285,6 +298,10 @@ impl Overlays {
         if let Some(still) = &self.composer {
             still.request(model, values);
         }
+    }
+
+    pub(crate) fn composer(&self) -> Option<&StillRenderer> {
+        self.composer.as_ref()
     }
 
     pub(crate) fn composer_slot(&self) -> Option<Arc<FrameSlot>> {

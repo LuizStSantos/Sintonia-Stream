@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1312 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1326 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -97,7 +97,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `tests/engine.rs` | Teste ponta a ponta: arquivos reais → mixer → gravação (exige GStreamer). | `temp_dir` · `wait_until` · `settings` · `produce_record_and_automate` · `streaming_without_destination_is_an_error` · `removing_input_on_air_goes_black` |
 | `tests/images.rs` | Fotos de qualquer tamanho e proporção viram entrada e overlay (exige GStreamer). | `wait_until` · `photos_with_other_aspect_ratios_open_as_input_and_overlay` |
 | `tests/multicorder_playlist.rs` | MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência). | `temp_dir` · `wait_until` · `settings` · `generator` · `multicorder_records_each_marked_input_and_output` · `multicorder_without_marked_inputs_is_an_error` |
-| `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `any_input_on_overlay_preview_then_output_with_channel_effect` |
+| `tests/overlays.rs` | Overlays no modelo do vMix: qualquer entrada nas camadas 1–4 e títulos | `wait_until` · `settings` · `lit` · `title_is_an_input_that_goes_on_overlay_channels` · `title_fields_follow_selected_row_of_data_source` · `model_bindings_prebind_new_titles_and_composer_plays` |
 | `tests/presets.rs` | Presets: salvar a produção num arquivo e abrir de novo (exige GStreamer). | `temp_dir` · `settings` · `next_event` · `save` · `save_and_open_the_daily_production` · `missing_vt_is_reported_and_the_rest_opens` |
 | `tests/soak.rs` | Soak: liga quase tudo da engine e repete por vários minutos, procurando | `soak` · `new` · `id` · `wait_media_ready` · `tidy` · `mixer_frames` |
 | `tests/vertical.rs` | Saída vertical 9:16 de verdade: prévia, gravação "… vertical", destino 9:16 | `wait_until` · `temp_dir` · `settings` · `bars` · `vertical_preview_and_recording_next_to_the_normal_one` · `rule` |
@@ -165,7 +165,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |
 | `src/package.rs` | Levar modelos do Composer para outro computador: um arquivo | `PackageError` · `Exported` · `export_models` · `import_models` |
 | `src/render.rs` | Desenho de um modelo do Composer num quadro RGBA transparente. | `Phase` · `Renderer` · `in_duration` · `out_duration` · `has_motion` · `clock_key` |
-| `src/still.rs` | Prévia de um modelo (parado, já todo na tela) desenhada fora da thread da UI. | `StillRenderer` · `start` · `request` · `slot` |
+| `src/still.rs` | Prévia de um modelo (a tela do Composer) desenhada fora da thread da UI. | `StillRenderer` · `start` · `request` · `play` · `stop` · `is_playing` |
 | `src/title.rs` | Entrada de título: um modelo do Composer desenhado numa thread própria, | `TitleInput` · `start` · `slot` · `thumbnail` · `model` · `values` |
 
 ## `crates/sintonia-ui/` — Interface gráfica do Sintonia Stream, inspirada no layout clássico de
@@ -197,7 +197,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `swatch` · `toggle` |
 | `src/monitor_names.rs` | Nomes dos aparelhos ("DELL P2419H", "LG TV") para escolher o monitor da | `device_names` · `device_names` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |
-| `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem, | `ComposerState` · `select_model` · `composer_window` |
+| `src/overlay/composer.rs` | Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem, | `ComposerState` · `select_model` · `close_preview` · `composer_window` |
 | `src/overlay/composer/canvas.rs` | Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao | `GuideDrag` · `snap` · `composer_canvas` |
 | `src/overlay/editor.rs` | Editor de título (como o Title Editor do vMix): o texto de cada campo da | `TitleEditor` · `new` · `title_editor_window` |
 | `src/overlay/mod.rs` | Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões | `OverlayUi` · `list_row` · `to_color32` · `from_color32` · `overlay_windows` · `open_title_editor` |

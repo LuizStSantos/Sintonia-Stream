@@ -251,6 +251,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   juntas; com uma só escolhida, **Vincular…** mostra a lista para escolher com qual.
   **Desvincular** (Ctrl+Shift+G) separa, **Duplicar** (Ctrl+D) copia, Delete apaga e as
   setas fazem o ajuste fino (Shift: passo maior). **Expandir** põe o Composer na tela toda.
+  **Tocar animação** (embaixo da tela do Composer) mostra o modelo como numa camada de
+  overlay — animação de entrada, 2 segundos no ar e a de saída — sem nada ir ao ar;
+  com **Repetir**, toca sem parar enquanto você ajusta duração e atraso na aba
+  **Animação** (o texto correndo e o relógio se mexem na tela também). **Fonte de
+  dados no modelo**: na aba **Conteúdo** de um texto com `{campo}`, escolha a fonte e
+  a coluna — a tela do Composer mostra os dados de verdade (◀ ▶ embaixo da tela troca
+  a linha só na prévia; o que está no ar não muda) e os **títulos novos** feitos com o
+  modelo já começam ligados assim (cada título troca no Editor de título).
   **Exportar…** salva o modelo num arquivo `.sintonia-modelo` com as imagens dentro;
   no outro computador, **Importar…** traz o modelo igual (as imagens vão para a pasta
   de dados do programa) — depois é só **Salvar**.

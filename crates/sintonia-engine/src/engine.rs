@@ -1386,13 +1386,14 @@ impl Engine {
             .model(model_id)
             .cloned()
             .ok_or(EngineError::ModelNotFound(model_id))?;
-        let entry = TitleEntry::new(
+        let mut entry = TitleEntry::new(
             self.inner.format,
             model,
             &self.inner.overlays.data,
             &self.inner.overlays.feeds,
         )
         .map_err(EngineError::Title)?;
+        entry.use_model_bindings(&self.inner.overlays.data);
         Ok(self.register_title(entry, model_id))
     }
 
@@ -1529,6 +1530,37 @@ impl Engine {
     /// Pede o desenho de um modelo para a tela do Composer.
     pub fn composer_render(&self, model: OverlayModel, values: HashMap<String, String>) {
         self.inner.overlays.composer_render(model, values);
+    }
+
+    /// Toca a animação do modelo na tela do Composer, como numa camada de
+    /// overlay: entrada, alguns segundos no ar e saída. `repeat` recomeça
+    /// sozinho até [`Self::composer_stop`]; já tocando, só troca o `repeat`.
+    pub fn composer_play(&self, repeat: bool) {
+        if let Some(c) = self.inner.overlays.composer() {
+            c.play(repeat);
+        }
+    }
+
+    /// Para a animação: a tela do Composer volta a mostrar o modelo parado.
+    pub fn composer_stop(&self) {
+        if let Some(c) = self.inner.overlays.composer() {
+            c.stop();
+        }
+    }
+
+    /// A tela do Composer está tocando a animação.
+    pub fn composer_playing(&self) -> bool {
+        self.inner
+            .overlays
+            .composer()
+            .is_some_and(sintonia_overlay::StillRenderer::is_playing)
+    }
+
+    /// O Composer fechou: a prévia para de redesenhar (vídeo, letreiro).
+    pub fn composer_idle(&self) {
+        if let Some(c) = self.inner.overlays.composer() {
+            c.idle();
+        }
     }
 
     /// Último desenho do Composer.

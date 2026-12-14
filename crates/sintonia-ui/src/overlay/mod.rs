@@ -37,6 +37,20 @@ pub(crate) struct OverlayUi {
     pick: ComposerPick,
     /// Exportação/importação de modelos rodando fora da thread da UI.
     package_job: Option<std::sync::mpsc::Receiver<PackageOutcome>>,
+    /// Tamanho da imagem escolhida para uma camada, lido fora da thread da UI
+    /// (a camada se ajusta a ele).
+    image_fit: Option<std::sync::mpsc::Receiver<ImageFit>>,
+}
+
+/// Imagem escolhida no Composer e o tamanho dela (lido em segundo plano).
+struct ImageFit {
+    model: u32,
+    layer: u32,
+    path: std::path::PathBuf,
+    /// A camada ainda não tinha imagem: pode ir para o tamanho natural dela.
+    first: bool,
+    /// Largura e altura em pixels (`None`: não deu para ler).
+    size: Option<(u32, u32)>,
 }
 
 /// O que a janela de arquivos do Composer está escolhendo.

@@ -428,6 +428,38 @@ impl OverlayLayer {
         }
         self.input = n;
     }
+
+    /// Ajusta o retângulo à imagem escolhida (`image` e `project` em pixels).
+    /// Do tamanho do projeto (mesma proporção e ao menos metade da largura)
+    /// ocupa a tela inteira. Senão, só quando `natural` é verdadeiro: fica no
+    /// tamanho natural dela no projeto (reduzida se não couber), sem sair do
+    /// quadro. Retorna se mudou algo.
+    pub fn fit_image(&mut self, image: (u32, u32), project: (u32, u32), natural: bool) -> bool {
+        let (iw, ih) = (image.0.max(1) as f32, image.1.max(1) as f32);
+        let (pw, ph) = (project.0.max(1) as f32, project.1.max(1) as f32);
+        let same_shape = ((iw / ih) / (pw / ph) - 1.0).abs() < 0.01;
+        let (x, y, w, h) = if same_shape && iw >= pw * 0.5 {
+            (0.0, 0.0, 100.0, 100.0)
+        } else if natural {
+            let (mut w, mut h) = (iw / pw * 100.0, ih / ph * 100.0);
+            let over = w.max(h) / 100.0;
+            if over > 1.0 {
+                w /= over;
+                h /= over;
+            }
+            (
+                self.x.clamp(0.0, 100.0 - w),
+                self.y.clamp(0.0, 100.0 - h),
+                w,
+                h,
+            )
+        } else {
+            return false;
+        };
+        let changed = (self.x, self.y, self.width, self.height) != (x, y, w, h);
+        (self.x, self.y, self.width, self.height) = (x, y, w, h);
+        changed
+    }
 }
 
 /// Liga um campo `{nome}` de uma entrada de título a uma coluna de uma fonte de
@@ -971,6 +1003,49 @@ fn example_clock() -> OverlayModel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_of_project_size_fills_the_frame() {
+        let full_hd = (1920, 1080);
+        let rect = |l: &OverlayLayer| (l.x, l.y, l.width, l.height);
+        // Arte do tamanho do projeto (ou 4K num projeto Full HD): tela inteira,
+        // mesmo trocando a imagem de uma camada já posicionada.
+        for size in [(1920, 1080), (3840, 2160), (1280, 720)] {
+            let mut layer = OverlayLayer::new(1, LayerKind::Image);
+            assert!(layer.fit_image(size, full_hd, false));
+            assert_eq!(rect(&layer), (0.0, 0.0, 100.0, 100.0));
+        }
+        // Vertical: o mesmo com o projeto em pé.
+        let mut layer = OverlayLayer::new(1, LayerKind::Image);
+        layer.fit_image((1080, 1920), (1080, 1920), false);
+        assert_eq!(rect(&layer), (0.0, 0.0, 100.0, 100.0));
+
+        // Logo pequeno: tamanho natural, no canto onde a camada estava.
+        let mut logo = OverlayLayer::new(1, LayerKind::Image);
+        assert!(logo.fit_image((192, 108), full_hd, true));
+        assert_eq!(rect(&logo), (80.0, 6.0, 10.0, 10.0));
+        // Sem `natural` (imagem trocada numa camada já arrumada): fica onde está.
+        let mut kept = OverlayLayer::new(1, LayerKind::Image);
+        assert!(!kept.fit_image((192, 108), full_hd, false));
+        assert_eq!(rect(&kept), (80.0, 6.0, 12.0, 12.0));
+
+        // Foto maior que a tela em outra proporção: reduzida para caber, dentro do quadro.
+        let mut photo = OverlayLayer::new(1, LayerKind::Image);
+        photo.fit_image((4000, 3000), full_hd, true);
+        let (x, y, w, h) = rect(&photo);
+        assert!(
+            (h - 100.0).abs() < 1e-3 && (w - 75.0).abs() < 1e-3,
+            "{w}x{h}"
+        );
+        assert!(x + w <= 100.0 + 1e-3 && y == 0.0, "{x},{y}");
+        // Metade da largura em 16:9 ainda é "do projeto"; menos que isso não.
+        let mut half = OverlayLayer::new(1, LayerKind::Image);
+        half.fit_image((960, 540), full_hd, true);
+        assert_eq!(rect(&half), (0.0, 0.0, 100.0, 100.0));
+        let mut small = OverlayLayer::new(1, LayerKind::Image);
+        small.fit_image((640, 360), full_hd, true);
+        assert_ne!(rect(&small), (0.0, 0.0, 100.0, 100.0));
+    }
 
     #[test]
     fn google_sheet_links() {

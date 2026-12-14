@@ -194,7 +194,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   um atalho para as Fontes de dados. O **Composer** (botão ao lado do Overlay, na barra
   de baixo) desenha os modelos: camadas de texto, **forma**, imagem, relógio e **Entrada**,
   posição em % da tela e animações de entrada/saída (fade, deslizar, wipe, escala).
-  **Fontes**: as do Sintonia ou **qualquer fonte instalada no computador** (aba
+  Uma **imagem do tamanho do projeto** (a arte inteira, mesmo em 4K num projeto Full HD)
+  já ocupa a tela toda ao ser escolhida; numa camada nova, as outras entram no tamanho
+  natural delas. **Fontes**: as do Sintonia ou **qualquer fonte instalada no computador** (aba
   **Estilo** → Fonte → *Do computador*, com busca; a lista aparece sozinha alguns
   segundos depois de abrir o programa). A fonte do computador não vai junto ao
   exportar o modelo: em outro computador sem ela, o texto sai com a fonte do Sintonia

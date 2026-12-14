@@ -83,7 +83,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ),
     ("Fade To Black", fade_to_black),
     ("Overlays 1–4 (Output e só Preview)", overlays),
-    ("Títulos e Composer", titulos_e_composer),
+    (
+        "Títulos e Composer (imagem do tamanho do projeto ocupa a tela)",
+        titulos_e_composer,
+    ),
     (
         "Fontes de dados: título acompanha a linha atual, fica numa linha fixa e volta",
         fontes_de_dados,
@@ -536,7 +539,27 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
         e.title_fields(title)
             .is_some_and(|f| f.values.get(&field) == Some(&text))
     })?;
-    let model = e.overlay_settings().models[0].clone();
+    let mut model = e.overlay_settings().models[0].clone();
+    // Arte do tamanho do projeto escolhida numa camada Imagem ocupa a tela
+    // inteira (o Composer lê o tamanho do arquivo e ajusta a camada).
+    let f = e.format();
+    let art = s.dir.join("arte-do-projeto.png");
+    if !art.exists() {
+        testing::write_test_image(&art, f.width, f.height, "smpte")?;
+    }
+    let mut layer = OverlayLayer::new(model.next_layer_id(), LayerKind::Image);
+    layer.fit_image(image::image_dimensions(&art)?, (f.width, f.height), true);
+    if (layer.x, layer.y, layer.width, layer.height) != (0.0, 0.0, 100.0, 100.0) {
+        bail!(
+            "imagem do tamanho do projeto não ocupou a tela: {} {} {} {}",
+            layer.x,
+            layer.y,
+            layer.width,
+            layer.height
+        );
+    }
+    layer.image = Some(art);
+    model.layers.insert(0, layer);
     let before = e.composer_frame().map_or(0, |(seq, _)| seq);
     let mut values = HashMap::new();
     values.insert(field, text);

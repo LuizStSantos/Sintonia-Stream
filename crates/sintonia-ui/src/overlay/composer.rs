@@ -14,7 +14,7 @@ use sintonia_engine::core::overlay::{
 };
 use sintonia_engine::core::state::InputKind;
 
-use super::{ComposerPick, PackageOutcome, from_color32, to_color32};
+use super::{ComposerPick, ImageFit, PackageOutcome, from_color32, to_color32};
 use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
@@ -226,8 +226,23 @@ impl SintoniaApp {
             if let Some(path) = paths.into_iter().next() {
                 match pick {
                     ComposerPick::Image => {
-                        if let Some(layer) = self.composer_layer_mut(&mut draft) {
-                            layer.image = Some(path);
+                        let target = self.overlay.composer.model.zip(self.overlay.composer.layer);
+                        let first = self.composer_layer_mut(&mut draft).map(|layer| {
+                            let first = layer.image.is_none();
+                            layer.image = Some(path.clone());
+                            first
+                        });
+                        if let (Some((model, layer)), Some(first)) = (target, first) {
+                            self.measure_image(
+                                ctx,
+                                ImageFit {
+                                    model,
+                                    layer,
+                                    path,
+                                    first,
+                                    size: None,
+                                },
+                            );
                         }
                     }
                     ComposerPick::Export(model) => self.export_model(ctx, *model, path),
@@ -236,6 +251,7 @@ impl SintoniaApp {
             }
         }
         self.package_results(&mut draft);
+        self.fit_picked_image(&mut draft);
         if self
             .overlay
             .composer
@@ -538,6 +554,54 @@ impl SintoniaApp {
                     .map_err(|e| e.to_string()),
             )
         });
+    }
+
+    /// Lê o tamanho da imagem escolhida fora da thread da UI; a camada se
+    /// ajusta quando chegar (`fit_picked_image`).
+    fn measure_image(&mut self, ctx: &egui::Context, fit: ImageFit) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sintonia-imagem".into())
+            .spawn(move || {
+                let size = image::image_dimensions(&fit.path).ok();
+                let _ = tx.send(ImageFit { size, ..fit });
+                ctx.request_repaint();
+            });
+        if spawned.is_ok() {
+            self.overlay.image_fit = Some(rx);
+        }
+    }
+
+    /// Imagem do tamanho do projeto ocupa a tela inteira; numa camada que
+    /// ainda não tinha imagem, as outras entram no tamanho natural delas.
+    fn fit_picked_image(&mut self, draft: &mut OverlaySettings) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(rx) = &self.overlay.image_fit else {
+            return;
+        };
+        let fit = match rx.try_recv() {
+            Ok(fit) => fit,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => {
+                self.overlay.image_fit = None;
+                return;
+            }
+        };
+        self.overlay.image_fit = None;
+        let Some(size) = fit.size else {
+            return;
+        };
+        let format = self.engine.format();
+        let layer = draft
+            .models
+            .iter_mut()
+            .find(|m| m.id == fit.model)
+            .and_then(|m| m.layers.iter_mut().find(|l| l.id == fit.layer));
+        // Só se a camada ainda mostra a imagem escolhida.
+        if let Some(layer) = layer.filter(|l| l.image.as_deref() == Some(fit.path.as_path())) {
+            layer.fit_image(size, (format.width, format.height), fit.first);
+        }
     }
 
     fn package_job(
@@ -1280,9 +1344,13 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
                 pick = true;
             }
             ui.label(
-                RichText::new("A imagem cabe inteira no retângulo, sem distorcer.")
-                    .size(11.5)
-                    .color(color::text_dim()),
+                RichText::new(
+                    "A imagem cabe inteira no retângulo, sem distorcer. Escolhida do \
+                     tamanho do projeto, ocupa a tela inteira; numa camada nova, entra \
+                     no tamanho dela.",
+                )
+                .size(11.5)
+                .color(color::text_dim()),
             );
         }
         LayerKind::Clock => {

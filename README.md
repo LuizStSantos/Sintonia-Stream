@@ -198,7 +198,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   já ocupa a tela toda ao ser escolhida; numa camada nova, as outras entram no tamanho
   natural delas. **Fontes**: as do Sintonia ou **qualquer fonte instalada no computador** (aba
   **Estilo** → Fonte → *Do computador*, com busca; a lista aparece sozinha alguns
-  segundos depois de abrir o programa). A fonte do computador não vai junto ao
+  segundos depois de abrir o programa), **cada estilo separado** — *Gotham Thin*,
+  *Gotham Book*, *Gotham Bold Italic*… (busque "bold" para ver os negritos). A fonte do computador não vai junto ao
   exportar o modelo: em outro computador sem ela, o texto sai com a fonte do Sintonia
   escolhida (o Composer avisa). **Texto correndo** (letreiro): aba **Animação** → *Texto
   correndo* → Direita → esquerda (ou o contrário), com velocidade e espaço entre as

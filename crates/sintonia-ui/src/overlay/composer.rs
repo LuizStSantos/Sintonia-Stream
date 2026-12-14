@@ -1168,8 +1168,15 @@ impl SintoniaApp {
         let layer_id = self.overlay.composer.layer;
         let mut pick_image = false;
         let choices = self.layer_input_choices();
+        let font_missing = layer_id
+            .and_then(|id| model.layers.iter().find(|l| l.id == id))
+            .is_some_and(|l| {
+                !l.font_name.is_empty()
+                    && self.engine.system_font_installed(&l.font_name) == Some(false)
+            });
         let mut fonts = FontChoice {
             installed: self.engine.system_fonts(),
+            missing: font_missing,
             search: std::mem::take(&mut self.overlay.composer.font_search),
         };
         let format = self.engine.format();
@@ -1406,8 +1413,11 @@ fn color_row(ui: &mut Ui, label: &str, c: &mut [u8; 4]) {
 
 /// Fontes que o inspetor oferece: as embutidas e as do computador.
 struct FontChoice {
-    /// `None` enquanto a busca das fontes do computador não terminou.
+    /// Uma por estilo ("Gotham Bold"); `None` enquanto a busca das fontes do
+    /// computador não terminou.
     installed: Option<&'static [String]>,
+    /// A fonte do computador da camada não está instalada aqui.
+    missing: bool,
     search: String,
 }
 
@@ -1422,10 +1432,7 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice, aspe
             field_label(ui, "Fonte");
             font_combo(ui, layer, fonts);
             ui.end_row();
-            if let Some(installed) = fonts.installed
-                && !layer.font_name.is_empty()
-                && !installed.contains(&layer.font_name)
-            {
+            if fonts.missing {
                 field_label(ui, "");
                 ui.label(
                     RichText::new(format!(
@@ -1533,7 +1540,7 @@ fn font_combo(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice) {
             ui.add(
                 egui::TextEdit::singleline(&mut fonts.search)
                     .desired_width(f32::INFINITY)
-                    .hint_text("Buscar fonte…"),
+                    .hint_text("Buscar fonte ou estilo (ex.: Bold)…"),
             );
             let query = fonts.search.trim().to_lowercase();
             let found: Vec<&String> = installed
@@ -1562,7 +1569,10 @@ fn font_combo(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice) {
                             .selectable_label(layer.font_name == **name, name.as_str())
                             .clicked()
                         {
+                            // O estilo escolhido já diz o peso ("Gotham Thin"
+                            // sai fino); Negrito de novo vira o negrito da família.
                             layer.font_name = (*name).clone();
+                            layer.bold = false;
                             ui.close();
                         }
                     }

@@ -29,7 +29,7 @@ mod still;
 mod title;
 
 pub use feeds::InputFeeds;
-pub use fonts::{scan_system_fonts, system_font_families};
+pub use fonts::{scan_system_fonts, system_font_families, system_font_installed};
 pub use hub::DataHub;
 pub use render::{Phase, Renderer, clock_text, has_motion, in_duration, out_duration};
 pub use still::StillRenderer;

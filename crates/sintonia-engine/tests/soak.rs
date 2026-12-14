@@ -84,7 +84,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
     ("Fade To Black", fade_to_black),
     ("Overlays 1–4 (Output e só Preview)", overlays),
     (
-        "Títulos e Composer (imagem do tamanho do projeto ocupa a tela)",
+        "Títulos e Composer (imagem do tamanho do projeto, fonte do computador por estilo)",
         titulos_e_composer,
     ),
     (
@@ -560,6 +560,19 @@ fn titulos_e_composer(s: &mut Soak) -> anyhow::Result<Option<String>> {
     }
     layer.image = Some(art);
     model.layers.insert(0, layer);
+    // Fonte do computador por estilo ("Gotham Bold"): cada rodada usa um nome
+    // da lista, que conta como instalado e desenha o título.
+    if let Some(name) = e
+        .system_fonts()
+        .and_then(|names| names.get(s.round as usize % names.len().max(1)))
+    {
+        if e.system_font_installed(name) != Some(true) {
+            bail!("a fonte {name} está na lista mas não conta como instalada");
+        }
+        if let Some(text) = model.layers.iter_mut().find(|l| l.kind == LayerKind::Text) {
+            text.font_name = name.clone();
+        }
+    }
     let before = e.composer_frame().map_or(0, |(seq, _)| seq);
     let mut values = HashMap::new();
     values.insert(field, text);

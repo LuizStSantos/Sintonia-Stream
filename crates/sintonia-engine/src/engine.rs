@@ -1539,10 +1539,17 @@ impl Engine {
             .and_then(|s| s.latest_with_seq())
     }
 
-    /// Famílias de fonte instaladas no computador, em ordem alfabética, para os
-    /// títulos. `None` enquanto a busca (em segundo plano) não terminou; não espera.
+    /// Fontes instaladas no computador para os títulos, uma por estilo
+    /// ("Gotham Bold", "Gotham Thin"…), em ordem de família e peso. `None`
+    /// enquanto a busca (em segundo plano) não terminou; não espera.
     pub fn system_fonts(&self) -> Option<&'static [String]> {
         sintonia_overlay::system_font_families()
+    }
+
+    /// A fonte `name` (um estilo da lista ou só a família, como modelos
+    /// antigos guardam) está instalada? `None` enquanto a busca não terminou.
+    pub fn system_font_installed(&self, name: &str) -> Option<bool> {
+        sintonia_overlay::system_font_installed(name)
     }
 
     /// Muda quando os registros ou o estado de alguma fonte de dados mudam.

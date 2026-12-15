@@ -19,7 +19,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 ## Linguagens
 
 - Rust: 152 arquivos
-- Markdown: 24 arquivos
+- Markdown: 25 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
 - Outro: 8 arquivos
@@ -307,6 +307,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
 | `adr/0004-api-controle-remoto.md` | 0004 — API de controle remoto: própria + compatível com o vMix |  |
 | `adr/0005-entrada-navegador.md` | 0005 — Entrada Navegador: Chromium embutido (CEF) num processo à parte |  |
+| `adr/0006-video-na-placa-de-video.md` | 0006 — Vídeo processado na placa de vídeo (proposta) |  |
 
 ## `packaging/`
 

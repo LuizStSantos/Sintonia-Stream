@@ -32192,6 +32192,13 @@
    "sha256": "d5a11ec68fb763269eae960e0e5427c1c86c3f7e7744040b0b22021d819a82de",
    "simbolos": []
   },
+  "docs/adr/0006-video-na-placa-de-video.md": {
+   "bytes": 5866,
+   "linguagem": "Markdown",
+   "resumo": "0006 — Vídeo processado na placa de vídeo (proposta)",
+   "sha256": "a555d3e1788e917d02f446f0f3fbf730a1b07ded012f203312d27dc2290ef9fa",
+   "simbolos": []
+  },
   "packaging/linux/deb-com-navegador.sh": {
    "bytes": 1147,
    "linguagem": "Shell",

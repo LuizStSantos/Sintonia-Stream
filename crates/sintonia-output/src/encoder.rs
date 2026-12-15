@@ -37,6 +37,7 @@ pub const VIDEO_ENCODERS: &[VideoEncoderSpec] = &[
     hw("nvcudah264enc", "NVIDIA NVENC (CUDA)"),
     hw("nvd3d11h264enc", "NVIDIA NVENC (D3D11)"),
     hw("qsvh264enc", "Intel Quick Sync"),
+    hw("amfh264enc", "AMD AMF"),
     hw("vtenc_h264_hw", "Apple VideoToolbox"),
     hw("vtenc_h264", "Apple VideoToolbox"),
     hw("mfh264enc", "Windows Media Foundation"),
@@ -210,6 +211,12 @@ pub(crate) fn build_video_encoder(
             set_prop(&enc, "bitrate", &kbps);
             set_prop(&enc, "gop-size", &gop);
             set_prop(&enc, "b-frames", "0");
+        }
+        "amfh264enc" => {
+            set_prop(&enc, "bitrate", &kbps);
+            set_prop(&enc, "gop-size", &gop);
+            set_prop(&enc, "rate-control", "cbr");
+            set_prop(&enc, "usage", "low-latency");
         }
         "vah264enc" => {
             set_prop(&enc, "bitrate", &kbps);

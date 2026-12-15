@@ -135,6 +135,18 @@ impl Branches {
                 _ => None,
             }
         };
+        // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p (ou 1080i
+        // desentrelaçado, um quadro por campo) num projeto 30p converteria para
+        // RGBA o dobro de quadros, e o mixer só usa metade. Corta antes da
+        // conversão, que é a parte cara. Arquivos tocam no próprio ritmo.
+        let cap_rate = if self.live && !self.is_image {
+            let rate = make("videorate")?;
+            rate.set_property("drop-only", true);
+            rate.set_property("max-rate", project_max_rate(&self.format));
+            Some(rate)
+        } else {
+            None
+        };
         let convert = make("videoconvert")?;
         let scale = make("videoscale")?;
         let caps = make("capsfilter")?;
@@ -239,6 +251,9 @@ impl Branches {
         if let Some((pre, d)) = &deinterlace {
             head.extend([pre, d]);
         }
+        if let Some(rate) = &cap_rate {
+            head.push(rate);
+        }
         head.extend([&convert, &scale, &caps]);
         if let Some((videobox, full)) = &boxed {
             head.extend([videobox, full]);
@@ -318,6 +333,17 @@ struct ImageFit {
 
 /// Calcula o encaixe da imagem do `pad` em `w`×`h` mantendo a proporção.
 /// `None` se a imagem já tem a proporção do quadro ou se as caps não dizem o tamanho.
+/// Teto de quadros por segundo de uma entrada ao vivo: o fps do projeto
+/// arredondado para cima (29,97 → 30, para uma fonte de 29,97 nunca perder quadro).
+fn project_max_rate(format: &VideoFormat) -> i32 {
+    let fps = format.fps().ceil();
+    if fps.is_finite() && fps >= 1.0 {
+        fps.min(f64::from(i32::MAX)) as i32
+    } else {
+        i32::MAX
+    }
+}
+
 fn image_fit(pad: &gst::Pad, w: u32, h: u32) -> Option<ImageFit> {
     let caps = pad.current_caps()?;
     let info = gst_video::VideoInfo::from_caps(&caps).ok()?;
@@ -380,6 +406,17 @@ pub(crate) fn link_pad(pad: &gst::Pad, element: &gst::Element) -> MediaResult<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_inputs_never_exceed_the_project_rate() {
+        let rate = |num, den| project_max_rate(&VideoFormat::new(1920, 1080, num, den));
+        assert_eq!(rate(30, 1), 30);
+        // 29,97: teto 30, então uma câmera a 29,97 passa inteira.
+        assert_eq!(rate(30000, 1001), 30);
+        assert_eq!(rate(60000, 1001), 60);
+        assert_eq!(rate(25, 1), 25);
+        assert_eq!(rate(24000, 1001), 24);
+    }
 
     #[test]
     fn image_fit_keeps_aspect_with_borders() {

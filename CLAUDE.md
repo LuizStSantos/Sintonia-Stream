@@ -22,6 +22,8 @@ a interface, mensagens e documentação em português do Brasil**.
 | `apps/sintonia-navegador` | Auxiliar da entrada Navegador: Chromium (CEF) fora da tela. Workspace à parte, único com `unsafe` (ADR 0005). | `entradas-gstreamer` |
 
 Testes de verdade (Xvfb, gravação, RTMP): agente `qa-sintonia-stream`.
+Bugs de interface (rode depois de **toda** mudança de tela, antes de entregar): agente `revisor-interface`.
+Desempenho e uso de recursos (processador, placa de vídeo, memória, rede): agente `desempenho-sintonia`.
 CI, pacotes e versões: agente `release-multiplataforma`.
 Detalhes: `docs/ARQUITETURA.md` e `docs/adr/`. Como contribuir: `CONTRIBUTING.md`.
 

@@ -14,6 +14,13 @@
    "sha256": "70cd726dfead0cca44e8cd3784d3cf68609116c14e8b75ccb6827e69882a0153",
    "simbolos": []
   },
+  ".claude/agents/desempenho-sintonia.md": {
+   "bytes": 4597,
+   "linguagem": "Markdown",
+   "resumo": "Como o vídeo anda (onde o processador vai)",
+   "sha256": "53a140341fb48da9fbe5628c5027be2a3fe393aae4da86247aa8ab493bc58e0d",
+   "simbolos": []
+  },
   ".claude/agents/design-sintonia.md": {
    "bytes": 2020,
    "linguagem": "Markdown",
@@ -47,6 +54,13 @@
    "linguagem": "Markdown",
    "resumo": "",
    "sha256": "2ca3e9c7cb2e7c5416cc7d144455376b2cf2a467ea9c03e18964139407c2a653",
+   "simbolos": []
+  },
+  ".claude/agents/revisor-interface.md": {
+   "bytes": 4005,
+   "linguagem": "Markdown",
+   "resumo": "Roteiro de toda revisão",
+   "sha256": "678a429a5b29ffdb0c850ac67d3999f92ce2dc9353aae5532be4d42a91043c7b",
    "simbolos": []
   },
   ".claude/agents/saidas-streaming.md": {
@@ -148,17 +162,17 @@
    "simbolos": []
   },
   "CLAUDE.md": {
-   "bytes": 4939,
+   "bytes": 5155,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream — guia para a IA",
-   "sha256": "865862cf98a34fb8bdbcda0a45944198bd8bb2444fd4e41f4f58313de8d8e9dd",
+   "sha256": "cd6b346eaf12676d6b539ce5a2a12d3c38386c78c45636ae11f11d83f0593aaf",
    "simbolos": []
   },
   "CONTRIBUTING.md": {
-   "bytes": 3169,
+   "bytes": 3212,
    "linguagem": "Markdown",
    "resumo": "Como contribuir",
-   "sha256": "021cb368c99b8063cd2f939d80e641deb698bcf883ebf722d7afc4f2b636cf2c",
+   "sha256": "35a3252c776b77537277500453fffa11d5cd93a970d3ec16c5ce709c389ffa57",
    "simbolos": []
   },
   "Cargo.toml": {
@@ -169,10 +183,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 40184,
+   "bytes": 40809,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "448ef39834973ddfc7b788a402dcb9a1727a7a2912057eda317fb01f49a70385",
+   "sha256": "16a309e654e97cb61c90328796975597a36b20a88361de79d99cc861da90150e",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -8888,6 +8902,35 @@
    "sha256": "169551135824745df7f65d8c58abc66b08aa90a66570278c73eabaf34e33b6cf",
    "simbolos": []
   },
+  "crates/sintonia-engine/examples/consumo.rs": {
+   "bytes": 4006,
+   "linguagem": "Rust",
+   "resumo": "Mede o processador gasto pela engine, por thread (só Linux: lê `/proc`).",
+   "sha256": "8991017ba84d827554913390843676df4ee2da3de52dce6b5d1c8fddf96b56a9",
+   "simbolos": [
+    {
+     "linha": 21,
+     "nome": "threads",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 43,
+     "nome": "measure",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 66,
+     "nome": "main",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    }
+   ]
+  },
   "crates/sintonia-engine/examples/linha_do_tempo_audio.rs": {
    "bytes": 1103,
    "linguagem": "Rust",
@@ -13372,10 +13415,10 @@
    ]
   },
   "crates/sintonia-media/src/branch.rs": {
-   "bytes": 15632,
+   "bytes": 17123,
    "linguagem": "Rust",
    "resumo": "Ramos comuns a todas as entradas.",
-   "sha256": "e74116b72a2e177f3458ccb795bec63246bc91697005361845213bea7f40d355",
+   "sha256": "4b3d590f8397e4623f1240bcaaa00ed1629f016c440238231803ecd31cb3fc02",
    "simbolos": [
     {
      "linha": 25,
@@ -13448,56 +13491,70 @@
      "tipo": "fn"
     },
     {
-     "linha": 272,
+     "linha": 287,
      "nome": "build_audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 310,
+     "linha": 325,
      "nome": "ImageFit",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 321,
+     "linha": 338,
+     "nome": "project_max_rate",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 347,
      "nome": "image_fit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 330,
+     "linha": 356,
      "nome": "fit_inside",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 363,
+     "linha": 389,
      "nome": "relink",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 371,
+     "linha": 397,
      "nome": "link_pad",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 381,
+     "linha": 407,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 385,
+     "linha": 411,
+     "nome": "live_inputs_never_exceed_the_project_rate",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 422,
      "nome": "image_fit_keeps_aspect_with_borders",
      "publico": false,
      "teste": true,
@@ -16971,10 +17028,10 @@
    ]
   },
   "crates/sintonia-output/src/encoder.rs": {
-   "bytes": 8053,
+   "bytes": 8317,
    "linguagem": "Rust",
    "resumo": "Seleção e configuração de encoders H.264/AAC por plataforma.",
-   "sha256": "adb6062cdd000c425b23106610b30159c6a748e76385c763bdce70c2eced1a4b",
+   "sha256": "977fe68136546557718f0b5303be4f95c043ad844cf132715611b9dee42fc76a",
    "simbolos": [
     {
      "linha": 15,
@@ -16998,70 +17055,70 @@
      "tipo": "const"
     },
     {
-     "linha": 61,
+     "linha": 62,
      "nome": "AudioEncoderSpec",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 67,
+     "linha": 68,
      "nome": "AUDIO_ENCODERS",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 94,
+     "linha": 95,
      "nome": "installed",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 99,
+     "linha": 100,
      "nome": "available_video_encoders",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 108,
+     "linha": 109,
      "nome": "available_audio_encoders",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 119,
+     "linha": 120,
      "nome": "select_video_encoder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 139,
+     "linha": 140,
      "nome": "select_audio_encoder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 148,
+     "linha": 149,
      "nome": "set_prop",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 163,
+     "linha": 164,
      "nome": "build_video_encoder",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 232,
+     "linha": 239,
      "nome": "build_audio_encoder",
      "publico": true,
      "teste": false,
@@ -22247,10 +22304,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/mod.rs": {
-   "bytes": 22821,
+   "bytes": 24616,
    "linguagem": "Rust",
    "resumo": "Janelas: Transmissão, Gravação, Configurações e Loudness do master.",
-   "sha256": "d2bbdd88731d518d2123d93574f95bb8d8abc7efde2720b110b9feaa2396eed1",
+   "sha256": "914410530712f9f0e80823ad33b5f8d31ddbc5a33e1164019fef12afd6b0d92d",
    "simbolos": [
     {
      "linha": 3,
@@ -22519,21 +22576,35 @@
      "tipo": "fn"
     },
     {
-     "linha": 586,
+     "linha": 555,
+     "nome": "software_hint",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 597,
+     "nome": "encoder_combo_box",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 644,
      "nome": "status_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 597,
+     "linha": 655,
      "nome": "paint_loudness_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 638,
+     "linha": 696,
      "nome": "loudness_color",
      "publico": true,
      "teste": false,
@@ -22624,6 +22695,14 @@
     {
      "linha": 545,
      "texto": "Automático — software (x264)"
+    },
+    {
+     "linha": 577,
+     "texto": "Codificando no processador. Este computador tem {label}:"
+    },
+    {
+     "linha": 583,
+     "texto": "usar a placa de vídeo"
     }
    ]
   },
@@ -23070,167 +23149,181 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/settings.rs": {
-   "bytes": 39218,
+   "bytes": 43629,
    "linguagem": "Rust",
    "resumo": "Janela Configurações: menu lateral com páginas (como o vMix).",
-   "sha256": "3db3b0e10a35546b09c57b315dfe17ab6e485b4124b80987a9616dc542c86ba2",
+   "sha256": "a1f3311cf75059b755bff95fd303b7cd678edcb0d941cdb54ecaa805acf7991c",
    "simbolos": [
     {
-     "linha": 16,
+     "linha": 18,
      "nome": "SettingsPage",
      "publico": true,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 32,
+     "linha": 34,
      "nome": "SettingsPage",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 33,
+     "linha": 35,
      "nome": "ALL",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 49,
+     "linha": 51,
      "nome": "label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 68,
+     "linha": 70,
      "nome": "SettingsDialog",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 85,
+     "linha": 87,
      "nome": "SettingsDialog",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 86,
+     "linha": 88,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 103,
+     "linha": 105,
      "nome": "discard",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 107,
+     "linha": 109,
      "nome": "save",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 149,
+     "linha": 151,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 271,
+     "linha": 273,
      "nome": "nav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 305,
+     "linha": 307,
      "nome": "title",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 317,
+     "linha": 319,
      "nome": "page_general",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 353,
+     "linha": 355,
      "nome": "page_video",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 406,
+     "linha": 408,
      "nome": "page_audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 574,
+     "linha": 576,
      "nome": "loudness_values",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 624,
+     "linha": 626,
      "nome": "page_overlay",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 654,
+     "linha": 656,
      "nome": "page_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 761,
+     "linha": 763,
      "nome": "page_transitions",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 805,
+     "linha": 808,
+     "nome": "on_gpu",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 817,
+     "nome": "gpu_section",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 928,
      "nome": "page_outputs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 842,
+     "linha": 966,
      "nome": "page_shortcuts",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 907,
+     "linha": 1031,
      "nome": "page_diagnostics",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 966,
+     "linha": 1090,
      "nome": "page_about",
      "publico": false,
      "teste": false,
@@ -23239,531 +23332,579 @@
    ],
    "textos": [
     {
-     "linha": 51,
+     "linha": 53,
      "texto": "Geral"
     },
     {
-     "linha": 52,
+     "linha": 54,
      "texto": "Vídeo"
     },
     {
-     "linha": 53,
+     "linha": 55,
      "texto": "Áudio"
     },
     {
-     "linha": 54,
+     "linha": 56,
      "texto": "Saída vertical"
     },
     {
-     "linha": 55,
+     "linha": 57,
      "texto": "Tela cheia"
     },
     {
-     "linha": 56,
+     "linha": 58,
      "texto": "Transições"
     },
     {
-     "linha": 57,
+     "linha": 59,
      "texto": "Coluna central"
     },
     {
-     "linha": 58,
+     "linha": 60,
      "texto": "Camadas de overlay"
     },
     {
-     "linha": 59,
+     "linha": 61,
      "texto": "Saídas e encoders"
     },
     {
-     "linha": 60,
+     "linha": 62,
      "texto": "Controle remoto (API)"
     },
     {
-     "linha": 61,
+     "linha": 63,
      "texto": "Atalhos"
     },
     {
-     "linha": 62,
+     "linha": 64,
      "texto": "Diagnóstico"
     },
     {
-     "linha": 63,
+     "linha": 65,
      "texto": "Sobre"
     },
     {
-     "linha": 138,
+     "linha": 140,
      "texto": "Configurações salvas."
     },
     {
-     "linha": 143,
+     "linha": 145,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 155,
+     "linha": 157,
      "texto": "Configurações"
     },
     {
-     "linha": 178,
+     "linha": 180,
      "texto": "A prévia mostra as mudanças na hora; Salvar guarda."
     },
     {
-     "linha": 181,
+     "linha": 183,
      "texto": "O formato do projeto vale ao reabrir o programa."
     },
     {
-     "linha": 183,
+     "linha": 185,
      "texto": "Salvar liga, desliga ou muda a API na hora."
     },
     {
-     "linha": 185,
+     "linha": 187,
      "texto": "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
     },
     {
-     "linha": 187,
+     "linha": 189,
      "texto": "As mudanças de áudio valem na hora, sem reiniciar."
     },
     {
-     "linha": 191,
+     "linha": 193,
      "texto": "Salvar"
     },
     {
-     "linha": 194,
+     "linha": 196,
      "texto": "Cancelar"
     },
     {
-     "linha": 227,
+     "linha": 229,
      "texto": "9:16 para Instagram, TikTok, Shorts e Kwai"
     },
     {
-     "linha": 235,
+     "linha": 237,
      "texto": "o Output num monitor, projetor ou TV"
     },
     {
-     "linha": 251,
+     "linha": 253,
      "texto": "Companion, Stream Deck e sistemas próprios"
     },
     {
-     "linha": 318,
+     "linha": 320,
      "texto": "aparência e comportamento"
     },
     {
-     "linha": 325,
+     "linha": 327,
      "texto": "Escuro (padrão do Sintonia)"
     },
     {
-     "linha": 327,
+     "linha": 329,
      "texto": "Claro"
     },
     {
-     "linha": 334,
+     "linha": 336,
      "texto": "Mostrar o mixer de áudio ao lado das entradas"
     },
     {
-     "linha": 339,
+     "linha": 341,
      "texto": "Começar com o mixer de áudio minimizado"
     },
     {
-     "linha": 344,
+     "linha": 346,
      "texto": "Perguntar antes de fechar o programa"
     },
     {
-     "linha": 349,
+     "linha": 351,
      "texto": "Perguntar sempre que houver transmissão ou gravação no ar"
     },
     {
-     "linha": 354,
+     "linha": 356,
      "texto": "formato do projeto"
     },
     {
-     "linha": 359,
+     "linha": 361,
      "texto": "Formato do projeto"
     },
     {
-     "linha": 410,
+     "linha": 412,
      "texto": "loudness do master e fones/caixas do computador"
     },
     {
-     "linha": 414,
+     "linha": 416,
      "texto": "PADRÃO DE LOUDNESS DO MASTER"
     },
     {
-     "linha": 441,
+     "linha": 443,
      "texto": "AJUSTE AUTOMÁTICO DO VOLUME"
     },
     {
-     "linha": 448,
+     "linha": 450,
      "texto": "Só medir"
     },
     {
-     "linha": 449,
+     "linha": 451,
      "texto": "mostra LUFS e pico real; não mexe no volume"
     },
     {
-     "linha": 453,
+     "linha": 455,
      "texto": "Normalizar"
     },
     {
-     "linha": 454,
+     "linha": 456,
      "texto": "ajusta o volume devagar, sem \\\"bombar\\\", até o alvo"
     },
     {
-     "linha": 458,
+     "linha": 460,
      "texto": "Normalizar + limitador"
     },
     {
-     "linha": 459,
+     "linha": 461,
      "texto": "e segura o pico real abaixo do máximo"
     },
     {
-     "linha": 484,
+     "linha": 486,
      "texto": "Medidor do master"
     },
     {
-     "linha": 487,
+     "linha": 489,
      "texto": "LUFS + pico real"
     },
     {
-     "linha": 487,
+     "linha": 489,
      "texto": "Só pico (dBFS)"
     },
     {
-     "linha": 507,
+     "linha": 509,
      "texto": "OUVIR NO COMPUTADOR (FONES / CAIXAS)"
     },
     {
-     "linha": 514,
+     "linha": 516,
      "texto": "Monitor"
     },
     {
-     "linha": 515,
+     "linha": 517,
      "texto": "Tocar o master no computador"
     },
     {
-     "linha": 518,
+     "linha": 520,
      "texto": "Dispositivo"
     },
     {
-     "linha": 523,
+     "linha": 525,
      "texto": "Padrão do sistema"
     },
     {
-     "linha": 535,
+     "linha": 537,
      "texto": "Volume"
     },
     {
-     "linha": 565,
+     "linha": 567,
      "texto": "Só para você ouvir: não muda o volume da transmissão nem da gravação."
     },
     {
-     "linha": 595,
+     "linha": 597,
      "texto": "Alvo"
     },
     {
-     "linha": 600,
+     "linha": 602,
      "texto": " LUFS"
     },
     {
-     "linha": 603,
+     "linha": 605,
      "texto": "Pico real máximo"
     },
     {
-     "linha": 608,
+     "linha": 610,
      "texto": " dBTP"
     },
     {
-     "linha": 611,
+     "linha": 613,
      "texto": "Tolerância"
     },
     {
-     "linha": 617,
+     "linha": 619,
      "texto": " LU"
     },
     {
-     "linha": 625,
+     "linha": 627,
      "texto": "travar para só a automação mexer"
     },
     {
-     "linha": 626,
+     "linha": 628,
      "texto": "CAMADAS TRAVADAS"
     },
     {
-     "linha": 642,
+     "linha": 644,
      "texto": "Travar a camada {}"
     },
     {
-     "linha": 644,
+     "linha": 646,
      "texto": "no ar: {}"
     },
     {
-     "linha": 645,
+     "linha": 647,
      "texto": "só no Preview: {}"
     },
     {
-     "linha": 655,
+     "linha": 657,
      "texto": "entre o Preview e o Output"
     },
     {
-     "linha": 657,
+     "linha": 659,
      "texto": "O QUE APARECE"
     },
     {
-     "linha": 668,
+     "linha": 670,
      "texto": "Quick Play"
     },
     {
-     "linha": 669,
+     "linha": 671,
      "texto": "Cut"
     },
     {
-     "linha": 672,
+     "linha": 674,
      "texto": "Transição {} ({kind})"
     },
     {
-     "linha": 674,
+     "linha": 676,
      "texto": "FTB (Fade To Black)"
     },
     {
-     "linha": 675,
+     "linha": 677,
      "texto": "Overlay 1–4"
     },
     {
-     "linha": 679,
+     "linha": 681,
      "texto": "T-bar (com a linha \\\"Pronto\\\" embaixo)"
     },
     {
-     "linha": 683,
+     "linha": 685,
      "texto": "RELÓGIOS"
     },
     {
-     "linha": 711,
+     "linha": 713,
      "texto": "Remover"
     },
     {
-     "linha": 726,
+     "linha": 728,
      "texto": "Nome"
     },
     {
-     "linha": 734,
+     "linha": 736,
      "texto": "Fuso"
     },
     {
-     "linha": 742,
+     "linha": 744,
      "texto": "Mostrar os segundos"
     },
     {
-     "linha": 751,
+     "linha": 753,
      "texto": "+ Adicionar relógio"
     },
     {
-     "linha": 762,
+     "linha": 764,
      "texto": "Quick Play, botões 1–4 e FTB"
     },
     {
-     "linha": 777,
+     "linha": 779,
      "texto": " ms"
     },
     {
-     "linha": 789,
+     "linha": 791,
      "texto": "Botão {}"
     },
     {
-     "linha": 790,
+     "linha": 792,
      "texto": "tr{i}"
     },
     {
-     "linha": 793,
+     "linha": 795,
      "texto": "Fade To Black"
     },
     {
-     "linha": 809,
-     "texto": "o que este computador consegue codificar"
-    },
-    {
-     "linha": 812,
-     "texto": "ENCODERS DE VÍDEO (H.264)"
+     "linha": 830,
+     "texto": "processador (x264)"
     },
     {
      "linha": 831,
-     "texto": "ENCODERS DE ÁUDIO (AAC)"
+     "texto": "placa de vídeo"
     },
     {
-     "linha": 837,
-     "texto": "Escolha o encoder de cada saída nas janelas Transmissão e Gravação."
+     "linha": 832,
+     "texto": "parte na placa, parte no processador"
+    },
+    {
+     "linha": 842,
+     "texto": "Transmissão"
+    },
+    {
+     "linha": 843,
+     "texto": "Gravação"
+    },
+    {
+     "linha": 844,
+     "texto": "MultiCorder"
     },
     {
      "linha": 850,
-     "texto": "Coloca a entrada N no Preview"
+     "texto": "PLACA DE VÍDEO"
     },
     {
-     "linha": 851,
-     "texto": "Espaço"
-    },
-    {
-     "linha": 851,
-     "texto": "Quick Play (transição padrão)"
-    },
-    {
-     "linha": 852,
-     "texto": "Enter"
-    },
-    {
-     "linha": 854,
-     "texto": "Play/Pause da entrada no Preview"
-    },
-    {
-     "linha": 857,
-     "texto": "Cmd+O"
-    },
-    {
-     "linha": 859,
-     "texto": "Ctrl+O"
-    },
-    {
-     "linha": 861,
-     "texto": "Adicionar entrada"
-    },
-    {
-     "linha": 865,
-     "texto": "Cmd+,"
-    },
-    {
-     "linha": 867,
-     "texto": "Ctrl+,"
-    },
-    {
-     "linha": 873,
-     "texto": "Cmd+S"
-    },
-    {
-     "linha": 875,
-     "texto": "Ctrl+S"
-    },
-    {
-     "linha": 877,
-     "texto": "Salvar preset"
-    },
-    {
-     "linha": 881,
-     "texto": "Cmd+Shift+S"
-    },
-    {
-     "linha": 883,
-     "texto": "Ctrl+Shift+S"
-    },
-    {
-     "linha": 885,
-     "texto": "Salvar preset como"
-    },
-    {
-     "linha": 889,
-     "texto": "Cmd+Shift+O"
-    },
-    {
-     "linha": 891,
-     "texto": "Ctrl+Shift+O"
-    },
-    {
-     "linha": 893,
-     "texto": "Abrir preset"
-    },
-    {
-     "linha": 895,
-     "texto": "Esta janela em tela cheia"
-    },
-    {
-     "linha": 896,
-     "texto": "Esc"
-    },
-    {
-     "linha": 896,
-     "texto": "Fecha a janela aberta"
+     "linha": 853,
+     "texto": "Encoder da placa: {label}"
     },
     {
      "linha": 897,
-     "texto": "Duplo clique no Preview"
+     "texto": "Voltar tudo para o processador (x264)"
     },
     {
-     "linha": 898,
-     "texto": "Arrastar arquivos"
+     "linha": 901,
+     "texto": "Transmissão e gravação codificam no processador."
     },
     {
-     "linha": 898,
-     "texto": "Adiciona entradas"
+     "linha": 902,
+     "texto": "Não foi possível salvar: {e}"
     },
     {
-     "linha": 908,
-     "texto": "motor de vídeo e desempenho"
+     "linha": 906,
+     "texto": "Usar a placa de vídeo em tudo ({label})"
     },
     {
-     "linha": 915,
-     "texto": "GStreamer"
+     "linha": 932,
+     "texto": "o que este computador consegue codificar"
     },
     {
-     "linha": 918,
-     "texto": "Plugins ausentes"
+     "linha": 936,
+     "texto": "ENCODERS DE VÍDEO (H.264)"
     },
     {
-     "linha": 925,
-     "texto": "Render"
+     "linha": 955,
+     "texto": "ENCODERS DE ÁUDIO (AAC)"
     },
     {
-     "linha": 931,
-     "texto": "Saída de áudio"
+     "linha": 961,
+     "texto": "Escolha o encoder de cada saída nas janelas Transmissão e Gravação."
     },
     {
-     "linha": 942,
-     "texto": "Encoders de vídeo"
+     "linha": 974,
+     "texto": "Coloca a entrada N no Preview"
     },
     {
-     "linha": 945,
-     "texto": "Encoders de áudio"
+     "linha": 975,
+     "texto": "Espaço"
     },
     {
-     "linha": 948,
-     "texto": "Captura"
+     "linha": 975,
+     "texto": "Quick Play (transição padrão)"
     },
     {
-     "linha": 954,
-     "texto": "não"
+     "linha": 976,
+     "texto": "Enter"
     },
     {
-     "linha": 977,
-     "texto": "Sintonia"
+     "linha": 978,
+     "texto": "Play/Pause da entrada no Preview"
     },
     {
      "linha": 981,
-     "texto": "Stream"
+     "texto": "Cmd+O"
+    },
+    {
+     "linha": 983,
+     "texto": "Ctrl+O"
     },
     {
      "linha": 985,
-     "texto": "Versão {}"
+     "texto": "Adicionar entrada"
     },
     {
-     "linha": 986,
-     "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
+     "linha": 989,
+     "texto": "Cmd+,"
     },
     {
-     "linha": 993,
-     "texto": "Criado por"
+     "linha": 991,
+     "texto": "Ctrl+,"
     },
     {
-     "linha": 996,
-     "texto": "GitHub"
+     "linha": 997,
+     "texto": "Cmd+S"
     },
     {
-     "linha": 998,
-     "texto": "Abrir a página do projeto no navegador"
+     "linha": 999,
+     "texto": "Ctrl+S"
     },
     {
-     "linha": 1000,
-     "texto": "Versões"
-    },
-    {
-     "linha": 1002,
-     "texto": "Baixar a versão mais recente"
+     "linha": 1001,
+     "texto": "Salvar preset"
     },
     {
      "linha": 1005,
+     "texto": "Cmd+Shift+S"
+    },
+    {
+     "linha": 1007,
+     "texto": "Ctrl+Shift+S"
+    },
+    {
+     "linha": 1009,
+     "texto": "Salvar preset como"
+    },
+    {
+     "linha": 1013,
+     "texto": "Cmd+Shift+O"
+    },
+    {
+     "linha": 1015,
+     "texto": "Ctrl+Shift+O"
+    },
+    {
+     "linha": 1017,
+     "texto": "Abrir preset"
+    },
+    {
+     "linha": 1019,
+     "texto": "Esta janela em tela cheia"
+    },
+    {
+     "linha": 1020,
+     "texto": "Esc"
+    },
+    {
+     "linha": 1020,
+     "texto": "Fecha a janela aberta"
+    },
+    {
+     "linha": 1021,
+     "texto": "Duplo clique no Preview"
+    },
+    {
+     "linha": 1022,
+     "texto": "Arrastar arquivos"
+    },
+    {
+     "linha": 1022,
+     "texto": "Adiciona entradas"
+    },
+    {
+     "linha": 1032,
+     "texto": "motor de vídeo e desempenho"
+    },
+    {
+     "linha": 1039,
+     "texto": "GStreamer"
+    },
+    {
+     "linha": 1042,
+     "texto": "Plugins ausentes"
+    },
+    {
+     "linha": 1049,
+     "texto": "Render"
+    },
+    {
+     "linha": 1055,
+     "texto": "Saída de áudio"
+    },
+    {
+     "linha": 1066,
+     "texto": "Encoders de vídeo"
+    },
+    {
+     "linha": 1069,
+     "texto": "Encoders de áudio"
+    },
+    {
+     "linha": 1072,
+     "texto": "Captura"
+    },
+    {
+     "linha": 1078,
+     "texto": "não"
+    },
+    {
+     "linha": 1101,
+     "texto": "Sintonia"
+    },
+    {
+     "linha": 1105,
+     "texto": "Stream"
+    },
+    {
+     "linha": 1109,
+     "texto": "Versão {}"
+    },
+    {
+     "linha": 1110,
+     "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
+    },
+    {
+     "linha": 1117,
+     "texto": "Criado por"
+    },
+    {
+     "linha": 1120,
+     "texto": "GitHub"
+    },
+    {
+     "linha": 1122,
+     "texto": "Abrir a página do projeto no navegador"
+    },
+    {
+     "linha": 1124,
+     "texto": "Versões"
+    },
+    {
+     "linha": 1126,
+     "texto": "Baixar a versão mais recente"
+    },
+    {
+     "linha": 1129,
      "texto": "Windows, macOS e Linux"
     }
    ]
@@ -32392,27 +32533,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 17762,
+   "bytes": 18082,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "49dbd4aa022b252ccd3c71856892ceae73e3d9b1cb599c56da7e108475b2f5ea",
+   "sha256": "59d46b50b92d949d230434e59c2446cb3a0afda24b50ea03235fd5720b34104c",
    "simbolos": [
     {
-     "linha": 225,
+     "linha": 229,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 281,
+     "linha": 285,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 292,
+     "linha": 296,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

@@ -4,7 +4,9 @@ use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Ui, pos2, vec2};
 use sintonia_engine::core::center_column::{ColumnClock, MAX_CLOCKS};
 use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
 use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
-use sintonia_engine::core::settings::{AudioSettings, InterfaceSettings, Settings};
+use sintonia_engine::core::settings::{
+    AudioSettings, EncoderSettings, InterfaceSettings, Settings,
+};
 use sintonia_engine::core::{TransitionConfig, TransitionKind, VideoFormat};
 
 use super::{choice_card, field_label, primary_button, secondary_button, section};
@@ -802,12 +804,134 @@ impl SettingsDialog {
     }
 }
 
-fn page_outputs(ui: &mut Ui, app: &SintoniaApp) {
+/// O encoder escolhido roda na placa de vídeo? (`None` = processador.)
+fn on_gpu(enc: &EncoderSettings, choices: &[(String, String, bool)]) -> bool {
+    match &enc.preferred_encoder {
+        Some(f) => choices.iter().any(|(_, factory, hw)| factory == f && *hw),
+        None => enc.hardware,
+    }
+}
+
+/// Placa de vídeo (como o "Graphics Adapter" do vMix): mostra onde cada saída
+/// codifica e passa tudo para a placa (ou de volta para o processador) num clique.
+fn gpu_section(ui: &mut Ui, app: &mut SintoniaApp) {
+    let choices = app.engine.diagnostics().video_encoder_choices.clone();
+    let gpu = choices
+        .iter()
+        .find(|(_, _, hw)| *hw)
+        .map(|(l, ..)| l.clone());
+    let s = app.engine.settings();
+    let dests = &s.stream.destinations;
+    let gpu_dests = dests
+        .iter()
+        .filter(|d| on_gpu(&d.encoder, &choices))
+        .count();
+    let stream = match gpu_dests {
+        0 => "processador (x264)",
+        n if n == dests.len() => "placa de vídeo",
+        _ => "parte na placa, parte no processador",
+    };
+    let place = |enc: &EncoderSettings| {
+        if on_gpu(enc, &choices) {
+            "placa de vídeo"
+        } else {
+            "processador (x264)"
+        }
+    };
+    let rows = [
+        ("Transmissão", stream),
+        ("Gravação", place(&s.recording.encoder)),
+        ("MultiCorder", place(&s.multicorder.encoder)),
+    ];
+    let all_gpu = gpu_dests == dests.len()
+        && on_gpu(&s.recording.encoder, &choices)
+        && on_gpu(&s.multicorder.encoder, &choices);
+
+    section(ui, "PLACA DE VÍDEO");
+    match &gpu {
+        Some(label) => ui.label(
+            RichText::new(format!("Encoder da placa: {label}"))
+                .strong()
+                .color(color::text()),
+        ),
+        None => ui.label(
+            RichText::new(
+                "Nenhum encoder de placa de vídeo encontrado (NVIDIA, Intel ou AMD com o \
+                 driver atualizado). Tudo codifica no processador.",
+            )
+            .color(color::warning()),
+        ),
+    };
+    Grid::new("onde-codifica")
+        .num_columns(2)
+        .spacing([16.0, 4.0])
+        .show(ui, |ui| {
+            for (what, place) in rows {
+                field_label(ui, what);
+                let c = if place == "placa de vídeo" {
+                    color::preview()
+                } else {
+                    color::warning()
+                };
+                ui.label(RichText::new(place).color(c));
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+    let Some(label) = gpu else {
+        return;
+    };
+    let set_all = |hardware: bool| {
+        move |s: &mut Settings| {
+            for d in &mut s.stream.destinations {
+                d.encoder.preferred_encoder = None;
+                d.encoder.hardware = hardware;
+            }
+            for enc in [&mut s.recording.encoder, &mut s.multicorder.encoder] {
+                enc.preferred_encoder = None;
+                enc.hardware = hardware;
+            }
+        }
+    };
+    if all_gpu {
+        if secondary_button(ui, "Voltar tudo para o processador (x264)").clicked() {
+            match app.engine.update_settings(set_all(false)) {
+                Ok(()) => app
+                    .toasts
+                    .info("Transmissão e gravação codificam no processador."),
+                Err(e) => app.toasts.error(format!("Não foi possível salvar: {e}")),
+            }
+        }
+    } else {
+        if primary_button(ui, &format!("Usar a placa de vídeo em tudo ({label})")).clicked() {
+            match app.engine.update_settings(set_all(true)) {
+                Ok(()) => app.toasts.info(
+                    "Transmissão, gravação e MultiCorder agora codificam na placa de vídeo \
+                     (vale na próxima vez que ligar).",
+                ),
+                Err(e) => app.toasts.error(format!("Não foi possível salvar: {e}")),
+            }
+        }
+        ui.label(
+            RichText::new(
+                "Codificar 1080p no processador (x264) ocupa vários núcleos. Na placa de \
+                 vídeo quase não pesa — como o vMix faz. Se a placa falhar, volta sozinho \
+                 para o x264.",
+            )
+            .size(11.5)
+            .color(color::text_faint()),
+        );
+    }
+    ui.add_space(10.0);
+}
+
+fn page_outputs(ui: &mut Ui, app: &mut SintoniaApp) {
     SettingsDialog::title(
         ui,
         "Saídas e encoders",
         "o que este computador consegue codificar",
     );
+    gpu_section(ui, app);
     let d = app.engine.diagnostics();
     section(ui, "ENCODERS DE VÍDEO (H.264)");
     for (label, factory, hw) in &d.video_encoder_choices {

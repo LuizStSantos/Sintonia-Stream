@@ -102,7 +102,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Entradas ao vivo (câmera, Blackmagic, NDI, stream SRT/RTMP/RTSP/HLS/UDP, microfone, gerador; reconexão) | `crates/sintonia-media/src/capture.rs` (`LiveVideo`) |
 | Validação de endereços de stream | `crates/sintonia-core/src/capture.rs` (`validate_stream_url`) |
 | Lista de dispositivos (DeviceMonitor, duplicatas entre APIs) | `crates/sintonia-media/src/devices.rs` |
-| Ramos comuns de vídeo/áudio das entradas (desentrelaçar, RGBA, ajustes da entrada, miniatura, áudio 48 kHz) | `crates/sintonia-media/src/branch.rs` |
+| Ramos comuns de vídeo/áudio das entradas (desentrelaçar, teto de fps das entradas ao vivo, RGBA, ajustes da entrada, miniatura, áudio 48 kHz) | `crates/sintonia-media/src/branch.rs` (`build_video`, `project_max_rate`) |
 | Arquivo ou ao vivo atrás de uma interface só | `crates/sintonia-engine/src/source.rs` (`Source`) |
 | Entrada(s) usando o áudio de outra (várias câmeras e um microfone; NDI com o som da placa — qualquer entrada com som, lista em `audio_candidates`) | `Engine::set_audio_source` → `Mixer::set_audio_link`; soma dos pesos em `plan_frame` (`audio_links`) e mistura em `AudioMixState::mix` (`sintonia-mixer/src/mixer.rs`); botão **Áudio N** na caixa e menu *Áudio desta entrada* (`audio_source_menu`): `panels/inputs.rs` |
 | Preview/Program, transições, FTB, mix de áudio | `crates/sintonia-mixer/src/mixer.rs` |
@@ -112,6 +112,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Modelos, campos `{nome}`, fontes e camadas salvos | `crates/sintonia-core/src/overlay.rs` (`OverlaySettings`) |
 | Loudness (BS.1770, normalização, limitador) | `crates/sintonia-mixer/src/loudness.rs`; padrões em `sintonia-core/src/loudness.rs` |
 | Transmissão RTMP/SRT e gravação (encoders, mux, reconexão) | `crates/sintonia-output/src/pipeline.rs`, `encoder.rs`; supervisão em `Engine::supervise` |
+| Placa de vídeo / encoder (onde cada saída codifica, "Usar a placa de vídeo em tudo", aviso "Codificando no processador") | `dialogs/settings.rs` → `gpu_section`/`on_gpu` (página Saídas e encoders, `page_outputs`); aviso embaixo do Encoder: `dialogs/mod.rs` → `encoder_combo`/`software_hint`; lista e ordem de preferência: `sintonia-output/src/encoder.rs` (`VIDEO_ENCODERS`, `build_video_encoder`); medir o processador por thread: `crates/sintonia-engine/examples/consumo.rs` |
 | Ouvir no computador (fones/caixas) | `crates/sintonia-output/src/monitor.rs` |
 | Configurações salvas (`settings.toml`) | `crates/sintonia-core/src/settings.rs` |
 | API de controle remoto (guia: `docs/API.md`; decisão: `docs/adr/0004-api-controle-remoto.md`) | `crates/sintonia-api/src/`: comandos em português `comando.rs` (`Comando`, `COMANDOS`, `executar`); estado JSON `estado.rs` (`Estado`); HTTP e rotas `http.rs` (`rotear`, senha em `autorizado`); WebSocket `ws.rs`; supervisor e conexões `servidor.rs` (`ApiServer`, `ApiStatus`); vMix (só traduz) `vmix/`: funções `funcoes.rs`, XML/tally/XMLTEXT `xml.rs`, TCP 8099 `tcp.rs`; configurações `sintonia-core/src/api.rs` (`ApiSettings`) |

@@ -14,12 +14,12 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1346 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1360 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 151 arquivos
-- Markdown: 22 arquivos
+- Rust: 152 arquivos
+- Markdown: 24 arquivos
 - TOML: 17 arquivos
 - Shell: 11 arquivos
 - Outro: 8 arquivos
@@ -81,6 +81,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
+| `examples/consumo.rs` | Mede o processador gasto pela engine, por thread (só Linux: lê `/proc`). | `threads` · `measure` · `main` |
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `CameraFormatInfo` · `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` |
 | `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `ScreenRequest` · `AutomationStatus` · `AutomationState` · `FinishedRecordings` · `begin` |
@@ -271,11 +272,13 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `agents/arquiteto-sintonia-stream.md` |  |  |
+| `agents/desempenho-sintonia.md` | Como o vídeo anda (onde o processador vai) |  |
 | `agents/design-sintonia.md` |  |  |
 | `agents/entradas-gstreamer.md` |  |  |
 | `agents/mixer-producao.md` |  |  |
 | `agents/qa-sintonia-stream.md` |  |  |
 | `agents/release-multiplataforma.md` |  |  |
+| `agents/revisor-interface.md` | Roteiro de toda revisão |  |
 | `agents/saidas-streaming.md` |  |  |
 
 ## `.github/`

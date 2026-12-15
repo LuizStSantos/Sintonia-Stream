@@ -369,7 +369,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   que aparece na lista e na automação. Um botão só, dividido por uma linha:
   **Transmitir | ⌃ 2/5** — a esquerda liga/desliga tudo; a direita mostra quantos
   destinos estão no ar e abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
-  Quick Sync, VideoToolbox, Media Foundation, VA-API).
+  Quick Sync, AMD AMF, VideoToolbox, Media Foundation, VA-API).
+- **Placa de vídeo** — o x264 em 1080p ocupa vários núcleos do processador. Em
+  **Configurações → Saídas e encoders** dá para ver onde cada saída codifica (Transmissão,
+  Gravação, MultiCorder) e passar **tudo para a placa de vídeo** num clique (como o "Use
+  Hardware Encoder" do vMix); se a placa falhar, volta sozinho para o x264. Quando uma
+  saída codifica no processador num computador com placa, a janela dela avisa embaixo do
+  Encoder ("usar a placa de vídeo"). Entradas ao vivo mais rápidas que o projeto (câmera
+  ou NDI a 60p num projeto 30p) são convertidas só no fps do projeto.
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída

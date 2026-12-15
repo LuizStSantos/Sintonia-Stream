@@ -544,6 +544,64 @@ pub(crate) fn encoder_combo(
         None if enc.hardware => "Automático — hardware se houver".to_owned(),
         None => "Automático — software (x264)".to_owned(),
     };
+    ui.vertical(|ui| {
+        encoder_combo_box(ui, id, enc, choices, width, current);
+        software_hint(ui, enc, choices, width);
+    });
+}
+
+/// Codificando no processador num computador com encoder de placa de vídeo:
+/// avisa (o x264 em 1080p ocupa vários núcleos) e oferece trocar num clique.
+fn software_hint(
+    ui: &mut Ui,
+    enc: &mut EncoderSettings,
+    choices: &[(String, String, bool)],
+    width: f32,
+) {
+    let on_cpu = match &enc.preferred_encoder {
+        Some(f) => choices.iter().any(|(_, factory, hw)| factory == f && !hw),
+        None => !enc.hardware,
+    };
+    let Some((label, _, _)) = choices.iter().find(|(_, _, hw)| *hw) else {
+        return;
+    };
+    if !on_cpu {
+        return;
+    }
+    ui.add_space(2.0);
+    ui.allocate_ui(egui::vec2(width, 0.0), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(
+                RichText::new(format!(
+                    "Codificando no processador. Este computador tem {label}:"
+                ))
+                .size(11.5)
+                .color(color::warning()),
+            );
+            if ui
+                .link(RichText::new("usar a placa de vídeo").size(11.5))
+                .on_hover_text(
+                    "Passa para \"Automático — hardware se houver\": a transmissão quase não \
+                     usa o processador (se a placa falhar, volta sozinho para o x264).",
+                )
+                .clicked()
+            {
+                enc.preferred_encoder = None;
+                enc.hardware = true;
+            }
+        });
+    });
+}
+
+fn encoder_combo_box(
+    ui: &mut Ui,
+    id: &str,
+    enc: &mut EncoderSettings,
+    choices: &[(String, String, bool)],
+    width: f32,
+    current: String,
+) {
     ComboBox::from_id_salt(id)
         .width(width)
         .selected_text(current)

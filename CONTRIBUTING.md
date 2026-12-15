@@ -54,4 +54,5 @@ publica a Release com os pacotes de Windows, macOS e Linux.
 ## Agentes de IA
 
 O repositório tem agentes do Claude Code em `.claude/agents/`, um por área
-(arquitetura, entradas, mixer, saídas, interface, QA e release). Veja `CLAUDE.md`.
+(arquitetura, entradas, mixer, saídas, interface, QA, revisão de bugs de interface,
+desempenho e release). Veja `CLAUDE.md`.

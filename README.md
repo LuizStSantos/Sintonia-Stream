@@ -377,6 +377,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   saída codifica no processador num computador com placa, a janela dela avisa embaixo do
   Encoder ("usar a placa de vídeo"). Entradas ao vivo mais rápidas que o projeto (câmera
   ou NDI a 60p num projeto 30p) são convertidas só no fps do projeto.
+  Em **Configurações → Placa de vídeo** escolha qual placa o programa usa (como o
+  "Graphics Adapter" do vMix): **Automática** (a mais forte; no notebook com Intel e
+  NVIDIA, a NVIDIA), uma placa pelo nome ou **Processador**. **Testar a placa** faz o
+  mesmo Fade na placa e no processador, confere que o resultado é igual e mostra quanto
+  cada um leva por quadro. A mistura e a interface passam para essa placa nas próximas
+  versões (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída

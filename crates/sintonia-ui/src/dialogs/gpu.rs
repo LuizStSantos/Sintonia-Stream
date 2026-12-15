@@ -1,0 +1,313 @@
+//! Configurações → Placa de vídeo: qual placa o programa usa (como o
+//! "Graphics Adapter" do vMix) e o teste que compara a placa com o
+//! processador. A lista e o teste rodam na engine, em segundo plano; aqui só
+//! se lê o estado (ADR 0006, fase 1).
+
+use std::time::Duration;
+
+use egui::{RichText, Ui, vec2};
+use sintonia_engine::GpuStatus;
+use sintonia_engine::core::gpu::{GpuMode, GpuSettings};
+use sintonia_engine::gpu::{GpuAdapter, SelfTestReport, choose};
+
+use super::{choice_card, secondary_button, section};
+use crate::app::SintoniaApp;
+use crate::icons::Icon;
+use crate::theme::color;
+
+/// Altura dos cartões de escolha: cabe o nome, o tipo e duas linhas de detalhe (janela estreita).
+const CARD_HEIGHT: f32 = 82.0;
+
+pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
+    let status = app.engine.gpu_status();
+    // Lista na primeira vez que a página abre (nada abre a placa antes disso).
+    if status.adapters.is_none() && !status.scanning {
+        app.engine.gpu_scan();
+    }
+    if status.scanning || status.testing {
+        ui.ctx().request_repaint_after(Duration::from_millis(150));
+    }
+
+    section(ui, "QUAL PLACA USAR");
+    hint(
+        ui,
+        "Na automática o programa usa a placa mais forte (no notebook com Intel e NVIDIA, \
+         a NVIDIA). Escolha outra só se precisar; \"Processador\" deixa tudo como antes.",
+    );
+    ui.add_space(6.0);
+    // Placa que a escolha acima usaria (`None` = processador ou ainda listando).
+    let mut target = None;
+    match &status.adapters {
+        None => busy(ui, "Procurando as placas de vídeo…"),
+        Some(adapters) => {
+            cards(ui, draft, adapters);
+            // Sempre uma linha aqui (aviso ou a placa que vale), para o resto da
+            // página não pular ao trocar de cartão.
+            let choice = choose(adapters, draft);
+            target = choice.index.map(|i| adapters[i].name.clone());
+            match (choice.note, &target) {
+                (Some(note), _) if draft.mode != GpuMode::Processor => {
+                    icon_line(ui, Icon::Warning, color::warning(), color::warning(), &note);
+                }
+                (_, Some(name)) => icon_line(
+                    ui,
+                    Icon::Check,
+                    color::preview(),
+                    color::text(),
+                    &format!("Vai usar: {name}."),
+                ),
+                _ => icon_line(
+                    ui,
+                    Icon::Check,
+                    color::text_dim(),
+                    color::text(),
+                    "Vai usar só o processador.",
+                ),
+            }
+        }
+    }
+
+    super::divider(ui);
+    section(ui, "TESTE");
+    hint(
+        ui,
+        "Faz o mesmo Fade, no tamanho do projeto, na placa e no processador, compara o \
+         resultado ponto a ponto e mostra quanto cada um leva por quadro. Testa a escolha \
+         acima, mesmo antes de salvar.",
+    );
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let can = !status.testing && target.is_some();
+        if ui
+            .add_enabled_ui(can, |ui| secondary_button(ui, "Testar a placa"))
+            .inner
+            .clicked()
+        {
+            app.engine.gpu_self_test(draft.clone());
+        }
+        if status.testing {
+            ui.add(egui::Spinner::new().size(16.0).color(color::accent()));
+            ui.label(RichText::new("Testando…").color(color::text_dim()));
+        } else if target.is_none() && status.adapters.is_some() {
+            ui.label(RichText::new("Sem placa para testar.").color(color::text_dim()));
+        }
+    });
+    if !status.testing {
+        last_test(ui, &status);
+    }
+
+    super::divider(ui);
+    section(ui, "O QUE USA A PLACA");
+    icon_line(
+        ui,
+        Icon::Check,
+        color::preview(),
+        color::text(),
+        "Codificar a transmissão, a gravação e o MultiCorder (NVENC, Quick Sync, AMF): \
+         escolha em Saídas e encoders.",
+    );
+    icon_line(
+        ui,
+        Icon::Clock,
+        color::text_dim(),
+        color::text_dim(),
+        "Misturar as entradas (transições, overlays, FTB) e desenhar a interface: nas \
+         próximas versões, nesta placa. Até lá isso continua no processador.",
+    );
+}
+
+/// Cartões: Automática, cada placa e Processador, dois por linha.
+fn cards(ui: &mut Ui, draft: &mut GpuSettings, adapters: &[GpuAdapter]) {
+    let auto = choose(adapters, &GpuSettings::default());
+    let auto_value = auto
+        .index
+        .map_or("processador".to_owned(), |i| adapters[i].name.clone());
+    let mut items: Vec<(GpuSettings, String, Option<String>, String)> = vec![(
+        GpuSettings::default(),
+        "Automática".to_owned(),
+        Some(auto_value),
+        "A mais forte deste computador.".to_owned(),
+    )];
+    for a in adapters {
+        let hint = if a.kind == sintonia_engine::gpu::GpuKind::Software {
+            format!("{}. Mais lenta que o processador.", a.api)
+        } else if a.driver.is_empty() {
+            a.api.to_owned()
+        } else {
+            format!("{} · driver {}", a.api, a.driver)
+        };
+        items.push((
+            GpuSettings::chosen(a.name.clone()),
+            a.name.clone(),
+            Some(a.kind.label().to_owned()),
+            hint,
+        ));
+    }
+    items.push((
+        GpuSettings::processor(),
+        "Processador".to_owned(),
+        Some("sem placa de vídeo".to_owned()),
+        "Tudo no processador, como antes.".to_owned(),
+    ));
+    if adapters.is_empty() {
+        hint(ui, "Nenhuma placa de vídeo encontrada neste computador.");
+        ui.add_space(4.0);
+    }
+    let gap = 8.0;
+    let w = ((ui.available_width() - gap) / 2.0).floor();
+    for row in items.chunks(2) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (value, title, tag, hint) in row {
+                let selected = is_selected(draft, value);
+                if choice_card(
+                    ui,
+                    vec2(w, CARD_HEIGHT),
+                    &fit(ui, title, w - 24.0),
+                    tag.as_deref(),
+                    hint,
+                    selected,
+                    color::preview(),
+                )
+                .clicked()
+                {
+                    *draft = value.clone();
+                }
+            }
+        });
+        ui.add_space(gap);
+    }
+}
+
+fn is_selected(draft: &GpuSettings, card: &GpuSettings) -> bool {
+    match (draft.mode, card.mode) {
+        (GpuMode::Chosen, GpuMode::Chosen) => draft.adapter == card.adapter,
+        (a, b) => a == b,
+    }
+}
+
+/// Corta o nome com "…" para caber no cartão (nomes de placa podem ser
+/// longos).
+fn fit(ui: &Ui, text: &str, max: f32) -> String {
+    let font = crate::theme::forte(13.5);
+    let width = |s: &str| {
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(s.to_owned(), font.clone(), color::text())
+                .size()
+                .x
+        })
+    };
+    if width(text) <= max {
+        return text.to_owned();
+    }
+    let mut chars: Vec<char> = text.chars().collect();
+    while !chars.is_empty() {
+        chars.pop();
+        let s: String = chars.iter().collect::<String>() + "…";
+        if width(&s) <= max {
+            return s;
+        }
+    }
+    "…".to_owned()
+}
+
+fn last_test(ui: &mut Ui, status: &GpuStatus) {
+    let Some(result) = &status.last_test else {
+        return;
+    };
+    ui.add_space(6.0);
+    match result {
+        Ok(r) => report(ui, r),
+        Err(why) => icon_line(ui, Icon::Warning, color::warning(), color::warning(), why),
+    }
+}
+
+fn report(ui: &mut Ui, r: &SelfTestReport) {
+    let (icon, c, verdict) = if r.passed() {
+        (
+            Icon::Check,
+            color::preview(),
+            "Resultado igual ao do processador.".to_owned(),
+        )
+    } else {
+        (
+            Icon::Warning,
+            color::program(),
+            format!(
+                "Resultado diferente do processador (diferença {} de 255): avise o suporte \
+                 e use \"Processador\".",
+                r.max_diff
+            ),
+        )
+    };
+    icon_line(
+        ui,
+        icon,
+        c,
+        c,
+        &format!("{} ({}): {verdict}", r.adapter.name, r.adapter.api),
+    );
+    ui.add_space(2.0);
+    egui::Grid::new("teste-placa")
+        .num_columns(2)
+        .spacing([16.0, 4.0])
+        .show(ui, |ui| {
+            super::field_label(ui, "Fade na placa");
+            ui.label(
+                RichText::new(format!("{} ms por quadro", ms(r.gpu_ms)))
+                    .monospace()
+                    .color(color::text()),
+            );
+            ui.end_row();
+            super::field_label(ui, "Fade no processador");
+            ui.label(
+                RichText::new(format!("{} ms por quadro", ms(r.cpu_ms)))
+                    .monospace()
+                    .color(color::text()),
+            );
+            ui.end_row();
+            super::field_label(ui, "Tamanho");
+            ui.label(
+                RichText::new(format!("{}×{}, {} quadros", r.width, r.height, r.frames))
+                    .monospace()
+                    .color(color::text_dim()),
+            );
+            ui.end_row();
+        });
+    hint(
+        ui,
+        "O tempo da placa conta enviar os dois quadros e ler o resultado de volta, um de \
+         cada vez. No mixer a leitura fica para o quadro seguinte e o processador não espera.",
+    );
+}
+
+/// "1,25" (vírgula decimal).
+fn ms(v: f32) -> String {
+    format!("{v:.2}").replace('.', ",")
+}
+
+fn busy(ui: &mut Ui, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add(egui::Spinner::new().size(16.0).color(color::accent()));
+        ui.label(RichText::new(text).color(color::text_dim()));
+    });
+}
+
+/// Ícone (na cor `icon_color`) e texto ao lado, quebrando linha se precisar.
+fn icon_line(
+    ui: &mut Ui,
+    icon: Icon,
+    icon_color: egui::Color32,
+    text_color: egui::Color32,
+    text: &str,
+) {
+    ui.horizontal_top(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
+        icon.paint(ui.painter(), rect.shrink(1.0), icon_color);
+        ui.add(egui::Label::new(RichText::new(text).color(text_color)).wrap());
+    });
+}
+
+fn hint(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).size(12.0).color(color::text_dim()));
+}

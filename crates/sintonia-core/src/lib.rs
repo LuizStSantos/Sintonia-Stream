@@ -17,6 +17,7 @@ pub mod center_column;
 pub mod error;
 pub mod format;
 pub mod frame;
+pub mod gpu;
 pub mod ids;
 pub mod look;
 pub mod loudness;

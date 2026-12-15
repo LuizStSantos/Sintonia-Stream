@@ -1,0 +1,44 @@
+//! Placa de vídeo do Sintonia Stream (ADR 0006).
+//!
+//! Único lugar do programa que fala com a `wgpu` (Direct3D 12/Vulkan no
+//! Windows, Metal no Mac, Vulkan/OpenGL no Linux). Fase 1:
+//!
+//! - [`scan`] lista as placas do computador, uma vez cada (a mesma placa
+//!   aparece por vários drivers; fica o melhor do sistema);
+//! - [`choose`] aplica a escolha de Configurações → Placa de vídeo
+//!   ([`GpuSettings`]): automática, uma placa pelo nome ou só o processador;
+//! - [`GpuScan::open`] abre a placa e [`GpuBlender`] faz o Fade nela;
+//! - [`self_test`] compara a placa com o processador, ponto a ponto, e mede
+//!   quanto cada um leva por quadro.
+//!
+//! Tudo aqui **espera a placa**: chame de uma thread própria, nunca da
+//! interface nem do mixer.
+
+mod adapter;
+mod blend;
+mod selftest;
+
+pub use adapter::{Choice, GpuAdapter, GpuKind, GpuScan, choose, scan};
+pub use blend::{GpuBlender, GpuContext};
+pub use selftest::{SelfTestReport, TOLERANCE, self_test, test_pattern};
+pub use sintonia_core::gpu::{GpuMode, GpuSettings};
+
+/// Falhas da placa de vídeo. As mensagens vão para a tela.
+#[derive(Debug, thiserror::Error)]
+pub enum GpuError {
+    #[error("a placa “{0}” não abriu: {1}")]
+    Open(String, String),
+    #[error("tamanho {0}×{1} maior que o aceito pela placa ({2})")]
+    TooLarge(u32, u32, u32),
+    #[error("quadro {0}×{1} diferente do esperado ({2}×{3})")]
+    WrongSize(u32, u32, u32, u32),
+    #[error("a placa não respondeu a tempo")]
+    Timeout,
+    #[error("a placa recusou o trabalho: {0}")]
+    Rejected(String),
+    #[error("a placa foi perdida (driver reiniciado ou placa removida): {0}")]
+    Lost(String),
+}
+
+/// Resultado das funções da placa.
+pub type GpuResult<T> = Result<T, GpuError>;

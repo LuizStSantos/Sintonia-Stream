@@ -5,6 +5,7 @@ mod api;
 pub(crate) mod camera_format;
 mod external;
 mod fullscreen;
+mod gpu;
 mod loudness;
 mod multicorder;
 mod project_format;

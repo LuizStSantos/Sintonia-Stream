@@ -1,6 +1,7 @@
-# 0006 — Vídeo processado na placa de vídeo (proposta)
+# 0006 — Vídeo processado na placa de vídeo
 
-**Situação.** Proposta, esperando a escolha do usuário entre as opções A, B e C.
+**Situação.** Aceita: **opção A** (mixer na placa com `wgpu`), escolhida pelo usuário.
+Fase 1 entregue (ver "Andamento" no fim).
 
 **Contexto.** Num projeto real (3 câmeras DeckLink 1080p29,97, 1 NDI, transmissão
 1080p, saída SDI) o Sintonia usou 70% do processador e o vMix 7%. A maior parte da
@@ -98,3 +99,26 @@ um tamanho menor.
 - Trabalho grande: as fases 2 a 4 são semanas, e a economia grande só chega com a 3
   e a 4.
 - Testes visuais: cada transição precisa sair igual nos dois caminhos.
+
+## Andamento
+
+- **Fase 1 — feita.** Crate `sintonia-gpu` (só `sintonia-core` + `wgpu`):
+  - `scan()` lista as placas uma vez cada, pela melhor interface do sistema
+    (Direct3D 12 › Vulkan no Windows, Metal no Mac, Vulkan no Linux; OpenGL só se as
+    principais acharem apenas placa por software).
+  - `choose()` aplica `GpuSettings` (`[gpu]` no `settings.toml`): automática (a mais
+    forte que não seja por software), uma placa pelo nome (se sumir, vale a
+    automática) ou só o processador.
+  - `GpuBlender` faz o Fade num shader com a mesma conta inteira do
+    `sintonia_mixer::compose::blend`; `self_test()` compara ponto a ponto (tolerância
+    1, na prática 0) e mede os dois.
+  - A engine lista e testa numa thread própria (`gpu_scan`, `gpu_self_test`,
+    `gpu_status`); nada abre a placa antes de alguém pedir.
+  - Configurações → Placa de vídeo: cartões de escolha, "Testar a placa" e o que já
+    usa a placa (só os encoders, por enquanto).
+  - Testes: `cargo test -p sintonia-gpu` (com `SINTONIA_GPU_OBRIGATORIA=1` falha sem
+    placa; o CI do Linux roda com o llvmpipe/lavapipe do Mesa). Soak: etapa "Placa de
+    vídeo" e passo na tela.
+  - Nesta máquina de desenvolvimento (sem placa, OpenGL por software): Fade 1080p igual
+    ao do processador (diferença 0).
+- Fase 2 — a fazer: interface na placa (eframe com `wgpu` no lugar do `glow`).

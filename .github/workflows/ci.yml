@@ -91,8 +91,12 @@ jobs:
       - name: Build
         run: cargo build --workspace --all-targets --locked
       # --no-fail-fast: uma falha não esconde as dos outros binários de teste.
+      # No Linux a placa de vídeo por software do Mesa (lavapipe/llvmpipe) está
+      # sempre lá: o teste da placa (sintonia-gpu) tem de rodar, não pular.
       - name: Testes
         run: cargo test --workspace --locked --no-fail-fast
+        env:
+          SINTONIA_GPU_OBRIGATORIA: ${{ runner.os == 'Linux' && '1' || '0' }}
       # Teste morto por sinal (SIGABRT/SIGSEGV) no Mac: o relatório do sistema
       # diz em que biblioteca foi.
       - name: Relatórios de travamento (macOS)

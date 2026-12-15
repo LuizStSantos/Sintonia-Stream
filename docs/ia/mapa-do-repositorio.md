@@ -14,15 +14,15 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1360 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1383 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 152 arquivos
+- Rust: 160 arquivos
 - Markdown: 25 arquivos
-- TOML: 17 arquivos
+- TOML: 18 arquivos
 - Shell: 11 arquivos
-- Outro: 8 arquivos
+- Outro: 9 arquivos
 - YAML: 7 arquivos
 - Python: 6 arquivos
 - Desktop: 1 arquivos
@@ -60,6 +60,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `is_portrait` · `new` · `validate` · `fps` |
 | `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `SharedBytes` · `VideoFrame` · `FrameSlot` · `new` · `from_shared` · `solid` |
+| `src/gpu.rs` | Placa de vídeo: qual o programa usa (Configurações → Placa de vídeo). | `GpuSettings` · `GpuMode` · `chosen` · `processor` |
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
@@ -85,6 +86,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `CameraFormatInfo` · `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` |
 | `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `ScreenRequest` · `AutomationStatus` · `AutomationState` · `FinishedRecordings` · `begin` |
+| `src/engine/gpu.rs` | Placa de vídeo (ADR 0006, fase 1): listar as placas e testar a escolhida, | `GpuStatus` · `GpuState` · `gpu_status` · `gpu_scan` · `gpu_self_test` |
 | `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/engine/vertical.rs` | Saída vertical 9:16: um "barramento" registrado no mixer como mais uma | `VerticalBus` · `attach` · `detach` · `has_outputs` · `apply_vertical` · `ensure_vertical` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
@@ -102,6 +104,18 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `tests/presets.rs` | Presets: salvar a produção num arquivo e abrir de novo (exige GStreamer). | `temp_dir` · `settings` · `next_event` · `save` · `save_and_open_the_daily_production` · `missing_vt_is_reported_and_the_rest_opens` |
 | `tests/soak.rs` | Soak: liga quase tudo da engine e repete por vários minutos, procurando | `soak` · `new` · `id` · `wait_media_ready` · `tidy` · `mixer_frames` |
 | `tests/vertical.rs` | Saída vertical 9:16 de verdade: prévia, gravação "… vertical", destino 9:16 | `wait_until` · `temp_dir` · `settings` · `bars` · `vertical_preview_and_recording_next_to_the_normal_one` · `rule` |
+
+## `crates/sintonia-gpu/` — Placa de vídeo do Sintonia Stream (ADR 0006).
+
+| Arquivo | O que tem | Principais itens |
+|---|---|---|
+| `Cargo.toml` |  |  |
+| `examples/memoria.rs` | Memória do processo ao abrir a placa e testar várias vezes seguidas | `rss_mb` · `blend` · `main` |
+| `src/adapter.rs` | Placas de vídeo do computador e a escolha de qual usar. | `GpuKind` · `GpuAdapter` · `GpuScan` · `Choice` · `label` · `detail` |
+| `src/blend.rs` | Placa aberta ([`GpuContext`]) e o Fade feito nela ([`GpuBlender`]). | `GpuContext` · `GpuBlender` · `open` · `adapter` · `max_texture` · `blender` |
+| `src/blend.wgsl` |  |  |
+| `src/lib.rs` | Placa de vídeo do Sintonia Stream (ADR 0006). | `GpuError` · `GpuResult` |
+| `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `test_pattern` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
 
@@ -184,6 +198,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/dialogs/camera_format.rs` | Tamanho, quadros por segundo e formato de uma câmera: os três menus usados | `picker` |
 | `src/dialogs/external.rs` | Janela Externa (engrenagem ao lado do botão), no molde da Transmissão: à | `ExternalDialog` · `new` · `show` |
 | `src/dialogs/fullscreen.rs` | Configurações → Tela cheia: em qual monitor a Tela cheia de retorno (o | `page` |
+| `src/dialogs/gpu.rs` | Configurações → Placa de vídeo: qual placa o programa usa (como o | `page` |
 | `src/dialogs/loudness.rs` | Janela "Loudness do Master": medidores e leituras BS.1770. | `show` |
 | `src/dialogs/mod.rs` | Janelas: Transmissão, Gravação, Configurações e Loudness do master. | `Dialogs` · `open_vertical_window` · `open_external_dialog` · `open_multicorder_dialog` · `open_add_input` · `open_stream_dialog` |
 | `src/dialogs/multicorder.rs` | Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar, | `MultiCorderDialog` · `new` · `show` |
@@ -307,7 +322,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
 | `adr/0004-api-controle-remoto.md` | 0004 — API de controle remoto: própria + compatível com o vMix |  |
 | `adr/0005-entrada-navegador.md` | 0005 — Entrada Navegador: Chromium embutido (CEF) num processo à parte |  |
-| `adr/0006-video-na-placa-de-video.md` | 0006 — Vídeo processado na placa de vídeo (proposta) |  |
+| `adr/0006-video-na-placa-de-video.md` | 0006 — Vídeo processado na placa de vídeo |  |
 
 ## `packaging/`
 

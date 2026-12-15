@@ -20,6 +20,8 @@
                  (threads próprias)    o estado; a UI só mostra ApiServer::status()
                  apps/sintonia-navegador ── Chromium (CEF) fora da tela, 1 processo por entrada
                  (processo à parte)     Navegador; quadros/som/eventos por TCP local → appsrc
+                 sintonia-gpu ─────── placa de vídeo (wgpu): lista, escolhe e testa a placa;
+                 (só core + wgpu)      a engine chama numa thread própria (ADR 0006)
                                                      tudo usa os tipos de sintonia-core
 ```
 
@@ -28,6 +30,13 @@ português (`comando.rs`) e o estado em JSON (`estado.rs`); a pasta `vmix/` só 
 o formato do vMix (funções, XML, TCP 8099) para esse núcleo. Um supervisor segue
 `Settings::api` e sobe/derruba os servidores; cada conexão tem sua thread e nada
 passa pela thread da interface. Guia de uso: `docs/API.md`.
+
+**Placa de vídeo** (`sintonia-gpu`, ADR 0006): único lugar com `wgpu`. Hoje lista as
+placas (`scan`), aplica a escolha de Configurações → Placa de vídeo (`choose`,
+`Settings::gpu`) e faz o Fade num shader para comparar com o processador
+(`self_test`). A engine roda isso numa thread própria (`gpu_scan`, `gpu_self_test`) e a
+interface só lê `gpu_status()`. Nas próximas fases o mixer e a interface passam para a
+placa, com o processador de reserva.
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto

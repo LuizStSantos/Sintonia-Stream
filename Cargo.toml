@@ -31,6 +31,7 @@ sintonia-engine = { path = "crates/sintonia-engine" }
 sintonia-ui = { path = "crates/sintonia-ui" }
 sintonia-overlay = { path = "crates/sintonia-overlay" }
 sintonia-api = { path = "crates/sintonia-api" }
+sintonia-gpu = { path = "crates/sintonia-gpu" }
 
 # GStreamer (bindings oficiais). v1_20 = versão mínima suportada do runtime.
 gst = { package = "gstreamer", version = "0.25", features = ["v1_20"] }
@@ -50,6 +51,17 @@ eframe = { version = "0.38", default-features = false, features = [
 egui = "0.38"
 rfd = "0.18"
 pollster = "1"
+# Placa de vídeo (ADR 0006): Direct3D 12/Vulkan no Windows, Metal no Mac,
+# Vulkan/OpenGL no Linux. Só o `sintonia-gpu` usa.
+wgpu = { version = "30", default-features = false, features = [
+    "std",
+    "parking_lot",
+    "dx12",
+    "metal",
+    "gles",
+    "vulkan",
+    "wgsl",
+] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 

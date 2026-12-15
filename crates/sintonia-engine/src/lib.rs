@@ -27,8 +27,8 @@ mod source;
 
 pub use engine::{
     AutomationLogEntry, AutomationStatus, CameraFormatInfo, Diagnostics, Engine, EngineSnapshot,
-    MonitorInfo, PresetEvent, PresetProgress, ScreenRequest, VerticalStatus, browser_label,
-    free_space,
+    GpuStatus, MonitorInfo, PresetEvent, PresetProgress, ScreenRequest, VerticalStatus,
+    browser_label, free_space,
 };
 pub use error::{EngineError, EngineResult};
 pub use overlays::TitleFields;
@@ -36,5 +36,7 @@ pub use playlist::{Playlist, PlaylistItem, PlaylistOptions, PlaylistStatus};
 
 // Reexporta os tipos de domínio para que a UI dependa só da engine + core.
 pub use sintonia_core as core;
+/// Placa de vídeo: placas, escolha e teste (os tipos; o trabalho é da engine).
+pub use sintonia_gpu as gpu;
 /// Exportar/importar modelos do Composer (E/S de disco: fora da thread da UI).
 pub use sintonia_overlay::package as model_package;

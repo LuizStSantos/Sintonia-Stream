@@ -38,9 +38,12 @@ use crate::playlist::{
 use crate::source::Source;
 
 mod automation;
+mod gpu;
 mod preset;
 mod vertical;
+
 pub use automation::{AutomationLogEntry, AutomationStatus, ScreenRequest};
+pub use gpu::GpuStatus;
 pub use preset::{PresetEvent, PresetProgress};
 
 /// Tempo máximo para finalizar uma saída (gravar o índice do MP4, fechar o RTMP...).
@@ -282,6 +285,8 @@ struct Inner {
     recording_vertical: Mutex<Option<ActiveOutput>>,
     /// Gravações sendo finalizadas e as que já ficaram prontas no disco.
     finished: Arc<Mutex<automation::FinishedRecordings>>,
+    /// Placa de vídeo: lista e último teste (feitos em segundo plano).
+    gpu: gpu::GpuState,
     stop: AtomicBool,
 }
 
@@ -395,6 +400,7 @@ impl Engine {
             cpu: Mutex::new(CpuSampler::new()),
             finishing: Mutex::new(Vec::new()),
             finished: Arc::default(),
+            gpu: Arc::default(),
             diagnostics,
             devices: Mutex::new(None),
             device_handles: Mutex::new(HashMap::new()),

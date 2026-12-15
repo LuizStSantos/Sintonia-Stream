@@ -1,0 +1,23 @@
+[package]
+name = "sintonia-gpu"
+description = "Placa de vídeo (wgpu) do Sintonia Stream: escolha da placa e mistura na placa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sintonia-core.workspace = true
+parking_lot.workspace = true
+pollster.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+sintonia-mixer.workspace = true
+
+[lints]
+workspace = true

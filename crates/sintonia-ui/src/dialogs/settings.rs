@@ -2,6 +2,7 @@
 
 use egui::{ComboBox, CornerRadius, Grid, RichText, Sense, Ui, pos2, vec2};
 use sintonia_engine::core::center_column::{ColumnClock, MAX_CLOCKS};
+use sintonia_engine::core::gpu::GpuSettings;
 use sintonia_engine::core::loudness::{LoudnessMode, LoudnessStandard, format_db};
 use sintonia_engine::core::overlay::OVERLAY_CHANNELS;
 use sintonia_engine::core::settings::{
@@ -24,6 +25,7 @@ pub(crate) enum SettingsPage {
     Transicoes,
     Coluna,
     Overlay,
+    PlacaVideo,
     Saidas,
     Api,
     Atalhos,
@@ -32,7 +34,7 @@ pub(crate) enum SettingsPage {
 }
 
 impl SettingsPage {
-    const ALL: [Self; 13] = [
+    const ALL: [Self; 14] = [
         Self::Geral,
         Self::Video,
         Self::Audio,
@@ -41,6 +43,7 @@ impl SettingsPage {
         Self::Transicoes,
         Self::Coluna,
         Self::Overlay,
+        Self::PlacaVideo,
         Self::Saidas,
         Self::Api,
         Self::Atalhos,
@@ -58,6 +61,7 @@ impl SettingsPage {
             Self::Transicoes => "Transições",
             Self::Coluna => "Coluna central",
             Self::Overlay => "Camadas de overlay",
+            Self::PlacaVideo => "Placa de vídeo",
             Self::Saidas => "Saídas e encoders",
             Self::Api => "Controle remoto (API)",
             Self::Atalhos => "Atalhos",
@@ -82,6 +86,8 @@ pub(crate) struct SettingsDialog {
     vertical: super::vertical::VerticalPanel,
     /// Página "Controle remoto (API)".
     api: super::api::ApiPanel,
+    /// Página "Placa de vídeo".
+    gpu: GpuSettings,
 }
 
 impl SettingsDialog {
@@ -98,6 +104,7 @@ impl SettingsDialog {
             devices,
             vertical: super::vertical::VerticalPanel::new(settings.vertical.clone()),
             api: super::api::ApiPanel::new(&settings.api),
+            gpu: settings.gpu.clone(),
         }
     }
 
@@ -112,6 +119,7 @@ impl SettingsDialog {
         let interface = self.interface.clone();
         let vertical = self.vertical.draft().clone();
         let api = self.api.draft.clone();
+        let gpu = self.gpu.clone();
         let locks = self.overlay_locks;
         let restart = video != app.engine.format();
         app.light_theme = interface.light_theme;
@@ -129,6 +137,7 @@ impl SettingsDialog {
             s.interface = interface;
             s.vertical = vertical;
             s.api = api;
+            s.gpu = gpu;
         }) {
             Ok(()) => {
                 self.vertical.mark_saved();
@@ -185,6 +194,9 @@ impl SettingsDialog {
                             SettingsPage::Api => "Salvar liga, desliga ou muda a API na hora.",
                             SettingsPage::TelaCheia => {
                                 "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
+                            }
+                            SettingsPage::PlacaVideo => {
+                                "O teste usa a escolha da tela; Salvar guarda."
                             }
                             _ => "As mudanças de áudio valem na hora, sem reiniciar.",
                         };
@@ -245,6 +257,10 @@ impl SettingsDialog {
                                 SettingsPage::Transicoes => self.page_transitions(ui),
                                 SettingsPage::Coluna => self.page_column(ui),
                                 SettingsPage::Overlay => self.page_overlay(ui, app),
+                                SettingsPage::PlacaVideo => {
+                                    Self::title(ui, "Placa de vídeo", "qual placa o programa usa");
+                                    super::gpu::page(ui, &mut self.gpu, app);
+                                }
                                 SettingsPage::Saidas => page_outputs(ui, app),
                                 SettingsPage::Api => {
                                     Self::title(
@@ -271,10 +287,14 @@ impl SettingsDialog {
     }
 
     fn nav(&mut self, ui: &mut Ui) {
+        // Na janela baixa (tela pequena) as linhas encolhem para caber todas.
+        let n = SettingsPage::ALL.len() as f32;
+        let gap = ui.spacing().item_spacing.y;
+        let row = ((ui.available_height() - gap * (n - 1.0)) / n).clamp(22.0, 34.0);
         for page in SettingsPage::ALL {
             let selected = self.page == page;
             let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::click());
             let painter = ui.painter_at(rect);
             if selected || response.hovered() {
                 painter.rect_filled(rect, CornerRadius::same(7), color::panel_2());

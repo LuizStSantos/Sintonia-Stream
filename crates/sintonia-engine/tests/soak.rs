@@ -165,6 +165,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Overlay: camada travada (só a automação e a PlayList mexem)",
         camada_travada,
     ),
+    (
+        "Placa de vídeo: listar, testar o Fade (placa = processador) e só processador",
+        placa_de_video,
+    ),
 ];
 
 #[test]
@@ -2229,6 +2233,59 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
 /// Camada de overlay travada: o operador (tela e API) não põe, não tira, não
 /// muda o título nem fecha a entrada que está nela; "Tirar todas" passa por
 /// cima. A automação põe e tira; a PlayList (tirar overlays ao começar) tira.
+/// Placa de vídeo (ADR 0006): lista as placas, testa a escolhida (o Fade na
+/// placa tem de dar o mesmo que no processador) e "só processador". Sem placa
+/// nenhuma (nem por software), fica ignorada.
+fn placa_de_video(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_core::gpu::GpuSettings;
+    let e = &s.engine;
+    e.gpu_scan();
+    wait(
+        Duration::from_secs(30),
+        "listar as placas de vídeo",
+        || {
+            let g = e.gpu_status();
+            !g.scanning && g.adapters.is_some()
+        },
+    )?;
+    let adapters = e.gpu_status().adapters.unwrap_or_default();
+    let Some(first) = adapters.first() else {
+        return Ok(Some("nenhuma placa de vídeo (nem por software)".to_owned()));
+    };
+    // Automática se houver placa de verdade; senão a por software, escolhida
+    // pelo nome (é o caso do CI).
+    let auto = sintonia_engine::gpu::choose(&adapters, &GpuSettings::default());
+    let settings = if auto.index.is_some() {
+        GpuSettings::default()
+    } else {
+        GpuSettings::chosen(first.name.clone())
+    };
+    let run = |settings: GpuSettings| -> anyhow::Result<Result<_, String>> {
+        e.gpu_self_test(settings);
+        wait(Duration::from_secs(90), "terminar o teste da placa", || {
+            let g = e.gpu_status();
+            !g.testing && g.last_test.is_some()
+        })?;
+        e.gpu_status()
+            .last_test
+            .context("o teste da placa não deixou resultado")
+    };
+    match run(settings)? {
+        Ok(r) if r.passed() => {}
+        Ok(r) => bail!(
+            "Fade na placa {} diferente do processador (diferença {})",
+            r.adapter.name,
+            r.max_diff
+        ),
+        Err(why) => bail!("teste da placa {} falhou: {why}", first.name),
+    }
+    match run(GpuSettings::processor())? {
+        Err(why) if why.contains("processador") => {}
+        other => bail!("\"só processador\" não deveria testar a placa: {other:?}"),
+    }
+    Ok(None)
+}
+
 fn camada_travada(s: &mut Soak) -> anyhow::Result<Option<String>> {
     const CH: usize = 3;
     let e = &s.engine;

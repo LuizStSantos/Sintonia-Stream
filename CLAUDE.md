@@ -17,6 +17,7 @@ a interface, mensagens e documentação em português do Brasil**.
 | `crates/sintonia-overlay` | Títulos (modelos do Composer) e fontes de dados. Sem GStreamer/egui. | `mixer-producao` |
 | `crates/sintonia-engine` | Fachada thread-safe usada pela UI; automação. | `arquiteto-sintonia-stream` |
 | `crates/sintonia-api` | API de controle remoto: comandos/estado próprios (JSON, WebSocket) + camada vMix (`src/vmix/`, só traduz). Ver `docs/API.md`. | `arquiteto-sintonia-stream` |
+| `crates/sintonia-gpu` | Placa de vídeo (`wgpu`): lista e escolhe a placa, Fade na placa e teste contra o processador. Único lugar com `wgpu` (ADR 0006). | `desempenho-sintonia` |
 | `crates/sintonia-ui` | Interface egui (tema, ícones vetoriais, painéis, diálogos). | `design-sintonia` |
 | `apps/sintonia-stream` | Executável (CLI, logs, janela). | `arquiteto-sintonia-stream` |
 | `apps/sintonia-navegador` | Auxiliar da entrada Navegador: Chromium (CEF) fora da tela. Workspace à parte, único com `unsafe` (ADR 0005). | `entradas-gstreamer` |

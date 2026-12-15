@@ -47,6 +47,8 @@ pub struct Settings {
     pub categories: crate::category::CategorySettings,
     /// API de controle remoto (HTTP, WebSocket, TCP no formato do vMix).
     pub api: crate::api::ApiSettings,
+    /// Placa de vídeo usada pelo programa (ou só o processador).
+    pub gpu: crate::gpu::GpuSettings,
 }
 
 /// Presets abertos/salvos recentemente.
@@ -221,6 +223,7 @@ impl Default for Settings {
             vertical: crate::vertical::VerticalSettings::default(),
             categories: crate::category::CategorySettings::default(),
             api: crate::api::ApiSettings::default(),
+            gpu: crate::gpu::GpuSettings::default(),
         }
     }
 }

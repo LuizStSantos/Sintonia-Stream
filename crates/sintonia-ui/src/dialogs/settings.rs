@@ -982,6 +982,27 @@ fn page_about(ui: &mut Ui, app: &SintoniaApp) {
     ui.label(format!("Versão {}", sintonia_engine::core::VERSION));
     ui.label("Software de produção de vídeo ao vivo — Rust + GStreamer.");
     ui.add_space(8.0);
+    let repo = sintonia_engine::core::REPOSITORY;
+    Grid::new("sobre_autor")
+        .num_columns(2)
+        .spacing(vec2(12.0, 6.0))
+        .show(ui, |ui| {
+            ui.label(RichText::new("Criado por").color(color::text_dim()));
+            ui.label(RichText::new(sintonia_engine::core::AUTHOR).strong());
+            ui.end_row();
+            ui.label(RichText::new("GitHub").color(color::text_dim()));
+            ui.hyperlink_to(repo.trim_start_matches("https://"), repo)
+                .on_hover_text("Abrir a página do projeto no navegador");
+            ui.end_row();
+            ui.label(RichText::new("Versões").color(color::text_dim()));
+            ui.hyperlink_to(
+                "Baixar a versão mais recente",
+                format!("{repo}/releases/latest"),
+            )
+            .on_hover_text("Windows, macOS e Linux");
+            ui.end_row();
+        });
+    ui.add_space(8.0);
     ui.label(
         RichText::new(
             "Fontes IBM Plex e Space Grotesk (SIL Open Font License). GStreamer (LGPL); \

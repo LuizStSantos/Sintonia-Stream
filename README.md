@@ -104,7 +104,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   (fica estreita, só com nome e áudio — bom para microfones e músicas); de novo, abre.
 - **Preview / Output** — clique numa entrada para mandá-la ao **Preview** (verde);
   **Quick Play** faz a transição para o **Output** (vermelho) e os dois trocam de
-  lugar, como num switcher profissional.
+  lugar, como num switcher profissional. Nada é desenhado por cima da imagem do
+  Output: **AO VIVO**, **REC**, **FTB** e a transição em andamento aparecem no título
+  dele (um título do Composer no canto continua visível).
 - **Transições** (coluna no modelo do vMix) — Quick Play e Cut, 4 botões com seta ▾
   para escolher o efeito (Cut, Fade, Wipe, Slide, Zoom) e a duração, **FTB** (Fade To
   Black), **OVERLAY 1–4** (como no vMix: acende a camada ativa; clique tira o overlay
@@ -293,7 +295,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   tela (espera até 10 s) e o registro mostra a resposta (`respondeu 200 OK`, `409`…)
   sem a chave: nem o valor do cabeçalho nem o `?key=…` do endereço aparecem nele ou nos
   logs. Ex.: quando a transmissão parar, `POST http://192.168.1.22:8787/live/1/end` para
-  o playout voltar à grade. Ex.: domingo às 18:55 (Brasília) iniciar a
+  o playout voltar à grade; **ligar/desligar o Ouvir no computador** (fones/caixas do
+  operador — a transmissão e a gravação seguem com som). Ex.: domingo às 18:55 (Brasília) iniciar a
   transmissão e a gravação; quando a Câmera 2 entrar no Output, ligar o título na camada
   1 e tirar depois de 8 s; quando a transmissão começar, pôr o Output na TV do estúdio;
   quando o MultiCorder terminar, copiar tudo para o NAS. Cada regra tem seu botão **Ligada/Desligada** (desligar uma não mexe nas outras). **Testar agora** executa a regra na hora; a chave geral liga
@@ -411,6 +414,8 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   [`docs/API.md`](docs/API.md).
 - **Tema escuro e claro** (menu Exibir), atalhos de teclado e diagnóstico do
   GStreamer (Ajuda → Diagnóstico).
+- **Sobre** (*Ajuda → Sobre o Sintonia Stream*) — versão, autor (Luiz Stormorwski dos
+  Santos) e o link do projeto no GitHub, com o atalho para baixar a versão mais recente.
 
 ![No ar: Transmitir ativo, Câmera 2 no Output e Câmera 1 de volta ao Preview](docs/tela-ao-vivo.png)
 

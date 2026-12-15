@@ -18,7 +18,8 @@ fn main() {
             "Sintonia Stream - produção de vídeo ao vivo",
         );
         res.set("CompanyName", "Sintonia");
-        res.set("LegalCopyright", "Sintonia Stream");
+        let author = std::env::var("CARGO_PKG_AUTHORS").unwrap_or_default();
+        res.set("LegalCopyright", &format!("© {author}"));
         if let Err(e) = res.compile() {
             println!("cargo:warning=não foi possível embutir o ícone do Windows: {e}");
         }

@@ -43,3 +43,9 @@ pub const PRODUCT_NAME: &str = "Sintonia Stream";
 
 /// Versão do produto (vem do `[workspace.package]`).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Autor do Sintonia Stream (vem do `[workspace.package]`).
+pub const AUTHOR: &str = env!("CARGO_PKG_AUTHORS");
+
+/// Página do projeto no GitHub (código, versões e downloads).
+pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");

@@ -29,7 +29,7 @@ winresource = "0.1"
 
 [package.metadata.deb]
 name = "sintonia-stream"
-maintainer = "Equipe Sintonia Stream"
+maintainer = "Luiz Stormorwski dos Santos"
 section = "video"
 priority = "optional"
 extended-description = "Switcher de vídeo ao vivo com Preview/Output, transições, transmissão RTMP/SRT e gravação."

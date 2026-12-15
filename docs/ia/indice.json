@@ -141,10 +141,10 @@
    "simbolos": []
   },
   "CHANGELOG.md": {
-   "bytes": 3489,
+   "bytes": 5343,
    "linguagem": "Markdown",
    "resumo": "Changelog",
-   "sha256": "4190648f6c4c2896e9200c8857ebf6f11a3945ddfd161d3bd8e70e846a52f222",
+   "sha256": "c11faad1caba8e8cbf7a28d25a5297c3b4e7729359d5ee09a5bed4eeac549e43",
    "simbolos": []
   },
   "CLAUDE.md": {
@@ -162,17 +162,17 @@
    "simbolos": []
   },
   "Cargo.toml": {
-   "bytes": 3793,
+   "bytes": 3861,
    "linguagem": "TOML",
    "resumo": "O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com",
-   "sha256": "7a219d68b19ce35017140b29c833692dba9ba469341f603a1db2583b617f260e",
+   "sha256": "70db994106e14601d8074a658e326a2de68cb7db0343b487adbad3ab57219555",
    "simbolos": []
   },
   "README.md": {
-   "bytes": 39281,
+   "bytes": 39771,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "1fa06ad5260327178f200366f82c9682afe7e167b3579788abc06982f7a2ab77",
+   "sha256": "84271a81c1d0dfbdec1f82c2322f2d5811aa80d8a1b555fdbc5d79da36170ce0",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -794,17 +794,17 @@
    "simbolos": []
   },
   "apps/sintonia-stream/Cargo.toml": {
-   "bytes": 1955,
+   "bytes": 1960,
    "linguagem": "TOML",
    "resumo": "",
-   "sha256": "0cae54c97ef724a96f4bdfaad3cbee666a4453f1e27f1535bac62704de21c3d6",
+   "sha256": "4c166b6d05cdbce09c8fdeddff0effe413adffc98b3faf53e311736bc100bfea",
    "simbolos": []
   },
   "apps/sintonia-stream/build.rs": {
-   "bytes": 1073,
+   "bytes": 1156,
    "linguagem": "Rust",
    "resumo": "Script de build do executável.",
-   "sha256": "ac6a3694395c6629e82d1fef8c8c3e2c260b79ab2e6fce1fee8fc520957f1ac0",
+   "sha256": "0d87f00be2f695fdc5e43c1af8936b31d601b35288f9b6c449ed7919af117567",
    "simbolos": [
     {
      "linha": 7,
@@ -2368,10 +2368,10 @@
    ]
   },
   "crates/sintonia-core/Cargo.toml": {
-   "bytes": 549,
+   "bytes": 577,
    "linguagem": "TOML",
    "resumo": "",
-   "sha256": "ff6105e4197b26d5d4a99d674d4a48c1d9d2da543c0681dcdf54563187f74257",
+   "sha256": "1e32d98305f76a0eae6ed985ba9db7b0b90c25c9bafe0c86157e8d646ab2d66f",
    "simbolos": []
   },
   "crates/sintonia-core/src/api.rs": {
@@ -2846,10 +2846,10 @@
    ]
   },
   "crates/sintonia-core/src/automation.rs": {
-   "bytes": 47916,
+   "bytes": 48924,
    "linguagem": "Rust",
    "resumo": "Automação: regras \"quando X, faça Y\".",
-   "sha256": "5878d36418788eb9c0c2a40187b4f72fe2b75e4544c8aa63f4826ccf37c06d19",
+   "sha256": "710a2bf7c26ffc8129a948cd2acdb47ba0bee75c3fc31e7c0642793da1f4b59d",
    "simbolos": [
     {
      "linha": 22,
@@ -3286,182 +3286,189 @@
      "tipo": "enum"
     },
     {
-     "linha": 763,
+     "linha": 767,
      "nome": "Action",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 765,
+     "linha": 769,
      "nome": "KINDS",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 796,
+     "linha": 802,
      "nome": "kind_index",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 830,
+     "linha": 838,
      "nome": "input",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 848,
+     "linha": 856,
      "nome": "external_output",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 856,
+     "linha": 864,
      "nome": "destination",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 866,
+     "linha": 874,
      "nome": "playlist",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 874,
+     "linha": 882,
      "nome": "channel",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 884,
+     "linha": 892,
      "nome": "with_kind",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 952,
+     "linha": 962,
      "nome": "describe",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1012,
+     "linha": 1022,
      "nome": "AutomationRule",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 1014,
+     "linha": 1024,
      "nome": "summary",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1034,
+     "linha": 1044,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1037,
+     "linha": 1047,
      "nome": "utc",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1043,
+     "linha": 1053,
      "nome": "at",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1052,
+     "linha": 1062,
      "nome": "api_call_never_shows_the_key",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1093,
+     "linha": 1103,
+     "nome": "listen_on_computer_actions",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1120,
      "nome": "next_time_in_brasilia_and_lisbon",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1107,
+     "linha": 1134,
      "nome": "days_of_week_and_single_date",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1123,
+     "linha": 1150,
      "nome": "daylight_saving_in_new_york",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1144,
+     "linha": 1171,
      "nome": "fires_only_once_in_the_window",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1154,
+     "linha": 1181,
      "nome": "problems_are_explained",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1172,
+     "linha": 1199,
      "nome": "describes_rules_for_the_operator",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1255,
+     "linha": 1282,
      "nome": "rules_round_trip_in_toml",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1281,
+     "linha": 1308,
      "nome": "rules_follow_destination_names",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1324,
+     "linha": 1351,
      "nome": "copy_rule_keeps_the_network_path",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1371,
+     "linha": 1398,
      "nome": "external_output_by_name",
      "publico": false,
      "teste": true,
@@ -4780,10 +4787,10 @@
    ]
   },
   "crates/sintonia-core/src/lib.rs": {
-   "bytes": 1204,
+   "bytes": 1444,
    "linguagem": "Rust",
    "resumo": "Tipos de domínio compartilhados por todas as crates do Sintonia Stream.",
-   "sha256": "2f68eca086593583f8c454b2cb30c01c4630354f827ea200deb29fd628d7a353",
+   "sha256": "7d97422efdc69cf6a351c53152f0b43826b71b60f3c0046867d7a4baa3755eaf",
    "simbolos": [
     {
      "linha": 10,
@@ -4963,6 +4970,20 @@
     {
      "linha": 45,
      "nome": "VERSION",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 48,
+     "nome": "AUTHOR",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 51,
+     "nome": "REPOSITORY",
      "publico": true,
      "teste": false,
      "tipo": "const"
@@ -10550,10 +10571,10 @@
    ]
   },
   "crates/sintonia-engine/src/engine/automation.rs": {
-   "bytes": 37822,
+   "bytes": 38702,
    "linguagem": "Rust",
    "resumo": "Automação: vigia horários e acontecimentos (entrada no Output, vídeo que",
-   "sha256": "422dcd2d8762ee63e7d42b843ee6a50c6e96ab0dabe7c749f4f2eb74c9477f61",
+   "sha256": "860836d900a8e0df2807d6423a2ea72f38178b6ec307e7f8cf7dbfc56591c1de",
    "simbolos": [
     {
      "linha": 28,
@@ -10794,112 +10815,112 @@
      "tipo": "fn"
     },
     {
-     "linha": 678,
+     "linha": 696,
      "nome": "API_TIMEOUT",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 683,
+     "linha": 701,
      "nome": "call_api",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 760,
+     "linha": 778,
      "nome": "api_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 776,
+     "linha": 794,
      "nome": "run_steps",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 817,
+     "linha": 835,
      "nome": "still_wanted",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 831,
+     "linha": 849,
      "nome": "origem_text",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 838,
+     "linha": 856,
      "nome": "file_len",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 843,
+     "linha": 861,
      "nome": "size_text",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 844,
+     "linha": 862,
      "nome": "MB",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 858,
+     "linha": 876,
      "nome": "copy_files",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 900,
+     "linha": 918,
      "nome": "free_name",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 918,
+     "linha": 936,
      "nome": "triggers_match",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 933,
+     "linha": 951,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 937,
+     "linha": 955,
      "nome": "triggers_match_by_input_name",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 975,
+     "linha": 993,
      "nome": "a_batch_is_ready_only_when_every_file_closed",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 992,
+     "linha": 1010,
      "nome": "copies_never_overwrite",
      "publico": false,
      "teste": true,
@@ -12547,10 +12568,10 @@
    ]
   },
   "crates/sintonia-engine/tests/soak.rs": {
-   "bytes": 106800,
+   "bytes": 108650,
    "linguagem": "Rust",
    "resumo": "Soak: liga quase tudo da engine e repete por vários minutos, procurando",
-   "sha256": "8272e3f8270a5d359d771361e442c424032b5246910c78dcc0d93426bbed7d6c",
+   "sha256": "604b24930c10d3a0003cf308dca7bfa0a2b7d94c575e89cc87d4365758da1eea",
    "simbolos": [
     {
      "linha": 55,
@@ -12665,518 +12686,532 @@
      "tipo": "const"
     },
     {
-     "linha": 168,
+     "linha": 172,
      "nome": "soak",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 250,
+     "linha": 254,
      "nome": "Soak",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 264,
+     "linha": 268,
      "nome": "Soak",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 265,
+     "linha": 269,
      "nome": "new",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 390,
+     "linha": 394,
      "nome": "id",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 397,
+     "linha": 401,
      "nome": "wait_media_ready",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 409,
+     "linha": 413,
      "nome": "tidy",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 430,
+     "linha": 434,
      "nome": "mixer_frames",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 437,
+     "linha": 441,
      "nome": "abrir_e_fechar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 465,
+     "linha": 469,
      "nome": "cortes_e_transicoes",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 495,
+     "linha": 499,
      "nome": "fade_to_black",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 510,
+     "linha": 514,
      "nome": "overlays",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 539,
+     "linha": 543,
      "nome": "titulos_e_composer",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 600,
+     "linha": 604,
      "nome": "composer_tocar_e_ligacoes",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 687,
+     "linha": 691,
      "nome": "fontes_de_dados",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 750,
+     "linha": 754,
      "nome": "composer_camada_entrada",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 870,
+     "linha": 874,
      "nome": "composer_fontes_formas_letreiro",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 878,
+     "linha": 882,
      "nome": "LATINAS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1021,
+     "linha": 1025,
      "nome": "midia",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1063,
+     "linha": 1067,
      "nome": "organizacao",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1091,
+     "linha": 1095,
      "nome": "clique",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1133,
+     "linha": 1137,
      "nome": "configuracoes_da_entrada",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1220,
+     "linha": 1224,
      "nome": "audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1290,
+     "linha": 1294,
      "nome": "gravacao",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1303,
+     "linha": 1307,
      "nome": "transmissao_srt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1344,
+     "linha": 1348,
      "nome": "transmissao_mediamtx",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1515,
+     "linha": 1519,
      "nome": "vertical",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1558,
+     "linha": 1562,
      "nome": "multicorder",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1580,
+     "linha": 1584,
      "nome": "playlists",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1647,
+     "linha": 1651,
      "nome": "automacao",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1769,
+     "linha": 1773,
      "nome": "automacao_chamar_api",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1774,
+     "linha": 1778,
      "nome": "RODADA",
      "publico": false,
      "teste": false,
      "tipo": "static"
     },
     {
-     "linha": 1844,
+     "linha": 1848,
+     "nome": "automacao_ouvir",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 1853,
+     "nome": "RODADA",
+     "publico": false,
+     "teste": false,
+     "tipo": "static"
+    },
+    {
+     "linha": 1895,
      "nome": "presets",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1869,
+     "linha": 1920,
      "nome": "externa",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1962,
+     "linha": 2013,
      "nome": "pacote_de_modelos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1982,
+     "linha": 2033,
      "nome": "configuracoes",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2015,
+     "linha": 2066,
      "nome": "tom_wav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2016,
+     "linha": 2067,
      "nome": "TAXA",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 2048,
+     "linha": 2099,
      "nome": "navegador",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2181,
+     "linha": 2232,
      "nome": "camada_travada",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2182,
+     "linha": 2233,
      "nome": "CH",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 2301,
+     "linha": 2352,
      "nome": "camera_formato",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2405,
+     "linha": 2456,
      "nome": "Stat",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 2415,
+     "linha": 2466,
      "nome": "Stat",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 2416,
+     "linha": 2467,
      "nome": "record",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2438,
+     "linha": 2489,
      "nome": "Health",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 2443,
+     "linha": 2494,
      "nome": "Sample",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 2453,
+     "linha": 2504,
      "nome": "Health",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 2454,
+     "linha": 2505,
      "nome": "check",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2499,
+     "linha": 2550,
      "nome": "last_line",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2513,
+     "linha": 2564,
      "nome": "verdict",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2539,
+     "linha": 2590,
      "nome": "report",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2626,
+     "linha": 2677,
      "nome": "watchdog",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2655,
+     "linha": 2706,
      "nome": "MediaMtx",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 2660,
+     "linha": 2711,
      "nome": "MtxPath",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 2669,
+     "linha": 2720,
      "nome": "MediaMtx",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 2670,
+     "linha": 2721,
      "nome": "from_env",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2679,
+     "linha": 2730,
      "nome": "api",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2702,
+     "linha": 2753,
      "nome": "online",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2736,
+     "linha": 2787,
      "nome": "kick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2750,
+     "linha": 2801,
      "nome": "env_num",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2759,
+     "linha": 2810,
      "nome": "fake_api",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2811,
+     "linha": 2862,
      "nome": "wait",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2822,
+     "linha": 2873,
      "nome": "wait_program",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2829,
+     "linha": 2880,
      "nome": "wait_running",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2841,
+     "linha": 2892,
      "nome": "next_preset_event",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2852,
+     "linha": 2903,
      "nome": "is_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2856,
+     "linha": 2907,
      "nome": "file_size",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2860,
+     "linha": 2911,
      "nome": "files_in",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2876,
+     "linha": 2927,
      "nome": "clear_dir",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2893,
+     "linha": 2944,
      "nome": "proc_status",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2910,
+     "linha": 2961,
      "nome": "digitos",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2916,
+     "linha": 2967,
      "nome": "memoria_mb",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2944,
+     "linha": 2995,
      "nome": "processos_do_navegador",
      "publico": false,
      "teste": false,
@@ -23035,10 +23070,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/settings.rs": {
-   "bytes": 38272,
+   "bytes": 39189,
    "linguagem": "Rust",
    "resumo": "Janela Configurações: menu lateral com páginas (como o vMix).",
-   "sha256": "97bace083a453aa7ffac7c1b505e3cbdaeae4a14f8d027fdaad88ff44bf53d04",
+   "sha256": "5fe3cd7d2364c4b8ec8c0b0841d197bb452d5785442ed01e2aaec2f64a6f62ac",
    "simbolos": [
     {
      "linha": 15,
@@ -23706,6 +23741,30 @@
     {
      "linha": 983,
      "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
+    },
+    {
+     "linha": 990,
+     "texto": "Criado por"
+    },
+    {
+     "linha": 993,
+     "texto": "GitHub"
+    },
+    {
+     "linha": 995,
+     "texto": "Abrir a página do projeto no navegador"
+    },
+    {
+     "linha": 997,
+     "texto": "Versões"
+    },
+    {
+     "linha": 999,
+     "texto": "Baixar a versão mais recente"
+    },
+    {
+     "linha": 1002,
+     "texto": "Windows, macOS e Linux"
     }
    ]
   },
@@ -29583,10 +29642,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/production.rs": {
-   "bytes": 49133,
+   "bytes": 47837,
    "linguagem": "Rust",
    "resumo": "Área de produção: monitor de Preview, painel de transições e monitor de Output.",
-   "sha256": "2c68405e415817a27d16dc98a05b33f188b18bf6a4d080e22a91d861ead7d01d",
+   "sha256": "e20d6172de737bec08fa2cdb3ed876363b03734b17878d2786ac3f0f89599c61",
    "simbolos": [
     {
      "linha": 20,
@@ -29729,126 +29788,126 @@
      "tipo": "fn"
     },
     {
-     "linha": 340,
+     "linha": 326,
      "nome": "monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 415,
+     "linha": 404,
      "nome": "safe_area_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 431,
-     "nome": "monitor_overlays",
+     "linha": 421,
+     "nome": "output_chips",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 476,
+     "linha": 445,
      "nome": "media_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 633,
+     "linha": 602,
      "nome": "transition_panel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 654,
+     "linha": 623,
      "nome": "transition_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 807,
+     "linha": 776,
      "nome": "quick_play_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 817,
+     "linha": 786,
      "nome": "cut_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 826,
+     "linha": 795,
      "nome": "ftb_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 848,
+     "linha": 817,
      "nome": "overlay_buttons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 920,
+     "linha": 889,
      "nome": "transition_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 929,
+     "linha": 898,
      "nome": "CARET_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1105,
+     "linha": 1074,
      "nome": "update_transition",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1120,
+     "linha": 1089,
      "nome": "format_duration_ms",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1135,
+     "linha": 1104,
      "nome": "column_need",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1157,
+     "linha": 1126,
      "nome": "clocks",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1231,
+     "linha": 1200,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1235,
+     "linha": 1204,
      "nome": "duration_labels",
      "publico": false,
      "teste": true,
@@ -29857,139 +29916,139 @@
    ],
    "textos": [
     {
-     "linha": 244,
-     "texto": "Vertical 9:16"
-    },
-    {
-     "linha": 253,
-     "texto": "Configurações da saída vertical"
-    },
-    {
-     "linha": 279,
+     "linha": 249,
      "texto": "AO VIVO"
     },
     {
-     "linha": 343,
+     "linha": 261,
+     "texto": "Vertical 9:16"
+    },
+    {
+     "linha": 270,
+     "texto": "Configurações da saída vertical"
+    },
+    {
+     "linha": 329,
      "texto": "Preview"
     },
     {
-     "linha": 344,
+     "linha": 330,
      "texto": "Output"
     },
     {
-     "linha": 486,
+     "linha": 455,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 498,
+     "linha": 467,
      "texto": "Ao vivo — {device}"
     },
     {
-     "linha": 499,
+     "linha": 468,
      "texto": "Ao vivo — {}"
     },
     {
-     "linha": 591,
+     "linha": 560,
      "texto": "Repetir (loop)"
     },
     {
-     "linha": 606,
+     "linha": 575,
      "texto": "Restart"
     },
     {
-     "linha": 607,
+     "linha": 576,
      "texto": "Voltar ao início"
     },
     {
-     "linha": 614,
+     "linha": 583,
      "texto": "Pausar"
     },
     {
-     "linha": 616,
+     "linha": 585,
      "texto": "Tocar"
     },
     {
-     "linha": 791,
+     "linha": 760,
      "texto": "T-bar"
     },
     {
-     "linha": 791,
+     "linha": 760,
      "texto": "Transição"
     },
     {
-     "linha": 795,
+     "linha": 764,
      "texto": "Pronto"
     },
     {
-     "linha": 809,
+     "linha": 778,
      "texto": "Quick Play"
     },
     {
-     "linha": 810,
+     "linha": 779,
      "texto": "Transição do Preview para o Output (Espaço)"
     },
     {
-     "linha": 818,
+     "linha": 787,
      "texto": "Cut"
     },
     {
-     "linha": 819,
+     "linha": 788,
      "texto": "Corte seco do Preview para o Output (Enter)"
     },
     {
-     "linha": 839,
+     "linha": 808,
      "texto": "Fade To Black: escurece o Output e o áudio (F)"
     },
     {
-     "linha": 886,
+     "linha": 855,
      "texto": "Camada {}: {n} no ar — clique para tirar"
     },
     {
-     "linha": 888,
+     "linha": 857,
      "texto": "Camada {} livre — clique para pôr {p} (Preview)"
     },
     {
-     "linha": 890,
+     "linha": 859,
      "texto": "Camada {} livre"
     },
     {
-     "linha": 912,
+     "linha": 881,
      "texto": "Overlay: {e}"
     },
     {
-     "linha": 1025,
+     "linha": 994,
      "texto": "Transição {}: {} em {} (clique para executar)"
     },
     {
-     "linha": 1034,
+     "linha": 1003,
      "texto": "Escolher efeito e duração"
     },
     {
-     "linha": 1039,
+     "linha": 1008,
      "texto": "Transição {}"
     },
     {
-     "linha": 1051,
+     "linha": 1020,
      "texto": "Duração"
     },
     {
-     "linha": 1114,
+     "linha": 1083,
      "texto": "Falha ao salvar configurações: {e}"
     },
     {
-     "linha": 1172,
+     "linha": 1141,
      "texto": "Horário do computador"
     },
     {
-     "linha": 1174,
+     "linha": 1143,
      "texto": "Fuso: {} ({tz})"
     },
     {
-     "linha": 1236,
+     "linha": 1205,
      "texto": "250 ms"
     },
     {
-     "linha": 1240,
+     "linha": 1209,
      "texto": "600 ms"
     }
    ]
@@ -31500,10 +31559,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/widgets.rs": {
-   "bytes": 25092,
+   "bytes": 26176,
    "linguagem": "Rust",
    "resumo": "Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia.",
-   "sha256": "b97b6b55461205a1c1b4e6a0c461eea75eea314ecb5d3f32529a12aff225f920",
+   "sha256": "640bc8a2f2bca9a551707414c2f944e872a159dab2813b8b4e8ef40461bc2e35",
    "simbolos": [
     {
      "linha": 16,
@@ -31576,133 +31635,133 @@
      "tipo": "fn"
     },
     {
-     "linha": 285,
-     "nome": "tally_header",
+     "linha": 286,
+     "nome": "HeaderChip",
      "publico": true,
      "teste": false,
-     "tipo": "fn"
+     "tipo": "struct"
     },
     {
-     "linha": 290,
+     "linha": 295,
      "nome": "tally_header_with_room",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 300,
+     "linha": 306,
      "nome": "TALLY_H",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 327,
+     "linha": 358,
      "nome": "meter_color",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 338,
+     "linha": 369,
      "nome": "meter_fraction",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 343,
+     "linha": 374,
      "nome": "paint_vertical_meter",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 377,
+     "linha": 408,
      "nome": "paint_horizontal_meter",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 397,
+     "linha": 428,
      "nome": "tbar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 437,
+     "linha": 468,
      "nome": "timeline_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 526,
+     "linha": 557,
      "nome": "fit_aspect",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 538,
+     "linha": 569,
      "nome": "paint_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 558,
+     "linha": 589,
      "nome": "paint_check_box",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 578,
+     "linha": 609,
      "nome": "choice_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 579,
+     "linha": 610,
      "nome": "MARK",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 580,
+     "linha": 611,
      "nome": "GAP",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 609,
+     "linha": 640,
      "nome": "checkbox",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 631,
+     "linha": 662,
      "nome": "radio_value",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 669,
+     "linha": 700,
      "nome": "fixed_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 688,
+     "linha": 719,
      "nome": "timezone_picker",
      "publico": true,
      "teste": false,
@@ -31711,19 +31770,19 @@
    ],
    "textos": [
     {
-     "linha": 430,
+     "linha": 461,
      "texto": "T-bar: arraste para baixo para fazer a transição manualmente"
     },
     {
-     "linha": 700,
+     "linha": 731,
      "texto": "Outro: {timezone}"
     },
     {
-     "linha": 710,
+     "linha": 741,
      "texto": "ou digite: Europe/Lisbon"
     },
     {
-     "linha": 712,
+     "linha": 743,
      "texto": "Qualquer fuso da base IANA (com horário de verão automático)"
     }
    ]

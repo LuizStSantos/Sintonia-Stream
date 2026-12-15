@@ -281,12 +281,17 @@ pub(crate) fn paint_fit_text(
     rect
 }
 
-/// Faixa superior dos monitores ("PREVIEW" / "OUTPUT") com a linha de tally.
-pub(crate) fn tally_header(ui: &Ui, rect: Rect, label: &str, name: &str, tally: Color32) {
-    tally_header_with_room(ui, rect, label, name, tally, 0.0);
+/// Etiqueta de estado no cabeçalho de um monitor (AO VIVO, REC, FTB,
+/// transição): fica no título, nunca por cima da imagem que vai ao ar.
+pub(crate) struct HeaderChip {
+    pub icon: Option<Icon>,
+    pub text: String,
+    pub fill: Color32,
 }
 
-/// Como [`tally_header`], deixando `room` px livres à direita (para um botão).
+/// Faixa superior dos monitores ("Preview" / "Output") com a linha de tally,
+/// deixando `room` px livres à direita (para um botão) e com as etiquetas
+/// `chips` logo depois do rótulo.
 pub(crate) fn tally_header_with_room(
     ui: &Ui,
     rect: Rect,
@@ -294,6 +299,7 @@ pub(crate) fn tally_header_with_room(
     name: &str,
     tally: Color32,
     room: f32,
+    chips: &[HeaderChip],
 ) {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, color::panel());
@@ -309,9 +315,34 @@ pub(crate) fn tally_header_with_room(
         crate::theme::titulo(14.0),
         color::text(),
     );
-    // O nome da entrada usa só o espaço que sobra à direita do rótulo.
     let right = rect.max.x - 8.0 - room;
-    let room = right - (label_rect.max.x + 16.0);
+    let mut x = label_rect.max.x + 10.0;
+    for chip in chips {
+        let galley = painter.layout_no_wrap(
+            chip.text.clone(),
+            crate::theme::forte(10.5),
+            color::on_color(),
+        );
+        let icon_w = if chip.icon.is_some() { 15.0 } else { 0.0 };
+        let size = galley.size() + vec2(10.0 + icon_w, 4.0);
+        if x + size.x > right {
+            break;
+        }
+        let r = Rect::from_min_size(pos2(x, mid - size.y / 2.0), size);
+        painter.rect_filled(r, CornerRadius::same(4), chip.fill);
+        if let Some(icon) = chip.icon {
+            let s = r.height() - 6.0;
+            icon.paint(
+                &painter,
+                Rect::from_min_size(r.min + vec2(4.0, 3.0), Vec2::splat(s)),
+                color::on_color(),
+            );
+        }
+        painter.galley(r.min + vec2(5.0 + icon_w, 2.0), galley, color::on_color());
+        x = r.max.x + 5.0;
+    }
+    // O nome da entrada usa só o espaço que sobra à direita do rótulo e das etiquetas.
+    let room = right - (x + 6.0);
     paint_fit_text(
         &painter,
         pos2(right, mid),

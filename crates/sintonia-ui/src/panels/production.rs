@@ -13,7 +13,7 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::color;
 use crate::widgets::{
-    fit_aspect, icon_button, paint_frame, paint_vertical_meter, switcher_button, tally_header,
+    HeaderChip, fit_aspect, icon_button, paint_frame, paint_vertical_meter, switcher_button,
     tally_header_with_room, tbar, timeline_bar,
 };
 
@@ -241,7 +241,24 @@ impl SintoniaApp {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let (header, _) = ui.allocate_exact_size(vec2(width, HEADER_H), Sense::hover());
-            tally_header(ui, header, "Vertical 9:16", "", tally);
+            // AO VIVO/REC no título, como no Output: nada por cima da imagem.
+            let mut chips = Vec::new();
+            if status.streaming > 0 {
+                chips.push(HeaderChip {
+                    icon: Some(Icon::Broadcast),
+                    text: "AO VIVO".into(),
+                    fill: color::program(),
+                });
+            }
+            if status.recording {
+                chips.push(HeaderChip {
+                    icon: Some(Icon::Record),
+                    text: "REC".into(),
+                    fill: color::program(),
+                });
+            }
+            // Folga à direita para a engrenagem.
+            tally_header_with_room(ui, header, "Vertical 9:16", "", tally, 30.0, &chips);
             let gear = Rect::from_center_size(
                 pos2(header.max.x - 18.0, header.center().y - 1.5),
                 vec2(26.0, 22.0),
@@ -274,37 +291,6 @@ impl SintoniaApp {
                 Stroke::new(1.0, color::border()),
                 StrokeKind::Outside,
             );
-            let mut badges: Vec<(Icon, &str)> = Vec::new();
-            if status.streaming > 0 {
-                badges.push((Icon::Broadcast, "AO VIVO"));
-            }
-            if status.recording {
-                badges.push((Icon::Record, "REC"));
-            }
-            let painter = ui.painter_at(video);
-            let mut y = video.min.y + 6.0;
-            for (icon, text) in badges {
-                let galley = painter.layout_no_wrap(
-                    text.to_owned(),
-                    crate::theme::forte(11.0),
-                    color::on_color(),
-                );
-                let r = Rect::from_min_size(
-                    pos2(video.min.x + 6.0, y),
-                    galley.size() + vec2(24.0, 4.0),
-                );
-                painter.rect_filled(r, CornerRadius::same(4), color::program());
-                icon.paint(
-                    &painter,
-                    Rect::from_min_size(
-                        r.min + vec2(4.0, 2.0),
-                        egui::Vec2::splat(r.height() - 4.0),
-                    ),
-                    color::on_color(),
-                );
-                painter.galley(r.min + vec2(19.0, 2.0), galley, color::on_color());
-                y = r.max.y + 4.0;
-            }
             let tip = if status.streaming > 0 {
                 format!(
                     "{} · no ar em {} destino(s) 9:16 — duplo clique: configurações",
@@ -362,10 +348,14 @@ impl SintoniaApp {
                         &name,
                         tally,
                         crate::safe_areas::HEADER_BUTTON_ROOM,
+                        &[],
                     );
                     self.safe_area_button(ui, header);
                 } else {
-                    tally_header(ui, header, label, &name, tally);
+                    // AO VIVO, REC, FTB e a transição ficam no título: nada por
+                    // cima da imagem (um título no canto continua visível).
+                    let chips = self.output_chips();
+                    tally_header_with_room(ui, header, label, &name, tally, 0.0, &chips);
                 }
             });
             ui.horizontal(|ui| {
@@ -388,7 +378,6 @@ impl SintoniaApp {
                     StrokeKind::Outside,
                 );
                 self.paint_safe_areas(ui, img, which == Monitor::Output);
-                self.monitor_overlays(ui, which, rect);
                 if which == Monitor::Preview && response.double_clicked() {
                     self.engine.quick_play();
                 }
@@ -428,48 +417,28 @@ impl SintoniaApp {
             .show(|ui| self.safe_area_menu(ui));
     }
 
-    fn monitor_overlays(&self, ui: &Ui, which: Monitor, rect: Rect) {
-        let painter = ui.painter_at(rect);
-        let mut badges: Vec<(Option<Icon>, String, Color32)> = Vec::new();
-        if which == Monitor::Output {
-            if self.snapshot.streams.iter().any(|s| s.state.is_active()) {
-                badges.push((Some(Icon::Broadcast), "AO VIVO".into(), color::program()));
-            }
-            if self.snapshot.recording.state.is_active() {
-                badges.push((Some(Icon::Record), "REC".into(), color::program()));
-            }
-            if self.snapshot.mixer.ftb_active {
-                badges.push((None, "FTB".into(), Color32::from_rgb(0x55, 0x55, 0x5c)));
-            }
+    /// Etiquetas do título do Output: AO VIVO, REC, FTB e a transição em andamento.
+    fn output_chips(&self) -> Vec<HeaderChip> {
+        let chip = |icon, text: &str, fill| HeaderChip {
+            icon,
+            text: text.to_owned(),
+            fill,
+        };
+        let mut chips = Vec::new();
+        if self.snapshot.streams.iter().any(|s| s.state.is_active()) {
+            chips.push(chip(Some(Icon::Broadcast), "AO VIVO", color::program()));
         }
-        if let Some(tr) = self.snapshot.mixer.transition
-            && which == Monitor::Output
-        {
-            badges.push((
-                None,
-                format!("{} {:>3.0}%", tr.kind.label(), tr.progress * 100.0),
-                color::accent(),
-            ));
+        if self.snapshot.recording.state.is_active() {
+            chips.push(chip(Some(Icon::Record), "REC", color::program()));
         }
-        let mut x = rect.min.x + 8.0;
-        for (icon, text, fill) in badges {
-            let galley = painter.layout_no_wrap(text, crate::theme::forte(12.0), color::on_color());
-            let icon_w = if icon.is_some() { 19.0 } else { 0.0 };
-            let r = Rect::from_min_size(
-                egui::pos2(x, rect.min.y + 8.0),
-                galley.size() + vec2(10.0 + icon_w, 4.0),
-            );
-            painter.rect_filled(r, CornerRadius::same(4), fill);
-            if let Some(icon) = icon {
-                let ir = Rect::from_min_size(
-                    r.min + vec2(4.0, 2.0),
-                    egui::Vec2::splat(r.height() - 4.0),
-                );
-                icon.paint(&painter, ir, color::on_color());
-            }
-            painter.galley(r.min + vec2(5.0 + icon_w, 2.0), galley, color::on_color());
-            x = r.max.x + 6.0;
+        if self.snapshot.mixer.ftb_active {
+            chips.push(chip(None, "FTB", Color32::from_rgb(0x55, 0x55, 0x5c)));
         }
+        if let Some(tr) = self.snapshot.mixer.transition {
+            let text = format!("{} {:>3.0}%", tr.kind.label(), tr.progress * 100.0);
+            chips.push(chip(None, &text, color::accent()));
+        }
+        chips
     }
 
     /// Controles de reprodução da entrada mostrada no monitor.

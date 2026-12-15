@@ -758,6 +758,10 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         corpo: String,
     },
+    /// Liga o "Ouvir no computador" (fones/caixas do operador).
+    OuvirLigar,
+    /// Desliga o "Ouvir no computador" (transmissão e gravação seguem com som).
+    OuvirDesligar,
 }
 
 impl Action {
@@ -791,6 +795,8 @@ impl Action {
         "Tocar vídeo do início no Output",
         "Trocar o que a tela cheia mostra",
         "Chamar API (endereço HTTP)",
+        "Ligar Ouvir no computador",
+        "Desligar Ouvir no computador",
     ];
 
     pub fn kind_index(&self) -> usize {
@@ -823,6 +829,8 @@ impl Action {
             Self::TocarNoOutput { .. } => 25,
             Self::TelaCheia { .. } => 26,
             Self::ChamarApi { .. } => 27,
+            Self::OuvirLigar => 28,
+            Self::OuvirDesligar => 29,
         }
     }
 
@@ -944,6 +952,8 @@ impl Action {
                 valor: String::new(),
                 corpo: String::new(),
             },
+            28 => Self::OuvirLigar,
+            29 => Self::OuvirDesligar,
             _ => Self::FadeToBlack,
         }
     }
@@ -1087,6 +1097,23 @@ mod tests {
         assert!(!text.contains("corpo"), "{text}");
         let back: Step = toml::from_str(&text).expect("ler");
         assert_eq!(back.action.kind_index(), 27);
+    }
+
+    #[test]
+    fn listen_on_computer_actions() {
+        assert_eq!(
+            Action::OuvirDesligar.describe(),
+            "Desligar Ouvir no computador"
+        );
+        assert_eq!(Action::OuvirLigar.describe(), "Ligar Ouvir no computador");
+        let text = toml::to_string(&Step {
+            delay_secs: 0.0,
+            action: Action::OuvirDesligar,
+        })
+        .expect("toml");
+        assert!(text.contains("tipo = \"ouvir_desligar\""), "{text}");
+        let back: Step = toml::from_str(&text).expect("ler");
+        assert_eq!(back.action, Action::OuvirDesligar);
     }
 
     #[test]

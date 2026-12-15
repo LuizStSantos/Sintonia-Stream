@@ -142,6 +142,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Automação: chamar a API de outro programa (POST com chave no cabeçalho, GET, erro 409)",
         automacao_chamar_api,
     ),
+    (
+        "Automação: ligar e desligar o Ouvir no computador",
+        automacao_ouvir,
+    ),
     ("Presets: salvar e abrir", presets),
     (
         "Externa (NDI/SDI): todas as marcadas e uma saída pelo nome",
@@ -1838,6 +1842,53 @@ fn automacao_chamar_api(s: &mut Soak) -> anyhow::Result<Option<String>> {
     {
         bail!("a chave apareceu no registro da automação");
     }
+    Ok(None)
+}
+
+fn automacao_ouvir(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    let e = &s.engine;
+    // Liga a saída de verdade, mas com volume zero: o soak não toca no computador.
+    let volume = e.settings().audio.monitor.volume;
+    e.set_monitor_volume(0.0)?;
+    static RODADA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let round = RODADA.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = move |id: u32| format!("Ouvir {id} (rodada {round})");
+    let rule = |id, action| AutomationRule {
+        id,
+        name: name(id),
+        enabled: true,
+        trigger: Trigger::TransmissaoComecou,
+        steps: vec![Step {
+            delay_secs: 0.0,
+            action,
+        }],
+    };
+    e.set_automation(AutomationSettings {
+        enabled: true,
+        rules: vec![rule(1, Action::OuvirLigar), rule(2, Action::OuvirDesligar)],
+    })?;
+    let logged = |id: u32, ok: Option<bool>, text: &str| {
+        e.automation_status()
+            .log
+            .iter()
+            .any(|l| l.rule == name(id) && ok.is_none_or(|ok| l.ok == ok) && l.text.contains(text))
+    };
+    e.run_rule_now(1)?;
+    // Sem placa de som (CI), ligar registra o erro do dispositivo: o que vale
+    // é a regra ter ligado a opção e o registro ter a resposta.
+    wait(
+        Duration::from_secs(15),
+        "Ouvir no computador ligado",
+        || e.monitor_info().enabled && logged(1, None, "Ouvir no computador"),
+    )?;
+    e.run_rule_now(2)?;
+    wait(
+        Duration::from_secs(15),
+        "Ouvir no computador desligado",
+        || !e.monitor_info().enabled && logged(2, Some(true), "desligado"),
+    )?;
+    e.set_automation_enabled(false)?;
+    e.set_monitor_volume(volume)?;
     Ok(None)
 }
 

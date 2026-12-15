@@ -670,6 +670,24 @@ impl Engine {
                 valor,
                 corpo,
             } => call_api(*metodo, url, cabecalho, valor, corpo),
+            Action::OuvirLigar => {
+                if self.monitor_info().enabled {
+                    return Ok("Ouvir no computador já estava ligado".into());
+                }
+                self.set_monitor_enabled(true).map_err(|e| e.to_string())?;
+                let m = self.monitor_info();
+                match m.error {
+                    Some(e) => Err(format!("Ouvir no computador ({}): {e}", m.device)),
+                    None => Ok(format!("Ouvir no computador ligado ({})", m.device)),
+                }
+            }
+            Action::OuvirDesligar => {
+                if !self.monitor_info().enabled {
+                    return Ok("Ouvir no computador já estava desligado".into());
+                }
+                self.set_monitor_enabled(false).map_err(|e| e.to_string())?;
+                Ok("Ouvir no computador desligado".into())
+            }
         }
     }
 }

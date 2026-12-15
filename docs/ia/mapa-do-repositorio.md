@@ -223,7 +223,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
 | `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `notice` · `error` · `show` |
-| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `HeaderChip` · `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` · `icon_button` |
+| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `CenteredWindow` · `HeaderChip` · `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` |
 
 ## `apps/sintonia-navegador/` — Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF)
 

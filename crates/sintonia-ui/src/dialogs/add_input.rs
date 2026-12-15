@@ -17,6 +17,7 @@ use super::{CONTENT_MARGIN, FOOTER_MARGIN, field_label, primary_button, secondar
 use crate::app::SintoniaApp;
 use crate::icons::{Icon, kind_icon};
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{labeled_button, paint_fit_text, radio_value};
 
 /// Intervalo de atualização da lista de dispositivos com a janela aberta.
@@ -409,9 +410,11 @@ impl AddInputDialog {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-adicionar-entrada"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-adicionar-entrada"),
+            ctx.content_rect().center(),
+        )
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

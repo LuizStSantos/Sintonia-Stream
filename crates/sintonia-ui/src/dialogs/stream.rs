@@ -15,6 +15,7 @@ use super::{
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{icon_button, labeled_button, paint_fit_text};
 
 pub(crate) struct StreamDialog {
@@ -90,9 +91,11 @@ impl StreamDialog {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-transmissao"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-transmissao"),
+            ctx.content_rect().center(),
+        )
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

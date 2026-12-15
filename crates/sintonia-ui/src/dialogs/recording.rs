@@ -15,6 +15,7 @@ use super::{
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{icon_button, icon_label};
 
 pub(crate) struct RecordingDialog {
@@ -62,9 +63,11 @@ impl RecordingDialog {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-gravacao"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-gravacao"),
+            ctx.content_rect().center(),
+        )
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

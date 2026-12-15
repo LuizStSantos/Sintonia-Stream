@@ -9,6 +9,7 @@ use super::{loudness_color, paint_loudness_bar};
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{fixed_text, labeled_button, paint_vertical_meter};
 
 fn reading(ui: &mut Ui, label: &str, value: String, c: egui::Color32) {
@@ -30,9 +31,11 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
             .font(theme::titulo(16.0))
             .color(color::text()),
     )
-    .id(egui::Id::unique("janela-loudness"))
-    .pivot(egui::Align2::CENTER_CENTER)
-    .default_pos(ctx.content_rect().center())
+    .centered(
+        ctx,
+        egui::Id::unique("janela-loudness"),
+        ctx.content_rect().center(),
+    )
     .open(open)
     .collapsible(false)
     .resizable(false)

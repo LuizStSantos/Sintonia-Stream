@@ -15,6 +15,7 @@ use crate::icons::Icon;
 use crate::kit;
 use crate::picker::Picker;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{icon_button, labeled_button};
 
 const LIST_W: f32 = 300.0;
@@ -68,11 +69,13 @@ impl SintoniaApp {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-automacao"))
         .default_width(1060.0)
         .min_width(900.0)
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-automacao"),
+            ctx.content_rect().center(),
+        )
         .collapsible(false)
         // Só na largura: a altura sai do tamanho da tela (senão a janela crescia).
         .resizable([true, false])

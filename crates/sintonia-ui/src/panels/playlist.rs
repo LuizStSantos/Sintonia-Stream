@@ -19,6 +19,7 @@ use crate::dialogs::field_label;
 use crate::icons::{Icon, kind_icon};
 use crate::kit;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{checkbox, icon_button, labeled_button};
 
 const WIN_W: f32 = 860.0;
@@ -93,9 +94,11 @@ impl SintoniaApp {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-playlist"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-playlist"),
+            ctx.content_rect().center(),
+        )
         .collapsible(false)
         .resizable(false)
         .fixed_size([WIN_W, 0.0])

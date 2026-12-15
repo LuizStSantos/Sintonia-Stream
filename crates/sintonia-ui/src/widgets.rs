@@ -12,6 +12,27 @@ use sintonia_engine::core::automation::{TIMEZONES, timezone_is_valid, timezone_l
 use crate::icons::Icon;
 use crate::theme::color;
 
+/// Janela que abre no centro da tela e depois fica presa pelo canto de cima à
+/// esquerda. Presa pelo centro, cada mudança de altura (trocar de aba, um
+/// conteúdo que cresce ou encolhe) era arredondada para o pixel e a janela ia
+/// descendo um pouco a cada troca (Adicionar Entrada: Arquivo ↔ NDI).
+pub(crate) trait CenteredWindow {
+    fn centered(self, ctx: &egui::Context, id: egui::Id, center: Pos2) -> Self;
+}
+
+impl CenteredWindow for egui::Window<'_> {
+    fn centered(self, ctx: &egui::Context, id: egui::Id, center: Pos2) -> Self {
+        let window = self.id(id);
+        match egui::AreaState::load(ctx, id).filter(|s| s.size.is_some() && s.pivot_pos.is_some()) {
+            // Já apareceu: segue de onde está (inclusive se o operador arrastou).
+            Some(state) => window
+                .pivot(Align2::LEFT_TOP)
+                .current_pos(state.left_top_pos()),
+            None => window.pivot(Align2::CENTER_CENTER).default_pos(center),
+        }
+    }
+}
+
 /// Fundo de botão com os visuais do tema (hover/pressionado) ou cor de destaque.
 fn paint_button_frame(
     ui: &Ui,

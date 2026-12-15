@@ -5,9 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 
-use egui::{
-    Align, Align2, ComboBox, DragValue, Layout, Pos2, RichText, ScrollArea, Sense, Ui, vec2,
-};
+use egui::{Align, ComboBox, DragValue, Layout, Pos2, RichText, ScrollArea, Sense, Ui, vec2};
 use sintonia_engine::core::overlay::{
     Animation, FieldBinding, FontFamily, LayerKind, OverlayLayer, OverlayModel, OverlaySettings,
     ScrollDirection, Shape, TextAlign, VideoFit, fields_in, title_values,
@@ -19,6 +17,7 @@ use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{checkbox, icon_button, labeled_button, radio_value};
 
 mod canvas;
@@ -364,14 +363,16 @@ impl SintoniaApp {
             // Cabe em telas baixas (1366×768): nada fica escondido embaixo.
             let screen = ctx.content_rect();
             egui::Window::new(title)
-                .id(egui::Id::unique("janela-composer"))
                 .default_size([
                     1260.0_f32.min(screen.width() - 24.0),
                     720.0_f32.min(screen.height() - 120.0),
                 ])
                 .min_size([1000.0, 580.0])
-                .pivot(Align2::CENTER_CENTER)
-                .default_pos(ctx.content_rect().center())
+                .centered(
+                    ctx,
+                    egui::Id::unique("janela-composer"),
+                    ctx.content_rect().center(),
+                )
                 .resizable(true)
         };
         window.collapsible(false).open(&mut open).show(ctx, |ui| {

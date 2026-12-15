@@ -10,6 +10,7 @@ use sintonia_engine::core::{TransitionConfig, TransitionKind, VideoFormat};
 use super::{choice_card, field_label, primary_button, secondary_button, section};
 use crate::app::SintoniaApp;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
@@ -155,9 +156,11 @@ impl SettingsDialog {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-configuracoes"))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-configuracoes"),
+            ctx.content_rect().center(),
+        )
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

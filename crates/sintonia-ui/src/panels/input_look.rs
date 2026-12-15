@@ -19,6 +19,7 @@ use sintonia_engine::core::state::{InputInfo, InputKind};
 use crate::app::SintoniaApp;
 use crate::dialogs::secondary_button;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{checkbox, fit_aspect, paint_fit_text, radio_value};
 
 /// Largura da coluna das abas (esquerda) e dos controles (direita).
@@ -105,14 +106,16 @@ impl SintoniaApp {
         } else {
             // Cabe em telas baixas (1366×768): nada fica escondido embaixo.
             egui::Window::new(title)
-                .id(egui::Id::unique(("entrada-grande", id.raw())))
                 .default_size([
                     1120.0_f32.min(screen.width() - 24.0),
                     660.0_f32.min(screen.height() - 170.0),
                 ])
                 .min_size([880.0, 420.0])
-                .pivot(Align2::CENTER_CENTER)
-                .default_pos(screen.center())
+                .centered(
+                    ctx,
+                    egui::Id::unique(("entrada-grande", id.raw())),
+                    screen.center(),
+                )
                 .resizable(true)
         };
         window.collapsible(false).open(&mut open).show(ctx, |ui| {

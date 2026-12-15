@@ -13,6 +13,7 @@ use crate::dialogs::{primary_button, secondary_button};
 use crate::icons::Icon;
 use crate::kit;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 
 const FIELDS_W: f32 = 470.0;
 const PREVIEW_W: f32 = 320.0;
@@ -59,9 +60,11 @@ impl SintoniaApp {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique(("editor-titulo", editor.id.raw())))
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique(("editor-titulo", editor.id.raw())),
+            ctx.content_rect().center(),
+        )
         .collapsible(false)
         .resizable(false)
         .fixed_size([FIELDS_W + PREVIEW_W + 30.0, 0.0])

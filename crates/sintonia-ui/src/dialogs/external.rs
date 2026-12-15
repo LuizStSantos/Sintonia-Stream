@@ -26,6 +26,7 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::kit;
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 use crate::widgets::{icon_button, labeled_button, paint_fit_text};
 
 /// Largura da lista de saídas (à esquerda).
@@ -131,9 +132,11 @@ impl ExternalDialog {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-externa"))
-        .pivot(Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-externa"),
+            ctx.content_rect().center(),
+        )
         .open(&mut open)
         .collapsible(false)
         .resizable(false)

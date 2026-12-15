@@ -13,6 +13,7 @@ use sintonia_engine::core::overlay::{
 use crate::app::SintoniaApp;
 use crate::dialogs::{CONTENT_MARGIN, field_label, primary_button, section, status_dot};
 use crate::theme::{self, color};
+use crate::widgets::CenteredWindow;
 
 const LIST_W: f32 = 270.0;
 
@@ -64,11 +65,13 @@ impl SintoniaApp {
                 .font(theme::titulo(16.0))
                 .color(color::text()),
         )
-        .id(egui::Id::unique("janela-fontes"))
         .default_size([980.0, 740.0])
         .min_size([820.0, 520.0])
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .centered(
+            ctx,
+            egui::Id::unique("janela-fontes"),
+            ctx.content_rect().center(),
+        )
         .resizable(true)
         .collapsible(false)
         .open(&mut open)

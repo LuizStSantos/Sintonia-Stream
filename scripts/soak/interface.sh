@@ -54,6 +54,10 @@ API_SENHA="soak-da-api"
 # "Entrada · camera" (875,521). A linha da SDI fica em (475,438): Ligada/Desligada
 # em (1193,225), "Mostra" em (1020,609) → "Entrada · camera" (880,704).
 # Cancelar em (1104,730).
+# Mixer de áudio (caixas de tamanho fixo): o fader do Master fica em x=1262, de
+# y≈632 a y≈750 (botão em y≈665); arrastar baixa o volume e o duplo clique volta
+# a 0 dB. O M da primeira caixa de canal fica em (1327,791): dois cliques
+# silenciam e voltam o som.
 # Divisória entre o Preview/Output e as entradas: o puxador fica em (790,526);
 # arrastar até (790,400) encolhe os monitores e o duplo clique nele (agora em
 # y=400) volta ao tamanho automático.
@@ -85,6 +89,7 @@ PASSOS=(
   "clique 377 853" "espera" "clique 595 224" "clique 1020 462" "clique 851 557"
   "clique 1020 426" "clique 875 521" "clique 475 438" "clique 1193 225"
   "clique 1020 609" "clique 880 704" "clique 1104 730"
+  "arrasta 1262 665 1262 700" "duplo 1262 700" "clique 1327 791" "clique 1327 791"
   "arrasta 790 526 790 400" "espera" "duplo 790 400"
   "janela 720 900" "espera" "clique 274 853" "key Escape" "janela 1600 900" "espera"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
@@ -399,7 +404,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

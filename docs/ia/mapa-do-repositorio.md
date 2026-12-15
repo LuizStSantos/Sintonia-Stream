@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1343 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1346 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -204,7 +204,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/overlay/mod.rs` | Overlays no modelo do vMix: as 4 camadas recebem qualquer entrada (botões | `OverlayUi` · `list_row` · `to_color32` · `from_color32` · `overlay_windows` · `open_title_editor` |
 | `src/overlay/rows.rs` | Escolher a linha (registro) de uma fonte de dados direto pelo valor: um | `Pick` · `row_picker` |
 | `src/overlay/sources.rs` | Janela "Fontes de dados": CSV/Google Sheets, RSS/Atom e JSON que preenchem | `sources_window` |
-| `src/panels/audio_mixer.rs` | Mixer de áudio: Master (com loudness) + um canal por entrada com áudio. | `audio_mixer` · `audio_mixer_collapsed` |
+| `src/panels/audio_mixer.rs` | Mixer de áudio no modelo do vMix: cada canal é uma caixa do mesmo tamanho | `audio_mixer` · `audio_mixer_collapsed` |
 | `src/panels/bottom_bar.rs` | Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com | `bottom_bar` · `status_bar` · `collect_photo` |
 | `src/panels/categories.rs` | Categorias de entradas (como no vMix): à esquerda das entradas, "Todas", as | `InputFilter` · `shows` · `category_strip` · `input_search_row` · `empty_filter_text` |
 | `src/panels/input_look.rs` | Configurações da entrada (como as *Input Settings* do vMix), numa janela | `PropsTab` · `input_settings_window` · `has_image` |

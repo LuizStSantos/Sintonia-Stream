@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 39771,
+   "bytes": 40184,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "84271a81c1d0dfbdec1f82c2322f2d5811aa80d8a1b555fdbc5d79da36170ce0",
+   "sha256": "448ef39834973ddfc7b788a402dcb9a1727a7a2912057eda317fb01f49a70385",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -27002,90 +27002,265 @@
    ]
   },
   "crates/sintonia-ui/src/panels/audio_mixer.rs": {
-   "bytes": 15496,
+   "bytes": 28173,
    "linguagem": "Rust",
-   "resumo": "Mixer de áudio: Master (com loudness) + um canal por entrada com áudio.",
-   "sha256": "e37ea6a9d661e66bac9cea328c6b3660e4c86791dc3f9e89cef99e43b2222b35",
+   "resumo": "Mixer de áudio no modelo do vMix: cada canal é uma caixa do mesmo tamanho",
+   "sha256": "54e51b719ee2c90d430a23fd1c61a10f46d2e9f93f4870a7538d0f344fe1f9ad",
    "simbolos": [
     {
-     "linha": 16,
+     "linha": 26,
      "nome": "STRIP_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 17,
+     "linha": 27,
+     "nome": "STRIP_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 29,
+     "nome": "MIN_STRIP_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 31,
      "nome": "MASTER_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 19,
+     "linha": 33,
+     "nome": "GAP",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 35,
+     "nome": "PAD",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 37,
+     "nome": "NUMBER_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 38,
+     "nome": "NAME_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 39,
+     "nome": "VALUE_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 40,
+     "nome": "BUTTON_H",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 41,
+     "nome": "ROW_GAP",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 43,
+     "nome": "METER_W",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 44,
+     "nome": "FADER_W",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 46,
+     "nome": "FADER_MAX",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 48,
+     "nome": "TAPER",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 50,
+     "nome": "FADER_MARKS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 52,
      "nome": "StripActions",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 25,
+     "linha": 58,
      "nome": "db_text",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 33,
+     "linha": 67,
+     "nome": "fader_pos",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 74,
+     "nome": "fader_volume",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 79,
+     "nome": "fader_height",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 87,
      "nome": "fader",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 46,
-     "nome": "Follow",
+     "linha": 88,
+     "nome": "CAP",
      "publico": false,
      "teste": false,
-     "tipo": "enum"
+     "tipo": "const"
     },
     {
-     "linha": 53,
+     "linha": 197,
+     "nome": "Channel",
+     "publico": false,
+     "teste": false,
+     "tipo": "struct"
+    },
+    {
+     "linha": 212,
+     "nome": "box_button",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 223,
+     "nome": "fit_name",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 267,
+     "nome": "paint_box",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 278,
      "nome": "strip",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 115,
+     "linha": 373,
+     "nome": "scroll_bar_room",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 378,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 117,
+     "linha": 380,
      "nome": "monitor_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 157,
+     "linha": 423,
+     "nome": "mixer_channels",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 462,
      "nome": "audio_mixer",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 261,
-     "nome": "master_strip",
+     "linha": 525,
+     "nome": "mixer_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 344,
+     "linha": 570,
+     "nome": "mixer_grid",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 622,
+     "nome": "master_box",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 723,
      "nome": "audio_mixer_collapsed",
      "publico": true,
      "teste": false,
@@ -27094,79 +27269,91 @@
    ],
    "textos": [
     {
-     "linha": 87,
+     "linha": 153,
+     "texto": "+{db:.0}"
+    },
+    {
+     "linha": 344,
      "texto": "Silenciar"
     },
     {
-     "linha": 104,
+     "linha": 357,
      "texto": "Áudio automático: só toca quando a entrada está no Output"
     },
     {
-     "linha": 127,
+     "linha": 390,
      "texto": "Ouvir no computador: desligado (clique para ligar)"
     },
     {
-     "linha": 128,
+     "linha": 391,
      "texto": "Problema na saída de áudio ({}): {e}"
     },
     {
-     "linha": 129,
+     "linha": 392,
      "texto": "Ouvindo no computador: {}"
     },
     {
-     "linha": 135,
+     "linha": 398,
      "texto": "Saída de áudio: {e}"
     },
     {
-     "linha": 139,
+     "linha": 402,
      "texto": "Saída: {}"
     },
     {
-     "linha": 141,
+     "linha": 404,
      "texto": "Ouvir no computador"
     },
     {
-     "linha": 146,
+     "linha": 409,
      "texto": "Escolher dispositivo…"
     },
     {
-     "linha": 165,
+     "linha": 468,
      "texto": "MIXER DE ÁUDIO"
     },
     {
-     "linha": 173,
+     "linha": 476,
      "texto": "Minimizar o mixer de áudio"
     },
     {
-     "linha": 188,
+     "linha": 491,
      "texto": "Padrão de loudness do master — clique para configurar"
     },
     {
-     "linha": 286,
+     "linha": 543,
+     "texto": "As entradas com som aparecem aqui."
+    },
+    {
+     "linha": 650,
      "texto": "Abrir o painel de loudness do master"
     },
     {
-     "linha": 317,
-     "texto": "LUFS · TP {}"
+     "linha": 698,
+     "texto": "TP {}"
     },
     {
-     "linha": 329,
+     "linha": 714,
      "texto": "Mudo"
     },
     {
-     "linha": 348,
+     "linha": 715,
+     "texto": "Silenciar o master (tudo o que sai)"
+    },
+    {
+     "linha": 727,
      "texto": "Abrir o mixer de áudio"
     },
     {
-     "linha": 362,
+     "linha": 741,
      "texto": "Painel de loudness do master"
     },
     {
-     "linha": 370,
+     "linha": 749,
      "texto": ".to_owned(), |v| format!("
     },
     {
-     "linha": 370,
+     "linha": 749,
      "texto": ", v).replace('-', "
     }
    ]
@@ -32205,27 +32392,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 17385,
+   "bytes": 17762,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "bdbdd1a4b7d5a32fc1aa00d263c27294317b0e217b51b44c4ef0dd7671ea815d",
+   "sha256": "49dbd4aa022b252ccd3c71856892ceae73e3d9b1cb599c56da7e108475b2f5ea",
    "simbolos": [
     {
-     "linha": 220,
+     "linha": 225,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 276,
+     "linha": 281,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 287,
+     "linha": 292,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

@@ -351,7 +351,12 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   Preview e Output grandes e todas as entradas com tally.
 - **Áudio** — mixer com Master e um canal por entrada (volume, **M**ute e
   **A**udio automático: a entrada só toca quando está no ar), minimizável numa
-  coluna fina e escondido/mostrado em **Exibir → Mixer de áudio**. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
+  coluna fina e escondido/mostrado em **Exibir → Mixer de áudio**. Cada canal é uma
+  caixa do mesmo tamanho (como no vMix) que nunca estica: com espaço para uma fileira
+  o Master fica parado à esquerda e os canais rolam de lado; com monitor em pé as
+  caixas descem em fileiras. No fader, 0 dB fica a ¾ da altura, **duplo clique** volta
+  a 0 dB e **Shift** dá o ajuste fino (clicar no trilho não pula o volume); o canal no
+  ar tem borda vermelha e o do Preview, verde. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
   ao sair (auto play / auto pause).
 - **Loudness do master** (ITU-R BS.1770) — padrões **EBU R128** (−23 LUFS),
   **ATSC A/85** (−24 LKFS), **Streaming** (−16 LUFS) ou personalizado; mede M/S/I,

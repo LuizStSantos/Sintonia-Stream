@@ -35,8 +35,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 - **Barra de tempo** embaixo do Preview e do Output (modelo do vMix): **tempo que já
   rodou / tempo total / tempo que falta** (âmbar nos últimos 10 s), linha do tempo
   com marcas, a parte tocada em vermelho e as marcas de entrada (verde) e saída
-  (vermelha); **loop**, **Restart** e **play/pausa**.
-- **Áreas seguras** (como no vMix) — no ícone do canto do título do **Preview**:
+  (vermelha). Botões de ícone do mesmo tamanho: **voltar ao início** e
+  **tocar/pausar** (verde tocando) à esquerda, **loop** à direita (âmbar ligado).
+- **Áreas seguras** (como no vMix) — no botão com a setinha ▾ no canto do título do
+  **Preview** (fica vermelho quando há guia ligada):
   **EBU/SMPTE** (ação 93%, títulos 90%), **Clássica** (90%/80%), **Terços** e grades
   **4×4** e **8×8**; *Também no Output* mostra no Output. **Guia da vertical 9:16**: no
   mesmo menu, *Mostrar o que entra na vertical* marca no Preview/Output o recorte que

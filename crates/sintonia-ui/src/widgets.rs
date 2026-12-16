@@ -230,14 +230,72 @@ pub(crate) fn icon_button(
     tooltip: &str,
     active: Option<Color32>,
 ) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(26.0, 22.0), Sense::click());
+    icon_button_sized(ui, icon, tooltip, active, vec2(26.0, 22.0))
+}
+
+/// Botão de ícone do player (barra de mídia do Preview/Output): todos do
+/// mesmo tamanho, o ícone com 14 px.
+pub(crate) const PLAYER_BUTTON: Vec2 = vec2(28.0, 24.0);
+
+/// Botão de ícone com tamanho escolhido; o ícone fica com 14 px no centro.
+pub(crate) fn icon_button_sized(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    active: Option<Color32>,
+    size: Vec2,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     paint_button_frame(ui, rect, &response, active, true);
     let fg = if active.is_some() {
         color::on_color()
     } else {
         color::text()
     };
-    icon.paint(ui.painter(), rect.shrink2(vec2(6.0, 4.0)), fg);
+    let side = (size.y - 8.0).min(size.x - 12.0).clamp(8.0, 14.0);
+    icon.paint(
+        ui.painter(),
+        Rect::from_center_size(rect.center(), Vec2::splat(side)),
+        fg,
+    );
+    response.on_hover_text(tooltip)
+}
+
+/// Largura do botão de ícone que abre um menu (ícone + setinha ▾).
+pub(crate) const MENU_ICON_BUTTON_W: f32 = 38.0;
+
+/// Botão de ícone que abre um menu: o ícone e a setinha ▾. Ligado (`tint`),
+/// fica com a cor no ícone, na borda e num fundo leve — não é um botão
+/// "aceso", só avisa que há algo ligado ali.
+pub(crate) fn menu_icon_button(
+    ui: &mut Ui,
+    icon: Icon,
+    tooltip: &str,
+    tint: Option<Color32>,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(MENU_ICON_BUTTON_W, 22.0), Sense::click());
+    let radius = ui.style().visuals.widgets.inactive.corner_radius;
+    match tint {
+        Some(c) => {
+            let fill = c.gamma_multiply(if response.hovered() { 0.3 } else { 0.2 });
+            ui.painter().rect_filled(rect, radius, fill);
+            ui.painter().rect_stroke(
+                rect,
+                radius,
+                Stroke::new(1.0, c.gamma_multiply(0.7)),
+                StrokeKind::Inside,
+            );
+        }
+        None => paint_button_frame(ui, rect, &response, None, true),
+    }
+    let fg = tint.unwrap_or_else(color::text);
+    let icon_rect =
+        Rect::from_center_size(pos2(rect.min.x + 14.0, rect.center().y), vec2(14.0, 14.0));
+    icon.paint(ui.painter(), icon_rect, fg);
+    let caret_rect =
+        Rect::from_center_size(pos2(rect.max.x - 9.0, rect.center().y), vec2(9.0, 9.0));
+    let caret = tint.map_or_else(color::text_dim, |c| c.gamma_multiply(0.85));
+    Icon::ChevronDown.paint(ui.painter(), caret_rect, caret);
     response.on_hover_text(tooltip)
 }
 

@@ -13,8 +13,8 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::color;
 use crate::widgets::{
-    HeaderChip, fit_aspect, icon_button, paint_frame, paint_vertical_meter, switcher_button,
-    tally_header_with_room, tbar, timeline_bar,
+    HeaderChip, fit_aspect, icon_button, icon_button_sized, paint_frame, paint_vertical_meter,
+    switcher_button, tally_header_with_room, tbar, timeline_bar,
 };
 
 const CENTER_WIDTH: f32 = 168.0;
@@ -406,7 +406,8 @@ impl SintoniaApp {
         let mut child = ui.new_child(
             egui::UiBuilder::new().max_rect(crate::safe_areas::header_button_rect(header)),
         );
-        let resp = icon_button(
+        // Com guia ligada o botão fica vermelho (ícone, borda e fundo leve).
+        let resp = crate::widgets::menu_icon_button(
             &mut child,
             Icon::SafeArea,
             &tip,
@@ -543,7 +544,8 @@ impl SintoniaApp {
             color::text(),
         );
 
-        // Linha de baixo: loop · linha do tempo · Restart · Play/Pausa.
+        // Linha de baixo: início · tocar/pausar · linha do tempo · loop, todos
+        // os botões do mesmo tamanho.
         let bottom = Rect::from_min_max(
             pos2(rect.min.x + 4.0, rect.min.y + 27.0),
             rect.max - vec2(4.0, 3.0),
@@ -555,13 +557,23 @@ impl SintoniaApp {
         );
         child.set_clip_rect(bottom);
         let ui = &mut child;
-        ui.spacing_mut().item_spacing.x = 4.0;
-        let loop_fill = info.looping.then_some(color::accent().gamma_multiply(0.8));
-        if icon_button(ui, Icon::Loop, "Repetir (loop)", loop_fill).clicked() {
-            let _ = self.engine.set_looping(info.id, !info.looping);
+        ui.spacing_mut().item_spacing.x = 6.0;
+        let button = crate::widgets::PLAYER_BUTTON;
+        if icon_button_sized(ui, Icon::SkipBack, "Voltar ao início", None, button).clicked() {
+            let _ = self.engine.restart(info.id);
         }
-        let buttons_w = 64.0 + 26.0 + 8.0;
-        let bar_w = (ui.available_width() - buttons_w).max(40.0);
+        let playing = info.state == PlaybackState::Playing;
+        let (icon, tip) = if playing {
+            (Icon::Pause, "Pausar")
+        } else {
+            (Icon::Play, "Tocar")
+        };
+        let play_fill = playing.then_some(color::preview().gamma_multiply(0.7));
+        if icon_button_sized(ui, icon, tip, play_fill, button).clicked() {
+            let _ = self.engine.toggle_play(info.id);
+        }
+        let spacing = ui.spacing().item_spacing.x;
+        let bar_w = (ui.available_width() - button.x - spacing).max(40.0);
         if let Some(to) = timeline_bar(
             ui,
             ("linha-do-tempo", info.id.raw()),
@@ -572,27 +584,16 @@ impl SintoniaApp {
         ) {
             let _ = self.engine.seek(info.id, to);
         }
-        if crate::widgets::labeled_button(ui, None, "Restart", vec2(64.0, 22.0), None, true)
-            .on_hover_text("Voltar ao início")
-            .clicked()
-        {
-            let _ = self.engine.restart(info.id);
-        }
-        let playing = info.state == PlaybackState::Playing;
-        let (icon, tip) = if playing {
-            (Icon::Pause, "Pausar")
+        let (loop_fill, loop_tip) = if info.looping {
+            (
+                Some(color::accent().gamma_multiply(0.8)),
+                "Repetir (loop): ligado",
+            )
         } else {
-            (Icon::Play, "Tocar")
+            (None, "Repetir (loop): desligado")
         };
-        if icon_button(
-            ui,
-            icon,
-            tip,
-            playing.then_some(color::preview().gamma_multiply(0.7)),
-        )
-        .clicked()
-        {
-            let _ = self.engine.toggle_play(info.id);
+        if icon_button_sized(ui, Icon::Loop, loop_tip, loop_fill, button).clicked() {
+            let _ = self.engine.set_looping(info.id, !info.looping);
         }
     }
 

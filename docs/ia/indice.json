@@ -183,10 +183,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 41268,
+   "bytes": 41432,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "9150c00069a111b807ff01cf271c025251541d0536543253ab38d60d0c2c8252",
+   "sha256": "45f5b54370b965d45ad2c2d7bf576d212af342557c6cf65ddc29132f56f61f26",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -30737,10 +30737,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/production.rs": {
-   "bytes": 47837,
+   "bytes": 48149,
    "linguagem": "Rust",
    "resumo": "Área de produção: monitor de Preview, painel de transições e monitor de Output.",
-   "sha256": "e20d6172de737bec08fa2cdb3ed876363b03734b17878d2786ac3f0f89599c61",
+   "sha256": "456b7bf883cb5c1f20f8e3e9f38982a5d8446e07bd7a8edc71c38052b5a4a0a8",
    "simbolos": [
     {
      "linha": 20,
@@ -30897,112 +30897,112 @@
      "tipo": "fn"
     },
     {
-     "linha": 421,
+     "linha": 422,
      "nome": "output_chips",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 445,
+     "linha": 446,
      "nome": "media_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 602,
+     "linha": 603,
      "nome": "transition_panel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 623,
+     "linha": 624,
      "nome": "transition_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 776,
+     "linha": 777,
      "nome": "quick_play_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 786,
+     "linha": 787,
      "nome": "cut_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 795,
+     "linha": 796,
      "nome": "ftb_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 817,
+     "linha": 818,
      "nome": "overlay_buttons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 889,
+     "linha": 890,
      "nome": "transition_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 898,
+     "linha": 899,
      "nome": "CARET_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1074,
+     "linha": 1075,
      "nome": "update_transition",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1089,
+     "linha": 1090,
      "nome": "format_duration_ms",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1104,
+     "linha": 1105,
      "nome": "column_need",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1126,
+     "linha": 1127,
      "nome": "clocks",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1200,
+     "linha": 1201,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1204,
+     "linha": 1205,
      "nome": "duration_labels",
      "publico": false,
      "teste": true,
@@ -31031,119 +31031,119 @@
      "texto": "Output"
     },
     {
-     "linha": 455,
+     "linha": 456,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 467,
+     "linha": 468,
      "texto": "Ao vivo — {device}"
     },
     {
-     "linha": 468,
+     "linha": 469,
      "texto": "Ao vivo — {}"
     },
     {
-     "linha": 560,
-     "texto": "Repetir (loop)"
-    },
-    {
-     "linha": 575,
-     "texto": "Restart"
-    },
-    {
-     "linha": 576,
+     "linha": 562,
      "texto": "Voltar ao início"
     },
     {
-     "linha": 583,
+     "linha": 567,
      "texto": "Pausar"
     },
     {
-     "linha": 585,
+     "linha": 569,
      "texto": "Tocar"
     },
     {
-     "linha": 760,
+     "linha": 590,
+     "texto": "Repetir (loop): ligado"
+    },
+    {
+     "linha": 593,
+     "texto": "Repetir (loop): desligado"
+    },
+    {
+     "linha": 761,
      "texto": "T-bar"
     },
     {
-     "linha": 760,
+     "linha": 761,
      "texto": "Transição"
     },
     {
-     "linha": 764,
+     "linha": 765,
      "texto": "Pronto"
     },
     {
-     "linha": 778,
+     "linha": 779,
      "texto": "Quick Play"
     },
     {
-     "linha": 779,
+     "linha": 780,
      "texto": "Transição do Preview para o Output (Espaço)"
     },
     {
-     "linha": 787,
+     "linha": 788,
      "texto": "Cut"
     },
     {
-     "linha": 788,
+     "linha": 789,
      "texto": "Corte seco do Preview para o Output (Enter)"
     },
     {
-     "linha": 808,
+     "linha": 809,
      "texto": "Fade To Black: escurece o Output e o áudio (F)"
     },
     {
-     "linha": 855,
+     "linha": 856,
      "texto": "Camada {}: {n} no ar — clique para tirar"
     },
     {
-     "linha": 857,
+     "linha": 858,
      "texto": "Camada {} livre — clique para pôr {p} (Preview)"
     },
     {
-     "linha": 859,
+     "linha": 860,
      "texto": "Camada {} livre"
     },
     {
-     "linha": 881,
+     "linha": 882,
      "texto": "Overlay: {e}"
     },
     {
-     "linha": 994,
+     "linha": 995,
      "texto": "Transição {}: {} em {} (clique para executar)"
     },
     {
-     "linha": 1003,
+     "linha": 1004,
      "texto": "Escolher efeito e duração"
     },
     {
-     "linha": 1008,
+     "linha": 1009,
      "texto": "Transição {}"
     },
     {
-     "linha": 1020,
+     "linha": 1021,
      "texto": "Duração"
     },
     {
-     "linha": 1083,
+     "linha": 1084,
      "texto": "Falha ao salvar configurações: {e}"
     },
     {
-     "linha": 1141,
+     "linha": 1142,
      "texto": "Horário do computador"
     },
     {
-     "linha": 1143,
+     "linha": 1144,
      "texto": "Fuso: {} ({tz})"
     },
     {
-     "linha": 1205,
+     "linha": 1206,
      "texto": "250 ms"
     },
     {
-     "linha": 1209,
+     "linha": 1210,
      "texto": "600 ms"
     }
    ]
@@ -31535,10 +31535,10 @@
    ]
   },
   "crates/sintonia-ui/src/safe_areas.rs": {
-   "bytes": 9292,
+   "bytes": 9382,
    "linguagem": "Rust",
    "resumo": "Áreas seguras sobre os monitores (como no vMix) e a guia da vertical 9:16:",
-   "sha256": "401e2098f1dc8be29b9c0d15fbd0f321e6bf6cf9762572290260b933235d7a58",
+   "sha256": "7d265968ae13e3406efb94bc915e98a9c488887424f1e91b999526b714955f32",
    "simbolos": [
     {
      "linha": 17,
@@ -31618,7 +31618,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 254,
+     "linha": 255,
      "nome": "HEADER_BUTTON_ROOM",
      "publico": true,
      "teste": false,
@@ -32654,10 +32654,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/widgets.rs": {
-   "bytes": 27169,
+   "bytes": 29329,
    "linguagem": "Rust",
    "resumo": "Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia.",
-   "sha256": "21903cc62c0ff1fc453725bf6f0081c33be4845db01b1f2bb2e0af641d5bb968",
+   "sha256": "3d3aa2e3d6644f406eab60ef9759793c60e43e8de014178ffdb5955e8a6ea1f9",
    "simbolos": [
     {
      "linha": 19,
@@ -32730,161 +32730,189 @@
      "tipo": "fn"
     },
     {
-     "linha": 245,
+     "linha": 238,
+     "nome": "PLAYER_BUTTON",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 241,
+     "nome": "icon_button_sized",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 265,
+     "nome": "MENU_ICON_BUTTON_W",
+     "publico": true,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 270,
+     "nome": "menu_icon_button",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 303,
      "nome": "indicator",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 263,
+     "linha": 321,
      "nome": "icon_label",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 272,
+     "linha": 330,
      "nome": "fit_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 290,
+     "linha": 348,
      "nome": "paint_fit_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 307,
+     "linha": 365,
      "nome": "HeaderChip",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 316,
+     "linha": 374,
      "nome": "tally_header_with_room",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 327,
+     "linha": 385,
      "nome": "TALLY_H",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 379,
+     "linha": 437,
      "nome": "meter_color",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 390,
+     "linha": 448,
      "nome": "meter_fraction",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 395,
+     "linha": 453,
      "nome": "paint_vertical_meter",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 429,
+     "linha": 487,
      "nome": "paint_horizontal_meter",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 449,
+     "linha": 507,
      "nome": "tbar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 489,
+     "linha": 547,
      "nome": "timeline_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 578,
+     "linha": 636,
      "nome": "fit_aspect",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 590,
+     "linha": 648,
      "nome": "paint_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 610,
+     "linha": 668,
      "nome": "paint_check_box",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 630,
+     "linha": 688,
      "nome": "choice_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 631,
+     "linha": 689,
      "nome": "MARK",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 632,
+     "linha": 690,
      "nome": "GAP",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 661,
+     "linha": 719,
      "nome": "checkbox",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 683,
+     "linha": 741,
      "nome": "radio_value",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 721,
+     "linha": 779,
      "nome": "fixed_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 740,
+     "linha": 798,
      "nome": "timezone_picker",
      "publico": true,
      "teste": false,
@@ -32893,19 +32921,19 @@
    ],
    "textos": [
     {
-     "linha": 482,
+     "linha": 540,
      "texto": "T-bar: arraste para baixo para fazer a transição manualmente"
     },
     {
-     "linha": 752,
+     "linha": 810,
      "texto": "Outro: {timezone}"
     },
     {
-     "linha": 762,
+     "linha": 820,
      "texto": "ou digite: Europe/Lisbon"
     },
     {
-     "linha": 764,
+     "linha": 822,
      "texto": "Qualquer fuso da base IANA (com horário de verão automático)"
     }
    ]

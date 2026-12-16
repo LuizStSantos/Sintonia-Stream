@@ -1,0 +1,38 @@
+version = 1
+
+[[inputs]]
+title = "vt"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "/home/user/sintonia-stream/soak-interface/midia/vt.mp4"
+
+[[inputs]]
+title = "camera"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "/home/user/sintonia-stream/soak-interface/midia/camera.mp4"
+
+[[inputs]]
+title = "logo"
+volume = 1.0
+[inputs.source]
+tipo = "arquivo"
+path = "/home/user/sintonia-stream/soak-interface/midia/logo.png"
+
+[[inputs]]
+title = "Terço inferior"
+volume = 1.0
+[inputs.source]
+tipo = "titulo"
+model = 1
+[inputs.source.texts]
+nome = "Soak da interface"
+cargo = "Sintonia Stream"
+[inputs.source.bindings.nome]
+source = 1
+column = "Nome"
+[inputs.source.bindings.cargo]
+source = 1
+column = "Cargo"

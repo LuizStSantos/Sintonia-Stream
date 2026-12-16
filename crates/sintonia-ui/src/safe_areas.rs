@@ -244,11 +244,12 @@ pub(crate) fn button_tip(s: &SafeAreaSettings) -> String {
 
 /// Posição do botão no cabeçalho do monitor (canto direito).
 pub(crate) fn header_button_rect(header: Rect) -> Rect {
+    let w = crate::widgets::MENU_ICON_BUTTON_W;
     Rect::from_center_size(
-        pos2(header.max.x - 18.0, header.center().y - 1.5),
-        vec2(26.0, 22.0),
+        pos2(header.max.x - 5.0 - w / 2.0, header.center().y - 1.5),
+        vec2(w, 22.0),
     )
 }
 
 /// Largura reservada à direita do cabeçalho para o botão.
-pub(crate) const HEADER_BUTTON_ROOM: f32 = 34.0;
+pub(crate) const HEADER_BUTTON_ROOM: f32 = crate::widgets::MENU_ICON_BUTTON_W + 8.0;

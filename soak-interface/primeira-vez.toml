@@ -1,0 +1,518 @@
+ftb_duration_ms = 1000
+
+[video]
+width = 1920
+height = 1080
+fps_num = 30
+fps_den = 1
+
+[quick_play]
+kind = "Fade"
+duration_ms = 500
+
+[[transitions]]
+kind = "Fade"
+duration_ms = 500
+
+[[transitions]]
+kind = "Wipe"
+duration_ms = 600
+
+[[transitions]]
+kind = "Slide"
+duration_ms = 600
+
+[[transitions]]
+kind = "Zoom"
+duration_ms = 600
+
+[[stream.destinations]]
+name = ""
+enabled = true
+service = "Custom"
+protocol = "Rtmp"
+url = ""
+stream_key = ""
+auto_reconnect = true
+format = "horizontal"
+
+[stream.destinations.encoder]
+video_bitrate_kbps = 4500
+audio_bitrate_kbps = 160
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+output_height = 1080
+
+[[stream.destinations]]
+name = ""
+enabled = false
+service = "Custom"
+protocol = "Rtmp"
+url = ""
+stream_key = ""
+auto_reconnect = true
+format = "horizontal"
+
+[stream.destinations.encoder]
+video_bitrate_kbps = 4500
+audio_bitrate_kbps = 160
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+output_height = 1080
+
+[[stream.destinations]]
+name = ""
+enabled = false
+service = "Custom"
+protocol = "Rtmp"
+url = ""
+stream_key = ""
+auto_reconnect = true
+format = "horizontal"
+
+[stream.destinations.encoder]
+video_bitrate_kbps = 4500
+audio_bitrate_kbps = 160
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+output_height = 1080
+
+[[stream.destinations]]
+name = ""
+enabled = false
+service = "Custom"
+protocol = "Rtmp"
+url = ""
+stream_key = ""
+auto_reconnect = true
+format = "horizontal"
+
+[stream.destinations.encoder]
+video_bitrate_kbps = 4500
+audio_bitrate_kbps = 160
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+output_height = 1080
+
+[[stream.destinations]]
+name = ""
+enabled = false
+service = "Custom"
+protocol = "Rtmp"
+url = ""
+stream_key = ""
+auto_reconnect = true
+format = "horizontal"
+
+[stream.destinations.encoder]
+video_bitrate_kbps = 4500
+audio_bitrate_kbps = 160
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+output_height = 1080
+
+[recording]
+directory = "/root/Sintonia Stream"
+container = "Mp4"
+file_name_template = "Sintonia {data} {hora}"
+split_enabled = false
+split_minutes = 60
+start_with_stream = false
+warn_low_disk = true
+overlays = [
+    true,
+    true,
+    true,
+    true,
+]
+
+[recording.encoder]
+video_bitrate_kbps = 12000
+audio_bitrate_kbps = 192
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+
+[audio]
+loudness_standard = "Streaming"
+loudness_mode = "Normalize"
+master_meter_lufs = true
+
+[audio.custom_target]
+integrated_lufs = -14.0
+true_peak_dbtp = -1.0
+tolerance_lu = 1.0
+
+[audio.monitor]
+enabled = true
+volume = 1.0
+
+[interface]
+light_theme = false
+show_audio_mixer = true
+audio_mixer_collapsed = false
+confirm_close_when_live = true
+confirm_close = true
+
+[interface.safe_areas]
+mode = "desligada"
+on_output = false
+vertical_guide = false
+social_zones = true
+
+[interface.center_column]
+quick_play = true
+cut = true
+transitions = [
+    true,
+    true,
+    true,
+    true,
+]
+ftb = true
+overlays = true
+clocks = []
+tbar = true
+
+[interface.fullscreen]
+open_on_start = false
+in_window = false
+monitor_system = ""
+monitor_name = ""
+show = "output"
+input = ""
+
+[overlays]
+sources = []
+
+[[overlays.channels]]
+effect = "Fade"
+effect_ms = 500
+duration_secs = 0
+locked = false
+
+[[overlays.channels]]
+effect = "Fade"
+effect_ms = 500
+duration_secs = 0
+locked = false
+
+[[overlays.channels]]
+effect = "Fade"
+effect_ms = 500
+duration_secs = 0
+locked = false
+
+[[overlays.channels]]
+effect = "Fade"
+effect_ms = 500
+duration_secs = 0
+locked = false
+
+[[overlays.models]]
+id = 1
+name = "Terço inferior"
+group = "Exemplos"
+
+[[overlays.models.layers]]
+id = 1
+name = "Faixa vermelha"
+kind = "box"
+visible = true
+x = 6.0
+y = 70.0
+width = 1.0
+height = 15.0
+opacity = 1.0
+text = ""
+font = "sans"
+font_name = ""
+font_size = 4.0
+bold = false
+color = [
+    240,
+    241,
+    243,
+    255,
+]
+align = "left"
+fill = [
+    228,
+    55,
+    43,
+    255,
+]
+shape = "rectangle"
+radius = 0.0
+clock_format = "%H:%M"
+scroll = "static"
+scroll_speed = 80.0
+scroll_gap = 80.0
+anim_in = "slide_left"
+anim_out = "fade"
+anim_ms = 400
+delay_ms = 0
+input = 0
+fit = "preencher"
+border = 0.0
+
+[[overlays.models.layers]]
+id = 2
+name = "Fundo"
+kind = "box"
+visible = true
+x = 7.0
+y = 70.0
+width = 42.0
+height = 15.0
+opacity = 1.0
+text = ""
+font = "sans"
+font_name = ""
+font_size = 4.0
+bold = false
+color = [
+    240,
+    241,
+    243,
+    255,
+]
+align = "left"
+fill = [
+    240,
+    241,
+    243,
+    245,
+]
+shape = "rectangle"
+radius = 0.0
+clock_format = "%H:%M"
+scroll = "static"
+scroll_speed = 80.0
+scroll_gap = 80.0
+anim_in = "slide_left"
+anim_out = "fade"
+anim_ms = 400
+delay_ms = 0
+input = 0
+fit = "preencher"
+border = 0.0
+
+[[overlays.models.layers]]
+id = 3
+name = "Nome"
+kind = "text"
+visible = true
+x = 8.5
+y = 71.5
+width = 39.0
+height = 7.0
+opacity = 1.0
+text = "{nome}"
+font = "sans"
+font_name = ""
+font_size = 5.0
+bold = true
+color = [
+    20,
+    22,
+    26,
+    255,
+]
+align = "left"
+shape = "rectangle"
+radius = 0.0
+clock_format = "%H:%M"
+scroll = "static"
+scroll_speed = 80.0
+scroll_gap = 80.0
+anim_in = "fade"
+anim_out = "fade"
+anim_ms = 400
+delay_ms = 150
+input = 0
+fit = "preencher"
+border = 0.0
+
+[[overlays.models.layers]]
+id = 4
+name = "Cargo"
+kind = "text"
+visible = true
+x = 8.5
+y = 78.0
+width = 39.0
+height = 5.5
+opacity = 1.0
+text = "{cargo}"
+font = "sans"
+font_name = ""
+font_size = 3.2
+bold = false
+color = [
+    70,
+    75,
+    84,
+    255,
+]
+align = "left"
+shape = "rectangle"
+radius = 0.0
+clock_format = "%H:%M"
+scroll = "static"
+scroll_speed = 80.0
+scroll_gap = 80.0
+anim_in = "fade"
+anim_out = "fade"
+anim_ms = 400
+delay_ms = 250
+input = 0
+fit = "preencher"
+border = 0.0
+
+[[overlays.models]]
+id = 2
+name = "Relógio"
+group = "Exemplos"
+
+[[overlays.models.layers]]
+id = 1
+name = "Hora"
+kind = "clock"
+visible = true
+x = 4.0
+y = 5.0
+width = 12.0
+height = 6.0
+opacity = 1.0
+text = ""
+font = "mono"
+font_name = ""
+font_size = 3.6
+bold = false
+color = [
+    240,
+    241,
+    243,
+    255,
+]
+align = "center"
+fill = [
+    20,
+    22,
+    26,
+    204,
+]
+shape = "rectangle"
+radius = 0.0
+clock_format = "%H:%M"
+scroll = "static"
+scroll_speed = 80.0
+scroll_gap = 80.0
+anim_in = "fade"
+anim_out = "fade"
+anim_ms = 400
+delay_ms = 0
+input = 0
+fit = "preencher"
+border = 0.0
+
+[multicorder]
+directory = "/root/Sintonia Stream/MultiCorder"
+container = "Mp4"
+split_enabled = false
+split_minutes = 60
+include_output = false
+inputs = []
+
+[multicorder.encoder]
+video_bitrate_kbps = 12000
+audio_bitrate_kbps = 192
+keyframe_interval_s = 2
+preset = "Veryfast"
+hardware = false
+
+[[external.ndi]]
+enabled = true
+name = "Sintonia Stream"
+source = "output"
+input = ""
+overlays = [
+    true,
+    true,
+    true,
+    true,
+]
+height = 0
+fps = "auto"
+
+[[external.sdi]]
+enabled = false
+name = ""
+device = 0
+persistent_id = -1
+device_name = ""
+mode = "auto"
+ten_bit = false
+source = "output"
+input = ""
+overlays = [
+    true,
+    true,
+    true,
+    true,
+]
+
+[presets]
+recent = []
+open_last_on_start = false
+
+[automation]
+enabled = false
+rules = []
+
+[vertical]
+enabled = false
+model = "fundo_desfocado"
+blur = 70
+darken = 30
+position = "no_meio"
+crop_center = 50
+background_color = [
+    107,
+    18,
+    18,
+]
+overlays = [
+    true,
+    true,
+    true,
+    true,
+]
+record = false
+monitor = true
+
+[categories]
+names = [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+]
+
+[api]
+enabled = false
+port = 8088
+password = ""
+vmix_tcp = false
+tcp_port = 8099
+
+[gpu]
+mode = "automatic"

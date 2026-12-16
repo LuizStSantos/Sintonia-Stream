@@ -107,8 +107,8 @@ impl ApiPanel {
             RichText::new(
                 "Estado: GET /api/v1/estado · Comandos: POST /api/v1/comando \
                  {\"comando\": \"corte\"} · Lista: /api/v1/comandos · Ao vivo: WebSocket \
-                 /api/v1/ws. Guia completo em docs/API.md. A chave de transmissão nunca sai \
-                 pela API.",
+                 /api/v1/ws. Guia completo: docs/API.md no GitHub do projeto (link na página \
+                 Sobre). A chave de transmissão nunca sai pela API.",
             )
             .color(color::text_dim()),
         );

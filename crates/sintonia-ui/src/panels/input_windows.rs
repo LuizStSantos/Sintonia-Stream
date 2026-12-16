@@ -7,7 +7,9 @@ use sintonia_engine::core::state::{InputInfo, InputKind};
 use crate::app::SintoniaApp;
 use crate::dialogs::field_label;
 use crate::theme::{self, color};
-use crate::widgets::{checkbox, labeled_button, paint_frame, radio_value, timeline_bar};
+use crate::widgets::{
+    VirgulaDecimal, checkbox, labeled_button, paint_frame, radio_value, timeline_bar,
+};
 
 impl SintoniaApp {
     /// Entradas que podem dar o som para `info`: qualquer uma com som —
@@ -638,7 +640,8 @@ impl SintoniaApp {
             .add(
                 egui::Slider::new(&mut gain, 0.0..=sintonia_engine::core::audio::MAX_GAIN_DB)
                     .suffix(" dB")
-                    .fixed_decimals(1),
+                    .fixed_decimals(1)
+                    .virgula(),
             )
             .on_hover_text("Aumenta o som antes do volume; vale também no MultiCorder.")
             .changed()

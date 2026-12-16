@@ -32,7 +32,7 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
     hint(
         ui,
         "Na automática o programa usa a placa mais forte (no notebook com Intel e NVIDIA, \
-         a NVIDIA). Escolha outra só se precisar; \"Processador\" deixa tudo como antes.",
+         a NVIDIA). Escolha outra só se precisar; \"Processador\" faz tudo sem a placa.",
     );
     ui.add_space(6.0);
     // Placa que a escolha acima usaria (`None` = processador ou ainda listando).
@@ -147,7 +147,7 @@ fn cards(ui: &mut Ui, draft: &mut GpuSettings, adapters: &[GpuAdapter]) {
         GpuSettings::processor(),
         "Processador".to_owned(),
         Some("sem placa de vídeo".to_owned()),
-        "Tudo no processador, como antes.".to_owned(),
+        "Tudo no processador, sem usar a placa.".to_owned(),
     ));
     if adapters.is_empty() {
         hint(ui, "Nenhuma placa de vídeo encontrada neste computador.");

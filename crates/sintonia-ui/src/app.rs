@@ -322,8 +322,8 @@ impl SintoniaApp {
             Some(free) if !self.disk_warned => {
                 self.disk_warned = true;
                 self.toasts.error(format!(
-                    "Pouco espaço no disco da gravação: {:.1} GB livres.",
-                    free as f64 / 1e9
+                    "Pouco espaço no disco da gravação: {} GB livres.",
+                    crate::widgets::decimal_br(format!("{:.1}", free as f64 / 1e9))
                 ));
             }
             None => self.disk_warned = false,

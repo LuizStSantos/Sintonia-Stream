@@ -98,7 +98,14 @@ impl MultiCorderDialog {
         let gap = 10.0;
         let card_w = (ui.available_width() - 12.0 - gap * (cols - 1) as f32) / cols as f32;
         let card_h = (card_w - 12.0) * 9.0 / 16.0 + 52.0 + gap;
-        let rows = (app.snapshot.inputs.len() + 1).div_ceil(cols) as f32;
+        // Só o que é ao vivo: câmeras, Blackmagic, NDI e Stream/URL.
+        let live = app
+            .snapshot
+            .inputs
+            .iter()
+            .filter(|i| i.kind.multicorder_records())
+            .count();
+        let rows = (live + 1).div_ceil(cols) as f32;
         let height = (rows * card_h).min(2.0 * card_h + 20.0);
         ScrollArea::vertical()
             .id_salt("mc-entradas")
@@ -118,7 +125,6 @@ impl MultiCorderDialog {
                     .iter()
                     .find_map(|(_, i)| i.state.elapsed());
                 let w = card_w;
-                // Só o que é ao vivo: câmeras, Blackmagic, NDI e Stream/URL.
                 let mut cards: Vec<Card<'_>> = app
                     .snapshot
                     .inputs
@@ -165,6 +171,16 @@ impl MultiCorderDialog {
                     ui.add_space(gap);
                 }
             });
+        if live == 0 {
+            ui.label(
+                RichText::new(
+                    "Aqui só aparecem entradas ao vivo (Câmera, Blackmagic, NDI, Stream / URL). \
+                     Adicione uma em Adicionar Entrada para gravá-la em separado.",
+                )
+                .size(12.0)
+                .color(color::text_dim()),
+            );
+        }
         if running {
             ui.label(
                 RichText::new("Gravando: para mudar as entradas, pare o MultiCorder.")
@@ -259,8 +275,8 @@ impl MultiCorderDialog {
         ui.label(
             RichText::new(
                 "Nome dos arquivos: data e hora + número e nome da entrada. Cada entrada \
-                 usa o processador para codificar: com muitas câmeras, prefira encoder de \
-                 hardware e um disco SSD.",
+                 usa o processador para codificar: com muitas câmeras, prefira o encoder da \
+                 placa de vídeo e um disco SSD.",
             )
             .size(11.5)
             .color(color::text_dim()),
@@ -375,7 +391,11 @@ impl MultiCorderDialog {
             icon_label(ui, Icon::Disk, 16.0, color::text_dim());
             ui.label(
                 RichText::new(
-                    format!("{n} arquivo(s) · cerca de {gb_hour:.1} GB por hora").replace('.', ","),
+                    format!(
+                        "{} · cerca de {gb_hour:.1} GB por hora",
+                        crate::widgets::plural(n, "arquivo", "arquivos")
+                    )
+                    .replace('.', ","),
                 )
                 .color(color::text_dim()),
             );

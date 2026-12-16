@@ -14,7 +14,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1383 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1418 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
@@ -239,7 +239,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/textures.rs` | Cache de texturas: envia quadros para a GPU somente quando mudam. | `TextureCache` · `update_preview` · `update_program` · `update_thumb` · `update_monitor` · `update_composer` |
 | `src/theme.rs` | Identidade visual do Sintonia aplicada ao Sintonia Stream. | `Paleta` · `paleta` · `tema_claro` · `bg` · `panel` · `panel_2` |
 | `src/toasts.rs` | Notificações temporárias no canto da tela. | `ToastKind` · `Toasts` · `info` · `notice` · `error` · `show` |
-| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `CenteredWindow` · `HeaderChip` · `split_button` · `paint_icon_text` · `labeled_button` · `switcher_button` |
+| `src/widgets.rs` | Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia. | `CenteredWindow` · `HeaderChip` · `VirgulaDecimal` · `split_button` · `paint_icon_text` · `labeled_button` |
 
 ## `apps/sintonia-navegador/` — Auxiliar da entrada **Navegador** do Sintonia Stream: roda o Chromium (CEF)
 

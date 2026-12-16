@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use egui::{Align2, Color32, Frame, Margin, RichText, Stroke};
+use egui::{Align2, Frame, Margin, RichText, Stroke};
 
 use crate::theme::color;
 
@@ -67,8 +67,10 @@ impl Toasts {
                         ToastKind::Info => color::preview(),
                         ToastKind::Error => color::program(),
                     };
+                    // Fundo do tema (no claro, o fundo escuro fixo deixava o
+                    // texto escuro ilegível).
                     Frame::new()
-                        .fill(Color32::from_rgb(0x2a, 0x2a, 0x2e))
+                        .fill(color::panel_2())
                         .stroke(Stroke::new(1.0, accent))
                         .inner_margin(Margin::symmetric(10, 6))
                         .corner_radius(3)

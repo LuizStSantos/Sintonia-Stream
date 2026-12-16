@@ -59,7 +59,7 @@ relativos a `crates/sintonia-ui/src/`.
 | Configurações (Geral, Vídeo, Áudio, Transições, Saídas, Atalhos, Diagnóstico, Sobre) | `dialogs/settings.rs` | uma função `page_*` por página; Sobre (`page_about`) usa `core::AUTHOR`/`core::REPOSITORY`, que vêm de `authors`/`repository` do `Cargo.toml` da raiz |
 | Configurações → Controle remoto (API): ligar, porta, senha, TCP do vMix, situação e endereços | `dialogs/api.rs` (`ApiPanel`, `status_card`) dentro de `dialogs/settings.rs` (`SettingsPage::Api`) | rascunho vai para `Settings::api` ao salvar; situação: `app.api.status()` (`SintoniaApp.api`, criado em `apps/sintonia-stream/src/main.rs`) |
 | Loudness do Master | `dialogs/loudness.rs` | medição: `sintonia-mixer/src/loudness.rs` |
-| Só uma janela de edição por vez, Esc fecha | `dialogs/mod.rs` → `close_editing_dialogs`, `show_dialogs` | — |
+| Só uma janela de edição por vez, Esc fecha | `dialogs/mod.rs` → `close_editing_dialogs`, `show_dialogs` (depois das janelas de edição, o Esc fecha as sem rascunho: configurações da entrada, PlayList, Camadas de overlay) | — |
 | Escolher arquivos/pastas sem travar a tela | `picker.rs` (`Picker`) | o diálogo do sistema roda fora da thread da UI |
 | Camada de overlay travada (só a automação põe/tira; a PlayList tira; operador e API recusados) | página: `dialogs/settings.rs` → `page_overlay` (`SettingsPage::Overlay`); botões apagados/meio foscos: `panels/inputs.rs` (`layer_row`, `Look::Faded`), `panels/production.rs` (coluna OVERLAY), `overlay/channels.rs` ("Travada"); editor de título: `overlay/editor.rs` (`locked_layer`) | `OverlayChannelConfig.locked` (`sintonia-core/src/overlay.rs`, vai no preset por `overlay_channels`), `OverlayLayerStatus.locked`; `Engine::overlay_locked`/`input_locked_layer`/`check_layer`, `Inner::overlay_out_everything` (automação e PlayList), `EngineError::LayerLocked`/`InputInLockedLayer`; automação: `overlay_in_auto` em `engine/automation.rs`; API: `travada` no estado (`sintonia-api/src/estado.rs`) |
 | Camadas de overlay (efeito, duração, tempo no ar, o que está no ar) | `overlay/channels.rs` → `channels_window` | `OverlayChannelConfig` (`sintonia-core/src/overlay.rs`); tempo no ar: `overlay_tick` em `sintonia-engine/src/engine.rs` |
@@ -90,7 +90,8 @@ relativos a `crates/sintonia-ui/src/`.
 | Cores (temas escuro e claro), fontes, estilo dos widgets | `theme.rs` (`color::*`, `ESCURO`, `CLARO`, `aplicar`) |
 | Ícones (todos vetoriais) | `icons.rs` (`Icon`, `kind_icon`) |
 | Caixas de seleção, opções, texto que corta com "…", texto de largura fixa | `widgets.rs` (`checkbox`, `radio_value`, `fit_text`, `fixed_text`) |
-| Itens de menu (ícone, texto, atalho) | `menu.rs` |
+| Números no formato brasileiro (vírgula decimal, "−") e plural ("1 item", "3 itens") | `widgets.rs` → `decimal_br`, `plural`, `VirgulaDecimal::virgula()` (em todo `DragValue`/`Slider` com casas decimais); LUFS/dB: `sintonia-core/src/loudness.rs` → `format_db` |
+| Itens de menu (ícone, texto, atalho) | `menu.rs` (submenu alinhado com os itens: `submenu`) |
 | Cartões, etiquetas (chips), selo de estado, miniatura com tally, barra de progresso, estado vazio | `kit.rs` (`card`, `paint_chip`, `status_pill`, `video_thumb`, `progress`, `empty_state`) |
 
 ## Recursos (fora da interface)

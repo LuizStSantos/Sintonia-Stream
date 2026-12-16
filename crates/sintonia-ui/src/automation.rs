@@ -15,7 +15,7 @@ use crate::icons::Icon;
 use crate::kit;
 use crate::picker::Picker;
 use crate::theme::{self, color};
-use crate::widgets::CenteredWindow;
+use crate::widgets::{CenteredWindow, VirgulaDecimal};
 use crate::widgets::{icon_button, labeled_button};
 
 const LIST_W: f32 = 300.0;
@@ -661,6 +661,7 @@ fn steps_editor(
                         .range(0.0..=86_400.0)
                         .speed(0.1)
                         .max_decimals(1)
+                        .virgula()
                         .suffix(" s"),
                 )
                 .on_hover_text("Espera antes desta ação (depois da anterior)");

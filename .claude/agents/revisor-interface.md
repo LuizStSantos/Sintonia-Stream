@@ -44,6 +44,18 @@ qualquer tamanho de janela, escala do Windows e tema. Nada é entregue sem você
 - **Tela cheia no monitor errado**: o Xvfb não simula vários monitores (ver notas-verificadas).
 - **Nada por cima da imagem do Output** (selos vão para o título): o operador pode estar usando
   o canto do vídeo num Composer.
+- **Ilegível no tema claro**: cor fixa (`Color32::from_rgb`) ou `color::well()` (escuro nos dois
+  temas) como fundo de texto — avisos (toasts), aba escolhida. Fundo de texto: `color::panel_2()`.
+- **Lista de abas/itens cortada na janela mínima (1100×650)**: a última aba some sem rolagem
+  (Adicionar Entrada → Gerador). Altura da linha calculada pelo espaço, ou rolagem.
+- **Menu que passa da tela com muitas entradas** (Tela cheia com 30): a lista vai num
+  `ScrollArea` com `max_height` e o nome comprido é cortado com "…".
+- **Número com ponto e "(s)"**: decimal com vírgula (`widgets::decimal_br`, `.virgula()` em
+  `DragValue`/`Slider`, `format_db`) e plural de verdade (`widgets::plural`).
+- **Botão apagado sem dizer por quê**: `.on_disabled_hover_text(...)` (o `on_hover_text` não
+  aparece com o botão desligado).
+- **Teclas que "não funcionam" no Xvfb**: sem gerenciador de janelas o foco do teclado não vai
+  para a janela; `xdotool windowfocus <janela>` antes de `xdotool key/type` (o soak já faz).
 
 ## Regras que valem aqui
 

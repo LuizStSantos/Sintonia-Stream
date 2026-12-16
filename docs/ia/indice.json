@@ -57,10 +57,10 @@
    "simbolos": []
   },
   ".claude/agents/revisor-interface.md": {
-   "bytes": 4005,
+   "bytes": 5039,
    "linguagem": "Markdown",
    "resumo": "Roteiro de toda revisão",
-   "sha256": "678a429a5b29ffdb0c850ac67d3999f92ce2dc9353aae5532be4d42a91043c7b",
+   "sha256": "923c3d25a4f1127a53adbdf15d35a44cef9ba77e6892dd662d983d72045c2a62",
    "simbolos": []
   },
   ".claude/agents/saidas-streaming.md": {
@@ -148,10 +148,10 @@
    "simbolos": []
   },
   ".gitignore": {
-   "bytes": 134,
+   "bytes": 204,
    "linguagem": "Outro",
    "resumo": "",
-   "sha256": "4bcfaf39f73c04aff3fbe0fcc72a51544f755b981f68f20d00a48b26f2b7be2d",
+   "sha256": "2bd59bf8c4e8146ab2798344f588e141181faa1eb24aff0c4dde490143026ebe",
    "simbolos": []
   },
   "CHANGELOG.md": {
@@ -186,7 +186,7 @@
    "bytes": 41432,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "45f5b54370b965d45ad2c2d7bf576d212af342557c6cf65ddc29132f56f61f26",
+   "sha256": "feb9c3d4335c9df1977892fb72f09e1fd9b41fa592aa1bcd58434ba5a24ca175",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -4182,10 +4182,10 @@
    ]
   },
   "crates/sintonia-core/src/format.rs": {
-   "bytes": 7041,
+   "bytes": 7078,
    "linguagem": "Rust",
    "resumo": "Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem).",
-   "sha256": "eb7f91f4bd2ed685ff3d8f986e41fcba51930070c887ef1e174feab58630ab8e",
+   "sha256": "7c627d6d860668c4715a7418a1c0f7e274a81fb307743d0024a5e35fd0196741",
    "simbolos": [
     {
      "linha": 12,
@@ -5322,10 +5322,10 @@
    ]
   },
   "crates/sintonia-core/src/loudness.rs": {
-   "bytes": 7507,
+   "bytes": 7576,
    "linguagem": "Rust",
    "resumo": "Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido.",
-   "sha256": "bea2295241a8456b6cd502f570235ef1d4c131d24b61902967433fe1f5d278a8",
+   "sha256": "4a7891a3206dbf3af3ea735ed0b169bf09fdb5942b9837226154cadcbec5dc48",
    "simbolos": [
     {
      "linha": 10,
@@ -7632,10 +7632,10 @@
    ]
   },
   "crates/sintonia-core/src/settings.rs": {
-   "bytes": 40550,
+   "bytes": 40568,
    "linguagem": "Rust",
    "resumo": "Configurações persistentes do aplicativo (arquivo `settings.toml`).",
-   "sha256": "8afcfc8581451eec31fe65418fb6a4d737964878fa0fdb99baf5b6b5a80d9801",
+   "sha256": "27af802f690618a809e0b02f0eaf216ca5e4fe1ffef6d5946c7b83676f4bbb16",
    "simbolos": [
     {
      "linha": 16,
@@ -10685,10 +10685,10 @@
    ]
   },
   "crates/sintonia-engine/src/engine/automation.rs": {
-   "bytes": 38702,
+   "bytes": 39009,
    "linguagem": "Rust",
    "resumo": "Automação: vigia horários e acontecimentos (entrada no Output, vídeo que",
-   "sha256": "860836d900a8e0df2807d6423a2ea72f38178b6ec307e7f8cf7dbfc56591c1de",
+   "sha256": "d67857e15378337299344af7b99ce80c66c12f8df9a1129049280c5b6f047879",
    "simbolos": [
     {
      "linha": 28,
@@ -10999,42 +10999,49 @@
      "tipo": "fn"
     },
     {
-     "linha": 918,
+     "linha": 919,
+     "nome": "arquivos",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 928,
      "nome": "free_name",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 936,
+     "linha": 946,
      "nome": "triggers_match",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 951,
+     "linha": 961,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 955,
+     "linha": 965,
      "nome": "triggers_match_by_input_name",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 993,
+     "linha": 1003,
      "nome": "a_batch_is_ready_only_when_every_file_closed",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1010,
+     "linha": 1020,
      "nome": "copies_never_overwrite",
      "publico": false,
      "teste": true,
@@ -12220,10 +12227,10 @@
    ]
   },
   "crates/sintonia-engine/tests/automation.rs": {
-   "bytes": 24107,
+   "bytes": 24103,
    "linguagem": "Rust",
    "resumo": "Automação: regras \"quando X, faça Y\" de verdade (exige GStreamer).",
-   "sha256": "c7e707ac2ace9b8734910465ce98ff71c09767feaede3aa41de0398fee457f76",
+   "sha256": "29043ca04f67410827d476dfcaa8fa2afeb9fc3666724d6dca42e3f60df64d40",
    "simbolos": [
     {
      "linha": 19,
@@ -19407,10 +19414,10 @@
    ]
   },
   "crates/sintonia-overlay/src/render.rs": {
-   "bytes": 46447,
+   "bytes": 48800,
    "linguagem": "Rust",
    "resumo": "Desenho de um modelo do Composer num quadro RGBA transparente.",
-   "sha256": "2cdf6d18bb8e35d1ee8cdb54e478665693dbf021534df8a44d98cc23e1903bd9",
+   "sha256": "8491775b9dc00a59353bbd4e3aa1490cfd3273910680246bf53f74a29349c38d",
    "simbolos": [
     {
      "linha": 33,
@@ -19448,434 +19455,469 @@
      "tipo": "fn"
     },
     {
-     "linha": 96,
+     "linha": 97,
      "nome": "clock_text",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 105,
+     "linha": 106,
+     "nome": "DIAS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 115,
+     "nome": "DIAS_CURTOS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 116,
+     "nome": "MESES",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 130,
+     "nome": "MESES_CURTOS",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 136,
+     "nome": "nomes_em_portugues",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 162,
      "nome": "Renderer",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 119,
+     "linha": 176,
      "nome": "std::fmt::Debug for Renderer",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 120,
+     "linha": 177,
      "nome": "fmt",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 129,
+     "linha": 186,
      "nome": "MAX_CACHED_LAYERS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 131,
+     "linha": 188,
      "nome": "Renderer",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 132,
+     "linha": 189,
      "nome": "new",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 146,
+     "linha": 203,
      "nome": "with_feeds",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 153,
+     "linha": 210,
      "nome": "with_placeholders",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 158,
+     "linha": 215,
      "nome": "size",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 163,
+     "linha": 220,
      "nome": "forget_images",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 169,
+     "linha": 226,
      "nome": "render_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 182,
+     "linha": 239,
      "nome": "render",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 216,
+     "linha": 273,
      "nome": "geometry",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 232,
+     "linha": 289,
      "nome": "layer_content",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 291,
+     "linha": 348,
      "nome": "scroll_window",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 353,
+     "linha": 410,
      "nome": "input_layer",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 455,
+     "linha": 512,
      "nome": "mask",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 478,
+     "linha": 535,
      "nome": "image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 492,
+     "linha": 549,
      "nome": "Geometry",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 502,
+     "linha": 559,
      "nome": "Area",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 509,
+     "linha": 566,
      "nome": "Area",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 511,
+     "linha": 568,
      "nome": "fit",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 527,
+     "linha": 584,
      "nome": "crop_to",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 532,
+     "linha": 589,
      "nome": "grow",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 542,
+     "linha": 599,
      "nome": "snapped",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 555,
+     "linha": 612,
      "nome": "fill_shape_in",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 577,
+     "linha": 634,
      "nome": "scale_frame",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 618,
+     "linha": 675,
      "nome": "sample_premultiplied",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 643,
+     "linha": 700,
      "nome": "content_key",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 670,
+     "linha": 727,
      "nome": "ease_out",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 675,
+     "linha": 732,
      "nome": "ease_in",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 681,
+     "linha": 738,
      "nome": "progress",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 707,
+     "linha": 764,
      "nome": "composite",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 769,
+     "linha": 826,
      "nome": "fill_shape",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 775,
+     "linha": 832,
      "nome": "draw_shape",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 822,
+     "linha": 879,
      "nome": "polygon",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 835,
+     "linha": 892,
      "nome": "regular",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 863,
+     "linha": 920,
      "nome": "shape_path",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 927,
+     "linha": 984,
      "nome": "line_width",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 944,
+     "linha": 1001,
      "nome": "draw_text",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1005,
+     "linha": 1062,
      "nome": "blend_pixel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1027,
+     "linha": 1084,
      "nome": "draw_contained",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1046,
+     "linha": 1103,
      "nome": "load_image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1060,
+     "linha": 1117,
      "nome": "to_frame",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1080,
+     "linha": 1137,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1084,
+     "linha": 1142,
      "nome": "now",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1088,
+     "linha": 1146,
      "nome": "values",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1095,
+     "linha": 1153,
      "nome": "lower_third",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1100,
+     "linha": 1158,
      "nome": "hold_draws_boxes_and_text_and_keeps_rest_transparent",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1119,
+     "linha": 1177,
      "nome": "animation_in_starts_empty_and_out_ends_empty",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1152,
+     "linha": 1210,
      "nome": "clock_and_scroll_and_bad_format",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1190,
+     "linha": 1264,
      "nome": "side_by_side",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1213,
+     "linha": 1287,
      "nome": "feeds",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1229,
+     "linha": 1303,
      "nome": "input_layers_show_live_video_with_border_and_shape",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1230,
+     "linha": 1304,
      "nome": "RED",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1231,
+     "linha": 1305,
      "nome": "BLUE",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1247,
+     "linha": 1321,
      "nome": "input_layer_without_video_is_empty_on_air_and_grey_in_composer",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1262,
+     "linha": 1336,
      "nome": "whole_image_fits_inside_and_border_follows",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1289,
+     "linha": 1363,
      "nome": "missing_image_does_not_panic",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1301,
+     "linha": 1375,
      "nome": "every_shape_fills_its_center_and_stays_inside",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1324,
+     "linha": 1398,
      "nome": "shape_outline_without_fill",
      "publico": false,
      "teste": true,
@@ -20355,10 +20397,10 @@
    "simbolos": []
   },
   "crates/sintonia-ui/src/app.rs": {
-   "bytes": 21513,
+   "bytes": 21556,
    "linguagem": "Rust",
    "resumo": "Aplicativo egui: estado da interface e montagem do layout.",
-   "sha256": "e5e819d002d42b5c9d4bc18d8c3c2ca7596b741db09321b9f71b0d361bf9f32d",
+   "sha256": "e745c1288f23b26b45bd8ca0979ef74447ea0ab57077b2250c8797cb9265bf98",
    "simbolos": [
     {
      "linha": 16,
@@ -20513,7 +20555,7 @@
     },
     {
      "linha": 325,
-     "texto": "Pouco espaço no disco da gravação: {:.1} GB livres."
+     "texto": "Pouco espaço no disco da gravação: {} GB livres."
     },
     {
      "linha": 351,
@@ -20550,10 +20592,10 @@
    ]
   },
   "crates/sintonia-ui/src/automation.rs": {
-   "bytes": 40750,
+   "bytes": 40803,
    "linguagem": "Rust",
    "resumo": "Janela Automação: regras \"quando X, faça Y\" (horário com fuso, entrada no",
-   "sha256": "7b3cde81e31e311895999b8f525fc60141a730d73e1e579cfb537cce1d61f771",
+   "sha256": "678dff9037295cb6f10268f62029475a006986b6ea92d98554546a1197a56012",
    "simbolos": [
     {
      "linha": 21,
@@ -20682,28 +20724,28 @@
      "tipo": "fn"
     },
     {
-     "linha": 715,
+     "linha": 716,
      "nome": "action_params",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 979,
+     "linha": 980,
      "nome": "api_fields",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1040,
+     "linha": 1041,
      "nome": "channel_buttons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1058,
+     "linha": 1059,
      "nome": "automation_log",
      "publico": false,
      "teste": false,
@@ -20876,155 +20918,155 @@
      "texto": "Esperar"
     },
     {
-     "linha": 666,
+     "linha": 667,
      "texto": "Espera antes desta ação (depois da anterior)"
     },
     {
-     "linha": 680,
+     "linha": 681,
      "texto": "Tirar esta ação"
     },
     {
-     "linha": 683,
+     "linha": 684,
      "texto": "Descer"
     },
     {
-     "linha": 686,
+     "linha": 687,
      "texto": "Subir"
     },
     {
-     "linha": 704,
+     "linha": 705,
      "texto": "Adicionar ação"
     },
     {
-     "linha": 747,
+     "linha": 748,
      "texto": "Camada"
     },
     {
-     "linha": 750,
+     "linha": 751,
      "texto": "Entrada"
     },
     {
-     "linha": 761,
+     "linha": 762,
      "texto": "Como"
     },
     {
-     "linha": 763,
+     "linha": 764,
      "texto": "Corte"
     },
     {
-     "linha": 764,
+     "linha": 765,
      "texto": "Quick Play"
     },
     {
-     "linha": 765,
+     "linha": 766,
      "texto": "Transição {n}"
     },
     {
-     "linha": 784,
+     "linha": 785,
      "texto": "Destino"
     },
     {
-     "linha": 787,
+     "linha": 788,
      "texto": "todos os habilitados"
     },
     {
-     "linha": 806,
+     "linha": 807,
      "texto": "as marcadas (botão Externa)"
     },
     {
-     "linha": 810,
+     "linha": 811,
      "texto": "Saída"
     },
     {
-     "linha": 835,
+     "linha": 836,
      "texto": "PlayList"
     },
     {
-     "linha": 839,
+     "linha": 840,
      "texto": "a que estiver escolhida"
     },
     {
-     "linha": 841,
+     "linha": 842,
      "texto": "escolha a PlayList"
     },
     {
-     "linha": 868,
+     "linha": 869,
      "texto": "Mostrar"
     },
     {
-     "linha": 884,
+     "linha": 885,
      "texto": "fecha a janela da tela cheia"
     },
     {
-     "linha": 886,
+     "linha": 887,
      "texto": "abre no monitor escolhido no botão Tela cheia"
     },
     {
-     "linha": 894,
+     "linha": 895,
      "texto": "Modelo"
     },
     {
-     "linha": 904,
+     "linha": 905,
      "texto": "vale na hora, mesmo no ar"
     },
     {
-     "linha": 910,
+     "linha": 911,
      "texto": "Endereço"
     },
     {
-     "linha": 926,
+     "linha": 927,
      "texto": "Pasta"
     },
     {
-     "linha": 930,
+     "linha": 931,
      "texto": "D:\\Cópias  ou  \\\\servidor\\videos"
     },
     {
-     "linha": 937,
+     "linha": 938,
      "texto": "Escolhendo…"
     },
     {
-     "linha": 939,
+     "linha": 940,
      "texto": "Procurar…"
     },
     {
-     "linha": 948,
+     "linha": 949,
      "texto": "Copiar as gravações para"
     },
     {
-     "linha": 989,
+     "linha": 990,
      "texto": "Cabeçalho"
     },
     {
-     "linha": 993,
+     "linha": 994,
      "texto": "X-Live-Key"
     },
     {
-     "linha": 996,
+     "linha": 997,
      "texto": "Valor"
     },
     {
-     "linha": 1004,
+     "linha": 1005,
      "texto": "a chave (opcional)"
     },
     {
-     "linha": 1007,
+     "linha": 1008,
      "texto": "Esconder o valor"
     },
     {
-     "linha": 1009,
+     "linha": 1010,
      "texto": "Mostrar o valor"
     },
     {
-     "linha": 1018,
+     "linha": 1019,
      "texto": "Corpo"
     },
     {
-     "linha": 1059,
+     "linha": 1060,
      "texto": "REGISTRO (MAIS RECENTES PRIMEIRO)"
     },
     {
-     "linha": 1068,
+     "linha": 1069,
      "texto": "Nada disparou ainda."
     }
    ]
@@ -21213,10 +21255,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/add_input.rs": {
-   "bytes": 50099,
+   "bytes": 51646,
    "linguagem": "Rust",
    "resumo": "Janela \"Adicionar Entrada\" (estilo vMix): Arquivo, Câmera, Blackmagic, NDI,",
-   "sha256": "765eae3be8672b223569d06378a19a9d22dbc49fc3e2073f5e58abae6166d442",
+   "sha256": "3e146d86efac5c6c481218acf38c4f3d07416cff9966d6bca1ca465f78e60b31",
    "simbolos": [
     {
      "linha": 24,
@@ -21352,133 +21394,140 @@
      "tipo": "const"
     },
     {
-     "linha": 306,
+     "linha": 307,
+     "nome": "missing_reason",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 323,
      "nome": "request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 404,
+     "linha": 421,
      "nome": "show",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 449,
+     "linha": 466,
      "nome": "nav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 498,
+     "linha": 520,
      "nome": "header",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 513,
+     "linha": 535,
      "nome": "body",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 649,
+     "linha": 671,
      "nome": "below_device_list",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 708,
+     "linha": 730,
      "nome": "card_format_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 746,
+     "linha": 768,
      "nome": "selected_device",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 751,
+     "linha": 773,
      "nome": "device_list",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 820,
+     "linha": 842,
      "nome": "device_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 878,
+     "linha": 900,
      "nome": "title_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 894,
+     "linha": 916,
      "nome": "ndi_quality_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 906,
+     "linha": 928,
      "nome": "ndi_manual",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 933,
+     "linha": 955,
      "nome": "stream_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1008,
+     "linha": 1030,
      "nome": "browser_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1104,
+     "linha": 1126,
      "nome": "audio_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1182,
+     "linha": 1204,
      "nome": "title_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1238,
+     "linha": 1260,
      "nome": "add_title",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1251,
+     "linha": 1273,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -21571,232 +21620,272 @@
      "texto": "vídeo"
     },
     {
-     "linha": 409,
+     "linha": 309,
+     "texto": "Use \\\"Escolher arquivos…\\\" acima."
+    },
+    {
+     "linha": 310,
+     "texto": "Escolha um modelo de título na lista."
+    },
+    {
+     "linha": 311,
+     "texto": "Escolha uma câmera na lista."
+    },
+    {
+     "linha": 312,
+     "texto": "Escolha uma placa na lista."
+    },
+    {
+     "linha": 313,
+     "texto": "Escolha uma fonte na lista ou digite o nome ou o endereço dela."
+    },
+    {
+     "linha": 314,
+     "texto": "Escolha um microfone ou dispositivo de áudio na lista."
+    },
+    {
+     "linha": 315,
+     "texto": "Digite um endereço válido (rtmp://, srt://, rtsp://, http://…)."
+    },
+    {
+     "linha": 317,
+     "texto": "O navegador não está disponível neste computador."
+    },
+    {
+     "linha": 319,
+     "texto": "Confira os campos acima."
+    },
+    {
+     "linha": 426,
      "texto": "Adicionar Entrada"
     },
     {
-     "linha": 528,
+     "linha": 550,
      "texto": "Escolher arquivos…"
     },
     {
-     "linha": 552,
+     "linha": 574,
      "texto": "Barras de cor + tom de 1 kHz"
     },
     {
-     "linha": 554,
+     "linha": 576,
      "texto": "Só barras de cor"
     },
     {
-     "linha": 555,
+     "linha": 577,
      "texto": "Só tom de 1 kHz"
     },
     {
-     "linha": 574,
+     "linha": 596,
      "texto": "Monitor"
     },
     {
-     "linha": 598,
+     "linha": 620,
      "texto": "Mostrar o ponteiro do mouse"
     },
     {
-     "linha": 613,
+     "linha": 635,
      "texto": "Tela {}"
     },
     {
-     "linha": 641,
+     "linha": 663,
      "texto": "altura da lista de dispositivos"
     },
     {
-     "linha": 715,
+     "linha": 737,
      "texto": "Formato do sinal"
     },
     {
-     "linha": 731,
+     "linha": 753,
      "texto": "Conexão"
     },
     {
-     "linha": 767,
+     "linha": 789,
      "texto": "Atualizar"
     },
     {
-     "linha": 773,
+     "linha": 795,
      "texto": "Procurar de novo (reinicia a busca de câmeras, placas e fontes NDI)"
     },
     {
-     "linha": 801,
+     "linha": 823,
      "texto": "Procurando dispositivos…"
     },
     {
-     "linha": 898,
+     "linha": 904,
+     "texto": "Nome"
+    },
+    {
+     "linha": 920,
      "texto": "Qualidade"
     },
     {
-     "linha": 907,
+     "linha": 929,
      "texto": "NÃO APARECE? DIGITE A FONTE"
     },
     {
-     "linha": 913,
+     "linha": 935,
      "texto": "MÁQUINA (Fonte)"
     },
     {
-     "linha": 918,
+     "linha": 940,
      "texto": "IP:porta (opcional), ex.: 192.168.0.20:5961"
     },
     {
-     "linha": 938,
+     "linha": 960,
      "texto": "Endereço"
     },
     {
-     "linha": 942,
+     "linha": 964,
      "texto": "cole aqui o endereço do stream ou da câmera IP"
     },
     {
-     "linha": 953,
+     "linha": 975,
      "texto": "O tipo aparece aqui assim que você colar o endereço."
     },
     {
-     "linha": 961,
+     "linha": 983,
      "texto": "Faltou o protocolo. Parece {scheme}:"
     },
     {
-     "linha": 966,
+     "linha": 988,
      "texto": "usar {full}"
     },
     {
-     "linha": 967,
+     "linha": 989,
      "texto": "Completa o endereço com o protocolo"
     },
     {
-     "linha": 991,
+     "linha": 1013,
      "texto": "nome da entrada"
     },
     {
-     "linha": 1028,
+     "linha": 1050,
      "texto": "navegador\\\" ao lado do programa. Baixe o pacote completo da versão."
     },
     {
-     "linha": 1042,
+     "linha": 1064,
      "texto": "ex.: youtube.com/watch?v=… ou o link do placar"
     },
     {
-     "linha": 1052,
+     "linha": 1074,
      "texto": "Tamanho"
     },
     {
-     "linha": 1058,
+     "linha": 1080,
      "texto": "Do projeto ({}×{})"
     },
     {
-     "linha": 1061,
+     "linha": 1083,
      "texto": "Outro"
     },
     {
-     "linha": 1067,
+     "linha": 1089,
      "texto": " px"
     },
     {
-     "linha": 1083,
+     "linha": 1105,
      "texto": "Fundo transparente (página por cima de outra entrada, como overlay)"
     },
     {
-     "linha": 1121,
+     "linha": 1143,
      "texto": "Entrada {} · {}"
     },
     {
-     "linha": 1125,
+     "linha": 1147,
      "texto": "Sem áudio"
     },
     {
-     "linha": 1127,
+     "linha": 1149,
      "texto": "Áudio do NDI"
     },
     {
-     "linha": 1128,
+     "linha": 1150,
      "texto": "Áudio do stream"
     },
     {
-     "linha": 1129,
+     "linha": 1151,
      "texto": "Som da página"
     },
     {
-     "linha": 1130,
+     "linha": 1152,
      "texto": "Áudio embutido (SDI/HDMI)"
     },
     {
-     "linha": 1132,
+     "linha": 1154,
      "texto": "Tom de 1 kHz"
     },
     {
-     "linha": 1136,
+     "linha": 1158,
      "texto": "Dispositivo"
     },
     {
-     "linha": 1140,
+     "linha": 1162,
      "texto": "Entrada"
     },
     {
-     "linha": 1146,
+     "linha": 1168,
      "texto": "Áudio"
     },
     {
-     "linha": 1161,
+     "linha": 1183,
      "texto": "Microfone / placa de som"
     },
     {
-     "linha": 1172,
+     "linha": 1194,
      "texto": "Áudio de uma entrada"
     },
     {
-     "linha": 1205,
+     "linha": 1227,
      "texto": "Nenhum modelo: crie um no Composer."
     },
     {
-     "linha": 1229,
+     "linha": 1251,
      "texto": "Abrir o Composer (criar ou editar modelos)…"
     },
     {
-     "linha": 1247,
+     "linha": 1269,
      "texto": "Título: {e}"
     },
     {
-     "linha": 1255,
-     "texto": "Abrindo {pending} entrada(s)…"
+     "linha": 1278,
+     "texto": "Abrindo {}…"
     },
     {
-     "linha": 1258,
+     "linha": 1283,
      "texto": "Atalho: Ctrl+O abre a escolha de arquivos."
     },
     {
-     "linha": 1260,
+     "linha": 1285,
      "texto": "Depois coloque o título numa camada pelos botões 1–4 da caixa dele."
     },
     {
-     "linha": 1263,
+     "linha": 1288,
      "texto": "A página aparece na lista assim que carregar."
     },
     {
-     "linha": 1264,
+     "linha": 1289,
      "texto": "A entrada aparece na lista assim que o sinal chegar."
     },
     {
-     "linha": 1271,
+     "linha": 1296,
      "texto": "Adicionar"
     },
     {
-     "linha": 1276,
+     "linha": 1302,
      "texto": "Cancelar"
     },
     {
-     "linha": 1289,
+     "linha": 1317,
      "texto": "Adicionar entrada: {e}"
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/api.rs": {
-   "bytes": 7651,
+   "bytes": 7694,
    "linguagem": "Rust",
    "resumo": "Página \"Controle remoto (API)\" da janela Configurações: liga a API",
-   "sha256": "b75bfcbff1725a10d6d55fa55e6fc1a1349a6144b35056ed744d898810f073dd",
+   "sha256": "fa9bc53bfef75550aea547234229aaaa00dc0ed65c207ca538b2eb652068ea7b",
    "simbolos": [
     {
      "linha": 16,
@@ -22611,7 +22700,7 @@
    "bytes": 13255,
    "linguagem": "Rust",
    "resumo": "Configurações → Tela cheia: em qual monitor a Tela cheia de retorno (o",
-   "sha256": "4b2dd4f5c316d975b9000d76a1558db72ba3583c09a269aa0ee6cd1dc50aed13",
+   "sha256": "f78812b151adb6ba176e37087533fd0142eed9ec72fe06ea7d50182f8cd1fb28",
    "simbolos": [
     {
      "linha": 20,
@@ -22766,10 +22855,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/gpu.rs": {
-   "bytes": 10380,
+   "bytes": 10385,
    "linguagem": "Rust",
    "resumo": "Configurações → Placa de vídeo: qual placa o programa usa (como o",
-   "sha256": "0a2f1a5d94ac4d9e13f48dca243859a4135d7ede8170a4b88d21e08dc6e78315",
+   "sha256": "e2213ea746bc26f32592b95e905b6586cb8382eec20dc15915534d0937a1af40",
    "simbolos": [
     {
      "linha": 19,
@@ -22856,7 +22945,7 @@
     },
     {
      "linha": 35,
-     "texto": "Processador\\\" deixa tudo como antes."
+     "texto": "Processador\\\" faz tudo sem a placa."
     },
     {
      "linha": 41,
@@ -22904,7 +22993,7 @@
     },
     {
      "linha": 150,
-     "texto": "Tudo no processador, como antes."
+     "texto": "Tudo no processador, sem usar a placa."
     },
     {
      "linha": 153,
@@ -22933,10 +23022,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/loudness.rs": {
-   "bytes": 11530,
+   "bytes": 11618,
    "linguagem": "Rust",
    "resumo": "Janela \"Loudness do Master\": medidores e leituras BS.1770.",
-   "sha256": "f004aa807c359cbe404672a79c9906ec36c045901a1dd1f7a325129e1244e545",
+   "sha256": "e2728d44cd7f9b9dad6c6b10a853c4358417f7f3618f1b7831b517275caf5d91",
    "simbolos": [
     {
      "linha": 15,
@@ -22979,7 +23068,7 @@
     },
     {
      "linha": 160,
-     "texto": "Dentro do alvo ({} ±{:.0} LU)"
+     "texto": "Dentro do alvo ({} ±{} LU)"
     },
     {
      "linha": 164,
@@ -23002,60 +23091,60 @@
      "texto": "Faixa (LRA)"
     },
     {
-     "linha": 194,
-     "texto": ".to_owned(), |r| format!("
+     "linha": 195,
+     "texto": ".to_owned(), |r| decimal_br(format!("
     },
     {
-     "linha": 204,
+     "linha": 205,
      "texto": "Pico real (TP)"
     },
     {
-     "linha": 213,
+     "linha": 214,
      "texto": "Ganho automático"
     },
     {
-     "linha": 214,
+     "linha": 215,
      "texto": "Medindo há"
     },
     {
-     "linha": 220,
+     "linha": 221,
      "texto": "Volume"
     },
     {
-     "linha": 251,
+     "linha": 252,
      "texto": "Mudo"
     },
     {
-     "linha": 257,
+     "linha": 258,
      "texto": "Master silenciado — clique para ligar"
     },
     {
-     "linha": 259,
+     "linha": 260,
      "texto": "Silenciar o master"
     },
     {
-     "linha": 268,
+     "linha": 269,
      "texto": "Zerar medição"
     },
     {
-     "linha": 273,
+     "linha": 274,
      "texto": "Recomeça a medição integrada (I), LRA e pico"
     },
     {
-     "linha": 282,
+     "linha": 283,
      "texto": "Normalizar"
     },
     {
-     "linha": 290,
+     "linha": 291,
      "texto": "Normalização automática desligada (só mede) — clique para ligar"
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/mod.rs": {
-   "bytes": 24625,
+   "bytes": 25253,
    "linguagem": "Rust",
    "resumo": "Janelas: Transmissão, Gravação, Configurações e Loudness do master.",
-   "sha256": "9afb898013782c17f0ae8295b32d6136bb3c9410ef7935d1df9edbacf5986345",
+   "sha256": "459d6d4e3c0de3b69f873bbf69596286f5aa4184b52927d7704f8d0ab0da1240",
    "simbolos": [
     {
      "linha": 3,
@@ -23240,126 +23329,126 @@
      "tipo": "fn"
     },
     {
-     "linha": 270,
+     "linha": 281,
      "nome": "divider",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 277,
+     "linha": 288,
      "nome": "CONTENT_MARGIN",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 285,
+     "linha": 296,
      "nome": "FOOTER_MARGIN",
      "publico": true,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 292,
+     "linha": 303,
      "nome": "section",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 302,
+     "linha": 313,
      "nome": "field_label",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 309,
+     "linha": 320,
      "nome": "ndi_quality_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 332,
+     "linha": 343,
      "nome": "primary_button",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 341,
+     "linha": 352,
      "nome": "secondary_button",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 347,
+     "linha": 358,
      "nome": "choice_card",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 399,
+     "linha": 410,
      "nome": "status_dot",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 405,
+     "linha": 416,
      "nome": "quality_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 437,
+     "linha": 448,
      "nome": "advanced_quality",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 530,
+     "linha": 541,
      "nome": "encoder_combo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 556,
+     "linha": 567,
      "nome": "software_hint",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 598,
+     "linha": 609,
      "nome": "encoder_combo_box",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 645,
+     "linha": 656,
      "nome": "status_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 656,
+     "linha": 667,
      "nome": "paint_loudness_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 697,
+     "linha": 708,
      "nome": "loudness_color",
      "publico": true,
      "teste": false,
@@ -23396,76 +23485,76 @@
      "texto": "Renomear: {e}"
     },
     {
-     "linha": 416,
+     "linha": 427,
      "texto": "Personalizada · {}"
     },
     {
-     "linha": 430,
+     "linha": 441,
      "texto": "Qualidade avançada"
     },
     {
-     "linha": 446,
+     "linha": 457,
      "texto": "QUALIDADE AVANÇADA"
     },
     {
-     "linha": 462,
+     "linha": 473,
      "texto": "Vídeo"
     },
     {
-     "linha": 468,
+     "linha": 479,
      "texto": " kbps"
     },
     {
-     "linha": 471,
+     "linha": 482,
      "texto": "Áudio"
     },
     {
-     "linha": 487,
+     "linha": 498,
      "texto": "Resolução"
     },
     {
-     "linha": 490,
+     "linha": 501,
      "texto": "Igual ao projeto"
     },
     {
-     "linha": 501,
+     "linha": 512,
      "texto": "Keyframe"
     },
     {
-     "linha": 511,
+     "linha": 522,
      "texto": "Preset x264"
     },
     {
-     "linha": 521,
-     "texto": "só vale no encoder de software (x264)"
+     "linha": 532,
+     "texto": "só vale no encoder do processador (x264)"
     },
     {
-     "linha": 543,
-     "texto": " · hardware"
+     "linha": 554,
+     "texto": " · placa de vídeo"
     },
     {
-     "linha": 545,
-     "texto": "Automático — hardware se houver"
+     "linha": 556,
+     "texto": "Automático — placa de vídeo se houver"
     },
     {
-     "linha": 546,
-     "texto": "Automático — software (x264)"
+     "linha": 557,
+     "texto": "Automático — processador (x264)"
     },
     {
-     "linha": 578,
+     "linha": 589,
      "texto": "Codificando no processador. Este computador tem {label}:"
     },
     {
-     "linha": 584,
+     "linha": 595,
      "texto": "usar a placa de vídeo"
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/multicorder.rs": {
-   "bytes": 15377,
+   "bytes": 16022,
    "linguagem": "Rust",
    "resumo": "Janela MultiCorder (engrenagem ao lado do botão): quais entradas gravar,",
-   "sha256": "17bb684297dc8235508ff51be56da3b13df1056dcd6ac7bb81ee326afc589f95",
+   "sha256": "16aaf61a82450ab7c358d813709259949c64a1a3d6753da030b1f2d73710b31a",
    "simbolos": [
     {
      "linha": 28,
@@ -23510,14 +23599,14 @@
      "tipo": "fn"
     },
     {
-     "linha": 287,
+     "linha": 303,
      "nome": "input_card",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 368,
+     "linha": 384,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -23534,79 +23623,79 @@
      "texto": "ENTRADAS PARA GRAVAR"
     },
     {
-     "linha": 138,
+     "linha": 144,
      "texto": "Output"
     },
     {
-     "linha": 139,
+     "linha": 145,
      "texto": "como vai ao ar, com overlays"
     },
     {
-     "linha": 170,
+     "linha": 186,
      "texto": "Gravando: para mudar as entradas, pare o MultiCorder."
     },
     {
-     "linha": 186,
+     "linha": 202,
      "texto": "Formato"
     },
     {
-     "linha": 200,
+     "linha": 216,
      "texto": "Qualidade"
     },
     {
-     "linha": 212,
+     "linha": 228,
      "texto": "Encoder"
     },
     {
-     "linha": 215,
+     "linha": 231,
      "texto": "Pasta"
     },
     {
-     "linha": 228,
+     "linha": 244,
      "texto": "Procurar…"
     },
     {
-     "linha": 234,
+     "linha": 250,
      "texto": "Pasta do MultiCorder"
     },
     {
-     "linha": 236,
+     "linha": 252,
      "texto": "Abrir pasta"
     },
     {
-     "linha": 243,
+     "linha": 259,
      "texto": "Dividir"
     },
     {
-     "linha": 245,
+     "linha": 261,
      "texto": "Novo arquivo a cada"
     },
     {
-     "linha": 332,
+     "linha": 348,
      "texto": "REC {}"
     },
     {
-     "linha": 361,
+     "linha": 377,
      "texto": "Marcada: clique para não gravar"
     },
     {
-     "linha": 363,
+     "linha": 379,
      "texto": "Clique para gravar esta entrada"
     },
     {
-     "linha": 383,
+     "linha": 403,
      "texto": "Salvar"
     },
     {
-     "linha": 388,
+     "linha": 408,
      "texto": "MultiCorder salvo."
     },
     {
-     "linha": 391,
+     "linha": 411,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 394,
+     "linha": 414,
      "texto": "Cancelar"
     }
    ]
@@ -23741,10 +23830,10 @@
    ]
   },
   "crates/sintonia-ui/src/dialogs/recording.rs": {
-   "bytes": 12824,
+   "bytes": 12956,
    "linguagem": "Rust",
    "resumo": "Janela Gravação.",
-   "sha256": "dada5dd58e6f49c61e94b5304a9d1d09191b42be7f44dcc097eb29b57bd4f96c",
+   "sha256": "a6ddd8ce182b4e3fbbe4f036eb49f8ff96f60108892fdf38b1c3859e4e99f5a8",
    "simbolos": [
     {
      "linha": 21,
@@ -23789,7 +23878,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 308,
+     "linha": 313,
      "nome": "footer",
      "publico": false,
      "teste": false,
@@ -23878,36 +23967,44 @@
      "texto": "Fora do arquivo — clique para gravar com esta camada"
     },
     {
-     "linha": 314,
+     "linha": 299,
+     "texto": "a camada"
+    },
+    {
+     "linha": 301,
+     "texto": "as camadas"
+    },
+    {
+     "linha": 319,
      "texto": "Livre no disco: {:.0} GB · cerca de {:.0} h nesta qualidade"
     },
     {
-     "linha": 318,
+     "linha": 323,
      "texto": "Espaço livre desconhecido"
     },
     {
-     "linha": 322,
+     "linha": 327,
      "texto": "Salvar"
     },
     {
-     "linha": 331,
+     "linha": 336,
      "texto": "Configurações de gravação salvas."
     },
     {
-     "linha": 334,
+     "linha": 339,
      "texto": "Falha ao salvar: {e}"
     },
     {
-     "linha": 337,
+     "linha": 342,
      "texto": "Cancelar"
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/settings.rs": {
-   "bytes": 44625,
+   "bytes": 45496,
    "linguagem": "Rust",
    "resumo": "Janela Configurações: menu lateral com páginas (como o vMix).",
-   "sha256": "3a77f21d312a1dafdafd482a786f20c2a1d4e1ee464c79c2a2ce21174da2f3be",
+   "sha256": "81ee3a4de7f0d73c7840fc17f494db056146691252f53a2264737c5d9abec192",
    "simbolos": [
     {
      "linha": 19,
@@ -23980,105 +24077,105 @@
      "tipo": "fn"
     },
     {
-     "linha": 289,
+     "linha": 298,
      "nome": "nav",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 327,
+     "linha": 336,
      "nome": "title",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 339,
+     "linha": 348,
      "nome": "page_general",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 375,
+     "linha": 384,
      "nome": "page_video",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 428,
+     "linha": 437,
      "nome": "page_audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 596,
+     "linha": 605,
      "nome": "loudness_values",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 646,
+     "linha": 661,
      "nome": "page_overlay",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 676,
+     "linha": 691,
      "nome": "page_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 783,
+     "linha": 798,
      "nome": "page_transitions",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 828,
+     "linha": 843,
      "nome": "on_gpu",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 837,
+     "linha": 852,
      "nome": "gpu_section",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 948,
+     "linha": 962,
      "nome": "page_outputs",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 986,
+     "linha": 1002,
      "nome": "page_shortcuts",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1051,
+     "linha": 1067,
      "nome": "page_diagnostics",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1110,
+     "linha": 1126,
      "nome": "page_about",
      "publico": false,
      "teste": false,
@@ -24172,515 +24269,519 @@
     },
     {
      "linha": 199,
-     "texto": "O teste usa a escolha da tela; Salvar guarda."
+     "texto": "O teste usa a placa marcada acima; Salvar guarda a escolha."
     },
     {
-     "linha": 201,
+     "linha": 202,
      "texto": "As mudanças de áudio valem na hora, sem reiniciar."
     },
     {
-     "linha": 205,
+     "linha": 209,
+     "texto": "Só consulta: nada nesta página muda."
+    },
+    {
+     "linha": 210,
+     "texto": "Salvar guarda as mudanças; Cancelar descarta."
+    },
+    {
+     "linha": 214,
      "texto": "Salvar"
     },
     {
-     "linha": 208,
+     "linha": 217,
      "texto": "Cancelar"
     },
     {
-     "linha": 241,
+     "linha": 250,
      "texto": "9:16 para Instagram, TikTok, Shorts e Kwai"
     },
     {
-     "linha": 249,
+     "linha": 258,
      "texto": "o Output num monitor, projetor ou TV"
     },
     {
-     "linha": 261,
+     "linha": 270,
      "texto": "qual placa o programa usa"
     },
     {
-     "linha": 269,
+     "linha": 278,
      "texto": "Companion, Stream Deck e sistemas próprios"
     },
     {
-     "linha": 340,
+     "linha": 349,
      "texto": "aparência e comportamento"
     },
     {
-     "linha": 347,
+     "linha": 356,
      "texto": "Escuro (padrão do Sintonia)"
     },
     {
-     "linha": 349,
+     "linha": 358,
      "texto": "Claro"
     },
     {
-     "linha": 356,
+     "linha": 365,
      "texto": "Mostrar o mixer de áudio ao lado das entradas"
     },
     {
-     "linha": 361,
+     "linha": 370,
      "texto": "Começar com o mixer de áudio minimizado"
     },
     {
-     "linha": 366,
+     "linha": 375,
      "texto": "Perguntar antes de fechar o programa"
     },
     {
-     "linha": 371,
+     "linha": 380,
      "texto": "Perguntar sempre que houver transmissão ou gravação no ar"
     },
     {
-     "linha": 376,
+     "linha": 385,
      "texto": "formato do projeto"
     },
     {
-     "linha": 381,
+     "linha": 390,
      "texto": "Formato do projeto"
     },
     {
-     "linha": 432,
+     "linha": 441,
      "texto": "loudness do master e fones/caixas do computador"
     },
     {
-     "linha": 436,
+     "linha": 445,
      "texto": "PADRÃO DE LOUDNESS DO MASTER"
     },
     {
-     "linha": 463,
+     "linha": 472,
      "texto": "AJUSTE AUTOMÁTICO DO VOLUME"
     },
     {
-     "linha": 470,
+     "linha": 479,
      "texto": "Só medir"
     },
     {
-     "linha": 471,
+     "linha": 480,
      "texto": "mostra LUFS e pico real; não mexe no volume"
     },
     {
-     "linha": 475,
+     "linha": 484,
      "texto": "Normalizar"
     },
     {
-     "linha": 476,
+     "linha": 485,
      "texto": "ajusta o volume devagar, sem \\\"bombar\\\", até o alvo"
     },
     {
-     "linha": 480,
+     "linha": 489,
      "texto": "Normalizar + limitador"
     },
     {
-     "linha": 481,
+     "linha": 490,
      "texto": "e segura o pico real abaixo do máximo"
     },
     {
-     "linha": 506,
+     "linha": 515,
      "texto": "Medidor do master"
     },
     {
-     "linha": 509,
+     "linha": 518,
      "texto": "LUFS + pico real"
     },
     {
-     "linha": 509,
+     "linha": 518,
      "texto": "Só pico (dBFS)"
     },
     {
-     "linha": 529,
+     "linha": 538,
      "texto": "OUVIR NO COMPUTADOR (FONES / CAIXAS)"
     },
     {
-     "linha": 536,
+     "linha": 545,
      "texto": "Monitor"
     },
     {
-     "linha": 537,
+     "linha": 546,
      "texto": "Tocar o master no computador"
     },
     {
-     "linha": 540,
+     "linha": 549,
      "texto": "Dispositivo"
     },
     {
-     "linha": 545,
+     "linha": 554,
      "texto": "Padrão do sistema"
     },
     {
-     "linha": 557,
+     "linha": 566,
      "texto": "Volume"
     },
     {
-     "linha": 587,
+     "linha": 596,
      "texto": "Só para você ouvir: não muda o volume da transmissão nem da gravação."
     },
     {
-     "linha": 617,
+     "linha": 626,
      "texto": "Alvo"
     },
     {
-     "linha": 622,
+     "linha": 633,
      "texto": " LUFS"
     },
     {
-     "linha": 625,
+     "linha": 636,
      "texto": "Pico real máximo"
     },
     {
-     "linha": 630,
+     "linha": 643,
      "texto": " dBTP"
     },
     {
-     "linha": 633,
+     "linha": 646,
      "texto": "Tolerância"
     },
     {
-     "linha": 639,
+     "linha": 654,
      "texto": " LU"
     },
     {
-     "linha": 647,
+     "linha": 662,
      "texto": "travar para só a automação mexer"
     },
     {
-     "linha": 648,
+     "linha": 663,
      "texto": "CAMADAS TRAVADAS"
     },
     {
-     "linha": 664,
+     "linha": 679,
      "texto": "Travar a camada {}"
     },
     {
-     "linha": 666,
+     "linha": 681,
      "texto": "no ar: {}"
     },
     {
-     "linha": 667,
+     "linha": 682,
      "texto": "só no Preview: {}"
     },
     {
-     "linha": 677,
+     "linha": 692,
      "texto": "entre o Preview e o Output"
     },
     {
-     "linha": 679,
+     "linha": 694,
      "texto": "O QUE APARECE"
     },
     {
-     "linha": 690,
+     "linha": 705,
      "texto": "Quick Play"
     },
     {
-     "linha": 691,
+     "linha": 706,
      "texto": "Cut"
     },
     {
-     "linha": 694,
+     "linha": 709,
      "texto": "Transição {} ({kind})"
     },
     {
-     "linha": 696,
+     "linha": 711,
      "texto": "FTB (Fade To Black)"
     },
     {
-     "linha": 697,
+     "linha": 712,
      "texto": "Overlay 1–4"
     },
     {
-     "linha": 701,
+     "linha": 716,
      "texto": "T-bar (com a linha \\\"Pronto\\\" embaixo)"
     },
     {
-     "linha": 705,
+     "linha": 720,
      "texto": "RELÓGIOS"
     },
     {
-     "linha": 733,
+     "linha": 748,
      "texto": "Remover"
     },
     {
-     "linha": 748,
+     "linha": 763,
      "texto": "Nome"
     },
     {
-     "linha": 756,
+     "linha": 771,
      "texto": "Fuso"
     },
     {
-     "linha": 764,
+     "linha": 779,
      "texto": "Mostrar os segundos"
     },
     {
-     "linha": 773,
+     "linha": 788,
      "texto": "+ Adicionar relógio"
     },
     {
-     "linha": 784,
-     "texto": "Quick Play, botões 1–4 e FTB"
+     "linha": 799,
+     "texto": "Quick Play, transições 1–4 e FTB"
     },
     {
-     "linha": 799,
+     "linha": 814,
      "texto": " ms"
     },
     {
-     "linha": 811,
-     "texto": "Botão {}"
+     "linha": 826,
+     "texto": "Transição {}"
     },
     {
-     "linha": 812,
+     "linha": 827,
      "texto": "tr{i}"
     },
     {
-     "linha": 815,
+     "linha": 830,
      "texto": "Fade To Black"
     },
     {
-     "linha": 850,
+     "linha": 865,
      "texto": "processador (x264)"
     },
     {
-     "linha": 851,
+     "linha": 866,
      "texto": "placa de vídeo"
     },
     {
-     "linha": 852,
+     "linha": 867,
      "texto": "parte na placa, parte no processador"
     },
     {
-     "linha": 862,
+     "linha": 877,
      "texto": "Transmissão"
     },
     {
-     "linha": 863,
+     "linha": 878,
      "texto": "Gravação"
     },
     {
-     "linha": 864,
+     "linha": 879,
      "texto": "MultiCorder"
     },
     {
-     "linha": 870,
+     "linha": 885,
      "texto": "PLACA DE VÍDEO"
     },
     {
-     "linha": 873,
+     "linha": 888,
      "texto": "Encoder da placa: {label}"
     },
     {
-     "linha": 917,
+     "linha": 932,
      "texto": "Voltar tudo para o processador (x264)"
     },
     {
-     "linha": 921,
+     "linha": 936,
      "texto": "Transmissão e gravação codificam no processador."
     },
     {
-     "linha": 922,
+     "linha": 937,
      "texto": "Não foi possível salvar: {e}"
     },
     {
-     "linha": 926,
+     "linha": 941,
      "texto": "Usar a placa de vídeo em tudo ({label})"
     },
     {
-     "linha": 952,
+     "linha": 966,
      "texto": "o que este computador consegue codificar"
     },
     {
-     "linha": 956,
+     "linha": 970,
      "texto": "ENCODERS DE VÍDEO (H.264)"
     },
     {
-     "linha": 975,
+     "linha": 989,
      "texto": "ENCODERS DE ÁUDIO (AAC)"
     },
     {
-     "linha": 981,
-     "texto": "Escolha o encoder de cada saída nas janelas Transmissão e Gravação."
-    },
-    {
-     "linha": 994,
+     "linha": 1010,
      "texto": "Coloca a entrada N no Preview"
     },
     {
-     "linha": 995,
+     "linha": 1011,
      "texto": "Espaço"
     },
     {
-     "linha": 995,
+     "linha": 1011,
      "texto": "Quick Play (transição padrão)"
     },
     {
-     "linha": 996,
+     "linha": 1012,
      "texto": "Enter"
     },
     {
-     "linha": 998,
-     "texto": "Play/Pause da entrada no Preview"
-    },
-    {
-     "linha": 1001,
-     "texto": "Cmd+O"
-    },
-    {
-     "linha": 1003,
-     "texto": "Ctrl+O"
-    },
-    {
-     "linha": 1005,
-     "texto": "Adicionar entrada"
-    },
-    {
-     "linha": 1009,
-     "texto": "Cmd+,"
-    },
-    {
-     "linha": 1011,
-     "texto": "Ctrl+,"
+     "linha": 1014,
+     "texto": "Tocar/pausar a entrada no Preview"
     },
     {
      "linha": 1017,
-     "texto": "Cmd+S"
+     "texto": "Cmd+O"
     },
     {
      "linha": 1019,
-     "texto": "Ctrl+S"
+     "texto": "Ctrl+O"
     },
     {
      "linha": 1021,
-     "texto": "Salvar preset"
+     "texto": "Adicionar entrada"
     },
     {
      "linha": 1025,
-     "texto": "Cmd+Shift+S"
+     "texto": "Cmd+,"
     },
     {
      "linha": 1027,
-     "texto": "Ctrl+Shift+S"
-    },
-    {
-     "linha": 1029,
-     "texto": "Salvar preset como"
+     "texto": "Ctrl+,"
     },
     {
      "linha": 1033,
-     "texto": "Cmd+Shift+O"
+     "texto": "Cmd+S"
     },
     {
      "linha": 1035,
-     "texto": "Ctrl+Shift+O"
+     "texto": "Ctrl+S"
     },
     {
      "linha": 1037,
-     "texto": "Abrir preset"
-    },
-    {
-     "linha": 1039,
-     "texto": "Esta janela em tela cheia"
-    },
-    {
-     "linha": 1040,
-     "texto": "Esc"
-    },
-    {
-     "linha": 1040,
-     "texto": "Fecha a janela aberta"
+     "texto": "Salvar preset"
     },
     {
      "linha": 1041,
+     "texto": "Cmd+Shift+S"
+    },
+    {
+     "linha": 1043,
+     "texto": "Ctrl+Shift+S"
+    },
+    {
+     "linha": 1045,
+     "texto": "Salvar preset como"
+    },
+    {
+     "linha": 1049,
+     "texto": "Cmd+Shift+O"
+    },
+    {
+     "linha": 1051,
+     "texto": "Ctrl+Shift+O"
+    },
+    {
+     "linha": 1053,
+     "texto": "Abrir preset"
+    },
+    {
+     "linha": 1055,
+     "texto": "Esta janela em tela cheia"
+    },
+    {
+     "linha": 1056,
+     "texto": "Esc"
+    },
+    {
+     "linha": 1056,
+     "texto": "Fecha a janela aberta"
+    },
+    {
+     "linha": 1057,
      "texto": "Duplo clique no Preview"
     },
     {
-     "linha": 1042,
+     "linha": 1058,
      "texto": "Arrastar arquivos"
     },
     {
-     "linha": 1042,
+     "linha": 1058,
      "texto": "Adiciona entradas"
     },
     {
-     "linha": 1052,
+     "linha": 1068,
      "texto": "motor de vídeo e desempenho"
     },
     {
-     "linha": 1059,
+     "linha": 1075,
      "texto": "GStreamer"
     },
     {
-     "linha": 1062,
+     "linha": 1078,
      "texto": "Plugins ausentes"
     },
     {
-     "linha": 1069,
+     "linha": 1085,
      "texto": "Render"
     },
     {
-     "linha": 1075,
+     "linha": 1091,
      "texto": "Saída de áudio"
     },
     {
-     "linha": 1086,
+     "linha": 1102,
      "texto": "Encoders de vídeo"
     },
     {
-     "linha": 1089,
+     "linha": 1105,
      "texto": "Encoders de áudio"
     },
     {
-     "linha": 1092,
+     "linha": 1108,
      "texto": "Captura"
     },
     {
-     "linha": 1098,
+     "linha": 1114,
      "texto": "não"
     },
     {
-     "linha": 1121,
+     "linha": 1137,
      "texto": "Sintonia"
     },
     {
-     "linha": 1125,
+     "linha": 1141,
      "texto": "Stream"
     },
     {
-     "linha": 1129,
+     "linha": 1145,
      "texto": "Versão {}"
     },
     {
-     "linha": 1130,
+     "linha": 1146,
      "texto": "Software de produção de vídeo ao vivo — Rust + GStreamer."
     },
     {
-     "linha": 1137,
+     "linha": 1153,
      "texto": "Criado por"
     },
     {
-     "linha": 1140,
+     "linha": 1156,
      "texto": "GitHub"
     },
     {
-     "linha": 1142,
+     "linha": 1158,
      "texto": "Abrir a página do projeto no navegador"
     },
     {
-     "linha": 1144,
+     "linha": 1160,
      "texto": "Versões"
     },
     {
-     "linha": 1146,
+     "linha": 1162,
      "texto": "Baixar a versão mais recente"
     },
     {
-     "linha": 1149,
+     "linha": 1165,
      "texto": "Windows, macOS e Linux"
     }
    ]
   },
   "crates/sintonia-ui/src/dialogs/stream.rs": {
-   "bytes": 21896,
+   "bytes": 21923,
    "linguagem": "Rust",
    "resumo": "Janela Transmissão (5 destinos, no fluxo do vMix).",
-   "sha256": "93878604fee51c31ac3a061593c51041d0d3032aa884a58dac1c9eb46728b9bb",
+   "sha256": "be3b2aa87d32890ba4db6e3351189cc83a68cc0425896bf11dc14c00eb70b3bc",
    "simbolos": [
     {
      "linha": 21,
@@ -24863,7 +24964,7 @@
     },
     {
      "linha": 396,
-     "texto": "ex.: YouTube da igreja (vazio: Destino {})"
+     "texto": "ex.: YouTube do canal (vazio: Destino {})"
     },
     {
      "linha": 402,
@@ -25541,10 +25642,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/menu.rs": {
-   "bytes": 6970,
+   "bytes": 7609,
    "linguagem": "Rust",
    "resumo": "Itens de menu padronizados (barra de menus, menus de contexto e popups).",
-   "sha256": "c8180534244815eb1039489f1b887083c31f73517c3c9ac8e2e93c09a26efc2d",
+   "sha256": "f8fc71d7ce2a1468057d95cabd8e9c85b821f6d5e433c60324ef1cd6a0286ad5",
    "simbolos": [
     {
      "linha": 13,
@@ -25696,6 +25797,13 @@
     {
      "linha": 211,
      "nome": "menu_spacing",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 217,
+     "nome": "submenu",
      "publico": true,
      "teste": false,
      "tipo": "fn"
@@ -25920,10 +26028,10 @@
    ]
   },
   "crates/sintonia-ui/src/overlay/composer.rs": {
-   "bytes": 83157,
+   "bytes": 83525,
    "linguagem": "Rust",
    "resumo": "Composer: cria e edita modelos de overlay (camadas de texto, forma, imagem,",
-   "sha256": "26fb53afbf9dfc49eefc3af7034adae7122637c2335add51bc3efef5b79bfab3",
+   "sha256": "6b364573078c7f8846f4f3da8534eca05b33042e473ab2caa5a0462ed2dac7b9",
    "simbolos": [
     {
      "linha": 23,
@@ -25968,371 +26076,371 @@
      "tipo": "const"
     },
     {
-     "linha": 42,
+     "linha": 43,
      "nome": "Tab",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 50,
+     "linha": 51,
      "nome": "Tab",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 51,
+     "linha": 52,
      "nome": "ALL",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 53,
+     "linha": 54,
      "nome": "label",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 64,
+     "linha": 65,
      "nome": "Drag",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 73,
+     "linha": 74,
      "nome": "ComposerState",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 111,
+     "linha": 112,
      "nome": "Step",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 116,
+     "linha": 117,
      "nome": "ComposerState",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 117,
+     "linha": 118,
      "nome": "select_model",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 130,
+     "linha": 131,
      "nome": "close_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 135,
+     "linha": 136,
      "nome": "clear_history",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 141,
+     "linha": 142,
      "nome": "select_only",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 148,
+     "linha": 149,
      "nome": "pick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 177,
+     "linha": 178,
      "nome": "prune",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 191,
+     "linha": 192,
      "nome": "SelectionAction",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 201,
+     "linha": 202,
      "nome": "LayerAction",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 208,
+     "linha": 209,
      "nome": "kind_icon",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 218,
+     "linha": 219,
      "nome": "model_key",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 227,
+     "linha": 228,
      "nome": "new_model",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 243,
+     "linha": 244,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 244,
+     "linha": 245,
      "nome": "composer_window",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 434,
+     "linha": 435,
      "nome": "composer_step",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 465,
+     "linha": 466,
      "nome": "composer_model_mut",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 473,
+     "linha": 474,
      "nome": "composer_layer_mut",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 485,
+     "linha": 486,
      "nome": "layer_input_choices",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 497,
+     "linha": 498,
      "nome": "composer_values",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 513,
+     "linha": 514,
      "nome": "composer_render_request",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 531,
+     "linha": 532,
      "nome": "composer_models",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 639,
+     "linha": 640,
      "nome": "export_model",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 653,
+     "linha": 654,
      "nome": "import_models",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 670,
+     "linha": 671,
      "nome": "measure_image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 687,
+     "linha": 688,
      "nome": "fit_picked_image",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 716,
+     "linha": 717,
      "nome": "package_job",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 737,
+     "linha": 738,
      "nome": "package_results",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 823,
+     "linha": 824,
      "nome": "composer_center",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 917,
+     "linha": 918,
      "nome": "SOURCES_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1059,
+     "linha": 1060,
      "nome": "preview_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1163,
+     "linha": 1164,
      "nome": "composer_apply",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1206,
+     "linha": 1207,
      "nome": "composer_inspector",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1487,
+     "linha": 1488,
      "nome": "grid",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1495,
+     "linha": 1496,
      "nome": "percent",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1507,
+     "linha": 1509,
      "nome": "position_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1540,
+     "linha": 1542,
      "nome": "content_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1673,
+     "linha": 1678,
      "nome": "SourceColumns",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1683,
+     "linha": 1688,
      "nome": "data_links",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1807,
+     "linha": 1812,
      "nome": "color_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1823,
+     "linha": 1828,
      "nome": "FontChoice",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 1832,
+     "linha": 1837,
      "nome": "style_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1912,
+     "linha": 1919,
      "nome": "font_combo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1993,
+     "linha": 2000,
      "nome": "shape_style",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2062,
+     "linha": 2071,
      "nome": "input_style",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2107,
+     "linha": 2118,
      "nome": "animation_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 2160,
+     "linha": 2171,
      "nome": "running_text",
      "publico": false,
      "teste": false,
@@ -26358,495 +26466,499 @@
     },
     {
      "linha": 38,
-     "texto": "Dia da semana (em inglês)"
+     "texto": "Dia da semana (segunda-feira)"
     },
     {
-     "linha": 55,
-     "texto": "Posição"
+     "linha": 39,
+     "texto": "%-d de %B de %Y"
+    },
+    {
+     "linha": 39,
+     "texto": "Data por extenso"
     },
     {
      "linha": 56,
-     "texto": "Conteúdo"
+     "texto": "Posição"
     },
     {
      "linha": 57,
-     "texto": "Estilo"
+     "texto": "Conteúdo"
     },
     {
      "linha": 58,
+     "texto": "Estilo"
+    },
+    {
+     "linha": 59,
      "texto": "Animação"
     },
     {
-     "linha": 237,
+     "linha": 238,
      "texto": "Modelo {id}"
     },
     {
-     "linha": 353,
+     "linha": 354,
      "texto": "Composer"
     },
     {
-     "linha": 561,
+     "linha": 562,
      "texto": "Exportar…"
     },
     {
-     "linha": 575,
+     "linha": 576,
      "texto": "Importar…"
     },
     {
-     "linha": 576,
+     "linha": 577,
      "texto": "Traz um modelo exportado em outro computador"
     },
     {
-     "linha": 586,
+     "linha": 587,
      "texto": "Não"
     },
     {
-     "linha": 591,
+     "linha": 592,
      "texto": "Excluir"
     },
     {
-     "linha": 601,
+     "linha": 602,
      "texto": "Excluir este modelo?"
     },
     {
-     "linha": 605,
+     "linha": 606,
      "texto": "Excluir modelo"
     },
     {
-     "linha": 614,
+     "linha": 615,
      "texto": "Duplicar modelo"
     },
     {
-     "linha": 628,
+     "linha": 629,
      "texto": "+ Novo modelo"
     },
     {
-     "linha": 659,
+     "linha": 660,
      "texto": "Imagens dos modelos"
     },
     {
-     "linha": 731,
+     "linha": 732,
      "texto": "Modelo: {e}"
     },
     {
-     "linha": 753,
+     "linha": 754,
      "texto": "1 {one}"
     },
     {
-     "linha": 763,
+     "linha": 764,
      "texto": "Modelo \\\"{name}\\\" exportado"
     },
     {
-     "linha": 766,
+     "linha": 767,
      "texto": " com {} dentro"
     },
     {
-     "linha": 793,
+     "linha": 794,
      "texto": "Exportar \\\"{name}\\\": {e}"
     },
     {
-     "linha": 809,
+     "linha": 810,
      "texto": "Modelo importado"
     },
     {
-     "linha": 816,
+     "linha": 817,
      "texto": "Importar modelo: {e}"
     },
     {
-     "linha": 832,
+     "linha": 833,
      "texto": "Crie um modelo para começar."
     },
     {
-     "linha": 840,
+     "linha": 841,
      "texto": "Nome"
     },
     {
-     "linha": 844,
+     "linha": 845,
      "texto": "Categoria"
     },
     {
-     "linha": 848,
+     "linha": 849,
      "texto": "ex.: Jornalismo"
     },
     {
-     "linha": 855,
+     "linha": 856,
      "texto": "Restaurar"
     },
     {
-     "linha": 856,
+     "linha": 857,
      "texto": "Volta o Composer ao tamanho de janela"
     },
     {
-     "linha": 861,
+     "linha": 862,
      "texto": "Expandir"
     },
     {
-     "linha": 862,
+     "linha": 863,
      "texto": "Composer na tela toda do programa"
     },
     {
-     "linha": 877,
+     "linha": 878,
      "texto": "Refazer (Ctrl+Shift+Z ou Ctrl+Y)"
     },
     {
-     "linha": 879,
+     "linha": 880,
      "texto": "Desfazer (Ctrl+Z)"
     },
     {
-     "linha": 933,
+     "linha": 934,
      "texto": "Fontes de dados"
     },
     {
-     "linha": 999,
+     "linha": 1000,
      "texto": "Salvar"
     },
     {
-     "linha": 1001,
+     "linha": 1002,
      "texto": "Salvo"
     },
     {
-     "linha": 1016,
+     "linha": 1017,
      "texto": "Quadriculado"
     },
     {
-     "linha": 1018,
+     "linha": 1019,
      "texto": "Fundo quadriculado: o que fica de fora do desenho é transparente"
     },
     {
-     "linha": 1025,
+     "linha": 1026,
      "texto": "Réguas e guias"
     },
     {
-     "linha": 1035,
+     "linha": 1036,
      "texto": "Ímã"
     },
     {
-     "linha": 1046,
+     "linha": 1047,
      "texto": "Tirar guias ({})"
     },
     {
-     "linha": 1075,
+     "linha": 1076,
      "texto": "Parar"
     },
     {
-     "linha": 1076,
+     "linha": 1077,
      "texto": "Para a animação e mostra o modelo parado"
     },
     {
-     "linha": 1081,
+     "linha": 1082,
      "texto": "Tocar animação"
     },
     {
-     "linha": 1103,
+     "linha": 1104,
      "texto": "Repetir"
     },
     {
-     "linha": 1120,
+     "linha": 1121,
      "texto": "Fonte apagada"
     },
     {
-     "linha": 1132,
+     "linha": 1133,
      "texto": "Próxima linha"
     },
     {
-     "linha": 1138,
+     "linha": 1139,
      "texto": "carregando…"
     },
     {
-     "linha": 1140,
+     "linha": 1141,
      "texto": "sem linhas"
     },
     {
-     "linha": 1148,
+     "linha": 1149,
      "texto": "Linha anterior"
     },
     {
-     "linha": 1227,
+     "linha": 1228,
      "texto": "CAMADAS (A DE CIMA APARECE NA FRENTE)"
     },
     {
-     "linha": 1245,
+     "linha": 1246,
      "texto": "Duplicar"
     },
     {
-     "linha": 1250,
+     "linha": 1251,
      "texto": "Cria uma cópia das camadas escolhidas (Ctrl+D)"
     },
     {
-     "linha": 1259,
+     "linha": 1260,
      "texto": "Desvincular"
     },
     {
-     "linha": 1277,
+     "linha": 1278,
      "texto": "Vincular…"
     },
     {
-     "linha": 1290,
+     "linha": 1291,
      "texto": "Vincular com"
     },
     {
-     "linha": 1305,
+     "linha": 1306,
      "texto": "Vincular"
     },
     {
-     "linha": 1327,
+     "linha": 1328,
      "texto": "Apaga as camadas escolhidas (Delete)"
     },
     {
-     "linha": 1370,
+     "linha": 1371,
      "texto": "Mostrar/ocultar"
     },
     {
-     "linha": 1374,
+     "linha": 1375,
      "texto": "Para a frente"
     },
     {
-     "linha": 1379,
+     "linha": 1380,
      "texto": "Para trás"
     },
     {
-     "linha": 1460,
+     "linha": 1461,
      "texto": "Escolha uma camada na lista ou clique nela na tela."
     },
     {
-     "linha": 1514,
+     "linha": 1516,
      "texto": "Largura"
     },
     {
-     "linha": 1515,
+     "linha": 1517,
      "texto": "Altura"
     },
     {
-     "linha": 1516,
+     "linha": 1518,
      "texto": "Opacidade"
     },
     {
-     "linha": 1544,
+     "linha": 1546,
      "texto": "Entrada"
     },
     {
-     "linha": 1548,
+     "linha": 1550,
      "texto": "Escolha…"
     },
     {
-     "linha": 1568,
+     "linha": 1570,
      "texto": "Nenhuma entrada com vídeo ainda: adicione as câmeras primeiro."
     },
     {
-     "linha": 1574,
+     "linha": 1576,
      "texto": "Encaixe"
     },
     {
-     "linha": 1590,
+     "linha": 1592,
      "texto": "Texto"
     },
     {
-     "linha": 1595,
+     "linha": 1597,
      "texto": "ex.: {nome}"
     },
     {
-     "linha": 1607,
+     "linha": 1609,
      "texto": "Arquivo (PNG ou JPG)"
     },
     {
-     "linha": 1617,
+     "linha": 1619,
      "texto": "caminho da imagem ou {campo}"
     },
     {
-     "linha": 1623,
+     "linha": 1625,
      "texto": "Escolher imagem…"
     },
     {
-     "linha": 1637,
+     "linha": 1639,
      "texto": "Formato"
     },
     {
-     "linha": 1641,
+     "linha": 1643,
      "texto": "Personalizado"
     },
     {
-     "linha": 1654,
-     "texto": "%H hora, %M minuto, %S segundo, %d dia, %m mês, %Y ano."
-    },
-    {
-     "linha": 1701,
+     "linha": 1706,
      "texto": "FONTE DE DADOS"
     },
     {
-     "linha": 1716,
+     "linha": 1721,
      "texto": "Fontes de dados…"
     },
     {
-     "linha": 1738,
+     "linha": 1743,
      "texto": "Sem fonte"
     },
     {
-     "linha": 1747,
+     "linha": 1752,
      "texto": "Sem fonte (mostra o {campo})"
     },
     {
-     "linha": 1764,
+     "linha": 1769,
      "texto": "sem colunas (veja a fonte)"
     },
     {
-     "linha": 1840,
+     "linha": 1845,
      "texto": "Fonte"
     },
     {
-     "linha": 1847,
+     "linha": 1852,
      "texto": "Não instalada neste computador: sai com {}."
     },
     {
-     "linha": 1855,
+     "linha": 1860,
      "texto": "Tamanho"
     },
     {
-     "linha": 1861,
+     "linha": 1867,
      "texto": " % da altura"
     },
     {
-     "linha": 1865,
+     "linha": 1871,
      "texto": "Negrito"
     },
     {
-     "linha": 1867,
+     "linha": 1873,
      "texto": "Cor do texto"
     },
     {
-     "linha": 1868,
+     "linha": 1874,
      "texto": "Alinhamento"
     },
     {
-     "linha": 1878,
+     "linha": 1884,
      "texto": "Fundo"
     },
     {
-     "linha": 1880,
+     "linha": 1886,
      "texto": "Com fundo"
     },
     {
-     "linha": 1885,
+     "linha": 1891,
      "texto": "Cor do fundo"
     },
     {
-     "linha": 1886,
+     "linha": 1892,
      "texto": "Forma"
     },
     {
-     "linha": 1897,
+     "linha": 1903,
      "texto": "Cantos"
     },
     {
-     "linha": 1926,
+     "linha": 1933,
      "texto": "Do Sintonia"
     },
     {
-     "linha": 1940,
+     "linha": 1947,
      "texto": "Do computador"
     },
     {
-     "linha": 1945,
+     "linha": 1952,
      "texto": "Procurando as fontes…"
     },
     {
-     "linha": 1951,
+     "linha": 1958,
      "texto": "Buscar fonte ou estilo (ex.: Bold)…"
     },
     {
-     "linha": 1961,
+     "linha": 1968,
      "texto": "Nenhuma fonte encontrada no computador."
     },
     {
-     "linha": 1963,
+     "linha": 1970,
      "texto": "Nenhuma fonte com esse nome."
     },
     {
-     "linha": 2017,
+     "linha": 2025,
      "texto": "Proporção"
     },
     {
-     "linha": 2019,
+     "linha": 2027,
      "texto": "Largura = altura"
     },
     {
-     "linha": 2029,
+     "linha": 2037,
      "texto": "Preenchimento"
     },
     {
-     "linha": 2031,
+     "linha": 2039,
      "texto": "Preenchida"
     },
     {
-     "linha": 2036,
+     "linha": 2044,
      "texto": "Cor"
     },
     {
-     "linha": 2038,
+     "linha": 2046,
      "texto": "Contorno"
     },
     {
-     "linha": 2048,
+     "linha": 2057,
      "texto": "Cor do contorno"
     },
     {
-     "linha": 2054,
+     "linha": 2063,
      "texto": "Sem preenchimento e sem contorno a forma não aparece."
     },
     {
-     "linha": 2085,
+     "linha": 2095,
      "texto": "Borda"
     },
     {
-     "linha": 2096,
+     "linha": 2107,
      "texto": "Cor da borda"
     },
     {
-     "linha": 2101,
+     "linha": 2112,
      "texto": "Elipse com a mesma largura e altura em pixels vira um círculo."
     },
     {
-     "linha": 2117,
+     "linha": 2128,
      "texto": "Saída"
     },
     {
-     "linha": 2130,
+     "linha": 2141,
      "texto": "Duração"
     },
     {
-     "linha": 2135,
+     "linha": 2146,
      "texto": " ms"
     },
     {
-     "linha": 2138,
+     "linha": 2149,
      "texto": "Atraso"
     },
     {
-     "linha": 2162,
+     "linha": 2173,
      "texto": "Texto correndo"
     },
     {
-     "linha": 2173,
+     "linha": 2184,
      "texto": "Velocidade"
     },
     {
-     "linha": 2177,
+     "linha": 2188,
      "texto": " px/s"
     },
     {
-     "linha": 2180,
+     "linha": 2191,
      "texto": "Espaço entre voltas"
     },
     {
-     "linha": 2184,
+     "linha": 2195,
      "texto": " px"
     }
    ]
   },
   "crates/sintonia-ui/src/overlay/composer/canvas.rs": {
-   "bytes": 23116,
+   "bytes": 23144,
    "linguagem": "Rust",
    "resumo": "Tela do Composer: o desenho do modelo (o mesmo renderizador que vai ao",
-   "sha256": "52bf9ed524e3137e322e7caf1f15a7b21a08ce682950b079debd8e532e5de753",
+   "sha256": "15415cc496d77cec3c3727adae69a1b7557513106ff9fb0e7b867a20f13d697a",
    "simbolos": [
     {
      "linha": 15,
@@ -27910,10 +28022,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/audio_mixer.rs": {
-   "bytes": 28173,
+   "bytes": 28219,
    "linguagem": "Rust",
    "resumo": "Mixer de áudio no modelo do vMix: cada canal é uma caixa do mesmo tamanho",
-   "sha256": "54e51b719ee2c90d430a23fd1c61a10f46d2e9f93f4870a7538d0f344fe1f9ad",
+   "sha256": "1f5ba0270a30288f530a4e9e212829217d92765adf4b7bbd82712fd4200614fa",
    "simbolos": [
     {
      "linha": 26,
@@ -28267,10 +28379,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/bottom_bar.rs": {
-   "bytes": 34784,
+   "bytes": 35941,
    "linguagem": "Rust",
    "resumo": "Barra inferior (modelo do vMix): Adicionar Entrada, Gravar, Transmitir (com",
-   "sha256": "2d050018074d8c67aa61cb94ecfde094bf4557863ddccb2b95d717ed6e611938",
+   "sha256": "de7c24fd836e4554b0359d71c6354f54a2230a5bde4d013dedf17cfdc09d8f60",
    "simbolos": [
     {
      "linha": 17,
@@ -28357,77 +28469,77 @@
      "tipo": "const"
     },
     {
-     "linha": 170,
+     "linha": 171,
      "nome": "more_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 264,
+     "linha": 284,
      "nome": "external_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 335,
+     "linha": 355,
      "nome": "multicorder_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 376,
+     "linha": 396,
      "nome": "playlist_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 431,
+     "linha": 451,
      "nome": "bottom_icons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 519,
+     "linha": 540,
      "nome": "status_bar",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 596,
+     "linha": 617,
      "nome": "take_photo",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 634,
+     "linha": 655,
      "nome": "collect_photo",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 651,
+     "linha": 672,
      "nome": "record_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 706,
+     "linha": 732,
      "nome": "stream_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 777,
+     "linha": 803,
      "nome": "destinations_menu",
      "publico": false,
      "teste": false,
@@ -28456,247 +28568,303 @@
      "texto": "Adicionar Entrada"
     },
     {
-     "linha": 188,
+     "linha": 189,
      "texto": "Transmitir"
     },
     {
-     "linha": 189,
+     "linha": 190,
      "texto": "Externa"
     },
     {
-     "linha": 190,
+     "linha": 191,
      "texto": "MultiCorder"
     },
     {
-     "linha": 191,
+     "linha": 192,
      "texto": "PlayList"
     },
     {
-     "linha": 197,
+     "linha": 198,
      "texto": "Mais"
     },
     {
-     "linha": 213,
+     "linha": 214,
      "texto": "Transmissão"
     },
     {
-     "linha": 214,
+     "linha": 215,
      "texto": "Externa (NDI/SDI)"
     },
     {
-     "linha": 218,
-     "texto": "Parar"
+     "linha": 221,
+     "texto": "Iniciar a transmissão"
     },
     {
-     "linha": 218,
-     "texto": "Iniciar"
+     "linha": 222,
+     "texto": "Parar a transmissão"
     },
     {
-     "linha": 238,
+     "linha": 223,
+     "texto": "Configurar a transmissão…"
+    },
+    {
+     "linha": 226,
+     "texto": "Ligar a Externa (NDI/SDI)"
+    },
+    {
+     "linha": 227,
+     "texto": "Desligar a Externa (NDI/SDI)"
+    },
+    {
+     "linha": 228,
+     "texto": "Configurar a Externa…"
+    },
+    {
+     "linha": 231,
+     "texto": "Iniciar o MultiCorder"
+    },
+    {
+     "linha": 232,
+     "texto": "Parar o MultiCorder"
+    },
+    {
+     "linha": 233,
+     "texto": "Configurar o MultiCorder…"
+    },
+    {
+     "linha": 236,
+     "texto": "Tocar a PlayList"
+    },
+    {
+     "linha": 236,
+     "texto": "Parar a PlayList"
+    },
+    {
+     "linha": 236,
+     "texto": "Montar a PlayList…"
+    },
+    {
+     "linha": 258,
      "texto": "Configure um destino de transmissão antes de entrar no ar."
     },
     {
-     "linha": 245,
-     "texto": "Configurar {name}…"
-    },
-    {
-     "linha": 266,
+     "linha": 286,
      "texto": "Saída Externa: NDI na rede e SDI/HDMI por placa Blackmagic"
     },
     {
-     "linha": 297,
+     "linha": 317,
      "texto": "NDI×{n}"
     },
     {
-     "linha": 302,
+     "linha": 322,
      "texto": "SDI×{n}"
     },
     {
-     "linha": 311,
+     "linha": 331,
      "texto": "Liga a saída Externa (NDI e/ou SDI, configuradas na engrenagem)"
     },
     {
-     "linha": 330,
+     "linha": 350,
      "texto": "Externa: {e}"
     },
     {
-     "linha": 337,
+     "linha": 357,
      "texto": "MultiCorder: escolher as entradas, formato e pasta"
     },
     {
-     "linha": 344,
+     "linha": 364,
      "texto": "MC {}"
     },
     {
-     "linha": 370,
+     "linha": 390,
      "texto": "MultiCorder: {e}"
     },
     {
-     "linha": 378,
+     "linha": 398,
      "texto": "PlayList: montar a lista, tempos e transições"
     },
     {
-     "linha": 397,
+     "linha": 417,
      "texto": "Tocando a PlayList {name} (item {}) — clique para parar"
     },
     {
-     "linha": 405,
+     "linha": 425,
      "texto": "Inicia a PlayList escolhida ({}); a engrenagem monta as listas"
     },
     {
-     "linha": 421,
+     "linha": 441,
      "texto": "A PlayList está vazia: monte a lista na engrenagem."
     },
     {
-     "linha": 439,
+     "linha": 459,
      "texto": "Controles travados (clique para destravar)"
     },
     {
-     "linha": 441,
+     "linha": 461,
      "texto": "Travar os controles contra clique acidental"
     },
     {
-     "linha": 451,
+     "linha": 471,
      "texto": "Foto do Output (PNG na pasta de gravações)"
     },
     {
-     "linha": 464,
+     "linha": 472,
+     "texto": "Salvando a foto anterior…"
+    },
+    {
+     "linha": 485,
      "texto": "Overlay"
     },
     {
-     "linha": 465,
+     "linha": 486,
      "texto": "Overlay · {n}"
     },
     {
-     "linha": 495,
+     "linha": 516,
      "texto": "Composer"
     },
     {
-     "linha": 539,
+     "linha": 560,
      "texto": "FPS {:.0}"
     },
     {
-     "linha": 547,
+     "linha": 568,
      "texto": "Render {:.1} ms"
     },
     {
-     "linha": 555,
+     "linha": 576,
      "texto": "CPU —"
     },
     {
-     "linha": 555,
+     "linha": 576,
      "texto": "CPU {c:.0}%"
     },
     {
-     "linha": 567,
+     "linha": 588,
      "texto": "Perdidos {}"
     },
     {
-     "linha": 576,
+     "linha": 597,
      "texto": "CONTROLES TRAVADOS"
     },
     {
-     "linha": 586,
+     "linha": 607,
      "texto": "Master {} LUFS"
     },
     {
-     "linha": 598,
+     "linha": 619,
      "texto": "Ainda não há imagem no Output."
     },
     {
-     "linha": 603,
+     "linha": 624,
      "texto": "Sintonia Foto %Y-%m-%d %H-%M-%S.png"
     },
     {
-     "linha": 629,
+     "linha": 650,
      "texto": "Foto: {e}"
     },
     {
-     "linha": 639,
+     "linha": 660,
      "texto": "Foto salva: {}"
     },
     {
-     "linha": 653,
+     "linha": 674,
      "texto": "Configurações de gravação"
     },
     {
-     "linha": 660,
+     "linha": 681,
      "texto": "REC {}"
     },
     {
-     "linha": 661,
+     "linha": 682,
      "texto": "Gravar"
     },
     {
-     "linha": 686,
-     "texto": "\\nGravação limpa: sem a(s) camada(s) {}"
+     "linha": 708,
+     "texto": "a camada"
     },
     {
-     "linha": 689,
+     "linha": 710,
+     "texto": "as camadas"
+    },
+    {
+     "linha": 712,
+     "texto": "\\nGravação limpa: sem {camadas} {}"
+    },
+    {
+     "linha": 715,
      "texto": "Gravação: {}\\n{}{clean}"
     },
     {
-     "linha": 699,
+     "linha": 725,
      "texto": "Gravação: {e}"
     },
     {
-     "linha": 708,
+     "linha": 734,
      "texto": "Configurações de transmissão"
     },
     {
-     "linha": 723,
+     "linha": 749,
      "texto": "AO VIVO {}"
     },
     {
-     "linha": 724,
+     "linha": 750,
      "texto": "Reconectando…"
     },
     {
-     "linha": 758,
+     "linha": 784,
      "texto": "Liga/desliga todos os destinos habilitados"
     },
     {
-     "linha": 759,
+     "linha": 785,
      "texto": "Destinos de transmissão (no ar / total)"
     },
     {
-     "linha": 768,
+     "linha": 794,
      "texto": "Transmissão: {e}"
     },
     {
-     "linha": 782,
+     "linha": 808,
      "texto": "Destinos de transmissão"
     },
     {
-     "linha": 791,
+     "linha": 817,
      "texto": "não configurado"
     },
     {
-     "linha": 795,
+     "linha": 821,
      "texto": "SRT (servidor próprio)"
     },
     {
-     "linha": 796,
+     "linha": 822,
      "texto": "RTMP (servidor próprio)"
     },
     {
-     "linha": 839,
+     "linha": 865,
      "texto": "parado — {}"
     },
     {
-     "linha": 841,
+     "linha": 867,
      "texto": "abra as configurações para cadastrar"
     },
     {
+     "linha": 886,
+     "texto": "Parar"
+    },
+    {
      "linha": 888,
+     "texto": "Iniciar"
+    },
+    {
+     "linha": 914,
      "texto": "Iniciar todos"
     },
     {
-     "linha": 897,
+     "linha": 923,
      "texto": "Parar todos"
     },
     {
-     "linha": 904,
+     "linha": 930,
      "texto": "Configurações…"
     }
    ]
@@ -28822,10 +28990,10 @@
    ]
   },
   "crates/sintonia-ui/src/panels/input_look.rs": {
-   "bytes": 32132,
+   "bytes": 32352,
    "linguagem": "Rust",
    "resumo": "Configurações da entrada (como as *Input Settings* do vMix), numa janela",
-   "sha256": "cc0e5351f55a81de288b3d78169c2a244b7bfd75a7acf17365cb222bbb2d2435",
+   "sha256": "ffecd62089d4331c1d24123235938c84478dd345eb2ae447c2ed99c0565445cd",
    "simbolos": [
     {
      "linha": 26,
@@ -28905,105 +29073,105 @@
      "tipo": "fn"
     },
     {
-     "linha": 291,
+     "linha": 292,
      "nome": "look_stage",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 396,
+     "linha": 397,
      "nome": "settings_panel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 462,
+     "linha": 463,
      "nome": "store_look",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 470,
+     "linha": 471,
      "nome": "key_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 580,
+     "linha": 582,
      "nome": "colour_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 619,
+     "linha": 621,
      "nome": "position_tab",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 673,
+     "linha": 675,
      "nome": "look_slider",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 701,
+     "linha": 703,
      "nome": "VALUE_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 715,
+     "linha": 717,
      "nome": "hint",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 721,
+     "linha": 723,
      "nome": "pip_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 758,
+     "linha": 760,
      "nome": "paint_checker",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 759,
+     "linha": 761,
      "nome": "CELL",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 777,
+     "linha": 779,
      "nome": "paint_placement",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 799,
+     "linha": 801,
      "nome": "has_image",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 808,
+     "linha": 810,
      "nome": "audio_stage",
      "publico": false,
      "teste": false,
@@ -29080,294 +29248,294 @@
      "texto": "Tira todos os ajustes de cor, key e posição."
     },
     {
-     "linha": 269,
+     "linha": 253,
+     "texto": "Nada a restaurar: cor, key e posição estão no padrão."
+    },
+    {
+     "linha": 270,
      "texto": "Copiar de…"
     },
     {
-     "linha": 278,
+     "linha": 279,
      "texto": "Usa a cor, o key e a posição de outra entrada."
     },
     {
-     "linha": 360,
+     "linha": 361,
      "texto": "Clique no fundo (verde ou azul) para pegar a cor."
     },
     {
-     "linha": 387,
+     "linha": 388,
      "texto": "A prévia já mostra os ajustes. O xadrez é o que ficou transparente."
     },
     {
-     "linha": 436,
+     "linha": 437,
      "texto": "Restaurar aba"
     },
     {
-     "linha": 437,
+     "linha": 438,
      "texto": "Volta esta aba ao padrão."
     },
     {
-     "linha": 453,
+     "linha": 454,
      "texto": "Fechar"
     },
     {
-     "linha": 466,
+     "linha": 467,
      "texto": "Configurações da entrada: {e}"
     },
     {
-     "linha": 489,
+     "linha": 490,
      "texto": "Cor do fundo"
     },
     {
-     "linha": 491,
+     "linha": 492,
      "texto": "Verde"
     },
     {
-     "linha": 494,
+     "linha": 495,
      "texto": "Azul"
     },
     {
-     "linha": 500,
+     "linha": 501,
      "texto": "Automático"
     },
     {
-     "linha": 501,
+     "linha": 502,
      "texto": "Acha a cor do fundo pelas bordas da imagem."
     },
     {
-     "linha": 507,
-     "texto": "Não achei um fundo verde ou azul nas bordas da imagem."
-    },
-    {
-     "linha": 512,
+     "linha": 514,
      "texto": "Conta-gotas"
     },
     {
-     "linha": 516,
+     "linha": 518,
      "texto": "Clique no fundo, na prévia, para pegar a cor."
     },
     {
-     "linha": 523,
+     "linha": 525,
      "texto": "Tolerância"
     },
     {
-     "linha": 532,
+     "linha": 534,
      "texto": "Suavidade"
     },
     {
-     "linha": 541,
+     "linha": 543,
      "texto": "Tirar reflexo"
     },
     {
-     "linha": 558,
+     "linha": 560,
      "texto": "Limiar"
     },
     {
-     "linha": 574,
+     "linha": 576,
      "texto": "Some tudo o que for mais escuro que o limiar."
     },
     {
-     "linha": 584,
+     "linha": 586,
      "texto": "Brilho"
     },
     {
-     "linha": 593,
+     "linha": 595,
      "texto": "Contraste"
     },
     {
-     "linha": 600,
+     "linha": 602,
      "texto": "Gama"
     },
     {
-     "linha": 603,
+     "linha": 605,
      "texto": "Saturação"
     },
     {
-     "linha": 611,
+     "linha": 613,
      "texto": "Vermelho"
     },
     {
-     "linha": 615,
+     "linha": 617,
      "texto": "Opacidade"
     },
     {
-     "linha": 616,
+     "linha": 618,
      "texto": "Duplo clique no nome volta aquele valor ao padrão."
     },
     {
-     "linha": 622,
+     "linha": 624,
      "texto": "Num canto"
     },
     {
-     "linha": 625,
+     "linha": 627,
      "texto": "Em cima, à esquerda"
     },
     {
-     "linha": 626,
+     "linha": 628,
      "texto": "Em cima, à direita"
     },
     {
-     "linha": 627,
+     "linha": 629,
      "texto": "Embaixo, à esquerda"
     },
     {
-     "linha": 628,
+     "linha": 630,
      "texto": "Embaixo, à direita"
     },
     {
-     "linha": 637,
+     "linha": 639,
      "texto": "Tela inteira (sem zoom e sem mover)"
     },
     {
-     "linha": 646,
+     "linha": 648,
      "texto": "Zoom"
     },
     {
-     "linha": 647,
+     "linha": 649,
      "texto": "Mover X"
     },
     {
-     "linha": 648,
+     "linha": 650,
      "texto": "Mover Y"
     },
     {
-     "linha": 649,
+     "linha": 651,
      "texto": "Girar"
     },
     {
-     "linha": 653,
+     "linha": 655,
      "texto": "Recortar (ligado)"
     },
     {
-     "linha": 655,
+     "linha": 657,
      "texto": "Recortar"
     },
     {
-     "linha": 662,
+     "linha": 664,
      "texto": "Esquerda"
     },
     {
-     "linha": 663,
+     "linha": 665,
      "texto": "Direita"
     },
     {
-     "linha": 664,
+     "linha": 666,
      "texto": "Em cima"
     },
     {
-     "linha": 665,
+     "linha": 667,
      "texto": "Embaixo"
     },
     {
-     "linha": 668,
+     "linha": 670,
      "texto": "Espelhar (inverter na horizontal)"
     },
     {
-     "linha": 831,
+     "linha": 833,
      "texto": "Mudo"
     },
     {
-     "linha": 833,
+     "linha": 835,
      "texto": "Sem som agora"
     }
    ]
   },
   "crates/sintonia-ui/src/panels/input_windows.rs": {
-   "bytes": 28389,
+   "bytes": 28443,
    "linguagem": "Rust",
    "resumo": "Janelas de cada entrada: propriedades (engrenagem) e monitor (tela própria).",
-   "sha256": "caeb92731992bcbc4941afc12a230814e4fc803f3841615a07ea885d765f961b",
+   "sha256": "7b34cece8943f64740412a9ec0cd1f71faf6dd4247c6e7e4c6a439e856284a17",
    "simbolos": [
     {
-     "linha": 12,
+     "linha": 14,
      "nome": "SintoniaApp",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 16,
+     "linha": 18,
      "nome": "audio_candidates",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 40,
+     "linha": 42,
      "nome": "title_audio",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 42,
+     "linha": 44,
      "nome": "Som",
      "publico": false,
      "teste": false,
      "tipo": "enum"
     },
     {
-     "linha": 117,
+     "linha": 119,
      "nome": "input_numbers",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 131,
+     "linha": 133,
      "nome": "category_picker",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 197,
+     "linha": 199,
      "nome": "marks_editor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 284,
+     "linha": 286,
      "nome": "input_windows",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 289,
+     "linha": 291,
      "nome": "input_props_window",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 316,
+     "linha": 318,
      "nome": "general_tab",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 381,
+     "linha": 383,
      "nome": "click_section",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 477,
+     "linha": 479,
      "nome": "signal_section",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 535,
+     "linha": 537,
      "nome": "audio_tab",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 684,
+     "linha": 687,
      "nome": "input_monitor_windows",
      "publico": false,
      "teste": false,
@@ -29376,280 +29544,280 @@
    ],
    "textos": [
     {
-     "linha": 29,
+     "linha": 31,
      "texto": " (sem som agora)"
     },
     {
-     "linha": 55,
+     "linha": 57,
      "texto": "Sem som"
     },
     {
-     "linha": 56,
+     "linha": 58,
      "texto": "Das entradas do modelo (camadas Entrada)"
     },
     {
-     "linha": 58,
+     "linha": 60,
      "texto": "Outra entrada"
     },
     {
-     "linha": 59,
+     "linha": 61,
      "texto": "Entrada {t}"
     },
     {
-     "linha": 62,
+     "linha": 64,
      "texto": "Som desta entrada"
     },
     {
-     "linha": 85,
+     "linha": 87,
      "texto": "Som do título: {e}"
     },
     {
-     "linha": 89,
+     "linha": 91,
      "texto": "Só imagem: o título entra no ar sem mexer no som."
     },
     {
-     "linha": 110,
+     "linha": 112,
      "texto": "Abrir a entrada {n}"
     },
     {
-     "linha": 133,
+     "linha": 135,
      "texto": "Categoria"
     },
     {
-     "linha": 156,
+     "linha": 158,
      "texto": "Nenhuma"
     },
     {
-     "linha": 200,
+     "linha": 202,
      "texto": "Trecho que toca (Mark In / Mark Out)"
     },
     {
-     "linha": 218,
+     "linha": 220,
      "texto": "Mark In"
     },
     {
-     "linha": 219,
+     "linha": 221,
      "texto": "O vídeo passa a começar aqui (e o loop volta para cá)"
     },
     {
-     "linha": 224,
+     "linha": 226,
      "texto": "Mark Out"
     },
     {
-     "linha": 225,
+     "linha": 227,
      "texto": "O vídeo passa a terminar aqui"
     },
     {
-     "linha": 230,
+     "linha": 232,
      "texto": "Limpar"
     },
     {
-     "linha": 231,
+     "linha": 233,
      "texto": "Tocar o arquivo inteiro de novo"
     },
     {
-     "linha": 244,
+     "linha": 246,
      "texto": "Ver entrada"
     },
     {
-     "linha": 245,
+     "linha": 247,
      "texto": "Vai para o Mark In (ou o começo) e pausa ali"
     },
     {
-     "linha": 252,
+     "linha": 254,
      "texto": "Ver saída"
     },
     {
-     "linha": 253,
+     "linha": 255,
      "texto": "Toca os 3 segundos antes do Mark Out (ou do fim)"
     },
     {
-     "linha": 272,
+     "linha": 274,
      "texto": "Entra {}  ·  Sai {}  ·  Trecho {}"
     },
     {
-     "linha": 278,
+     "linha": 280,
      "texto": "Sem marcas: toca o arquivo inteiro."
     },
     {
-     "linha": 327,
+     "linha": 329,
      "texto": "Editor de título…"
     },
     {
-     "linha": 328,
+     "linha": 330,
      "texto": "Os textos do título e as fontes de dados."
     },
     {
-     "linha": 335,
+     "linha": 337,
      "texto": "Abrir o modelo no Composer"
     },
     {
-     "linha": 336,
+     "linha": 338,
      "texto": "Posição, cores, camadas e animação do modelo deste título."
     },
     {
-     "linha": 348,
+     "linha": 350,
      "texto": "Interagir…"
     },
     {
-     "linha": 349,
+     "linha": 351,
      "texto": "Clicar, digitar, fazer login ou trocar de página."
     },
     {
-     "linha": 357,
+     "linha": 359,
      "texto": "Nome"
     },
     {
-     "linha": 371,
+     "linha": 373,
      "texto": "Repetir (loop)"
     },
     {
-     "linha": 384,
+     "linha": 386,
      "texto": "Ao clicar na caixa"
     },
     {
-     "linha": 395,
+     "linha": 397,
      "texto": "Pôr no Preview"
     },
     {
-     "linha": 396,
+     "linha": 398,
      "texto": "Cut no Output"
     },
     {
-     "linha": 397,
+     "linha": 399,
      "texto": "Quick Play no Output"
     },
     {
-     "linha": 398,
+     "linha": 400,
      "texto": "Efeito próprio"
     },
     {
-     "linha": 399,
+     "linha": 401,
      "texto": "Overlay (camada)"
     },
     {
-     "linha": 424,
+     "linha": 426,
      "texto": "Efeito"
     },
     {
-     "linha": 439,
+     "linha": 441,
      "texto": " ms"
     },
     {
-     "linha": 443,
+     "linha": 445,
      "texto": "Camada"
     },
     {
-     "linha": 448,
+     "linha": 450,
      "texto": "Camada {ch} do Overlay"
     },
     {
-     "linha": 458,
+     "linha": 460,
      "texto": "Padrão: o clique põe a entrada no Preview."
     },
     {
-     "linha": 465,
+     "linha": 467,
      "texto": "Enviar para o Preview\\\"."
     },
     {
-     "linha": 495,
+     "linha": 497,
      "texto": "Captura da câmera"
     },
     {
-     "linha": 499,
+     "linha": 501,
      "texto": "captura-{}"
     },
     {
-     "linha": 505,
+     "linha": 507,
      "texto": "Câmera: {e}"
     },
     {
-     "linha": 511,
+     "linha": 513,
      "texto": "Qualidade do NDI"
     },
     {
-     "linha": 514,
+     "linha": 516,
      "texto": "ndi-qualidade-{}"
     },
     {
-     "linha": 518,
+     "linha": 520,
      "texto": "NDI: {e}"
     },
     {
-     "linha": 524,
+     "linha": 526,
      "texto": "aguardando o sinal…"
     },
     {
-     "linha": 526,
+     "linha": 528,
      "texto": "Recebendo: {signal}"
     },
     {
-     "linha": 547,
+     "linha": 549,
      "texto": "Áudio desta entrada"
     },
     {
-     "linha": 552,
+     "linha": 554,
      "texto": "Próprio"
     },
     {
-     "linha": 560,
+     "linha": 562,
      "texto": "Entrada {title}"
     },
     {
-     "linha": 566,
+     "linha": 568,
      "texto": "Áudio: {e}"
     },
     {
-     "linha": 594,
+     "linha": 596,
      "texto": "Esta entrada não tem som."
     },
     {
-     "linha": 607,
+     "linha": 609,
      "texto": "Mudo"
     },
     {
-     "linha": 607,
+     "linha": 609,
      "texto": "Som"
     },
     {
-     "linha": 614,
+     "linha": 616,
      "texto": "Liga e desliga o som desta entrada"
     },
     {
-     "linha": 622,
+     "linha": 624,
      "texto": "Volume"
     },
     {
-     "linha": 635,
+     "linha": 637,
      "texto": "Ganho (microfone fraco)"
     },
     {
-     "linha": 640,
+     "linha": 642,
      "texto": " dB"
     },
     {
-     "linha": 643,
+     "linha": 646,
      "texto": "Aumenta o som antes do volume; vale também no MultiCorder."
     },
     {
-     "linha": 649,
+     "linha": 652,
      "texto": "Canais"
     },
     {
-     "linha": 660,
+     "linha": 663,
      "texto": " (ou direito) para o som sair dos dois lados."
     },
     {
-     "linha": 668,
+     "linha": 671,
      "texto": "Áudio automático (só toca no ar)"
     }
    ]
   },
   "crates/sintonia-ui/src/panels/inputs.rs": {
-   "bytes": 43657,
+   "bytes": 43760,
    "linguagem": "Rust",
    "resumo": "Lista de entradas: caixas no modelo do vMix (miniatura, tally e duas fileiras",
-   "sha256": "ab46de9b00237997ada83476814a032cb10980f13c70b805d4641ad703ab99c5",
+   "sha256": "57501494debd3903cdc663733a7f93fb4704ebc03cc49e6cd6d21d8f7df196f6",
    "simbolos": [
     {
      "linha": 20,
@@ -29813,42 +29981,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 905,
+     "linha": 908,
      "nome": "thumb_overlays",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 982,
+     "linha": 985,
      "nome": "input_title",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 990,
+     "linha": 993,
      "nome": "input_context_menu",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1124,
+     "linha": 1127,
      "nome": "category_menu",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1149,
+     "linha": 1152,
      "nome": "audio_source_menu",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1183,
+     "linha": 1186,
      "nome": "click_hint",
      "publico": false,
      "teste": false,
@@ -29898,7 +30066,7 @@
     },
     {
      "linha": 579,
-     "texto": " • Duplo clique: Play/Pause"
+     "texto": " • Duplo clique: tocar/pausar"
     },
     {
      "linha": 582,
@@ -29953,144 +30121,144 @@
      "texto": "Áudio {}"
     },
     {
-     "linha": 795,
-     "texto": " (o mesmo de mais {others} entrada(s))"
+     "linha": 796,
+     "texto": " (o mesmo de mais {})"
     },
     {
-     "linha": 800,
+     "linha": 803,
      "texto": "silenciado — clique para ligar"
     },
     {
-     "linha": 802,
+     "linha": 805,
      "texto": "ligado — clique para silenciar"
     },
     {
-     "linha": 812,
+     "linha": 815,
      "texto": "Usa o áudio da entrada {} · {}{shared}: {action}"
     },
     {
-     "linha": 827,
+     "linha": 830,
      "texto": "Esta entrada não tem áudio"
     },
     {
-     "linha": 833,
+     "linha": 836,
      "texto": "Áudio silenciado — clique para ligar"
     },
     {
-     "linha": 839,
+     "linha": 842,
      "texto": "Áudio ligado — clique para silenciar"
     },
     {
-     "linha": 873,
+     "linha": 876,
      "texto": "Ver esta entrada numa janela própria"
     },
     {
-     "linha": 894,
+     "linha": 897,
      "texto": "Propriedades da entrada"
     },
     {
-     "linha": 960,
+     "linha": 963,
      "texto": "Clique: {}"
     },
     {
-     "linha": 994,
+     "linha": 997,
      "texto": "Enviar para o Preview"
     },
     {
-     "linha": 1006,
+     "linha": 1009,
      "texto": "Cut para o Output"
     },
     {
-     "linha": 1012,
+     "linha": 1015,
      "texto": "Interagir…"
     },
     {
-     "linha": 1023,
+     "linha": 1026,
      "texto": "Editor de título…"
     },
     {
-     "linha": 1036,
+     "linha": 1039,
      "texto": "Pausar"
     },
     {
-     "linha": 1038,
-     "texto": "Reproduzir"
+     "linha": 1041,
+     "texto": "Tocar"
     },
     {
-     "linha": 1044,
+     "linha": 1047,
      "texto": "Voltar ao início"
     },
     {
-     "linha": 1053,
+     "linha": 1056,
      "texto": "Repetir (loop)"
     },
     {
-     "linha": 1059,
-     "texto": "Áudio automático (segue o vídeo)"
+     "linha": 1062,
+     "texto": "Áudio automático (só toca no ar)"
     },
     {
-     "linha": 1076,
+     "linha": 1079,
      "texto": "Áudio usado pelas entradas {}"
     },
     {
-     "linha": 1083,
+     "linha": 1086,
      "texto": "Mostrar arquivo na pasta"
     },
     {
-     "linha": 1093,
+     "linha": 1096,
      "texto": "Renomear…"
     },
     {
-     "linha": 1097,
+     "linha": 1100,
      "texto": "Categoria"
     },
     {
-     "linha": 1102,
+     "linha": 1105,
      "texto": "Abrir a caixa"
     },
     {
-     "linha": 1104,
+     "linha": 1107,
      "texto": "Recolher a caixa"
     },
     {
-     "linha": 1110,
+     "linha": 1113,
      "texto": "Fechar entrada"
     },
     {
-     "linha": 1126,
+     "linha": 1129,
      "texto": "Nenhuma"
     },
     {
-     "linha": 1156,
+     "linha": 1159,
      "texto": "Áudio desta entrada"
     },
     {
-     "linha": 1157,
+     "linha": 1160,
      "texto": "Próprio"
     },
     {
-     "linha": 1164,
+     "linha": 1167,
      "texto": "Áudio: {e}"
     },
     {
-     "linha": 1168,
+     "linha": 1171,
      "texto": "Usar o áudio de {title}"
     },
     {
-     "linha": 1186,
+     "linha": 1189,
      "texto": "Preview"
     },
     {
-     "linha": 1187,
+     "linha": 1190,
      "texto": "liga/tira no Overlay {n}"
     }
    ]
   },
   "crates/sintonia-ui/src/panels/menu_bar.rs": {
-   "bytes": 17393,
+   "bytes": 18094,
    "linguagem": "Rust",
    "resumo": "Barra superior: marca, menus e indicadores de \"no ar\".",
-   "sha256": "20df965ccf98d83cc6ac5e986ba0e22bfaf50db1d1035459d1124f7eac8a9d3b",
+   "sha256": "786647a5e441943177eefbb78ad2dbe98115b809b328a97a18791683905899e0",
    "simbolos": [
     {
      "linha": 15,
@@ -30142,14 +30310,14 @@
      "tipo": "fn"
     },
     {
-     "linha": 402,
+     "linha": 417,
      "nome": "on_air_indicators",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 448,
+     "linha": 463,
      "nome": "TopFit",
      "publico": false,
      "teste": false,
@@ -30298,27 +30466,27 @@
      "texto": "Tela cheia"
     },
     {
-     "linha": 352,
-     "texto": "Entrada {} · {}"
+     "linha": 359,
+     "texto": "Entrada {} · {title}"
     },
     {
-     "linha": 360,
+     "linha": 368,
      "texto": "Mostrar"
     },
     {
-     "linha": 372,
+     "linha": 380,
      "texto": "Output"
     },
     {
-     "linha": 373,
+     "linha": 381,
      "texto": "Preview"
     },
     {
-     "linha": 376,
+     "linha": 384,
      "texto": "Vertical 9:16"
     },
     {
-     "linha": 386,
+     "linha": 401,
      "texto": "Onde"
     }
    ]
@@ -30396,10 +30564,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/panels/playlist.rs": {
-   "bytes": 30096,
+   "bytes": 30586,
    "linguagem": "Rust",
    "resumo": "Janela PlayList (engrenagem ao lado do botão), como no vMix: várias listas",
-   "sha256": "576f8575e703d03d0046241f8e45386fcd700fdb14e29880940f5c79d3be2687",
+   "sha256": "c92b5d7641faeff1d5fe7cba8827d5bb21e987b023c9190c94f5494f5fc3e9dc",
    "simbolos": [
     {
      "linha": 25,
@@ -30507,42 +30675,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 367,
+     "linha": 370,
      "nome": "playlist_available",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 452,
+     "linha": 455,
      "nome": "playlist_items",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 512,
+     "linha": 515,
      "nome": "playlist_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 656,
+     "linha": 659,
      "nome": "playlist_item_editor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 718,
+     "linha": 722,
      "nome": "playlist_transport",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 751,
+     "linha": 765,
      "nome": "playlist_pick_valid",
      "publico": true,
      "teste": false,
@@ -30635,112 +30803,116 @@
      "texto": "Item {} de {n} · {now}"
     },
     {
-     "linha": 312,
+     "linha": 315,
      "texto": "Parar"
     },
     {
-     "linha": 317,
+     "linha": 320,
      "texto": "Parar a PlayList que está tocando"
     },
     {
-     "linha": 324,
+     "linha": 327,
      "texto": "Tocando agora: {name}"
     },
     {
-     "linha": 343,
+     "linha": 346,
      "texto": "próximo: {next}"
     },
     {
-     "linha": 381,
+     "linha": 384,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 382,
+     "linha": 385,
      "texto": "Adicione entradas para montar a PlayList."
     },
     {
-     "linha": 442,
+     "linha": 445,
      "texto": "Pôr no fim da PlayList"
     },
     {
-     "linha": 464,
+     "linha": 467,
      "texto": "Tirar da lista"
     },
     {
-     "linha": 469,
+     "linha": 472,
      "texto": "Descer"
     },
     {
-     "linha": 475,
+     "linha": 478,
      "texto": "Subir"
     },
     {
-     "linha": 500,
+     "linha": 503,
      "texto": "A PlayList está vazia"
     },
     {
-     "linha": 501,
+     "linha": 504,
      "texto": "Clique no + de uma entrada à esquerda (ou dê duplo clique nela)."
     },
     {
-     "linha": 580,
+     "linha": 583,
      "texto": "entrada fechada"
     },
     {
-     "linha": 619,
+     "linha": 622,
      "texto": "do Mark In"
     },
     {
-     "linha": 621,
+     "linha": 624,
      "texto": "do início"
     },
     {
-     "linha": 646,
+     "linha": 649,
      "texto": "Clique: ajustar · duplo clique: tocar a partir daqui"
     },
     {
-     "linha": 662,
+     "linha": 665,
      "texto": "Escolha um item da PlayList para ajustar o tempo e a transição."
     },
     {
-     "linha": 676,
+     "linha": 679,
      "texto": "Item {}"
     },
     {
-     "linha": 679,
+     "linha": 682,
      "texto": "Do início"
     },
     {
-     "linha": 688,
+     "linha": 691,
      "texto": " ms"
     },
     {
-     "linha": 698,
+     "linha": 701,
      "texto": "Transição"
     },
     {
-     "linha": 711,
+     "linha": 715,
      "texto": "Tempo no ar"
     },
     {
-     "linha": 724,
+     "linha": 728,
+     "texto": "A PlayList está vazia: adicione itens pelo + das entradas, à esquerda."
+    },
+    {
+     "linha": 729,
      "texto": "Anterior"
     },
     {
-     "linha": 730,
+     "linha": 738,
      "texto": "Iniciar"
     },
     {
-     "linha": 744,
+     "linha": 755,
      "texto": "Próximo"
     }
    ]
   },
   "crates/sintonia-ui/src/panels/production.rs": {
-   "bytes": 48149,
+   "bytes": 48205,
    "linguagem": "Rust",
    "resumo": "Área de produção: monitor de Preview, painel de transições e monitor de Output.",
-   "sha256": "456b7bf883cb5c1f20f8e3e9f38982a5d8446e07bd7a8edc71c38052b5a4a0a8",
+   "sha256": "c861f25154b78ab35564458ae065ebbf15879dd6ff719418316519c9719e51bd",
    "simbolos": [
     {
      "linha": 20,
@@ -30883,126 +31055,126 @@
      "tipo": "fn"
     },
     {
-     "linha": 326,
+     "linha": 327,
      "nome": "monitor",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 404,
+     "linha": 405,
      "nome": "safe_area_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 422,
+     "linha": 423,
      "nome": "output_chips",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 446,
+     "linha": 447,
      "nome": "media_bar",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 603,
+     "linha": 604,
      "nome": "transition_panel",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 624,
+     "linha": 625,
      "nome": "transition_column",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 777,
+     "linha": 778,
      "nome": "quick_play_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 787,
+     "linha": 788,
      "nome": "cut_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 796,
+     "linha": 797,
      "nome": "ftb_button",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 818,
+     "linha": 819,
      "nome": "overlay_buttons",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 890,
+     "linha": 891,
      "nome": "transition_row",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 899,
+     "linha": 900,
      "nome": "CARET_W",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 1075,
+     "linha": 1076,
      "nome": "update_transition",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1090,
+     "linha": 1091,
      "nome": "format_duration_ms",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1105,
+     "linha": 1106,
      "nome": "column_need",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1127,
+     "linha": 1128,
      "nome": "clocks",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 1201,
+     "linha": 1202,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 1205,
+     "linha": 1206,
      "nome": "duration_labels",
      "publico": false,
      "teste": true,
@@ -31023,127 +31195,127 @@
      "texto": "Configurações da saída vertical"
     },
     {
-     "linha": 329,
+     "linha": 330,
      "texto": "Preview"
     },
     {
-     "linha": 330,
+     "linha": 331,
      "texto": "Output"
     },
     {
-     "linha": 456,
+     "linha": 457,
      "texto": "Nenhuma entrada"
     },
     {
-     "linha": 468,
+     "linha": 469,
      "texto": "Ao vivo — {device}"
     },
     {
-     "linha": 469,
+     "linha": 470,
      "texto": "Ao vivo — {}"
     },
     {
-     "linha": 562,
+     "linha": 563,
      "texto": "Voltar ao início"
     },
     {
-     "linha": 567,
+     "linha": 568,
      "texto": "Pausar"
     },
     {
-     "linha": 569,
+     "linha": 570,
      "texto": "Tocar"
     },
     {
-     "linha": 590,
+     "linha": 591,
      "texto": "Repetir (loop): ligado"
     },
     {
-     "linha": 593,
+     "linha": 594,
      "texto": "Repetir (loop): desligado"
     },
     {
-     "linha": 761,
+     "linha": 762,
      "texto": "T-bar"
     },
     {
-     "linha": 761,
+     "linha": 762,
      "texto": "Transição"
     },
     {
-     "linha": 765,
+     "linha": 766,
      "texto": "Pronto"
     },
     {
-     "linha": 779,
+     "linha": 780,
      "texto": "Quick Play"
     },
     {
-     "linha": 780,
+     "linha": 781,
      "texto": "Transição do Preview para o Output (Espaço)"
     },
     {
-     "linha": 788,
+     "linha": 789,
      "texto": "Cut"
     },
     {
-     "linha": 789,
+     "linha": 790,
      "texto": "Corte seco do Preview para o Output (Enter)"
     },
     {
-     "linha": 809,
+     "linha": 810,
      "texto": "Fade To Black: escurece o Output e o áudio (F)"
     },
     {
-     "linha": 856,
+     "linha": 857,
      "texto": "Camada {}: {n} no ar — clique para tirar"
     },
     {
-     "linha": 858,
+     "linha": 859,
      "texto": "Camada {} livre — clique para pôr {p} (Preview)"
     },
     {
-     "linha": 860,
+     "linha": 861,
      "texto": "Camada {} livre"
     },
     {
-     "linha": 882,
+     "linha": 883,
      "texto": "Overlay: {e}"
     },
     {
-     "linha": 995,
+     "linha": 996,
      "texto": "Transição {}: {} em {} (clique para executar)"
     },
     {
-     "linha": 1004,
+     "linha": 1005,
      "texto": "Escolher efeito e duração"
     },
     {
-     "linha": 1009,
+     "linha": 1010,
      "texto": "Transição {}"
     },
     {
-     "linha": 1021,
+     "linha": 1022,
      "texto": "Duração"
     },
     {
-     "linha": 1084,
+     "linha": 1085,
      "texto": "Falha ao salvar configurações: {e}"
     },
     {
-     "linha": 1142,
+     "linha": 1143,
      "texto": "Horário do computador"
     },
     {
-     "linha": 1144,
+     "linha": 1145,
      "texto": "Fuso: {} ({tz})"
     },
     {
-     "linha": 1206,
+     "linha": 1207,
      "texto": "250 ms"
     },
     {
-     "linha": 1210,
+     "linha": 1211,
      "texto": "600 ms"
     }
    ]
@@ -31321,10 +31493,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/presets.rs": {
-   "bytes": 14268,
+   "bytes": 14445,
    "linguagem": "Rust",
    "resumo": "Presets na interface (como o *Save/Open Preset* do vMix): itens do menu",
-   "sha256": "3cbc61d19b80a541df5f00a9f4de2a2d6a093802c789606e539b763af263f765",
+   "sha256": "da70b1f8a3cd4320c4e1aab7e67b4ba1574659ceba2fbb9088893f56d6207309",
    "simbolos": [
     {
      "linha": 21,
@@ -31432,7 +31604,7 @@
      "tipo": "fn"
     },
     {
-     "linha": 336,
+     "linha": 340,
      "nome": "preset_problems_window",
      "publico": false,
      "teste": false,
@@ -31525,20 +31697,28 @@
      "texto": "Começar uma produção nova?"
     },
     {
-     "linha": 314,
+     "linha": 292,
+     "texto": "A entrada atual será fechada."
+    },
+    {
+     "linha": 294,
+     "texto": "As {n} entradas atuais serão fechadas."
+    },
+    {
+     "linha": 318,
      "texto": "Cancelar"
     },
     {
-     "linha": 344,
+     "linha": 348,
      "texto": "Preset “{name}” aberto, com avisos"
     }
    ]
   },
   "crates/sintonia-ui/src/safe_areas.rs": {
-   "bytes": 9382,
+   "bytes": 9486,
    "linguagem": "Rust",
    "resumo": "Áreas seguras sobre os monitores (como no vMix) e a guia da vertical 9:16:",
-   "sha256": "7d265968ae13e3406efb94bc915e98a9c488887424f1e91b999526b714955f32",
+   "sha256": "574a00509d18545febda6eb9ab42066adb5aea4e114c1aef879052b4a738835e",
    "simbolos": [
     {
      "linha": 17,
@@ -31597,28 +31777,28 @@
      "tipo": "fn"
     },
     {
-     "linha": 220,
+     "linha": 223,
      "nome": "save_safe_areas",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 230,
+     "linha": 233,
      "nome": "button_tip",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 246,
+     "linha": 249,
      "nome": "header_button_rect",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 255,
+     "linha": 258,
      "nome": "HEADER_BUTTON_ROOM",
      "publico": true,
      "teste": false,
@@ -31635,35 +31815,31 @@
      "texto": "Também no Output"
     },
     {
-     "linha": 175,
-     "texto": "Como no vMix, o padrão é só no Preview"
-    },
-    {
-     "linha": 181,
+     "linha": 184,
      "texto": "Vertical 9:16"
     },
     {
-     "linha": 193,
+     "linha": 196,
      "texto": "Mostrar o que entra na vertical"
     },
     {
-     "linha": 201,
+     "linha": 204,
      "texto": "Marcar botões e textos das redes"
     },
     {
-     "linha": 224,
+     "linha": 227,
      "texto": "Falha ao salvar as áreas seguras: {e}"
     },
     {
-     "linha": 236,
+     "linha": 239,
      "texto": "guia da vertical"
     },
     {
-     "linha": 239,
+     "linha": 242,
      "texto": "Áreas seguras e guia da vertical 9:16"
     },
     {
-     "linha": 241,
+     "linha": 244,
      "texto": "Áreas seguras: {}"
     }
    ]
@@ -31952,7 +32128,7 @@
    "bytes": 3342,
    "linguagem": "Rust",
    "resumo": "Atalhos de teclado (ativos quando nenhum campo de texto tem o foco).",
-   "sha256": "db329423dfda6c590ae76e2614c44bf69c49e5bc219f89e580fb24c13c49e21f",
+   "sha256": "b9196a13279a892e616c9ecc710c0dbeead1ed0ea41d3db7e83d26d65212f026",
    "simbolos": [
     {
      "linha": 15,
@@ -32582,10 +32758,10 @@
    ]
   },
   "crates/sintonia-ui/src/toasts.rs": {
-   "bytes": 2630,
+   "bytes": 2728,
    "linguagem": "Rust",
    "resumo": "Notificações temporárias no canto da tela.",
-   "sha256": "b0e758364eeb5b9a63b765c0540062ec8b0896b3a9d247793bc0c0afad6b1e0a",
+   "sha256": "c233ba3a36199ba5cf0f0f28d3453eceff96a1ffc5bc27bbcdc79b90a9494119",
    "simbolos": [
     {
      "linha": 10,
@@ -32654,10 +32830,10 @@
    "textos": []
   },
   "crates/sintonia-ui/src/widgets.rs": {
-   "bytes": 29329,
+   "bytes": 31724,
    "linguagem": "Rust",
    "resumo": "Widgets customizados: botões de switcher, medidores, T-bar, barra de mídia.",
-   "sha256": "3d3aa2e3d6644f406eab60ef9759793c60e43e8de014178ffdb5955e8a6ea1f9",
+   "sha256": "3cfab37bacb590e7bc50af2c07c19b3ea24fabd471dd76ac882ea2d609843e5f",
    "simbolos": [
     {
      "linha": 19,
@@ -32912,10 +33088,94 @@
      "tipo": "fn"
     },
     {
-     "linha": 798,
+     "linha": 797,
+     "nome": "decimal_br",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 810,
+     "nome": "parse_decimal_br",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 824,
+     "nome": "plural",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 834,
+     "nome": "VirgulaDecimal",
+     "publico": true,
+     "teste": false,
+     "tipo": "trait"
+    },
+    {
+     "linha": 835,
+     "nome": "virgula",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 838,
+     "nome": "VirgulaDecimal for egui",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 839,
+     "nome": "virgula",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 847,
+     "nome": "VirgulaDecimal for egui",
+     "publico": false,
+     "teste": false,
+     "tipo": "impl"
+    },
+    {
+     "linha": 848,
+     "nome": "virgula",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 859,
      "nome": "timezone_picker",
      "publico": true,
      "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 892,
+     "nome": "tests",
+     "publico": false,
+     "teste": true,
+     "tipo": "mod"
+    },
+    {
+     "linha": 896,
+     "nome": "numeros_no_formato_brasileiro",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 905,
+     "nome": "plural_simples",
+     "publico": false,
+     "teste": true,
      "tipo": "fn"
     }
    ],
@@ -32925,16 +33185,36 @@
      "texto": "T-bar: arraste para baixo para fazer a transição manualmente"
     },
     {
-     "linha": 810,
+     "linha": 826,
+     "texto": "1 {um}"
+    },
+    {
+     "linha": 871,
      "texto": "Outro: {timezone}"
     },
     {
-     "linha": 820,
+     "linha": 881,
      "texto": "ou digite: Europe/Lisbon"
     },
     {
-     "linha": 822,
+     "linha": 883,
      "texto": "Qualquer fuso da base IANA (com horário de verão automático)"
+    },
+    {
+     "linha": 898,
+     "texto": "+12,0 dB"
+    },
+    {
+     "linha": 906,
+     "texto": "1 item"
+    },
+    {
+     "linha": 907,
+     "texto": "0 itens"
+    },
+    {
+     "linha": 908,
+     "texto": "30 arquivos"
     }
    ]
   },
@@ -33335,27 +33615,27 @@
    "simbolos": []
   },
   "scripts/soak/interface.sh": {
-   "bytes": 18470,
+   "bytes": 19663,
    "linguagem": "Shell",
    "resumo": "Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com",
-   "sha256": "6800748a9cd3e37ea370d5fd60976fae90541be731d6355f257ca1d10daf2153",
+   "sha256": "c138d47ac86b68f54a0b03e94b249b1257336d082436238771fc4ae7cdf63da2",
    "simbolos": [
     {
-     "linha": 234,
+     "linha": 249,
      "nome": "limpar",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 290,
+     "linha": 305,
      "nome": "memoria_mb",
      "publico": true,
      "teste": false,
      "tipo": "função"
     },
     {
-     "linha": 301,
+     "linha": 316,
      "nome": "passo_api",
      "publico": true,
      "teste": false,

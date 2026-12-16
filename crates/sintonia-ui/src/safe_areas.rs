@@ -172,7 +172,10 @@ impl SintoniaApp {
         if MenuItem::new("Também no Output")
             .toggle(s.on_output)
             .show(ui)
-            .on_hover_text("Como no vMix, o padrão é só no Preview")
+            .on_hover_text(
+                "Mostra as guias também sobre o Output (só na tela, nunca no ar). \
+                 O padrão é só no Preview.",
+            )
             .clicked()
         {
             s.on_output = !s.on_output;

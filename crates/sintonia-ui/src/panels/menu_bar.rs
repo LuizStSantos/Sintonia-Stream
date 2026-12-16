@@ -349,7 +349,15 @@ impl SintoniaApp {
             .inputs
             .iter()
             .filter(|i| i.has_video || i.kind == InputKind::Title)
-            .map(|i| (i.id, format!("Entrada {} · {}", i.number, i.title)))
+            .map(|i| {
+                // Nome comprido não alarga o menu além da tela.
+                let title: String = if i.title.chars().count() > 40 {
+                    i.title.chars().take(39).chain(['…']).collect()
+                } else {
+                    i.title.clone()
+                };
+                (i.id, format!("Entrada {} · {title}", i.number))
+            })
             .collect();
         let vertical = self.snapshot.vertical.is_some();
         let place = self.screens.place_label();
@@ -375,9 +383,16 @@ impl SintoniaApp {
                 if vertical {
                     pick(ui, "Vertical 9:16", ScreenSource::Vertical);
                 }
-                for (id, label) in &inputs {
-                    pick(ui, label, ScreenSource::Input(*id));
-                }
+                // Muitas entradas: a lista rola, para "Onde" continuar à vista.
+                let max_h = (ui.ctx().content_rect().height() - 260.0).max(150.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("tela-cheia-entradas")
+                    .max_height(max_h)
+                    .show(ui, |ui| {
+                        for (id, label) in &inputs {
+                            pick(ui, label, ScreenSource::Input(*id));
+                        }
+                    });
                 if let Some(src) = picked {
                     self.screens.full.source = src;
                     self.screens.full.open = true;

@@ -17,7 +17,7 @@ use crate::app::SintoniaApp;
 use crate::dialogs::{field_label, primary_button, section};
 use crate::icons::Icon;
 use crate::theme::{self, color};
-use crate::widgets::CenteredWindow;
+use crate::widgets::{CenteredWindow, VirgulaDecimal};
 use crate::widgets::{checkbox, icon_button, labeled_button, radio_value};
 
 mod canvas;
@@ -30,12 +30,13 @@ const INSPECTOR_W: f32 = 360.0;
 const HANDLE: f32 = 9.0;
 
 /// Formatos de relógio prontos (o operador pode digitar outro).
-const CLOCK_FORMATS: [(&str, &str); 5] = [
+const CLOCK_FORMATS: [(&str, &str); 6] = [
     ("%H:%M", "Hora (14:05)"),
     ("%H:%M:%S", "Hora com segundos"),
     ("%d/%m/%Y", "Data (01/12/2026)"),
     ("%d/%m %H:%M", "Data e hora"),
-    ("%A", "Dia da semana (em inglês)"),
+    ("%A", "Dia da semana (segunda-feira)"),
+    ("%-d de %B de %Y", "Data por extenso"),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1499,6 +1500,7 @@ fn percent(ui: &mut Ui, label: &str, v: &mut f32, range: std::ops::RangeInclusiv
             .range(range)
             .speed(0.2)
             .max_decimals(1)
+            .virgula()
             .suffix(" %"),
     );
     ui.end_row();
@@ -1578,7 +1580,7 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
             ui.add_space(6.0);
             ui.label(
                 RichText::new(
-                    "O vídeo ao vivo da entrada, pelo número dela (como no vMix): se mudar \
+                    "O vídeo ao vivo da entrada, pelo número dela: se mudar \
                      a ordem das entradas, confira aqui. Cor, chroma key e recorte da entrada \
                      valem também. O som não vem junto — use o mixer de áudio.",
                 )
@@ -1651,9 +1653,12 @@ fn content_tab(ui: &mut Ui, layer: &mut OverlayLayer, inputs: &[(u32, String)]) 
                 });
             ui.add(egui::TextEdit::singleline(&mut layer.clock_format).desired_width(220.0));
             ui.label(
-                RichText::new("%H hora, %M minuto, %S segundo, %d dia, %m mês, %Y ano.")
-                    .size(11.5)
-                    .color(color::text_dim()),
+                RichText::new(
+                    "%H hora, %M minuto, %S segundo, %d dia, %m mês, %Y ano\n\
+                     %A dia da semana, %B mês por extenso, %-d dia sem o zero",
+                )
+                .size(11.5)
+                .color(color::text_dim()),
             );
         }
         LayerKind::Box => {
@@ -1858,6 +1863,7 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice, aspe
                     .range(0.5..=40.0)
                     .speed(0.05)
                     .max_decimals(1)
+                    .virgula()
                     .suffix(" % da altura"),
             );
             ui.end_row();
@@ -1900,6 +1906,7 @@ fn style_tab(ui: &mut Ui, layer: &mut OverlayLayer, fonts: &mut FontChoice, aspe
                         .range(0.0..=50.0)
                         .speed(0.05)
                         .max_decimals(1)
+                        .virgula()
                         .suffix(" % da altura"),
                 );
                 ui.end_row();
@@ -2010,6 +2017,7 @@ fn shape_style(ui: &mut Ui, layer: &mut OverlayLayer, aspect: f32) {
                     .range(0.0..=50.0)
                     .speed(0.05)
                     .max_decimals(1)
+                    .virgula()
                     .suffix(" % da altura"),
             );
             ui.end_row();
@@ -2041,6 +2049,7 @@ fn shape_style(ui: &mut Ui, layer: &mut OverlayLayer, aspect: f32) {
                 .range(0.0..=10.0)
                 .speed(0.02)
                 .max_decimals(2)
+                .virgula()
                 .suffix(" % da altura"),
         );
         ui.end_row();
@@ -2078,6 +2087,7 @@ fn input_style(ui: &mut Ui, layer: &mut OverlayLayer) {
                     .range(0.0..=50.0)
                     .speed(0.05)
                     .max_decimals(1)
+                    .virgula()
                     .suffix(" % da altura"),
             );
             ui.end_row();
@@ -2088,6 +2098,7 @@ fn input_style(ui: &mut Ui, layer: &mut OverlayLayer) {
                 .range(0.0..=5.0)
                 .speed(0.02)
                 .max_decimals(2)
+                .virgula()
                 .suffix(" % da altura"),
         );
         ui.end_row();

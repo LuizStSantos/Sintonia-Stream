@@ -79,6 +79,11 @@ API_SENHA="soak-da-api"
 # barra de cima compacta (marca só com o ícone, Tela cheia só ícone) e na de
 # baixo só ficam "+", Gravar e "Mais" (em 274,853, com Transmitir, Externa,
 # MultiCorder e PlayList); Esc fecha o menu e a janela volta a 1600x900.
+# Janela mínima (1100x650): "Adicionar Entrada" fica em (90,603) e, na janela
+# dela, a última aba (Gerador) em (200,494) — as abas encolhem para caber (antes
+# o Gerador ficava cortado). Esc fecha a janela e a janela volta a 1600x900.
+# Esc também fecha as janelas sem rascunho: as configurações da entrada 4
+# (engrenagem em 963,722) e a PlayList (engrenagem em 975,853).
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -108,6 +113,9 @@ PASSOS=(
   "clique 681 494" "clique 673 69" "clique 769 154" "key Escape" "clique 673 69"
   "clique 713 125" "key Escape"
   "janela 720 900" "espera" "clique 274 853" "key Escape" "janela 1600 900" "espera"
+  "janela 1100 650" "espera" "clique 90 603" "espera" "clique 200 494" "espera"
+  "key Escape" "janela 1600 900" "espera"
+  "clique 963 722" "espera" "key Escape" "clique 975 853" "espera" "key Escape"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -420,7 +428,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, primeira vez, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, janela mínima com Adicionar Entrada, Esc nas janelas, primeira vez, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

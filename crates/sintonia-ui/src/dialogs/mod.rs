@@ -216,6 +216,17 @@ impl SintoniaApp {
                 || self.dialogs.settings.is_some();
             if editing {
                 self.close_editing_dialogs();
+            } else if self.look_eyedropper {
+                // Conta-gotas ligado: o primeiro Esc só desliga o conta-gotas.
+                self.look_eyedropper = false;
+            } else if self.input_props.is_some() {
+                // Janelas sem rascunho (o que muda vale na hora): o Esc só fecha.
+                self.input_props = None;
+                self.look_eyedropper = false;
+            } else if self.playlist_open {
+                self.playlist_open = false;
+            } else if self.overlay.channels_open {
+                self.overlay.channels_open = false;
             } else {
                 self.dialogs.loudness = false;
             }
@@ -518,7 +529,7 @@ pub(crate) fn advanced_quality(ui: &mut Ui, id: &str, enc: &mut EncoderSettings)
                         }
                     });
                 ui.label(
-                    RichText::new("só vale no encoder de software (x264)")
+                    RichText::new("só vale no encoder do processador (x264)")
                         .size(11.5)
                         .color(color::text_faint()),
                 );
@@ -540,10 +551,10 @@ pub(crate) fn encoder_combo(
             .find(|(_, factory, _)| factory == f)
             .map_or_else(
                 || format!("{f} (não encontrado)"),
-                |(label, _, hw)| format!("{label}{}", if *hw { " · hardware" } else { "" }),
+                |(label, _, hw)| format!("{label}{}", if *hw { " · placa de vídeo" } else { "" }),
             ),
-        None if enc.hardware => "Automático — hardware se houver".to_owned(),
-        None => "Automático — software (x264)".to_owned(),
+        None if enc.hardware => "Automático — placa de vídeo se houver".to_owned(),
+        None => "Automático — processador (x264)".to_owned(),
     };
     ui.vertical(|ui| {
         encoder_combo_box(ui, id, enc, choices, width, current);
@@ -583,7 +594,7 @@ fn software_hint(
             if ui
                 .link(RichText::new("usar a placa de vídeo").size(11.5))
                 .on_hover_text(
-                    "Passa para \"Automático — hardware se houver\": a transmissão quase não \
+                    "Passa para \"Automático — placa de vídeo se houver\": a transmissão quase não \
                      usa o processador (se a placa falhar, volta sozinho para o x264).",
                 )
                 .clicked()
@@ -610,7 +621,7 @@ fn encoder_combo_box(
             if ui
                 .selectable_label(
                     enc.preferred_encoder.is_none() && !enc.hardware,
-                    "Automático — software (x264)",
+                    "Automático — processador (x264)",
                 )
                 .clicked()
             {
@@ -620,7 +631,7 @@ fn encoder_combo_box(
             if ui
                 .selectable_label(
                     enc.preferred_encoder.is_none() && enc.hardware,
-                    "Automático — hardware se houver",
+                    "Automático — placa de vídeo se houver",
                 )
                 .clicked()
             {
@@ -629,7 +640,7 @@ fn encoder_combo_box(
             }
             ui.separator();
             for (label, factory, hw) in choices {
-                let text = format!("{label}{}", if *hw { " · hardware" } else { "" });
+                let text = format!("{label}{}", if *hw { " · placa de vídeo" } else { "" });
                 if ui
                     .selectable_label(enc.preferred_encoder.as_deref() == Some(factory), text)
                     .clicked()

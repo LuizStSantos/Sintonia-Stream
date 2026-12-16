@@ -304,7 +304,7 @@ impl Engine {
             let event = Trigger::GravacaoTerminou { origem };
             for rule in settings.rules.iter().filter(|r| r.enabled) {
                 if triggers_match(&rule.trigger, &event) {
-                    let cause = format!("{} ({} arquivo(s))", origem_text(origem), files.len());
+                    let cause = format!("{} ({})", origem_text(origem), arquivos(files.len()));
                     self.fire(rule.clone(), &cause, false, files.clone());
                 }
             }
@@ -511,7 +511,7 @@ impl Engine {
                     return Ok("o MultiCorder já estava gravando".into());
                 }
                 let n = self.start_multicorder().map_err(|e| e.to_string())?;
-                Ok(format!("MultiCorder gravando {n} arquivo(s)"))
+                Ok(format!("MultiCorder gravando {}", arquivos(n)))
             }
             Action::PararMultiCorder => {
                 self.stop_multicorder();
@@ -813,8 +813,8 @@ fn run_steps(weak: &Weak<Inner>, rule: &AutomationRule, test: bool, files: &[Pat
             engine.log(
                 &rule.name,
                 format!(
-                    "copiando {} arquivo(s) ({}) para {}…",
-                    files.len(),
+                    "copiando {} ({}) para {}…",
+                    arquivos(files.len()),
                     size_text(files.iter().map(|f| file_len(f)).sum()),
                     pasta.trim()
                 ),
@@ -907,11 +907,21 @@ fn copy_files(files: &[PathBuf], pasta: &str) -> Result<String, String> {
             }
         }
     }
-    Ok(format!(
-        "{} arquivo(s) copiado(s) para {pasta} ({})",
-        files.len(),
-        size_text(total)
-    ))
+    let copiados = if files.len() == 1 {
+        "1 arquivo copiado".to_owned()
+    } else {
+        format!("{} arquivos copiados", files.len())
+    };
+    Ok(format!("{copiados} para {pasta} ({})", size_text(total)))
+}
+
+/// "1 arquivo", "3 arquivos" (registro da automação, que o operador lê).
+fn arquivos(n: usize) -> String {
+    if n == 1 {
+        "1 arquivo".to_owned()
+    } else {
+        format!("{n} arquivos")
+    }
 }
 
 /// `dir/nome.ext`, ou `dir/nome (2).ext`… se já existir.

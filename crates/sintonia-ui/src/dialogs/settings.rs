@@ -13,7 +13,7 @@ use sintonia_engine::core::{TransitionConfig, TransitionKind, VideoFormat};
 use super::{choice_card, field_label, primary_button, secondary_button, section};
 use crate::app::SintoniaApp;
 use crate::theme::{self, color};
-use crate::widgets::CenteredWindow;
+use crate::widgets::{CenteredWindow, VirgulaDecimal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
@@ -196,9 +196,18 @@ impl SettingsDialog {
                                 "Salvar guarda; com a Tela cheia aberta, ela muda de lugar na hora."
                             }
                             SettingsPage::PlacaVideo => {
-                                "O teste usa a escolha da tela; Salvar guarda."
+                                "O teste usa a placa marcada acima; Salvar guarda a escolha."
                             }
-                            _ => "As mudanças de áudio valem na hora, sem reiniciar.",
+                            SettingsPage::Audio => {
+                                "As mudanças de áudio valem na hora, sem reiniciar."
+                            }
+                            SettingsPage::Saidas => {
+                                "Só consulta; os botões da placa de vídeo, quando aparecem, valem na hora."
+                            }
+                            SettingsPage::Atalhos
+                            | SettingsPage::Diagnostico
+                            | SettingsPage::Sobre => "Só consulta: nada nesta página muda.",
+                            _ => "Salvar guarda as mudanças; Cancelar descarta.",
                         };
                         ui.label(RichText::new(note).color(color::text_dim()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -601,10 +610,10 @@ impl SettingsDialog {
         if self.audio.loudness_standard != LoudnessStandard::Custom {
             ui.label(
                 RichText::new(format!(
-                    "Pico real máximo {} dBTP · tolerância ±{:.0} LU · medição ITU-R \
+                    "Pico real máximo {} dBTP · tolerância ±{} LU · medição ITU-R \
                      BS.1770-4 em 48 kHz",
                     format_db(Some(target.true_peak_dbtp)),
-                    target.tolerance_lu
+                    crate::widgets::decimal_br(format!("{:.1}", target.tolerance_lu))
                 ))
                 .size(12.0)
                 .color(color::text_dim()),
@@ -619,6 +628,8 @@ impl SettingsDialog {
                 egui::DragValue::new(&mut c.integrated_lufs)
                     .range(-36.0..=-8.0)
                     .speed(0.1)
+                    .max_decimals(1)
+                    .virgula()
                     .suffix(" LUFS"),
             );
             ui.add_space(12.0);
@@ -627,6 +638,8 @@ impl SettingsDialog {
                 egui::DragValue::new(&mut c.true_peak_dbtp)
                     .range(-9.0..=0.0)
                     .speed(0.1)
+                    .max_decimals(1)
+                    .virgula()
                     .suffix(" dBTP"),
             );
             ui.add_space(12.0);
@@ -635,6 +648,8 @@ impl SettingsDialog {
                 egui::DragValue::new(&mut c.tolerance_lu)
                     .range(0.5..=5.0)
                     .speed(0.1)
+                    .max_decimals(1)
+                    .virgula()
                     .prefix("±")
                     .suffix(" LU"),
             );
@@ -781,7 +796,7 @@ impl SettingsDialog {
     }
 
     fn page_transitions(&mut self, ui: &mut Ui) {
-        Self::title(ui, "Transições", "Quick Play, botões 1–4 e FTB");
+        Self::title(ui, "Transições", "Quick Play, transições 1–4 e FTB");
         let kind_combo = |ui: &mut Ui, id: &str, cfg: &mut TransitionConfig| {
             ui.horizontal(|ui| {
                 ComboBox::from_id_salt(id)
@@ -808,7 +823,7 @@ impl SettingsDialog {
                 kind_combo(ui, "qp", &mut self.quick_play);
                 ui.end_row();
                 for (i, t) in self.transitions.iter_mut().enumerate() {
-                    field_label(ui, &format!("Botão {}", i + 1));
+                    field_label(ui, &format!("Transição {}", i + 1));
                     kind_combo(ui, &format!("tr{i}"), t);
                     ui.end_row();
                 }
@@ -935,8 +950,7 @@ fn gpu_section(ui: &mut Ui, app: &mut SintoniaApp) {
         ui.label(
             RichText::new(
                 "Codificar 1080p no processador (x264) ocupa vários núcleos. Na placa de \
-                 vídeo quase não pesa — como o vMix faz. Se a placa falhar, volta sozinho \
-                 para o x264.",
+                 vídeo quase não pesa. Se a placa falhar, volta sozinho para o x264.",
             )
             .size(11.5)
             .color(color::text_faint()),
@@ -956,7 +970,7 @@ fn page_outputs(ui: &mut Ui, app: &mut SintoniaApp) {
     section(ui, "ENCODERS DE VÍDEO (H.264)");
     for (label, factory, hw) in &d.video_encoder_choices {
         ui.horizontal(|ui| {
-            let tag = if *hw { "hardware" } else { "software" };
+            let tag = if *hw { "placa" } else { "processador" };
             let c = if *hw {
                 color::preview()
             } else {
@@ -978,8 +992,10 @@ fn page_outputs(ui: &mut Ui, app: &mut SintoniaApp) {
     }
     ui.add_space(8.0);
     ui.label(
-        RichText::new("Escolha o encoder de cada saída nas janelas Transmissão e Gravação.")
-            .color(color::text_dim()),
+        RichText::new(
+            "Escolha o encoder de cada saída nas janelas Transmissão, Gravação e MultiCorder.",
+        )
+        .color(color::text_dim()),
     );
 }
 
@@ -995,7 +1011,7 @@ fn page_shortcuts(ui: &mut Ui) {
                 ("Espaço", "Quick Play (transição padrão)"),
                 ("Enter", "Cut"),
                 ("F", "Fade To Black"),
-                ("P", "Play/Pause da entrada no Preview"),
+                ("P", "Tocar/pausar a entrada no Preview"),
                 (
                     if cfg!(target_os = "macos") {
                         "Cmd+O"
@@ -1067,10 +1083,10 @@ fn page_diagnostics(ui: &mut Ui, app: &SintoniaApp) {
             }
             ui.end_row();
             field_label(ui, "Render");
-            ui.label(format!(
+            ui.label(crate::widgets::decimal_br(format!(
                 "{:.0} fps · {:.1} ms por quadro · {} perdidos",
                 stats.fps, stats.render_time_ms, stats.dropped_frames
-            ));
+            )));
             ui.end_row();
             field_label(ui, "Saída de áudio");
             let m = &app.snapshot.monitor;

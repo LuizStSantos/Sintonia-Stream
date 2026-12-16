@@ -10,7 +10,7 @@ use crate::app::SintoniaApp;
 use crate::icons::Icon;
 use crate::theme::{self, color};
 use crate::widgets::CenteredWindow;
-use crate::widgets::{fixed_text, labeled_button, paint_vertical_meter};
+use crate::widgets::{decimal_br, fixed_text, labeled_button, paint_vertical_meter};
 
 fn reading(ui: &mut Ui, label: &str, value: String, c: egui::Color32) {
     ui.horizontal(|ui| {
@@ -157,9 +157,9 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
                     });
                     let status = match l.in_target() {
                         Some(true) => format!(
-                            "Dentro do alvo ({} ±{:.0} LU)",
+                            "Dentro do alvo ({} ±{} LU)",
                             format_db(Some(config.target.integrated_lufs)),
-                            config.target.tolerance_lu
+                            decimal_br(format!("{:.1}", config.target.tolerance_lu))
                         ),
                         Some(false) => "Fora do alvo".to_owned(),
                         None => "Medindo… (alguns segundos de áudio)".to_owned(),
@@ -191,7 +191,8 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
                 reading(
                     ui,
                     "Faixa (LRA)",
-                    l.range_lu.map_or("—".to_owned(), |r| format!("{r:.1} LU")),
+                    l.range_lu
+                        .map_or("—".to_owned(), |r| decimal_br(format!("{r:.1} LU"))),
                     color::text(),
                 );
                 let tp_color = if l.true_peak_over() {
@@ -206,7 +207,7 @@ pub(crate) fn show(ctx: &egui::Context, app: &mut SintoniaApp, open: &mut bool) 
                     tp_color,
                 );
                 let gain = if config.mode.normalizes() {
-                    format!("{:+.1} dB", l.gain_db)
+                    decimal_br(format!("{:+.1} dB", l.gain_db))
                 } else {
                     "desligado".to_owned()
                 };

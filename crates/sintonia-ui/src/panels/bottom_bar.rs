@@ -115,8 +115,9 @@ impl SintoniaApp {
         };
         if labeled_button(ui, Some(Icon::Plus), add_text, vec2(add_w, H), None, true)
             .on_hover_text(
-                "Adicionar Entrada: câmera, Blackmagic, NDI, microfone, arquivo ou gerador \
-                 (arquivos também podem ser arrastados para a janela)",
+                "Adicionar Entrada: arquivo, câmera, Blackmagic, NDI, stream, microfone, \
+                 título, tela do computador, navegador ou gerador (arquivos também podem ser \
+                 arrastados para a janela)",
             )
             .clicked()
         {
@@ -215,8 +216,27 @@ impl SintoniaApp {
                         Hidden::MultiCorder => ("MultiCorder", Icon::Record),
                         Hidden::PlayList => ("PlayList", Icon::Play),
                     };
-                    let action = if on { "Parar" } else { "Iniciar" };
-                    if crate::menu::MenuItem::new(&format!("{action} {name}"))
+                    let (start, stop, setup) = match h {
+                        Hidden::Stream => (
+                            "Iniciar a transmissão",
+                            "Parar a transmissão",
+                            "Configurar a transmissão…",
+                        ),
+                        Hidden::External => (
+                            "Ligar a Externa (NDI/SDI)",
+                            "Desligar a Externa (NDI/SDI)",
+                            "Configurar a Externa…",
+                        ),
+                        Hidden::MultiCorder => (
+                            "Iniciar o MultiCorder",
+                            "Parar o MultiCorder",
+                            "Configurar o MultiCorder…",
+                        ),
+                        Hidden::PlayList => {
+                            ("Tocar a PlayList", "Parar a PlayList", "Montar a PlayList…")
+                        }
+                    };
+                    if crate::menu::MenuItem::new(if on { stop } else { start })
                         .icon(icon)
                         .show(ui)
                         .clicked()
@@ -242,7 +262,7 @@ impl SintoniaApp {
                             Err(e) => self.toasts.error(format!("{name}: {e}")),
                         }
                     }
-                    if crate::menu::MenuItem::new(&format!("Configurar {name}…"))
+                    if crate::menu::MenuItem::new(setup)
                         .icon(Icon::Gear)
                         .show(ui)
                         .clicked()
@@ -449,6 +469,7 @@ impl SintoniaApp {
         let busy = self.photo_rx.is_some();
         if labeled_button(ui, Some(Icon::Photo), "", size, None, !busy)
             .on_hover_text("Foto do Output (PNG na pasta de gravações)")
+            .on_disabled_hover_text("Salvando a foto anterior…")
             .clicked()
         {
             self.take_photo();
@@ -683,7 +704,12 @@ impl SintoniaApp {
             let clean = if off.is_empty() {
                 String::new()
             } else {
-                format!("\nGravação limpa: sem a(s) camada(s) {}", off.join(", "))
+                let camadas = if off.len() == 1 {
+                    "a camada"
+                } else {
+                    "as camadas"
+                };
+                format!("\nGravação limpa: sem {camadas} {}", off.join(", "))
             };
             button.on_hover_text(format!(
                 "Gravação: {}\n{}{clean}",

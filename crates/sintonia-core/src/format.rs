@@ -111,14 +111,14 @@ impl VideoFormat {
         self.width as usize * self.height as usize * 4
     }
 
-    /// Rótulo amigável, ex.: `1920x1080 29.97p`, `3840x2160 30p (4K)`,
+    /// Rótulo amigável (vírgula decimal), ex.: `1920x1080 29,97p`, `3840x2160 30p (4K)`,
     /// `1080x1920 30p (vertical)`.
     pub fn label(&self) -> String {
         let fps = self.fps();
         let base = if (fps - fps.round()).abs() < 0.001 {
             format!("{}x{} {}p", self.width, self.height, fps.round() as u32)
         } else {
-            format!("{}x{} {:.2}p", self.width, self.height, fps)
+            format!("{}x{} {:.2}p", self.width, self.height, fps).replace('.', ",")
         };
         let short = self.width.min(self.height);
         let tag = if self.is_portrait() {
@@ -208,6 +208,6 @@ mod tests {
     #[test]
     fn labels() {
         assert_eq!(VideoFormat::FHD_1080P30.label(), "1920x1080 30p");
-        assert_eq!(VideoFormat::FHD_1080P2997.label(), "1920x1080 29.97p");
+        assert_eq!(VideoFormat::FHD_1080P2997.label(), "1920x1080 29,97p");
     }
 }

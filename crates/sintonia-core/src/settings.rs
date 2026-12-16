@@ -597,7 +597,7 @@ impl EncoderSettings {
         let fps = if (fps - fps.round()).abs() < 0.01 {
             format!("{}", fps.round() as u32)
         } else {
-            format!("{fps:.2}")
+            format!("{fps:.2}").replace('.', ",")
         };
         format!(
             "{h}p{fps} · H.264 {} kbps · AAC {} kbps",

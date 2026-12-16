@@ -129,7 +129,7 @@ impl SintoniaApp {
             .cloned()
             .collect();
         if !recent.is_empty() {
-            ui.menu_button("Presets recentes", |ui| {
+            crate::menu::submenu(ui, "Presets recentes", |ui| {
                 menu_header(ui, "Abrir");
                 for path in recent {
                     if MenuItem::new(&preset_name(&path))
@@ -287,8 +287,12 @@ impl SintoniaApp {
             ui.add_space(8.0);
             ui.label(
                 RichText::new(format!(
-                    "As {n} entradas atuais serão fechadas. Salve antes se quiser guardá-las \
-                     (Presets → Salvar preset)."
+                    "{} Salve antes se quiser guardá-las (Presets → Salvar preset).",
+                    if n == 1 {
+                        "A entrada atual será fechada.".to_owned()
+                    } else {
+                        format!("As {n} entradas atuais serão fechadas.")
+                    }
                 ))
                 .color(color::text_dim()),
             );

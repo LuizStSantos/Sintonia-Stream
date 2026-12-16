@@ -6,7 +6,7 @@
 //! | Espaço     | Quick Play (transição padrão)      |
 //! | Enter      | Cut                                |
 //! | F          | Fade To Black                      |
-//! | P          | Play/Pause da entrada no Preview   |
+//! | P          | Tocar/pausar a entrada no Preview  |
 
 use egui::{Key, Modifiers};
 

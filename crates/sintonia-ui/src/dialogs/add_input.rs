@@ -303,6 +303,23 @@ impl AddInputDialog {
             .map(|d| d.key.clone())
     }
 
+    /// Por que o "Adicionar" está apagado (dica ao passar o mouse).
+    fn missing_reason(&self) -> &'static str {
+        match self.tab {
+            AddTab::Arquivo => "Use \"Escolher arquivos…\" acima.",
+            AddTab::Titulo => "Escolha um modelo de título na lista.",
+            AddTab::Camera => "Escolha uma câmera na lista.",
+            AddTab::Blackmagic => "Escolha uma placa na lista.",
+            AddTab::Ndi => "Escolha uma fonte na lista ou digite o nome ou o endereço dela.",
+            AddTab::Audio => "Escolha um microfone ou dispositivo de áudio na lista.",
+            AddTab::Stream => "Digite um endereço válido (rtmp://, srt://, rtsp://, http://…).",
+            AddTab::Navegador if self.web_available != Some(true) => {
+                "O navegador não está disponível neste computador."
+            }
+            AddTab::Navegador | AddTab::Tela | AddTab::Gerador => "Confira os campos acima.",
+        }
+    }
+
     fn request(&self) -> Option<CaptureRequest> {
         let title = Some(self.title.trim().to_owned()).filter(|t| !t.is_empty());
         let request = match self.tab {
@@ -447,10 +464,15 @@ impl AddInputDialog {
     }
 
     fn nav(&mut self, ui: &mut Ui) {
+        // Janela baixa (1100×650): as 10 abas encolhem para caber, senão a
+        // última (Gerador) ficava cortada, sem rolagem.
+        let n = AddTab::ALL.len() as f32;
+        let gap = ui.spacing().item_spacing.y;
+        let row_h = ((ui.available_height() - gap * (n - 1.0)) / n).clamp(26.0, 36.0);
         for tab in AddTab::ALL {
             let selected = self.tab == tab;
             let (rect, response) =
-                ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
+                ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
             let painter = ui.painter_at(rect);
             if selected || response.hovered() {
                 painter.rect_filled(rect, CornerRadius::same(7), color::panel_2());
@@ -879,7 +901,7 @@ impl AddInputDialog {
         ui.horizontal(|ui| {
             ui.add_sized(
                 vec2(70.0, 24.0),
-                egui::Label::new(RichText::new("Título").color(color::text_dim())),
+                egui::Label::new(RichText::new("Nome").color(color::text_dim())),
             );
             ui.add(
                 egui::TextEdit::singleline(&mut self.title)
@@ -1252,7 +1274,10 @@ impl AddInputDialog {
         ui.horizontal(|ui| {
             let pending = app.engine.capture_pending();
             let hint = if pending > 0 {
-                format!("Abrindo {pending} entrada(s)…")
+                format!(
+                    "Abrindo {}…",
+                    crate::widgets::plural(pending, "entrada", "entradas")
+                )
             } else {
                 match self.tab {
                     AddTab::Arquivo => "Atalho: Ctrl+O abre a escolha de arquivos.".to_owned(),
@@ -1269,6 +1294,7 @@ impl AddInputDialog {
                 if self.tab == AddTab::Titulo {
                     let add = ui.add_enabled_ui(self.title_model.is_some(), |ui| {
                         primary_button(ui, "Adicionar")
+                            .on_disabled_hover_text(self.missing_reason())
                     });
                     if add.inner.clicked() {
                         self.add_title(app, keep);
@@ -1279,8 +1305,10 @@ impl AddInputDialog {
                     return;
                 }
                 let request = self.request();
-                let add =
-                    ui.add_enabled_ui(request.is_some(), |ui| primary_button(ui, "Adicionar"));
+                let reason = self.missing_reason();
+                let add = ui.add_enabled_ui(request.is_some(), |ui| {
+                    primary_button(ui, "Adicionar").on_disabled_hover_text(reason)
+                });
                 if add.inner.clicked()
                     && let Some(request) = request
                 {

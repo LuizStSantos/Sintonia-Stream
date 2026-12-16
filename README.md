@@ -346,7 +346,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   projetor ou TV (seta: o que mostrar). **Onde** ela abre fica em **Configurações →
   Tela cheia**: os monitores aparecem com o nome do aparelho ("DELL P2419H", "LG TV")
   e na ordem em que estão na mesa (o 1 é o da esquerda, com um mapa para clicar) — não
-  na numeração do Windows — ou **Numa janela** (duplo clique põe em tela cheia; Esc
+  na numeração do sistema — ou **Numa janela** (duplo clique põe em tela cheia; Esc
   sai). Ali também se marca **Abrir a Tela cheia sozinha** ao iniciar o programa, já
   no monitor escolhido e mostrando o que foi escolhido. Se o monitor não estiver ligado,
   abre numa janela em vez de cobrir a sua tela (e avisa). **Exibir → MultiView** abre
@@ -367,7 +367,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   mixer; dispositivo em Configurações → Áudio).
 - **Transmitir** — até **5 destinos ao mesmo tempo**, RTMP/RTMPS ou SRT, com
   atalhos para YouTube, Twitch e Facebook, qualidade própria por destino e
-  **reconexão automática**. Cada destino pode ter um **nome** ("YouTube da igreja")
+  **reconexão automática**. Cada destino pode ter um **nome** ("YouTube do canal")
   que aparece na lista e na automação. Um botão só, dividido por uma linha:
   **Transmitir | ⌃ 2/5** — a esquerda liga/desliga tudo; a direita mostra quantos
   destinos estão no ar e abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
@@ -447,7 +447,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `Espaço` | Quick Play |
 | `Enter` | Cut |
 | `F` | Fade To Black |
-| `P` | Play/Pause da entrada no Preview |
+| `P` | Tocar/pausar a entrada no Preview |
 | `Ctrl+O` (`Cmd+O` no macOS) | Abrir arquivos como entradas |
 | `Ctrl+S` / `Ctrl+Shift+S` | Salvar preset / Salvar preset como |
 | `Ctrl+Shift+O` | Abrir preset |

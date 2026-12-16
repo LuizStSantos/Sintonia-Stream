@@ -211,3 +211,21 @@ pub(crate) fn command_shortcut(key: &str) -> String {
 pub(crate) fn menu_spacing(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.y = 1.0;
 }
+
+/// Submenu ("Categoria ▸") com o texto na mesma coluna dos outros itens
+/// (o botão do egui começaria o texto na borda, fora do alinhamento).
+pub(crate) fn submenu<R>(
+    ui: &mut Ui,
+    text: &str,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<Option<R>> {
+    let indent = (GUTTER - ui.spacing().button_padding.x - ui.spacing().icon_spacing).max(0.0);
+    let gutter = egui::Atom::custom(egui::IdSalt::new("menu-recuo"), vec2(indent, 0.0));
+    ui.menu_button(
+        (
+            gutter,
+            egui::RichText::new(text).font(FontId::proportional(13.5)),
+        ),
+        add_contents,
+    )
+}

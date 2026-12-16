@@ -792,6 +792,67 @@ pub(crate) fn fixed_text(
     response
 }
 
+/// Número com vírgula decimal e sinal de menos tipográfico ("−3,5"), como se
+/// escreve no Brasil. Recebe o texto já formatado com `format!("{:.1}")`.
+pub(crate) fn decimal_br(text: impl AsRef<str>) -> String {
+    text.as_ref()
+        .chars()
+        .map(|c| match c {
+            '.' => ',',
+            '-' => '−',
+            c => c,
+        })
+        .collect()
+}
+
+/// Lê um número digitado com vírgula ou ponto, com ou sem espaços e com o
+/// menos tipográfico ("−3,5", "8.5").
+fn parse_decimal_br(text: &str) -> Option<f64> {
+    let t: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            ',' => '.',
+            '−' => '-',
+            c => c,
+        })
+        .collect();
+    t.parse().ok()
+}
+
+/// Quantidade com o substantivo certo: "1 item", "3 itens", "0 itens".
+pub(crate) fn plural(n: usize, um: &str, varios: &str) -> String {
+    if n == 1 {
+        format!("1 {um}")
+    } else {
+        format!("{n} {varios}")
+    }
+}
+
+/// Campos numéricos com vírgula decimal ("8,5 %"); aceita digitar com
+/// vírgula ou ponto. Use em todo `DragValue`/`Slider` com casas decimais.
+pub(crate) trait VirgulaDecimal {
+    fn virgula(self) -> Self;
+}
+
+impl VirgulaDecimal for egui::DragValue<'_> {
+    fn virgula(self) -> Self {
+        self.custom_formatter(|n, casas| {
+            decimal_br(egui::emath::format_with_decimals_in_range(n, casas))
+        })
+        .custom_parser(parse_decimal_br)
+    }
+}
+
+impl VirgulaDecimal for egui::Slider<'_> {
+    fn virgula(self) -> Self {
+        self.custom_formatter(|n, casas| {
+            decimal_br(egui::emath::format_with_decimals_in_range(n, casas))
+        })
+        .custom_parser(parse_decimal_br)
+    }
+}
+
 /// Fuso horário: menu com os fusos mais usados e um campo para digitar
 /// qualquer outro da base IANA ("Europe/Lisbon"); aviso se não existir.
 /// Usado na automação (horário) e nos relógios da coluna central.
@@ -825,4 +886,25 @@ pub(crate) fn timezone_picker(
             Icon::Warning.paint(ui.painter(), r, color::warning());
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numeros_no_formato_brasileiro() {
+        assert_eq!(decimal_br(format!("{:.1}", -3.5)), "−3,5");
+        assert_eq!(decimal_br(format!("{:+.1} dB", 12.0)), "+12,0 dB");
+        assert_eq!(parse_decimal_br("−3,5"), Some(-3.5));
+        assert_eq!(parse_decimal_br(" 8.5 "), Some(8.5));
+        assert_eq!(parse_decimal_br("abc"), None);
+    }
+
+    #[test]
+    fn plural_simples() {
+        assert_eq!(plural(1, "item", "itens"), "1 item");
+        assert_eq!(plural(0, "item", "itens"), "0 itens");
+        assert_eq!(plural(30, "arquivo", "arquivos"), "30 arquivos");
+    }
 }

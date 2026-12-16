@@ -190,12 +190,12 @@ impl LoudnessStatus {
     }
 }
 
-/// Formata um valor em LUFS/dB com sinal de menos tipográfico ("−16.2").
+/// Formata um valor em LUFS/dB com sinal de menos tipográfico ("−16,2").
 pub fn format_db(value: Option<f32>) -> String {
     match value {
         Some(v) if v.is_finite() && v > -70.0 => {
-            let s = format!("{v:.1}");
-            s.replace('-', "−")
+            // Formato brasileiro: vírgula decimal e menos tipográfico.
+            format!("{v:.1}").replace('-', "−").replace('.', ",")
         }
         _ => "−∞".to_owned(),
     }
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn formats_minus_sign() {
-        assert_eq!(format_db(Some(-16.24)), "−16.2");
+        assert_eq!(format_db(Some(-16.24)), "−16,2");
         assert_eq!(format_db(None), "−∞");
         assert_eq!(format_db(Some(f32::NEG_INFINITY)), "−∞");
     }

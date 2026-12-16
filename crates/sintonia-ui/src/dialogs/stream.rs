@@ -334,7 +334,7 @@ impl StreamDialog {
         // Detalhes do envio (taxa, perdidos, fila, encoder) ou o problema.
         let (_, mut line) = status_line(&info);
         if let (OutputState::Running { .. }, Some(q)) = (&info.state, info.queue_seconds) {
-            line.push_str(&format!(" · fila {q:.1} s"));
+            line.push_str(&crate::widgets::decimal_br(format!(" · fila {q:.1} s")));
         }
         if let Some(enc) = &info.encoder {
             line.push_str(&format!(" · {enc}"));
@@ -393,7 +393,7 @@ impl StreamDialog {
                     .desired_width(field_w)
                     .char_limit(40)
                     .hint_text(format!(
-                        "ex.: YouTube da igreja (vazio: Destino {})",
+                        "ex.: YouTube do canal (vazio: Destino {})",
                         idx + 1
                     )),
             );

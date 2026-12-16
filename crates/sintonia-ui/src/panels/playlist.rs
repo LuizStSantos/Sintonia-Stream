@@ -19,7 +19,7 @@ use crate::dialogs::field_label;
 use crate::icons::{Icon, kind_icon};
 use crate::kit;
 use crate::theme::{self, color};
-use crate::widgets::CenteredWindow;
+use crate::widgets::{CenteredWindow, VirgulaDecimal};
 use crate::widgets::{checkbox, icon_button, labeled_button};
 
 const WIN_W: f32 = 860.0;
@@ -299,7 +299,10 @@ impl SintoniaApp {
                             .and_then(|it| self.input_title(it.input));
                         (format!("Item {} de {n} · {now}", i + 1), next)
                     }
-                    None => (format!("{n} item(ns) na lista"), None),
+                    None => (
+                        format!("{} na lista", crate::widgets::plural(n, "item", "itens")),
+                        None,
+                    ),
                 };
                 ui.add(egui::Label::new(RichText::new(now).font(theme::forte(13.5))).truncate());
                 // Outra lista tocando: mostra qual e deixa parar daqui.
@@ -702,6 +705,7 @@ impl SintoniaApp {
                             .range(0.0..=36_000.0)
                             .speed(0.5)
                             .max_decimals(1)
+                            .virgula()
                             .suffix(" s"),
                     )
                     .on_hover_text(
@@ -721,7 +725,11 @@ impl SintoniaApp {
         ui.horizontal(|ui| {
             let w = (ui.available_width() - 16.0) / 3.0;
             let size = vec2(w, 38.0);
-            if labeled_button(ui, Some(Icon::SkipBack), "Anterior", size, None, any).clicked() {
+            let empty = "A PlayList está vazia: adicione itens pelo + das entradas, à esquerda.";
+            if labeled_button(ui, Some(Icon::SkipBack), "Anterior", size, None, any)
+                .on_disabled_hover_text(empty)
+                .clicked()
+            {
                 self.engine.playlist_prev();
             }
             let (icon, label, fill) = if running {
@@ -729,7 +737,10 @@ impl SintoniaApp {
             } else {
                 (Icon::Play, "Iniciar", any.then(color::preview))
             };
-            if labeled_button(ui, Some(icon), label, size, fill, any).clicked() {
+            if labeled_button(ui, Some(icon), label, size, fill, any)
+                .on_disabled_hover_text(empty)
+                .clicked()
+            {
                 if running {
                     self.engine.playlist_stop();
                 } else {
@@ -741,7 +752,10 @@ impl SintoniaApp {
                     self.engine.playlist_start(from);
                 }
             }
-            if labeled_button(ui, Some(Icon::ChevronRight), "Próximo", size, None, any).clicked() {
+            if labeled_button(ui, Some(Icon::ChevronRight), "Próximo", size, None, any)
+                .on_disabled_hover_text(empty)
+                .clicked()
+            {
                 self.engine.playlist_next();
             }
         });

@@ -25,7 +25,7 @@ pub(super) fn page(ui: &mut Ui, draft: &mut FullscreenSettings, app: &SintoniaAp
     hint(
         ui,
         "Os monitores aparecem com o nome do aparelho e na ordem em que estão na \
-         mesa (o 1 é o da esquerda) — não na numeração do Windows. Clique para escolher.",
+         mesa (o 1 é o da esquerda) — não na numeração do sistema. Clique para escolher.",
     );
     ui.add_space(6.0);
     let place = place_from(draft);

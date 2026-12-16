@@ -512,7 +512,7 @@ impl SintoniaApp {
                 painter.text(
                     line[0] + vec2(4.0, 2.0),
                     Align2::LEFT_TOP,
-                    format!("{pos:.1}%"),
+                    crate::widgets::decimal_br(format!("{pos:.1}%")),
                     FontId::proportional(10.5),
                     color::composer_guide(),
                 );

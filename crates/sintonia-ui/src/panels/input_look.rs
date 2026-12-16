@@ -182,7 +182,7 @@ impl SintoniaApp {
                 ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::click());
             let painter = ui.painter_at(rect);
             if selected || response.hovered() {
-                painter.rect_filled(rect, CornerRadius::same(4), color::well());
+                painter.rect_filled(rect, CornerRadius::same(4), color::panel_2());
             }
             if selected {
                 painter.rect_filled(
@@ -250,6 +250,7 @@ impl SintoniaApp {
                     egui::Button::new("Restaurar tudo").min_size(full),
                 )
                 .on_hover_text("Tira todos os ajustes de cor, key e posição.")
+                .on_disabled_hover_text("Nada a restaurar: cor, key e posição estão no padrão.")
                 .clicked()
             {
                 look = InputLook::default();
@@ -502,9 +503,10 @@ impl SintoniaApp {
                     if auto.clicked() {
                         match self.engine.input_auto_key_color(id) {
                             Some(c) => key.color = c,
-                            None => self
-                                .toasts
-                                .error("Não achei um fundo verde ou azul nas bordas da imagem."),
+                            None => self.toasts.error(
+                                "Nenhum fundo verde ou azul nas bordas da imagem: \
+                                     use o Conta-gotas para escolher a cor.",
+                            ),
                         }
                     }
                     let dropper = ui
@@ -821,7 +823,7 @@ fn audio_stage(ui: &mut Ui, info: &InputInfo, size: egui::Vec2) {
         painter.text(
             pos2(meter.right() + 8.0, y),
             Align2::LEFT_CENTER,
-            format!("{db:.0}"),
+            format!("{db:.0}").replace('-', "−"),
             egui::FontId::monospace(11.0),
             color::text_faint(),
         );
@@ -832,7 +834,7 @@ fn audio_stage(ui: &mut Ui, info: &InputInfo, size: egui::Vec2) {
     } else if peak <= 0.0001 {
         "Sem som agora".to_owned()
     } else {
-        format!("{:.1} dB", 20.0 * peak.log10())
+        crate::widgets::decimal_br(format!("{:.1} dB", 20.0 * peak.log10()))
     };
     painter.text(
         pos2(area.center().x, meter.bottom() + 24.0),

@@ -20,7 +20,7 @@ use crate::dialogs::{SettingsPage, loudness_color, paint_loudness_bar};
 use crate::icons::Icon;
 use crate::menu::{MenuItem, menu_header, menu_spacing, menu_toggle};
 use crate::theme::{self, color};
-use crate::widgets::{icon_button, paint_vertical_meter};
+use crate::widgets::{decimal_br, icon_button, paint_vertical_meter};
 
 /// Tamanho da caixa de um canal (fixo: não estica).
 const STRIP_W: f32 = 78.0;
@@ -57,9 +57,9 @@ struct StripActions {
 
 fn db_text(volume: f32) -> String {
     if volume <= 0.0001 {
-        "-∞".to_owned()
+        "−∞".to_owned()
     } else {
-        format!("{:+.1}", linear_to_db(volume))
+        decimal_br(format!("{:+.1}", linear_to_db(volume)))
     }
 }
 
@@ -152,7 +152,7 @@ fn fader(ui: &Ui, rect: Rect, id: egui::Id, volume: f32, muted: bool) -> Option<
         let text = if db > 0.0 {
             format!("+{db:.0}")
         } else {
-            format!("{db:.0}")
+            format!("{db:.0}").replace('-', "−")
         };
         painter.text(
             pos2(left - 9.0, y),

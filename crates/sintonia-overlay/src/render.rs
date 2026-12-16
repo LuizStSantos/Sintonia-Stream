@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local};
 use rayon::prelude::*;
 use sintonia_core::VideoFrame;
 use sintonia_core::overlay::{
@@ -93,10 +93,67 @@ pub fn clock_key(model: &OverlayModel, now: &DateTime<Local>) -> String {
 }
 
 /// Hora formatada (`%H:%M`...). Formato inválido não derruba nada: vira "--:--".
+/// Dia da semana e mês saem em português (`%A` "quarta-feira", `%B` "dezembro").
 pub fn clock_text(format: &str, now: &DateTime<Local>) -> String {
+    let format = nomes_em_portugues(format, now);
     let mut out = String::new();
-    if write!(out, "{}", now.format(format)).is_err() {
+    if write!(out, "{}", now.format(&format)).is_err() {
         return "--:--".into();
+    }
+    out
+}
+
+const DIAS: [&str; 7] = [
+    "domingo",
+    "segunda-feira",
+    "terça-feira",
+    "quarta-feira",
+    "quinta-feira",
+    "sexta-feira",
+    "sábado",
+];
+const DIAS_CURTOS: [&str; 7] = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const MESES: [&str; 12] = [
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
+];
+const MESES_CURTOS: [&str; 12] = [
+    "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+];
+
+/// Troca `%A %a %B %b %h` pelos nomes em português antes do chrono (que só
+/// sabe inglês). `%%` continua sendo um "%" literal.
+fn nomes_em_portugues(format: &str, now: &DateTime<Local>) -> String {
+    let dia = now.weekday().num_days_from_sunday() as usize;
+    let mes = now.month0() as usize;
+    let mut out = String::with_capacity(format.len() + 16);
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('A') => out.push_str(DIAS[dia]),
+            Some('a') => out.push_str(DIAS_CURTOS[dia]),
+            Some('B') => out.push_str(MESES[mes]),
+            Some('b' | 'h') => out.push_str(MESES_CURTOS[mes]),
+            Some(outro) => {
+                out.push('%');
+                out.push(outro);
+            }
+            None => out.push('%'),
+        }
     }
     out
 }
@@ -1079,6 +1136,7 @@ fn to_frame(pixmap: Option<Pixmap>, width: u32, height: u32) -> VideoFrame {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::TimeZone as _;
     use sintonia_core::overlay::OverlaySettings;
 
     fn now() -> DateTime<Local> {
@@ -1154,6 +1212,22 @@ mod tests {
         let key = clock_key(&model, &now());
         assert_eq!(key.chars().filter(|c| *c == ':').count(), 1, "{key}");
         assert_eq!(clock_text("%Q inválido", &now()), "--:--");
+        // Nomes em português; "%%" continua literal.
+        let dia = Local
+            .with_ymd_and_hms(2026, 12, 16, 14, 5, 0)
+            .single()
+            .expect("data válida");
+        assert_eq!(
+            clock_text("%A, %d de %B de %Y", &dia),
+            "quarta-feira, 16 de dezembro de 2026"
+        );
+        assert_eq!(clock_text("%a %d %b", &dia), "qua 16 dez");
+        let primeiro = Local
+            .with_ymd_and_hms(2026, 3, 1, 9, 0, 0)
+            .single()
+            .expect("data válida");
+        assert_eq!(clock_text("%-d de %B", &primeiro), "1 de março");
+        assert_eq!(clock_text("100%% %H:%M", &dia), "100% 14:05");
 
         let mut ticker = OverlayModel::default();
         ticker.layers.push(OverlayLayer {

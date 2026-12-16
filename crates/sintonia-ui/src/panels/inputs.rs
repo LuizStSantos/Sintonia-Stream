@@ -576,7 +576,7 @@ impl SintoniaApp {
         } else if info.kind.is_live() {
             ""
         } else {
-            " • Duplo clique: Play/Pause"
+            " • Duplo clique: tocar/pausar"
         };
         let gestures = format!(
             "Clique: {}{double} • Arrastar: mudar de lugar • Botão direito: opções",
@@ -792,7 +792,10 @@ impl SintoniaApp {
             };
             let others = source.audio_users.len().saturating_sub(1);
             let shared = if others > 0 {
-                format!(" (o mesmo de mais {others} entrada(s))")
+                format!(
+                    " (o mesmo de mais {})",
+                    crate::widgets::plural(others, "entrada", "entradas")
+                )
             } else {
                 String::new()
             };
@@ -1035,7 +1038,7 @@ impl SintoniaApp {
             let (icon, text) = if playing {
                 (Icon::Pause, "Pausar")
             } else {
-                (Icon::Play, "Reproduzir")
+                (Icon::Play, "Tocar")
             };
             if MenuItem::new(text).icon(icon).show(ui).clicked() {
                 ui.close();
@@ -1056,7 +1059,7 @@ impl SintoniaApp {
         }
         if info.has_audio && info.audio_from.is_none() && info.audio_users.is_empty() {
             let mut follow = info.audio_follow_video;
-            if menu_toggle(ui, &mut follow, "Áudio automático (segue o vídeo)").changed() {
+            if menu_toggle(ui, &mut follow, "Áudio automático (só toca no ar)").changed() {
                 let _ = self.engine.set_audio_follow_video(info.id, follow);
             }
         }
@@ -1094,7 +1097,7 @@ impl SintoniaApp {
             ui.close();
             self.renaming = Some((info.id, info.title.clone()));
         }
-        ui.menu_button("Categoria", |ui| {
+        crate::menu::submenu(ui, "Categoria", |ui| {
             menu_spacing(ui);
             self.category_menu(ui, info);
         });

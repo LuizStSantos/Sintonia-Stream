@@ -293,8 +293,9 @@ impl SintoniaApp {
             );
             let tip = if status.streaming > 0 {
                 format!(
-                    "{} · no ar em {} destino(s) 9:16 — duplo clique: configurações",
-                    status.summary, status.streaming
+                    "{} · no ar em {} 9:16 — duplo clique: configurações",
+                    status.summary,
+                    crate::widgets::plural(status.streaming, "destino", "destinos")
                 )
             } else {
                 format!("{} — duplo clique: configurações", status.summary)

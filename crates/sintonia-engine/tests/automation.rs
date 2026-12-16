@@ -452,7 +452,7 @@ fn finished_recordings_are_copied_to_another_folder() -> anyhow::Result<()> {
     let log = engine.automation_status().log;
     assert!(
         log.iter()
-            .any(|l| l.rule == "Regra 9" && l.text.starts_with("2 arquivo(s) copiado(s)")),
+            .any(|l| l.rule == "Regra 9" && l.text.starts_with("2 arquivos copiados")),
         "{log:?}"
     );
     assert!(log.iter().all(|l| l.ok), "{log:?}");

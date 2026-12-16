@@ -293,8 +293,13 @@ impl RecordingDialog {
                 .to_owned()
         } else {
             format!(
-                "Gravação limpa: sem a(s) camada(s) {}. A transmissão e o Output continuam \
+                "Gravação limpa: sem {} {}. A transmissão e o Output continuam \
                  com todas. Vale na hora, mesmo gravando.",
+                if off.len() == 1 {
+                    "a camada"
+                } else {
+                    "as camadas"
+                },
                 off.join(", ")
             )
         };

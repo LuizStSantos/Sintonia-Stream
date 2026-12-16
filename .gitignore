@@ -8,3 +8,5 @@ Thumbs.db
 *.log
 __pycache__/
 /apps/sintonia-navegador/target
+# Saída do soak da tela (scripts/soak/interface.sh)
+/soak-interface/

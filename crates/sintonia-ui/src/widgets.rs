@@ -525,9 +525,9 @@ pub(crate) fn tbar(ui: &mut Ui, value: &mut f32, size: Vec2) -> Response {
     // Alça.
     let handle = Rect::from_center_size(pos2(rect.center().x, fill_to), vec2(size.x - 6.0, 18.0));
     let handle_fill = if response.hovered() || response.dragged() {
-        Color32::from_rgb(0xF0, 0xF1, 0xF3)
+        color::tbar_handle_hover()
     } else {
-        Color32::from_rgb(0xC4, 0xC8, 0xCF)
+        color::tbar_handle()
     };
     painter.rect_filled(handle, CornerRadius::same(4), handle_fill);
     painter.line_segment(
@@ -535,7 +535,7 @@ pub(crate) fn tbar(ui: &mut Ui, value: &mut f32, size: Vec2) -> Response {
             pos2(handle.min.x + 4.0, handle.center().y),
             pos2(handle.max.x - 4.0, handle.center().y),
         ],
-        Stroke::new(2.0, Color32::from_rgb(0x50, 0x50, 0x56)),
+        Stroke::new(2.0, color::tbar_grip()),
     );
     response.on_hover_text("T-bar: arraste para baixo para fazer a transição manualmente")
 }

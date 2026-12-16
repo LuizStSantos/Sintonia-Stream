@@ -21,6 +21,7 @@ use sintonia_engine::core::settings::ExternalSettings;
 use sintonia_engine::core::state::OutputState;
 use sintonia_engine::core::time::format_hms;
 
+use super::unsaved::CloseStep;
 use super::{divider, field_label, primary_button, secondary_button, section, status_dot};
 use crate::app::SintoniaApp;
 use crate::icons::Icon;
@@ -83,6 +84,10 @@ impl Live {
 pub(crate) struct ExternalDialog {
     draft: ExternalSettings,
     selected: Selected,
+    /// Como está salvo (para saber se há mudanças no X).
+    saved: ExternalSettings,
+    /// Pergunta "Salvar as mudanças?" aberta.
+    asking: bool,
 }
 
 impl ExternalDialog {
@@ -95,13 +100,22 @@ impl ExternalDialog {
         } else {
             Selected::Ndi(0)
         };
-        Self { draft, selected }
+        Self {
+            saved: draft.clone(),
+            draft,
+            selected,
+            asking: false,
+        }
     }
 
-    fn save(&self, app: &mut SintoniaApp) -> bool {
+    fn save(&mut self, app: &mut SintoniaApp) -> bool {
         let draft = self.draft.clone();
         match app.engine.update_settings(|s| s.external = draft) {
-            Ok(()) => true,
+            Ok(()) => {
+                // "Salvar e ligar" deixa a janela aberta: o salvo passa a ser este.
+                self.saved = self.draft.clone();
+                true
+            }
             Err(e) => {
                 app.toasts.error(format!("Falha ao salvar: {e}"));
                 false
@@ -166,7 +180,16 @@ impl ExternalDialog {
                     Selected::Sdi(i) => self.sdi_detail(ui, app, i),
                 });
         });
-        open && keep
+        let changed = self.draft != self.saved;
+        match super::unsaved::close_step(ctx, "Saída Externa", !open, changed, &mut self.asking) {
+            CloseStep::Close => return false,
+            CloseStep::Save if self.save(app) => {
+                app.toasts.info("Saída Externa salva.");
+                return false;
+            }
+            CloseStep::Save | CloseStep::Open => {}
+        }
+        keep
     }
 
     // ------------------------------------------------------------ lista

@@ -1,8 +1,7 @@
 //! Área de produção: monitor de Preview, painel de transições e monitor de Output.
 
 use egui::{
-    Align, Color32, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2,
-    vec2,
+    Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
 };
 use sintonia_engine::core::automation::timezone_label;
 use sintonia_engine::core::center_column::{CenterColumn, ColumnClock, MAX_CLOCKS};
@@ -434,7 +433,7 @@ impl SintoniaApp {
             chips.push(chip(Some(Icon::Record), "REC", color::program()));
         }
         if self.snapshot.mixer.ftb_active {
-            chips.push(chip(None, "FTB", Color32::from_rgb(0x55, 0x55, 0x5c)));
+            chips.push(chip(None, "FTB", color::ftb_chip()));
         }
         if let Some(tr) = self.snapshot.mixer.transition {
             let text = format!("{} {:>3.0}%", tr.kind.label(), tr.progress * 100.0);

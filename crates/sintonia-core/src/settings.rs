@@ -101,6 +101,11 @@ pub struct InterfaceSettings {
     /// (os monitores do maior tamanho que cabe).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub production_share: Option<u16>,
+    /// Largura do mixer de áudio escolhida na divisória com as entradas, em
+    /// pixels. `None` = a padrão. Na janela estreita o mixer encolhe, mas esta
+    /// largura fica guardada e volta quando a janela alarga.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audio_mixer_width: Option<u16>,
 }
 
 /// Tela cheia de retorno: em qual monitor abre, o que mostra e se abre
@@ -137,6 +142,7 @@ impl Default for InterfaceSettings {
             center_column: crate::center_column::CenterColumn::default(),
             fullscreen: FullscreenSettings::default(),
             production_share: None,
+            audio_mixer_width: None,
         }
     }
 }

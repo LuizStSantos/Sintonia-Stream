@@ -16,7 +16,7 @@ use chrono::{DateTime, Local, Utc};
 use sintonia_core::InputId;
 use sintonia_core::automation::{
     Action, AutomationRule, AutomationSettings, HttpMethod, RecordingOrigin, TakeMode,
-    TelaCheiaMostra, Trigger, describe_next, safe_url,
+    TelaCheiaMostra, Trigger, describe_next_in, safe_url,
 };
 use sintonia_core::state::PlaybackState;
 use sintonia_mixer::MixerEvent;
@@ -178,14 +178,15 @@ impl Engine {
         let settings = self.automation();
         let now = Utc::now();
         let mut next_by_rule = Vec::new();
-        let mut first: Option<(DateTime<Utc>, String)> = None;
+        // Cada regra no fuso dela (o mesmo que o operador escolheu na regra).
+        let mut first: Option<(DateTime<Utc>, String, String)> = None;
         for rule in settings.rules.iter().filter(|r| r.enabled) {
             if let Trigger::Horario(t) = &rule.trigger
                 && let Some(at) = t.next_after(now)
             {
-                next_by_rule.push((rule.id, describe_next(at, now)));
-                if first.as_ref().is_none_or(|(f, _)| at < *f) {
-                    first = Some((at, rule.name.clone()));
+                next_by_rule.push((rule.id, describe_next_in(at, now, &t.timezone)));
+                if first.as_ref().is_none_or(|(f, _, _)| at < *f) {
+                    first = Some((at, rule.name.clone(), t.timezone.clone()));
                 }
             }
         }
@@ -194,7 +195,7 @@ impl Engine {
             enabled: settings.enabled,
             next: first
                 .filter(|_| settings.enabled)
-                .map(|(at, name)| (name, describe_next(at, now))),
+                .map(|(at, name, tz)| (name, describe_next_in(at, now, &tz))),
             next_by_rule,
             running: st.running,
             log: st.log.iter().cloned().collect(),

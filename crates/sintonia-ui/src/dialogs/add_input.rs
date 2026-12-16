@@ -20,6 +20,10 @@ use crate::theme::{self, color};
 use crate::widgets::CenteredWindow;
 use crate::widgets::{labeled_button, paint_fit_text, radio_value};
 
+/// Dá para escolher o monitor da captura de tela? No Linux (X11) a captura é
+/// sempre a área de trabalho inteira, então escolher não mudaria nada.
+const PICK_MONITOR: bool = cfg!(target_os = "windows") || cfg!(target_os = "macos");
+
 /// Intervalo de atualização da lista de dispositivos com a janela aberta.
 const REFRESH_EVERY: Duration = Duration::from_millis(1000);
 
@@ -75,7 +79,8 @@ impl AddTab {
             Self::Stream => "SRT, RTMP, RTSP, HLS, HTTP e UDP",
             Self::Audio => "entrada P2, microfone USB, placa de som, ASIO",
             Self::Titulo => "terço inferior, relógio, letreiro… feitos no Composer",
-            Self::Tela => "um monitor inteiro (slides, navegador, programas)",
+            Self::Tela if PICK_MONITOR => "um monitor inteiro (slides, navegador, programas)",
+            Self::Tela => "a área de trabalho inteira (slides, navegador, programas)",
             Self::Navegador => "uma página da internet: YouTube, placar, chat, site",
             Self::Gerador => "barras de cor e tom de teste",
         }
@@ -581,36 +586,55 @@ impl AddInputDialog {
             AddTab::Stream => self.stream_tab(ui, app),
             AddTab::Navegador => self.browser_tab(ui, app),
             AddTab::Tela => {
-                ui.label(
-                    RichText::new(
-                        "Mostra um monitor do computador inteiro: apresentação, navegador, \
-                         planilha ou outro programa. Para não ver o Sintonia dentro dele, \
-                         capture um monitor onde o programa não esteja.",
-                    )
-                    .color(color::text_dim()),
-                );
+                let intro = if PICK_MONITOR {
+                    "Mostra um monitor do computador inteiro: apresentação, navegador, \
+                     planilha ou outro programa. Para não ver o Sintonia dentro dele, \
+                     capture um monitor onde o programa não esteja."
+                } else {
+                    "Mostra a área de trabalho inteira, com todos os monitores: \
+                     apresentação, navegador, planilha ou outro programa. Se a janela do \
+                     Sintonia estiver visível, ela também aparece na imagem."
+                };
+                ui.label(RichText::new(intro).color(color::text_dim()));
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        vec2(70.0, 24.0),
-                        egui::Label::new(RichText::new("Monitor").color(color::text_dim())),
-                    );
-                    for m in 0..4u32 {
-                        let on = self.screen_monitor == m;
-                        if crate::widgets::labeled_button(
-                            ui,
-                            Some(Icon::Monitor),
-                            &(m + 1).to_string(),
-                            vec2(64.0, 30.0),
-                            on.then(color::info),
-                            true,
-                        )
-                        .clicked()
-                        {
-                            self.screen_monitor = m;
+                if !PICK_MONITOR {
+                    self.screen_monitor = 0;
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            vec2(70.0, 24.0),
+                            egui::Label::new(RichText::new("Monitor").color(color::text_dim())),
+                        );
+                        ui.label("Todos");
+                        ui.label(
+                            RichText::new("(neste sistema não dá para escolher um só)")
+                                .small()
+                                .color(color::text_faint()),
+                        );
+                    });
+                }
+                if PICK_MONITOR {
+                    ui.horizontal(|ui| {
+                        ui.add_sized(
+                            vec2(70.0, 24.0),
+                            egui::Label::new(RichText::new("Monitor").color(color::text_dim())),
+                        );
+                        for m in 0..4u32 {
+                            let on = self.screen_monitor == m;
+                            if crate::widgets::labeled_button(
+                                ui,
+                                Some(Icon::Monitor),
+                                &(m + 1).to_string(),
+                                vec2(64.0, 30.0),
+                                on.then(color::info),
+                                true,
+                            )
+                            .clicked()
+                            {
+                                self.screen_monitor = m;
+                            }
                         }
-                    }
-                });
+                    });
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(76.0);
@@ -620,19 +644,12 @@ impl AddInputDialog {
                         "Mostrar o ponteiro do mouse",
                     );
                 });
-                if !cfg!(target_os = "windows") && !cfg!(target_os = "macos") {
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(
-                            "No Linux (X11) a captura pega a área de trabalho inteira, com todos os \
-                             monitores.",
-                        )
-                        .small()
-                        .color(color::text_faint()),
-                    );
-                }
                 ui.add_space(14.0);
-                let default = format!("Tela {}", self.screen_monitor + 1);
+                let default = if PICK_MONITOR {
+                    format!("Tela {}", self.screen_monitor + 1)
+                } else {
+                    "Tela do computador".to_owned()
+                };
                 self.title_row(ui, &default);
             }
             AddTab::Titulo => self.title_tab(ui, app, keep),

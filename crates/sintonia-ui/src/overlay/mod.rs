@@ -12,6 +12,7 @@ use sintonia_engine::core::InputId;
 use sintonia_engine::core::overlay::{OverlayModel, OverlaySettings, Rgba};
 
 use crate::app::SintoniaApp;
+use crate::dialogs::unsaved::CloseStep;
 use crate::picker::Picker;
 
 pub(crate) use editor::TitleEditor;
@@ -29,6 +30,8 @@ pub(crate) struct OverlayUi {
     // ---- Composer e Fontes de dados (rascunho compartilhado)
     draft: Option<OverlaySettings>,
     dirty: bool,
+    /// Pergunta "Salvar as mudanças?" aberta (X da última das duas janelas).
+    asking: bool,
     composer: composer::ComposerState,
     selected_source: Option<u32>,
     /// Escolha de imagem do Composer (fora da thread da UI).
@@ -178,7 +181,8 @@ impl SintoniaApp {
         if self.overlay.sources_open {
             self.sources_window(ctx);
         }
-        // Rascunho sem janela aberta: salva (fechou pelo X com alterações).
+        // Rascunho sem janela aberta: o X já perguntou; se ainda houver
+        // mudanças (fechou por outro caminho), salva para não perder.
         if !self.overlay.composer_open && !self.overlay.sources_open {
             self.save_overlay_draft(false);
             self.overlay.draft = None;
@@ -189,6 +193,38 @@ impl SintoniaApp {
     /// Abre o Editor de título da entrada `id`.
     pub(crate) fn open_title_editor(&mut self, id: InputId) {
         self.overlay.editor = Some(TitleEditor::new(id));
+    }
+
+    /// X do Composer ou das Fontes de dados. O rascunho é dos dois: só pergunta
+    /// "Salvar as mudanças?" ao fechar a última das duas. Retorna se fecha.
+    pub(crate) fn overlay_window_closes(
+        &mut self,
+        ctx: &egui::Context,
+        window: &str,
+        x_clicked: bool,
+        other_open: bool,
+    ) -> bool {
+        let changed = self.overlay.dirty && !other_open;
+        match crate::dialogs::unsaved::close_step(
+            ctx,
+            window,
+            x_clicked,
+            changed,
+            &mut self.overlay.asking,
+        ) {
+            CloseStep::Close => {
+                if !other_open {
+                    // "Não salvar": o rascunho é jogado fora ao fechar.
+                    self.overlay.dirty = false;
+                }
+                true
+            }
+            CloseStep::Save => {
+                self.save_overlay_draft(true);
+                !self.overlay.dirty
+            }
+            CloseStep::Open => false,
+        }
     }
 
     /// Salva modelos e fontes em edição (`force`: mesmo sem alterações).

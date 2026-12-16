@@ -88,6 +88,10 @@ pub(crate) struct SettingsDialog {
     api: super::api::ApiPanel,
     /// Página "Placa de vídeo".
     gpu: GpuSettings,
+    /// Como estava ao abrir (para saber se há mudanças no X).
+    initial: Settings,
+    /// Pergunta "Salvar as mudanças?" aberta.
+    asking: bool,
 }
 
 impl SettingsDialog {
@@ -105,7 +109,37 @@ impl SettingsDialog {
             vertical: super::vertical::VerticalPanel::new(settings.vertical.clone()),
             api: super::api::ApiPanel::new(&settings.api),
             gpu: settings.gpu.clone(),
+            initial: settings.clone(),
+            asking: false,
         }
+    }
+
+    /// Põe o rascunho de todas as páginas em `s`.
+    fn apply(&self, s: &mut Settings) {
+        s.video = self.video;
+        s.quick_play = self.quick_play;
+        s.transitions = self.transitions;
+        s.ftb_duration_ms = self.ftb_ms;
+        for (c, locked) in s.overlays.channels.iter_mut().zip(self.overlay_locks) {
+            c.locked = locked;
+        }
+        s.audio = self.audio.clone();
+        // Divisórias (altura do Preview/Output, largura do mixer) mudam na tela
+        // principal, não aqui: Salvar não volta ao que eram ao abrir.
+        let (share, mixer_width) = (s.interface.production_share, s.interface.audio_mixer_width);
+        s.interface = self.interface.clone();
+        s.interface.production_share = share;
+        s.interface.audio_mixer_width = mixer_width;
+        s.vertical = self.vertical.draft().clone();
+        s.api = self.api.draft.clone();
+        s.gpu = self.gpu.clone();
+    }
+
+    /// Alguma página mudou desde que a janela abriu.
+    fn changed(&self) -> bool {
+        let mut s = self.initial.clone();
+        self.apply(&mut s);
+        s != self.initial
     }
 
     /// Fechou sem salvar: a vertical volta ao que estava salvo.
@@ -114,31 +148,11 @@ impl SettingsDialog {
     }
 
     fn save(&mut self, app: &mut SintoniaApp) -> bool {
-        let (video, qp, tr, ftb) = (self.video, self.quick_play, self.transitions, self.ftb_ms);
-        let audio = self.audio.clone();
-        let interface = self.interface.clone();
-        let vertical = self.vertical.draft().clone();
-        let api = self.api.draft.clone();
-        let gpu = self.gpu.clone();
-        let locks = self.overlay_locks;
-        let restart = video != app.engine.format();
-        app.light_theme = interface.light_theme;
-        app.show_audio_mixer = interface.show_audio_mixer;
-        app.mixer_collapsed = interface.audio_mixer_collapsed;
-        match app.engine.update_settings(|s| {
-            s.video = video;
-            s.quick_play = qp;
-            s.transitions = tr;
-            s.ftb_duration_ms = ftb;
-            for (c, locked) in s.overlays.channels.iter_mut().zip(locks) {
-                c.locked = locked;
-            }
-            s.audio = audio;
-            s.interface = interface;
-            s.vertical = vertical;
-            s.api = api;
-            s.gpu = gpu;
-        }) {
+        let restart = self.video != app.engine.format();
+        app.light_theme = self.interface.light_theme;
+        app.show_audio_mixer = self.interface.show_audio_mixer;
+        app.mixer_collapsed = self.interface.audio_mixer_collapsed;
+        match app.engine.update_settings(|s| self.apply(s)) {
             Ok(()) => {
                 self.vertical.mark_saved();
                 app.screens.apply_saved(&self.interface.fullscreen);
@@ -287,7 +301,11 @@ impl SettingsDialog {
                         });
                 });
         });
-        if !open || !keep {
+        let changed = keep && self.changed();
+        let step =
+            super::unsaved::close_step(ctx, "Configurações", !open, changed, &mut self.asking);
+        let saved = step == super::unsaved::CloseStep::Save && self.save(app);
+        if !keep || saved || step == super::unsaved::CloseStep::Close {
             // Fechar sem salvar (depois de Salvar não há diferença): volta ao salvo.
             self.discard(app);
             return false;
@@ -1001,67 +1019,73 @@ fn page_outputs(ui: &mut Ui, app: &mut SintoniaApp) {
 
 fn page_shortcuts(ui: &mut Ui) {
     SettingsDialog::title(ui, "Atalhos", "teclado");
-    Grid::new("shortcuts")
-        .num_columns(2)
-        .spacing([24.0, 8.0])
-        .striped(true)
-        .show(ui, |ui| {
-            for (key, action) in [
-                ("1 … 9", "Coloca a entrada N no Preview"),
-                ("Espaço", "Quick Play (transição padrão)"),
-                ("Enter", "Cut"),
-                ("F", "Fade To Black"),
-                ("P", "Tocar/pausar a entrada no Preview"),
-                (
-                    if cfg!(target_os = "macos") {
-                        "Cmd+O"
-                    } else {
-                        "Ctrl+O"
-                    },
-                    "Adicionar entrada",
-                ),
-                (
-                    if cfg!(target_os = "macos") {
-                        "Cmd+,"
-                    } else {
-                        "Ctrl+,"
-                    },
-                    "Configurações",
-                ),
-                (
-                    if cfg!(target_os = "macos") {
-                        "Cmd+S"
-                    } else {
-                        "Ctrl+S"
-                    },
-                    "Salvar preset",
-                ),
-                (
-                    if cfg!(target_os = "macos") {
-                        "Cmd+Shift+S"
-                    } else {
-                        "Ctrl+Shift+S"
-                    },
-                    "Salvar preset como",
-                ),
-                (
-                    if cfg!(target_os = "macos") {
-                        "Cmd+Shift+O"
-                    } else {
-                        "Ctrl+Shift+O"
-                    },
-                    "Abrir preset",
-                ),
-                ("F11", "Esta janela em tela cheia"),
-                ("Esc", "Fecha a janela aberta"),
-                ("Duplo clique no Preview", "Quick Play"),
-                ("Arrastar arquivos", "Adiciona entradas"),
-            ] {
-                ui.label(RichText::new(key).monospace().strong());
-                ui.label(action);
-                ui.end_row();
-            }
-        });
+    // Ctrl no Windows e no Linux; Cmd no Mac.
+    let command = if cfg!(target_os = "macos") {
+        "Cmd"
+    } else {
+        "Ctrl"
+    };
+    let ctrl = |k: &str| format!("{command}+{k}");
+    let table = |ui: &mut Ui, id: &str, rows: &[(String, &str)]| {
+        Grid::new(id)
+            .num_columns(2)
+            .spacing([24.0, 8.0])
+            .striped(true)
+            .show(ui, |ui| {
+                for (key, action) in rows {
+                    ui.label(RichText::new(key).monospace().strong());
+                    ui.label(*action);
+                    ui.end_row();
+                }
+            });
+    };
+    section(ui, "JANELA PRINCIPAL");
+    table(
+        ui,
+        "atalhos-principal",
+        &[
+            ("1 … 9".into(), "Coloca a entrada N no Preview"),
+            ("Espaço".into(), "Quick Play (transição padrão)"),
+            ("Enter".into(), "Cut"),
+            ("F".into(), "Fade To Black"),
+            ("P".into(), "Tocar/pausar a entrada no Preview"),
+            (ctrl("O"), "Adicionar entrada"),
+            (ctrl(","), "Configurações"),
+            (ctrl("S"), "Salvar preset"),
+            (ctrl("Shift+S"), "Salvar preset como"),
+            (ctrl("Shift+O"), "Abrir preset"),
+            ("F11".into(), "Esta janela em tela cheia"),
+            ("Esc".into(), "Fecha a janela aberta (sem salvar)"),
+            ("Duplo clique no Preview".into(), "Quick Play"),
+            ("Arrastar arquivos".into(), "Adiciona entradas"),
+        ],
+    );
+    ui.add_space(14.0);
+    section(ui, "COMPOSER (FORA DE UM CAMPO DE TEXTO)");
+    table(
+        ui,
+        "atalhos-composer",
+        &[
+            (
+                "Setas".into(),
+                "Move as camadas escolhidas (com Shift, passo maior)",
+            ),
+            (ctrl("D"), "Duplica as camadas escolhidas"),
+            (ctrl("G"), "Vincula as camadas escolhidas"),
+            (ctrl("Shift+G"), "Desvincula"),
+            ("Delete".into(), "Apaga as camadas escolhidas"),
+            (ctrl("Z"), "Desfaz"),
+            (format!("{} ou {}", ctrl("Y"), ctrl("Shift+Z")), "Refaz"),
+            (
+                format!("{command} ou Shift + clique"),
+                "Soma camadas à escolha",
+            ),
+            (
+                "Alt ao arrastar".into(),
+                "Solta do ímã (não gruda nas guias)",
+            ),
+        ],
+    );
 }
 
 fn page_diagnostics(ui: &mut Ui, app: &SintoniaApp) {

@@ -226,6 +226,24 @@ pub mod color {
     pub fn social_zone_line() -> Color32 {
         Color32::from_rgba_unmultiplied(0xE5, 0x48, 0x4D, 210)
     }
+    /// Alça da T-bar (parada e com o mouse em cima) e o risco no meio dela.
+    pub fn tbar_handle() -> Color32 {
+        Color32::from_rgb(0xC4, 0xC8, 0xCF)
+    }
+    pub fn tbar_handle_hover() -> Color32 {
+        Color32::from_rgb(0xF0, 0xF1, 0xF3)
+    }
+    pub fn tbar_grip() -> Color32 {
+        Color32::from_rgb(0x50, 0x50, 0x56)
+    }
+    /// Fundo da miniatura de uma entrada só de som (no lugar do vídeo).
+    pub fn audio_only_thumb() -> Color32 {
+        Color32::from_rgb(0x10, 0x14, 0x1c)
+    }
+    /// Chip "FTB" no título do Output (cinza: preto sumiria no fundo).
+    pub fn ftb_chip() -> Color32 {
+        Color32::from_rgb(0x55, 0x55, 0x5c)
+    }
     /// Xadrez atrás da prévia da entrada e da tela do Composer (mostra o que
     /// ficou transparente).
     pub fn checker_dark() -> Color32 {

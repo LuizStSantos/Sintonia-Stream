@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1418 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1432 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 160 arquivos
+- Rust: 161 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Shell: 11 arquivos
@@ -206,6 +206,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/dialogs/recording.rs` | Janela Gravação. | `RecordingDialog` · `new` · `show` |
 | `src/dialogs/settings.rs` | Janela Configurações: menu lateral com páginas (como o vMix). | `SettingsPage` · `SettingsDialog` · `new` · `discard` · `show` |
 | `src/dialogs/stream.rs` | Janela Transmissão (5 destinos, no fluxo do vMix). | `StreamDialog` · `status_line` · `new` · `show` |
+| `src/dialogs/unsaved.rs` | "Salvar as mudanças?" — o mesmo comportamento no X de toda janela com | `CloseStep` · `close_step` |
 | `src/dialogs/vertical.rs` | Página "Saída vertical" da janela Configurações: liga a vertical, escolhe o | `VerticalPanel` · `new` · `draft` · `mark_saved` · `revert` · `sync` |
 | `src/icons.rs` | Ícones vetoriais desenhados com o `Painter` do egui. | `Icon` · `kind_icon` · `paint` |
 | `src/kit.rs` | Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de | `card` · `paint_chip` · `paint_chip_right` · `status_pill` · `video_thumb` · `progress` |

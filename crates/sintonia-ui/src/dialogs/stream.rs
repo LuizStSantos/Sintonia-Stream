@@ -8,6 +8,7 @@ use sintonia_engine::core::state::{OutputInfo, OutputState};
 use sintonia_engine::core::time::format_hms;
 use sintonia_engine::core::vertical::StreamFormat;
 
+use super::unsaved::CloseStep;
 use super::{
     advanced_quality, encoder_combo, field_label, primary_button, quality_combo, secondary_button,
     status_dot,
@@ -24,6 +25,10 @@ pub(crate) struct StreamDialog {
     selected: usize,
     show_key: bool,
     advanced: bool,
+    /// Como estava ao abrir (para saber se há mudanças no X).
+    saved: (StreamSettings, bool),
+    /// Pergunta "Salvar as mudanças?" aberta.
+    asking: bool,
 }
 
 /// Rótulo do serviço de um destino.
@@ -59,12 +64,18 @@ pub(crate) fn status_line(info: &OutputInfo) -> (egui::Color32, String) {
 impl StreamDialog {
     pub(crate) fn new(draft: StreamSettings, start_with_stream: bool) -> Self {
         Self {
+            saved: (draft.clone(), start_with_stream),
             draft,
             start_with_stream,
             selected: 0,
             show_key: false,
             advanced: false,
+            asking: false,
         }
+    }
+
+    fn changed(&self) -> bool {
+        self.draft != self.saved.0 || self.start_with_stream != self.saved.1
     }
 
     fn save(&self, app: &mut SintoniaApp) -> bool {
@@ -129,7 +140,16 @@ impl StreamDialog {
                         .show(ui, |ui| self.form(ui, app));
                 });
         });
-        open && keep
+        let changed = self.changed();
+        match super::unsaved::close_step(ctx, "Transmissão", !open, changed, &mut self.asking) {
+            CloseStep::Close => return false,
+            CloseStep::Save if self.save(app) => {
+                app.toasts.info("Configurações de transmissão salvas.");
+                return false;
+            }
+            CloseStep::Save | CloseStep::Open => {}
+        }
+        keep
     }
 
     fn destinations(&mut self, ui: &mut Ui, app: &mut SintoniaApp) {

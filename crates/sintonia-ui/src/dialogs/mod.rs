@@ -12,6 +12,7 @@ mod project_format;
 mod recording;
 mod settings;
 mod stream;
+pub(crate) mod unsaved;
 mod vertical;
 
 use egui::{
@@ -206,7 +207,9 @@ impl SintoniaApp {
         // esteja aberto ou um campo de texto esteja em edição — aí o Esc é deles.
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape))
             && !egui::Popup::is_any_open(ctx)
-            && !ctx.egui_wants_keyboard_input();
+            && !ctx.egui_wants_keyboard_input()
+            // Uma pergunta aberta (Salvar as mudanças?, Fechar?): o Esc é dela.
+            && ctx.memory(|m| m.top_modal_layer()).is_none();
         if escape {
             let editing = self.dialogs.add_input.is_some()
                 || self.dialogs.stream.is_some()

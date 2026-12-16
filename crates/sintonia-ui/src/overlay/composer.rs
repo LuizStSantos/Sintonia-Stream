@@ -424,7 +424,8 @@ impl SintoniaApp {
         if save {
             self.save_overlay_draft(true);
         }
-        if !open {
+        let sources_open = self.overlay.sources_open;
+        if self.overlay_window_closes(ctx, "Composer", !open, sources_open) {
             self.overlay.composer_open = false;
         }
         self.composer_render_request();

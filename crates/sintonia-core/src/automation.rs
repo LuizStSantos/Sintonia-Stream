@@ -13,7 +13,7 @@ use std::str::FromStr;
 
 use chrono::{
     DateTime, Datelike, Duration as ChronoDuration, Local, LocalResult, NaiveDate, NaiveDateTime,
-    NaiveTime, TimeZone, Utc, Weekday,
+    NaiveTime, Offset, TimeZone, Utc, Weekday,
 };
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
@@ -409,7 +409,8 @@ impl TimeTrigger {
     /// dispara mais (data passada) ou se há um problema.
     pub fn describe_next_from_now(&self) -> Option<String> {
         let now = Utc::now();
-        self.next_after(now).map(|t| describe_next(t, now))
+        self.next_after(now)
+            .map(|t| describe_next_in(t, now, &self.timezone))
     }
 
     /// Dispara no intervalo `(after, until]`?
@@ -475,8 +476,37 @@ fn weekday_name(i: usize) -> &'static str {
 /// "hoje às 19:00 (em 2 h 05 min)", "sáb 07/12 às 18:55 (em 3 dias)" — no fuso
 /// do computador, para o operador.
 pub fn describe_next(next: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let local = next.with_timezone(&Local);
-    let today = now.with_timezone(&Local).date_naive();
+    describe_next_in(next, now, "")
+}
+
+/// Como [`describe_next`], no fuso da regra (IANA; vazio = o do computador).
+/// Se o fuso da regra está com outro horário que o computador, diz qual:
+/// "hoje às 20:00:00 (Lisboa) (em 2 h 05 min)".
+pub fn describe_next_in(next: DateTime<Utc>, now: DateTime<Utc>, timezone: &str) -> String {
+    let tz = timezone.trim();
+    match Tz::from_str(tz).ok().filter(|_| !tz.is_empty()) {
+        Some(zone) => {
+            let differs = next.with_timezone(&zone).offset().fix()
+                != next.with_timezone(&Local).offset().fix();
+            let label = timezone_label(tz);
+            let short = label.split(" (").next().unwrap_or(&label);
+            describe_in(&zone, next, now, differs.then_some(short))
+        }
+        None => describe_in(&Local, next, now, None),
+    }
+}
+
+fn describe_in<Z: TimeZone>(
+    zone: &Z,
+    next: DateTime<Utc>,
+    now: DateTime<Utc>,
+    zone_name: Option<&str>,
+) -> String
+where
+    Z::Offset: std::fmt::Display,
+{
+    let local = next.with_timezone(zone);
+    let today = now.with_timezone(zone).date_naive();
     let day = if local.date_naive() == today {
         "hoje".to_owned()
     } else if Some(local.date_naive()) == today.succ_opt() {
@@ -503,7 +533,8 @@ pub fn describe_next(next: DateTime<Utc>, now: DateTime<Utc>) -> String {
     } else {
         format!("{} dias", secs / 86_400)
     };
-    format!("{day} às {} (em {left})", local.format("%H:%M:%S"))
+    let zone = zone_name.map(|z| format!(" ({z})")).unwrap_or_default();
+    format!("{day} às {}{zone} (em {left})", local.format("%H:%M:%S"))
 }
 
 /// Um passo da regra: espera `delay_secs` e faz a ação.
@@ -1056,6 +1087,27 @@ mod tests {
             timezone: tz.into(),
             ..TimeTrigger::default()
         }
+    }
+
+    #[test]
+    fn next_fire_is_shown_in_the_rule_timezone() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 16, 0, 0, 0).unwrap();
+        let next = Utc.with_ymd_and_hms(2026, 12, 16, 11, 0, 0).unwrap();
+        // Tóquio (UTC+9): 20:00 do mesmo dia lá.
+        let text = describe_next_in(next, now, "Asia/Tokyo");
+        assert!(text.starts_with("hoje às 20:00:00"), "{text}");
+        assert!(text.ends_with("(em 11 h 00 min)"), "{text}");
+        if Local
+            .offset_from_utc_datetime(&next.naive_utc())
+            .fix()
+            .local_minus_utc()
+            != 9 * 3600
+        {
+            assert!(text.contains("(Tóquio)"), "{text}");
+        }
+        // Fuso vazio ou desconhecido: o do computador, sem nome.
+        assert!(!describe_next_in(next, now, "").contains("(Tóquio)"));
+        assert!(!describe_next_in(next, now, "Lugar/Nenhum").contains('/'));
     }
 
     #[test]

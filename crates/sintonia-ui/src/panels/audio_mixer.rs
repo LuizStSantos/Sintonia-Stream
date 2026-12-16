@@ -538,13 +538,22 @@ impl SintoniaApp {
             self.master_box(ui, master);
             ui.add(egui::Separator::default().vertical().spacing(0.0));
             if channels.is_empty() {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new("As entradas com som aparecem aqui.")
-                            .small()
-                            .color(color::text_faint()),
-                    )
-                    .wrap(),
+                // Coluna própria: na fileira o texto quebrado sai justificado.
+                let w = ui.available_width().min(220.0);
+                ui.allocate_ui_with_layout(
+                    vec2(w, box_h),
+                    egui::Layout::top_down(egui::Align::Center),
+                    |ui| {
+                        ui.add_space(12.0);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new("As entradas com som aparecem aqui.")
+                                    .small()
+                                    .color(color::text_faint()),
+                            )
+                            .wrap(),
+                        );
+                    },
                 );
                 return;
             }
@@ -599,15 +608,24 @@ impl SintoniaApp {
                 };
                 self.master_box(ui, cell(0, 2));
                 if channels.is_empty() {
-                    let hint = cell(2, cols.saturating_sub(2).max(1));
-                    ui.put(
-                        hint,
-                        egui::Label::new(
-                            RichText::new("As entradas com som aparecem aqui.")
-                                .small()
-                                .color(color::text_faint()),
-                        )
-                        .wrap(),
+                    // `ui.put` justifica o texto (palavras espaçadas numa
+                    // coluna estreita); aqui ele fica centralizado normal.
+                    let hint = cell(2, cols.saturating_sub(2).max(1)).shrink(6.0);
+                    ui.scope_builder(
+                        egui::UiBuilder::new()
+                            .max_rect(hint)
+                            .layout(egui::Layout::top_down(egui::Align::Center)),
+                        |ui| {
+                            ui.add_space(12.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new("As entradas com som aparecem aqui.")
+                                        .small()
+                                        .color(color::text_faint()),
+                                )
+                                .wrap(),
+                            );
+                        },
                     );
                 }
                 for (i, ch) in channels.iter().enumerate() {

@@ -46,6 +46,10 @@ pub struct SintoniaApp {
     pub(crate) production_share: Option<f32>,
     /// A divisória está sendo arrastada (salva só ao soltar).
     pub(crate) splitter_dragging: bool,
+    /// Largura do mixer de áudio escolhida na divisória (pixels); `None` = padrão.
+    pub(crate) mixer_width: Option<f32>,
+    /// Arrastando a divisória do mixer (salva só ao soltar).
+    pub(crate) mixer_dragging: bool,
     /// Largura dos menus da barra de cima (medida no quadro anterior), para
     /// compactar o canto direito em telas estreitas (monitor em pé).
     pub(crate) menus_width: f32,
@@ -168,6 +172,8 @@ impl SintoniaApp {
                 .production_share
                 .map(|permille| f32::from(permille) / 1000.0),
             splitter_dragging: false,
+            mixer_width: interface.audio_mixer_width.map(f32::from),
+            mixer_dragging: false,
             menus_width: 450.0,
             confirm_close: false,
             close_confirmed: false,
@@ -194,15 +200,23 @@ impl SintoniaApp {
             self.production_share
                 .map(|share| (share * 1000.0).round().clamp(1.0, 1000.0) as u16)
         };
+        let mixer_width = if self.mixer_dragging {
+            current.audio_mixer_width
+        } else {
+            self.mixer_width
+                .map(|w| w.round().clamp(1.0, 4000.0) as u16)
+        };
         if (current.light_theme != light
             || current.show_audio_mixer != mixer
             || current.audio_mixer_collapsed != collapsed
-            || current.production_share != share)
+            || current.production_share != share
+            || current.audio_mixer_width != mixer_width)
             && let Err(e) = self.engine.update_settings(|s| {
                 s.interface.light_theme = light;
                 s.interface.show_audio_mixer = mixer;
                 s.interface.audio_mixer_collapsed = collapsed;
                 s.interface.production_share = share;
+                s.interface.audio_mixer_width = mixer_width;
             })
         {
             self.toasts

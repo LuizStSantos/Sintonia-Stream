@@ -102,7 +102,8 @@ impl SintoniaApp {
         if save {
             self.save_overlay_draft(true);
         }
-        if !open {
+        let composer_open = self.overlay.composer_open;
+        if self.overlay_window_closes(ctx, "Fontes de dados", !open, composer_open) {
             self.overlay.sources_open = false;
         }
     }
@@ -491,6 +492,9 @@ impl SintoniaApp {
             .inner_margin(egui::Margin::same(6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                // Barras sempre à vista: com muitas colunas, a rolagem para o
+                // lado (que só aparecia com o mouse em cima) passava despercebida.
+                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                 ScrollArea::both()
                     .id_salt("registros-fonte")
                     .max_height((ui.available_height() - footer_h).max(80.0))

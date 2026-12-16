@@ -298,10 +298,19 @@ impl SintoniaApp {
         let Some(name) = self.preset_label() else {
             return;
         };
-        let path = self
+        // Nome e pasta em linhas separadas (o caminho inteiro numa linha só
+        // passava da tela); pasta comprida mostra só o fim.
+        let (file, folder) = self
             .engine
             .current_preset()
-            .map(|p| p.display().to_string())
+            .map(|p| {
+                let file = p
+                    .file_name()
+                    .map(|f| f.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let folder = p.parent().map(|d| short_path(d, 56)).unwrap_or_default();
+                (file, folder)
+            })
             .unwrap_or_default();
         ui.allocate_ui(egui::vec2(220.0, 24.0), |ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -311,7 +320,7 @@ impl SintoniaApp {
                         .truncate(),
                 )
                 .on_hover_text(format!(
-                    "Preset em uso: {path}\n{} salva as mudanças nele",
+                    "Preset em uso: {file}\nPasta: {folder}\n{} salva as mudanças nele",
                     command_shortcut("S")
                 ));
                 let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
@@ -471,4 +480,45 @@ enum TopFit {
     Brand,
     /// AO VIVO/REC também ficam só com a luz.
     Dots,
+}
+
+/// Caminho curto para dicas: as últimas pastas que cabem em `max` letras,
+/// com "…" no começo ("…/Projetos/Jornal da Noite").
+fn short_path(dir: &std::path::Path, max: usize) -> String {
+    let full = dir.display().to_string();
+    if full.chars().count() <= max {
+        return full;
+    }
+    let sep = std::path::MAIN_SEPARATOR;
+    let mut parts: Vec<String> = Vec::new();
+    let mut len = 1;
+    for c in dir.components().rev() {
+        let name = c.as_os_str().to_string_lossy().into_owned();
+        let add = name.chars().count() + 1;
+        if !parts.is_empty() && len + add > max {
+            break;
+        }
+        len += add;
+        parts.push(name);
+    }
+    parts.reverse();
+    format!("…{sep}{}", parts.join(&sep.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_path;
+
+    #[test]
+    fn long_folders_keep_the_end() {
+        let short = std::path::Path::new("/home/op/Presets");
+        assert_eq!(short_path(short, 56), "/home/op/Presets");
+        let long = std::path::Path::new(
+            "/home/operador/Documentos/Emissora/Produção/2026/Dezembro/Jornal da Noite",
+        );
+        let text = short_path(long, 40);
+        assert!(text.starts_with('…'), "{text}");
+        assert!(text.ends_with("Jornal da Noite"), "{text}");
+        assert!(text.chars().count() <= 41, "{text}");
+    }
 }

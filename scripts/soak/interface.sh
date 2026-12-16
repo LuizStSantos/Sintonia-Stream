@@ -84,6 +84,17 @@ API_SENHA="soak-da-api"
 # o Gerador ficava cortado). Esc fecha a janela e a janela volta a 1600x900.
 # Esc também fecha as janelas sem rascunho: as configurações da entrada 4
 # (engrenagem em 963,722) e a PlayList (engrenagem em 975,853).
+# X das janelas com rascunho: com mudança não salva aparece "Salvar as
+# mudanças?" (Continuar editando em 739,493; Não salvar em 859,493; Esc =
+# continuar). Configurações (253,27) → Geral (422,159), marca "Começar com o
+# mixer minimizado" (555,294) e clica no X (1252,97): uma vez Esc + Cancelar
+# (1114,800), outra "Não salvar". Automação (476,27) → Regras (540,62) → Nova
+# regra (431,670) → X (1302,71) → Não salvar (a regra some). MultiCorder
+# (engrenagem 801,853): marca "Novo arquivo a cada" (587,665), X (1152,141),
+# Continuar editando e Cancelar (1014,762).
+# Divisória do mixer de áudio: fica na borda esquerda dele (x=1161 com a largura
+# padrão); arrastar até x=1000 alarga o mixer e o duplo clique (agora em x=998)
+# volta à largura padrão.
 # API: "api <JSON>" = POST /api/v1/comando; "web <caminho>" = GET com a senha
 # (API própria ou web do vMix); "vmix <linha>" = TCP do vMix (Companion).
 # Reprova se a API não responder (resposta de erro de comando não reprova).
@@ -116,6 +127,14 @@ PASSOS=(
   "janela 1100 650" "espera" "clique 90 603" "espera" "clique 200 494" "espera"
   "key Escape" "janela 1600 900" "espera"
   "clique 963 722" "espera" "key Escape" "clique 975 853" "espera" "key Escape"
+  "clique 253 27" "espera" "clique 422 159" "clique 555 294" "clique 1252 97" "espera"
+  "key Escape" "clique 1114 800" "clique 253 27" "espera" "clique 555 294"
+  "clique 1252 97" "espera" "clique 859 493"
+  "clique 476 27" "clique 540 62" "espera" "clique 431 670" "clique 1302 71" "espera"
+  "clique 859 493"
+  "clique 801 853" "espera" "clique 587 665" "clique 1152 141" "espera" "clique 739 493"
+  "clique 1014 762"
+  "arrasta 1161 700 1000 700" "espera" "duplo 998 700"
   'api {"comando":"preview_proxima"}' "vmix FUNCTION Cut" "web /api/v1/estado"
   "vmix TALLY" 'api {"comando":"overlay_alterna","camada":2,"entrada":3}'
   "web /api?Function=PreviewInputNext" "vmix XMLTEXT vmix/active"
@@ -428,7 +447,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, janela mínima com Adicionar Entrada, Esc nas janelas, primeira vez, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, janela mínima com Adicionar Entrada, Esc nas janelas, \"Salvar as mudanças?\" no X das janelas, divisória do mixer, primeira vez, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

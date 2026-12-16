@@ -10,6 +10,7 @@ use sintonia_engine::core::automation::{
 use sintonia_engine::core::vertical::VerticalModel;
 
 use crate::app::SintoniaApp;
+use crate::dialogs::unsaved::CloseStep;
 use crate::dialogs::{field_label, primary_button, secondary_button, section};
 use crate::icons::Icon;
 use crate::kit;
@@ -29,6 +30,8 @@ pub(crate) struct AutomationUi {
     /// Escolha da pasta de "Copiar os arquivos" (regra, ação).
     picker: Picker,
     picking: Option<(u32, usize)>,
+    /// Pergunta "Salvar as mudanças?" aberta (X com regras não salvas).
+    asking: bool,
 }
 
 impl SintoniaApp {
@@ -108,12 +111,25 @@ impl SintoniaApp {
             kit_divider(ui);
             automation_log(ui, &status);
         });
-        if !open {
-            if self.automation.dirty {
+        let dirty = self.automation.dirty;
+        let close = match crate::dialogs::unsaved::close_step(
+            ctx,
+            "Automação",
+            !open,
+            dirty,
+            &mut self.automation.asking,
+        ) {
+            CloseStep::Close => true,
+            CloseStep::Save => {
                 self.save_automation();
+                !self.automation.dirty
             }
+            CloseStep::Open => false,
+        };
+        if close {
             self.automation.open = false;
             self.automation.draft = None;
+            self.automation.dirty = false;
         }
     }
 
@@ -964,12 +980,22 @@ fn action_params(
     }
     if matches!(action, Action::CopiarArquivos { .. }) {
         ui.add_space(4.0);
+        // Cada sistema chega no servidor de um jeito.
+        let network = if cfg!(target_os = "windows") {
+            "Servidor/NAS: use o caminho da rede (\\\\servidor\\pasta) que abre no \
+             Explorador de Arquivos."
+        } else if cfg!(target_os = "macos") {
+            "Servidor/NAS: conecte no Finder (Ir → Conectar ao Servidor) e escolha a \
+             pasta em /Volumes."
+        } else {
+            "Servidor/NAS: monte a pasta da rede no sistema (ex.: /mnt/servidor) e \
+             escolha-a aqui."
+        };
         ui.label(
-            RichText::new(
-                "Servidor/NAS: use o caminho da rede (\\\\servidor\\pasta) que abre no \
-                 Explorador de Arquivos. O original fica onde está; a cópia aparece com o \
-                 nome completo só quando termina.",
-            )
+            RichText::new(format!(
+                "{network} O original fica onde está; a cópia aparece com o nome completo \
+                 só quando termina."
+            ))
             .color(color::text_dim()),
         );
     }

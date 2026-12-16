@@ -13,6 +13,7 @@ use sintonia_engine::core::settings::{
 use sintonia_engine::core::state::InputKind;
 use sintonia_engine::core::time::format_hms;
 
+use super::unsaved::CloseStep;
 use super::{
     advanced_quality, encoder_combo, field_label, primary_button, quality_combo, secondary_button,
     section,
@@ -38,16 +39,44 @@ pub(crate) struct MultiCorderDialog {
     dir_text: String,
     advanced: bool,
     picker: crate::picker::Picker,
+    /// Como estava ao abrir (para saber se há mudanças no X).
+    saved: MultiCorderSettings,
+    /// Pergunta "Salvar as mudanças?" aberta.
+    asking: bool,
 }
 
 impl MultiCorderDialog {
     pub(crate) fn new(draft: MultiCorderSettings) -> Self {
         let dir_text = draft.directory.display().to_string();
         Self {
+            saved: draft.clone(),
             draft,
             dir_text,
             advanced: false,
             picker: crate::picker::Picker::default(),
+            asking: false,
+        }
+    }
+
+    /// O rascunho com a pasta digitada.
+    fn current(&self) -> MultiCorderSettings {
+        let mut draft = self.draft.clone();
+        draft.directory = PathBuf::from(self.dir_text.trim());
+        draft
+    }
+
+    fn save(&mut self, app: &mut SintoniaApp) -> bool {
+        self.draft = self.current();
+        let draft = self.draft.clone();
+        match app.engine.update_settings(|s| s.multicorder = draft) {
+            Ok(()) => {
+                app.toasts.info("MultiCorder salvo.");
+                true
+            }
+            Err(e) => {
+                app.toasts.error(format!("Falha ao salvar: {e}"));
+                false
+            }
         }
     }
 
@@ -73,7 +102,13 @@ impl MultiCorderDialog {
             super::divider(ui);
             self.footer(ui, app, &mut keep);
         });
-        open && keep
+        let changed = self.current() != self.saved;
+        match super::unsaved::close_step(ctx, "MultiCorder", !open, changed, &mut self.asking) {
+            CloseStep::Close => return false,
+            CloseStep::Save if self.save(app) => return false,
+            CloseStep::Save | CloseStep::Open => {}
+        }
+        keep
     }
 
     fn body(&mut self, ui: &mut Ui, app: &SintoniaApp) {
@@ -400,16 +435,8 @@ impl MultiCorderDialog {
                 .color(color::text_dim()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if primary_button(ui, "Salvar").clicked() {
-                    self.draft.directory = PathBuf::from(self.dir_text.trim());
-                    let draft = self.draft.clone();
-                    match app.engine.update_settings(|s| s.multicorder = draft) {
-                        Ok(()) => {
-                            app.toasts.info("MultiCorder salvo.");
-                            *keep = false;
-                        }
-                        Err(e) => app.toasts.error(format!("Falha ao salvar: {e}")),
-                    }
+                if primary_button(ui, "Salvar").clicked() && self.save(app) {
+                    *keep = false;
                 }
                 if secondary_button(ui, "Cancelar").clicked() {
                     *keep = false;

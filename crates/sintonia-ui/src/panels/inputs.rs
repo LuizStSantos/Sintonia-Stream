@@ -17,6 +17,10 @@ use crate::theme::color;
 use crate::widgets::{paint_frame, paint_horizontal_meter};
 
 /// Largura padrão da caixa de entrada; encolhe até `MIN_BOX_W` para caber sem rolar.
+/// Mixer de áudio ao lado das entradas: largura padrão, mínima e máxima.
+const MIXER_DEFAULT_W: f32 = 430.0;
+const MIXER_MIN_W: f32 = 200.0;
+const MIXER_MAX_W: f32 = 900.0;
 const BOX_W: f32 = 230.0;
 const MIN_BOX_W: f32 = 190.0;
 const BOX_GAP: f32 = 6.0;
@@ -161,14 +165,24 @@ impl SintoniaApp {
                 .show_separator_line(false)
                 .frame(mixer_frame)
                 .show(ui, |ui| self.audio_mixer_collapsed(ui));
-        } else if self.show_audio_mixer {
-            egui::Panel::right("audio_mixer")
-                .resizable(true)
-                .default_size(430.0)
-                .size_range(200.0..=900.0)
+        }
+        let mut mixer_edge = None;
+        if self.show_audio_mixer && !self.mixer_collapsed {
+            // Janela estreita: o mixer não passa de 45% da área (as entradas
+            // precisam de espaço). A largura escolhida fica guardada à parte e
+            // volta quando a janela alarga (a do egui ficaria presa na cortada).
+            let max = (ui.available_width() * 0.45).clamp(MIXER_MIN_W, MIXER_MAX_W);
+            let w = self
+                .mixer_width
+                .unwrap_or(MIXER_DEFAULT_W)
+                .clamp(MIXER_MIN_W, max);
+            let panel = egui::Panel::right("audio_mixer")
+                .exact_size(w)
+                .resizable(false)
                 .show_separator_line(false)
                 .frame(mixer_frame)
                 .show(ui, |ui| self.audio_mixer(ui));
+            mixer_edge = Some((panel.response.rect, max));
         }
         // Categorias (como no vMix): Todas, as 6 cores e a busca.
         egui::Panel::left("categorias_entradas")
@@ -235,6 +249,44 @@ impl SintoniaApp {
                     });
                 });
         });
+        // Depois das entradas, para a divisória ficar por cima delas.
+        if let Some((rect, max)) = mixer_edge {
+            self.mixer_splitter(ui, rect, max);
+        }
+    }
+
+    /// Divisória entre as entradas e o mixer de áudio: arrastar muda a largura
+    /// do mixer; duplo clique volta à padrão.
+    fn mixer_splitter(&mut self, ui: &mut Ui, mixer: Rect, max: f32) {
+        let x = mixer.left() - 3.0;
+        let rect = Rect::from_x_y_ranges((x - 4.0)..=(x + 4.0), mixer.y_range());
+        let response = ui
+            .interact(
+                rect,
+                egui::Id::unique("divisoria-mixer"),
+                Sense::click_and_drag(),
+            )
+            .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+            .on_hover_text("Arraste para mudar a largura do mixer · duplo clique: padrão");
+        if response.dragged()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            self.mixer_width = Some((mixer.right() - pointer.x).clamp(MIXER_MIN_W, max));
+            self.mixer_dragging = true;
+        }
+        if response.drag_stopped() {
+            self.mixer_dragging = false;
+        }
+        if response.double_clicked() {
+            self.mixer_width = None;
+        }
+        if response.hovered() || response.dragged() {
+            ui.painter().vline(
+                x,
+                mixer.y_range().shrink(6.0),
+                Stroke::new(2.0, color::accent()),
+            );
+        }
     }
 
     /// Destino de arrastar: soltar outra entrada aqui a põe neste número (como
@@ -391,7 +443,7 @@ impl SintoniaApp {
         }
         response
             .on_hover_text(format!(
-                "{} (recolhida)\nClique: {} • Arrastar: mudar de lugar • Botão direito no \
+                "{} (recolhida)\nClique: {} · Arrastar: mudar de lugar · Botão direito no \
                  título: abrir",
                 info.title,
                 click_hint(info)
@@ -453,7 +505,7 @@ impl SintoniaApp {
             Sense::click(),
         );
         let header_response =
-            header_response.on_hover_text("Duplo clique: renomear • Botão direito: recolher");
+            header_response.on_hover_text("Duplo clique: renomear · Botão direito: recolher");
         if header_response.double_clicked() {
             self.renaming = Some((info.id, info.title.clone()));
         }
@@ -523,11 +575,7 @@ impl SintoniaApp {
         let audio_only = matches!(info.kind, InputKind::Audio | InputKind::AudioDevice)
             || (info.kind == InputKind::Generator && info.has_audio && !info.has_video);
         if audio_only {
-            painter.rect_filled(
-                thumb,
-                CornerRadius::ZERO,
-                Color32::from_rgb(0x10, 0x14, 0x1c),
-            );
+            painter.rect_filled(thumb, CornerRadius::ZERO, color::audio_only_thumb());
             let icon = if info.kind == InputKind::Generator {
                 Icon::Music
             } else {
@@ -572,14 +620,14 @@ impl SintoniaApp {
             None => String::new(),
         };
         let double = if info.kind == InputKind::Title {
-            " • Duplo clique: Editor de título"
+            " · Duplo clique: Editor de título"
         } else if info.kind.is_live() {
             ""
         } else {
-            " • Duplo clique: tocar/pausar"
+            " · Duplo clique: tocar/pausar"
         };
         let gestures = format!(
-            "Clique: {}{double} • Arrastar: mudar de lugar • Botão direito: opções",
+            "Clique: {}{double} · Arrastar: mudar de lugar · Botão direito: opções",
             click_hint(info)
         );
         response
@@ -908,7 +956,8 @@ impl SintoniaApp {
     fn thumb_overlays(&self, ui: &Ui, thumb: Rect, info: &InputInfo) {
         let painter = ui.painter_at(thumb);
         // Estado (canto superior esquerdo).
-        let light = Color32::from_rgb(0xF0, 0xF1, 0xF3);
+        // Sobre o vídeo: claro nos dois temas.
+        let light = color::on_color();
         let state = match &info.state {
             PlaybackState::Playing => (Icon::Play, color::preview()),
             PlaybackState::Paused => (Icon::Pause, light),

@@ -356,7 +356,9 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   coluna fina e escondido/mostrado em **Exibir → Mixer de áudio**. Cada canal é uma
   caixa do mesmo tamanho (como no vMix) que nunca estica: com espaço para uma fileira
   o Master fica parado à esquerda e os canais rolam de lado; com monitor em pé as
-  caixas descem em fileiras. No fader, 0 dB fica a ¾ da altura, **duplo clique** volta
+  caixas descem em fileiras. A **borda esquerda do mixer** arrasta para mudar a
+  largura (duplo clique volta ao padrão); numa janela estreita ele ocupa no máximo
+  45% dela. No fader, 0 dB fica a ¾ da altura, **duplo clique** volta
   a 0 dB e **Shift** dá o ajuste fino (clicar no trilho não pula o volume); o canal no
   ar tem borda vermelha e o do Preview, verde. Entradas de vídeo e áudio começam a tocar ao entrar no ar e pausam
   ao sair (auto play / auto pause).
@@ -453,9 +455,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
 | `Ctrl+Shift+O` | Abrir preset |
 | `Ctrl+,` (`Cmd+,` no macOS) | Configurações |
 | `F11` | Esta janela (a de controle) em tela cheia — não é a Tela cheia de retorno |
-| `Esc` | Fecha a janela aberta (como Cancelar) |
+| `Esc` | Fecha a janela aberta sem salvar (como Cancelar) |
+| `X` da janela | Com mudanças não salvas, pergunta **Salvar as mudanças?** (Salvar, Não salvar ou Continuar editando) |
 | Duplo clique no Preview | Quick Play |
 | Botão direito numa entrada | Menu da entrada (Preview, Cut, loop, áudio, fechar) |
+
+No **Composer** (fora de um campo de texto): setas movem a camada, `Ctrl+D` duplica,
+`Ctrl+G`/`Ctrl+Shift+G` vincula/desvincula, `Delete` apaga, `Ctrl+Z` desfaz e `Ctrl+Y`
+(ou `Ctrl+Shift+Z`) refaz. A lista completa fica em **Configurações → Atalhos**.
 
 ## Instalação
 

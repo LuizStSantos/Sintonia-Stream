@@ -19633,10 +19633,10 @@
    ]
   },
   "crates/sintonia-output/tests/recording.rs": {
-   "bytes": 13548,
+   "bytes": 13747,
    "linguagem": "Rust",
    "resumo": "Testes de integração das saídas (exigem GStreamer + x264/openh264 + AAC).",
-   "sha256": "a1d7f7d5d11e0adcc124bf478b8e1a060956d3096cb66753f5d50dfc45af0ce8",
+   "sha256": "dbc26224c151ecc49075bcafe0dc6d6e760a060c4c268fc11dfcf8d29320ef18",
    "simbolos": [
     {
      "linha": 16,
@@ -19702,42 +19702,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 204,
+     "linha": 208,
      "nome": "records_nv12_from_the_gpu_and_switches_back",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 291,
+     "linha": 295,
      "nome": "split_recording_creates_parts_and_scales",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 338,
+     "linha": 342,
      "nome": "records_mp4",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 343,
+     "linha": 347,
      "nome": "records_mkv",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 348,
+     "linha": 352,
      "nome": "rtmp_to_unreachable_server_reports_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 378,
+     "linha": 382,
      "nome": "empty_rtmp_url_is_rejected",
      "publico": false,
      "teste": false,

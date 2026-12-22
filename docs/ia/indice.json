@@ -13850,10 +13850,10 @@
    "simbolos": []
   },
   "crates/sintonia-gpu/src/compositor.rs": {
-   "bytes": 48370,
+   "bytes": 48597,
    "linguagem": "Rust",
    "resumo": "Mixer na placa de vídeo (ADR 0006, fase 3).",
-   "sha256": "afcb5fc111cccdffce94d8b97a280db47361998cb6b9c063a13d8b2432c8a4b1",
+   "sha256": "814093b544f324adba9a48bd342eaa389fab5cb3246e215eafacff4f29968e2c",
    "simbolos": [
     {
      "linha": 32,
@@ -14304,63 +14304,63 @@
      "tipo": "fn"
     },
     {
-     "linha": 1095,
+     "linha": 1101,
      "nome": "KINDS",
      "publico": false,
      "teste": true,
      "tipo": "const"
     },
     {
-     "linha": 1104,
+     "linha": 1110,
      "nome": "every_transition_matches_the_cpu",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1127,
+     "linha": 1133,
      "nome": "every_layer_effect_and_ftb_match_the_cpu",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1185,
+     "linha": 1191,
      "nome": "nothing_to_draw_comes_back_at_once_without_copying",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1213,
+     "linha": 1219,
      "nome": "camera_frames_are_not_held_by_the_gpu",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1252,
+     "linha": 1258,
      "nome": "mixer_runs_on_the_gpu_during_a_transition",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1257,
+     "linha": 1263,
      "nome": "Collect",
      "publico": false,
      "teste": true,
      "tipo": "struct"
     },
     {
-     "linha": 1258,
+     "linha": 1264,
      "nome": "ProgramSink for Collect",
      "publico": false,
      "teste": true,
      "tipo": "impl"
     },
     {
-     "linha": 1259,
+     "linha": 1265,
      "nome": "push",
      "publico": false,
      "teste": true,
@@ -14426,10 +14426,10 @@
    ]
   },
   "crates/sintonia-gpu/src/selftest.rs": {
-   "bytes": 11998,
+   "bytes": 12151,
    "linguagem": "Rust",
    "resumo": "Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a",
-   "sha256": "b26c1d583cd0950753499192cdac89a9b0f1400f8cfe42a5bd5f623acf941293",
+   "sha256": "78c34f7c94e36a3c4dfa286ef57fef241cb9578401a3e17e2b546b4acc95677e",
    "simbolos": [
     {
      "linha": 16,
@@ -14474,56 +14474,56 @@
      "tipo": "fn"
     },
     {
-     "linha": 242,
+     "linha": 244,
      "nome": "output_diff",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 251,
+     "linha": 253,
      "nome": "diff",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 265,
+     "linha": 267,
      "nome": "test_pattern",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 280,
+     "linha": 282,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 287,
+     "linha": 289,
      "nome": "required",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 292,
+     "linha": 294,
      "nome": "gpu_fade_matches_the_cpu_point_by_point",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 332,
+     "linha": 334,
      "nome": "mixer_self_test_passes_on_any_gpu",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 351,
+     "linha": 353,
      "nome": "pattern_covers_every_value",
      "publico": false,
      "teste": true,
@@ -17501,10 +17501,10 @@
    ]
   },
   "crates/sintonia-mixer/src/mixer.rs": {
-   "bytes": 72173,
+   "bytes": 72803,
    "linguagem": "Rust",
    "resumo": "Thread do mixer e sua API de controle.",
-   "sha256": "df414dd3942a610ed19a80cc24313908370eb1421bec8cb06c619f192f191b32",
+   "sha256": "ffc2d0f1c7afe8f5f692feb4ed58fc853ab69591f3b307df7552566088f61929",
    "simbolos": [
     {
      "linha": 29,
@@ -18256,21 +18256,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 1920,
+     "linha": 1922,
      "nome": "on_air_with_audio",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1930,
+     "linha": 1933,
      "nome": "late_compositor_delivers_each_frame_with_its_own_audio",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 1962,
+     "linha": 1970,
      "nome": "failing_compositor_falls_back_to_the_processor",
      "publico": false,
      "teste": true,

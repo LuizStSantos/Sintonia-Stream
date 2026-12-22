@@ -1068,14 +1068,20 @@ mod tests {
     /// Desenha cada trabalho na placa e no processador e compara tudo.
     fn same_as_cpu(gpu: &mut GpuCompositor, jobs: Vec<FrameJob>) {
         let mut expected = Vec::new();
+        let mut got = Vec::new();
         for (i, mut job) in jobs.into_iter().enumerate() {
             job.index = i as u64;
             expected.push(render_cpu(&job));
-            gpu.render(job).expect("placa");
+            // O que saiu na hora vem no `render`; o resto, esperando. Um de
+            // cada vez: com 3 na placa o quadro novo ficaria de fora.
+            got.extend(gpu.render(job).expect("placa"));
+            got.extend(gpu.finish().expect("placa"));
         }
-        let mut got = Vec::new();
-        // O que saiu na hora já veio no `render`; o resto chega aqui.
-        got.extend(gpu.finish().expect("placa"));
+        assert_eq!(
+            got.len(),
+            expected.len(),
+            "a placa não devolveu todos os quadros"
+        );
         for out in got {
             let want = &expected[out.index as usize];
             let what = format!("quadro {}", out.index);

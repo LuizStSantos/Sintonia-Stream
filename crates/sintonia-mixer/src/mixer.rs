@@ -1917,19 +1917,23 @@ mod tests {
         }
     }
 
-    fn on_air_with_audio(m: &Mixer) {
+    /// Uma entrada no ar com som chegando em tempo real (o buffer guarda só
+    /// meio segundo: num CI lento, áudio posto de uma vez acaba antes).
+    fn on_air_with_audio(m: &Mixer, feeding: &Arc<AtomicBool>) -> thread::JoinHandle<()> {
         let a = InputId::from_raw(1);
         let src = source(RED);
-        src.audio.lock().push(&vec![0.5; 48_000]);
+        let feeder = feed_live_audio(&src, 0.5, feeding);
         m.add_source(a, src);
         m.set_preview(Some(a));
         m.cut();
+        feeder
     }
 
     #[test]
     fn late_compositor_delivers_each_frame_with_its_own_audio() {
         let m = Mixer::start(FMT).expect("mixer");
-        on_air_with_audio(&m);
+        let feeding = Arc::new(AtomicBool::new(true));
+        let feeder = on_air_with_audio(&m, &feeding);
         m.set_compositor(Some(Box::new(LateCompositor {
             held: None,
             calls: 0,
@@ -1954,14 +1958,19 @@ mod tests {
             );
             assert_eq!(t.pts, FMT.pts_of(t.index));
             assert_eq!(t.audio.len(), 480 * 2);
-            assert!(t.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
         }
+        let last = ticks.last().expect("ticks");
+        assert!(last.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
+        drop(ticks);
+        feeding.store(false, Ordering::Relaxed);
+        feeder.join().expect("áudio");
     }
 
     #[test]
     fn failing_compositor_falls_back_to_the_processor() {
         let m = Mixer::start(FMT).expect("mixer");
-        on_air_with_audio(&m);
+        let feeding = Arc::new(AtomicBool::new(true));
+        let feeder = on_air_with_audio(&m, &feeding);
         m.set_compositor(Some(Box::new(LateCompositor {
             held: None,
             calls: 0,
@@ -1986,5 +1995,7 @@ mod tests {
         // Escolher a placa de novo limpa o aviso.
         m.set_compositor(None);
         assert!(wait_until(|| m.compositor().failure.is_none()));
+        feeding.store(false, Ordering::Relaxed);
+        feeder.join().expect("áudio");
     }
 }

@@ -163,8 +163,10 @@ pub fn self_test_mixer(
         j.index = i as u64;
         expected.push(render_cpu(&j));
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
+        // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
+        // fora (no ar é o certo; aqui todos têm de ser comparados).
+        got.extend(gpu.finish()?);
     }
-    got.extend(gpu.finish()?);
     if got.len() != expected.len() {
         return Err(GpuError::Rejected(format!(
             "a placa devolveu {} de {} quadros",

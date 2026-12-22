@@ -4,6 +4,7 @@
 //! A escolha do modo (automático ou do operador) é de
 //! `sintonia_core::camera::resolve`; aqui só se traduz de/para o GStreamer.
 
+use gst::prelude::*;
 use sintonia_core::camera::{CameraCodec, CameraMode, fps_label, size_label};
 
 /// Tamanhos tentados quando a câmera anuncia uma faixa (câmeras virtuais).
@@ -170,6 +171,56 @@ pub(crate) fn caps_for(mode: &CameraMode) -> gst::Caps {
         .build()
 }
 
+/// Nomes de formato que algumas placas anunciam no Windows (KS/DirectShow) e
+/// que o GStreamer não conhece, com o nome dele para os mesmos bytes e se as
+/// cores são BT.709. A Blackmagic (WDM) manda HD em HDYC: UYVY com BT.709.
+fn pixel_alias(format: &str) -> Option<(&'static str, bool)> {
+    match format {
+        "HDYC" => Some(("UYVY", true)),
+        "UYNV" | "Y422" | "2vuy" => Some(("UYVY", false)),
+        "YUYV" | "YUNV" | "V422" => Some(("YUY2", false)),
+        _ => None,
+    }
+}
+
+/// As caps com o formato trocado pelo nome do GStreamer (`None` se não precisa).
+fn renamed_caps(caps: &gst::CapsRef) -> Option<gst::Caps> {
+    let s = caps.structure(0)?;
+    if s.name() != "video/x-raw" {
+        return None;
+    }
+    let (format, bt709) = pixel_alias(s.get::<&str>("format").ok()?)?;
+    let mut out = caps.to_owned();
+    let s = out.make_mut().structure_mut(0)?;
+    s.set("format", format);
+    if bt709 && !s.has_field("colorimetry") {
+        s.set("colorimetry", "bt709");
+    }
+    Some(out)
+}
+
+/// Troca, nas caps que saem de `pad`, os formatos de [`pixel_alias`] pelo nome
+/// que o GStreamer conhece. Sem isso nada liga depois da câmera ("Noformat",
+/// "not-linked"): a Blackmagic pela aba Câmera não abria.
+pub(crate) fn rename_pixel_aliases(pad: &gst::Pad) {
+    pad.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, |_, info| {
+        if let Some(gst::PadProbeData::Event(event)) = &mut info.data
+            && let gst::EventView::Caps(c) = event.view()
+            && let Some(caps) = renamed_caps(c.caps())
+        {
+            tracing::info!(
+                "câmera manda {}; tratado como {caps}",
+                c.caps()
+                    .structure(0)
+                    .and_then(|s| s.get::<&str>("format").ok())
+                    .unwrap_or("?")
+            );
+            *event = gst::event::Caps::new(&caps);
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
 /// "1920×1080 · 30 fps · MJPEG" a partir das caps negociadas (de qualquer
 /// fonte: câmera, placa, NDI, stream, tela). `None` antes de negociar.
 pub(crate) fn describe_caps(caps: &gst::Caps) -> Option<String> {
@@ -288,5 +339,67 @@ mod tests {
             Some("1920×1080 · 29,97 fps · entrelaçado · UYVY")
         );
         assert_eq!(describe_caps(&caps("video/x-raw")), None);
+    }
+
+    #[test]
+    fn unknown_pixel_names_become_gstreamer_formats() {
+        if crate::init().is_err() {
+            return;
+        }
+        let hdyc = caps("video/x-raw, format=HDYC, width=1920, height=1080, framerate=30/1");
+        let fixed = renamed_caps(&hdyc).expect("HDYC");
+        let s = fixed.structure(0).expect("estrutura");
+        assert_eq!(s.get::<&str>("format").ok(), Some("UYVY"));
+        assert_eq!(s.get::<&str>("colorimetry").ok(), Some("bt709"));
+        assert_eq!(s.get::<i32>("width").ok(), Some(1920));
+        let yuyv = caps("video/x-raw, format=YUYV, width=640, height=480");
+        let fixed = renamed_caps(&yuyv).expect("YUYV");
+        assert_eq!(
+            fixed
+                .structure(0)
+                .and_then(|s| s.get::<&str>("format").ok()),
+            Some("YUY2")
+        );
+        assert!(renamed_caps(&caps("video/x-raw, format=UYVY, width=8, height=8")).is_none());
+        assert!(renamed_caps(&caps("image/jpeg, width=8, height=8")).is_none());
+    }
+
+    /// Simula a Blackmagic pela aba Câmera no Windows (formato HDYC): sem a
+    /// troca do nome nada liga depois do `decodebin`; com ela o vídeo passa.
+    #[test]
+    fn hdyc_from_a_capture_card_reaches_the_converter() {
+        if crate::init().is_err() || gst::ElementFactory::find("capssetter").is_none() {
+            return;
+        }
+        let run = |rename: bool| -> bool {
+            let Ok(pipeline) = gst::parse::launch(
+                "videotestsrc num-buffers=3 \
+                 ! video/x-raw,format=UYVY,width=64,height=36,framerate=30/1 \
+                 ! capssetter name=placa caps=\"video/x-raw,format=(string)HDYC\" \
+                 ! decodebin name=dec dec. ! queue ! videoconvert \
+                 ! video/x-raw,format=RGBA ! fakesink",
+            ) else {
+                return false;
+            };
+            let Ok(bin) = pipeline.clone().downcast::<gst::Bin>() else {
+                return false;
+            };
+            if rename && let Some(pad) = bin.by_name("placa").and_then(|e| e.static_pad("src")) {
+                rename_pixel_aliases(&pad);
+            }
+            let bus = pipeline.bus().expect("bus");
+            let _ = pipeline.set_state(gst::State::Playing);
+            let done = bus.timed_pop_filtered(
+                gst::ClockTime::from_seconds(10),
+                &[gst::MessageType::Eos, gst::MessageType::Error],
+            );
+            let _ = pipeline.set_state(gst::State::Null);
+            done.is_some_and(|m| m.type_() == gst::MessageType::Eos)
+        };
+        assert!(
+            !run(false),
+            "sem a troca, o HDYC não liga (o erro da placa)"
+        );
+        assert!(run(true), "com a troca, o vídeo chega ao videoconvert");
     }
 }

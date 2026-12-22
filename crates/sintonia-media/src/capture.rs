@@ -601,6 +601,8 @@ fn build(
             crate::util::limit_decoder_threads(&decode);
             pipeline.add_many([&src, &filter, &decode])?;
             gst::Element::link_many([&src, &filter, &decode])?;
+            // Blackmagic pela aba Câmera (Windows): HDYC → UYVY.
+            crate::camera::rename_pixel_aliases(&src_pad(&filter)?);
             *shared.camera.lock() = Some(CameraLink {
                 filter,
                 source_pad: src_pad(&src)?,
@@ -638,6 +640,8 @@ fn build(
                 pipeline.add(&src)?;
                 if factory.starts_with("decklink") {
                     decklink = Some(DeckLinkPort::of(&src));
+                } else {
+                    crate::camera::rename_pixel_aliases(&src_pad(&src)?);
                 }
                 // Webcams costumam entregar MJPEG ou H.264: o decodebin resolve
                 // (e só repassa quando já é vídeo cru).

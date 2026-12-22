@@ -14502,91 +14502,126 @@
    ]
   },
   "crates/sintonia-media/src/camera.rs": {
-   "bytes": 9812,
+   "bytes": 14511,
    "linguagem": "Rust",
    "resumo": "Câmeras: os modos que cada uma anuncia (tamanho, fps, codificação), as",
-   "sha256": "f9b9b57743e0fe691bb45ab88cd97d6d912ca65b0d657186be9783ef5dd44744",
+   "sha256": "1065829313d90a78ecd33556001c33efee56e653b49609b9da8d147035788e2e",
    "simbolos": [
     {
-     "linha": 10,
+     "linha": 11,
      "nome": "TAMANHOS_COMUNS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 21,
+     "linha": 22,
      "nome": "FPS_COMUNS",
      "publico": false,
      "teste": false,
      "tipo": "const"
     },
     {
-     "linha": 31,
+     "linha": 32,
      "nome": "codec_of",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 41,
+     "linha": 42,
      "nome": "ints",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 66,
+     "linha": 67,
      "nome": "rates",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 95,
+     "linha": 96,
      "nome": "modes_from_caps",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 152,
+     "linha": 153,
      "nome": "caps_for",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 175,
+     "linha": 177,
+     "nome": "pixel_alias",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 187,
+     "nome": "renamed_caps",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 205,
+     "nome": "rename_pixel_aliases",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 226,
      "nome": "describe_caps",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 205,
+     "linha": 256,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 208,
+     "linha": 259,
      "nome": "caps",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 213,
+     "linha": 264,
      "nome": "modes_come_from_fixed_values_lists_and_ranges",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 257,
+     "linha": 308,
      "nome": "caps_for_a_mode_and_signal_description",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 345,
+     "nome": "unknown_pixel_names_become_gstreamer_formats",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 370,
+     "nome": "hdyc_from_a_capture_card_reaches_the_converter",
      "publico": false,
      "teste": true,
      "tipo": "fn"
@@ -14594,10 +14629,10 @@
    ]
   },
   "crates/sintonia-media/src/capture.rs": {
-   "bytes": 34310,
+   "bytes": 34547,
    "linguagem": "Rust",
    "resumo": "Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador.",
-   "sha256": "4cf8cdbe9894557efd06645d09c9181520696c4c00023bed57d02e3fdbaf5d64",
+   "sha256": "0edb169c6c7f9652f19323b73ce2b24303818302941e61f556773cf58fa8a30d",
    "simbolos": [
     {
      "linha": 38,
@@ -14887,84 +14922,84 @@
      "tipo": "fn"
     },
     {
-     "linha": 693,
+     "linha": 697,
      "nome": "screen_source",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 743,
+     "linha": 747,
      "nome": "DeckLinkPort",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 748,
+     "linha": 752,
      "nome": "DeckLinkPort",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 749,
+     "linha": 753,
      "nome": "of",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 765,
+     "linha": 769,
      "nome": "apply",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 777,
+     "linha": 781,
      "nome": "set_enum_nick",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 794,
+     "linha": 798,
      "nome": "src_pad",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 801,
+     "linha": 805,
      "nome": "first_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 812,
+     "linha": 816,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 877,
+     "linha": 881,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 883,
+     "linha": 887,
      "nome": "card_format_is_set_by_name_and_wrong_names_are_refused",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 902,
+     "linha": 906,
      "nome": "decklink_audio_uses_the_same_port_as_video",
      "publico": false,
      "teste": true,

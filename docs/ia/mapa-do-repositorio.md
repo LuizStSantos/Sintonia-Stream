@@ -128,7 +128,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/listar_dispositivos.rs` | Lista os dispositivos de captura encontrados (câmeras, Blackmagic, NDI, áudio). | `main` |
 | `src/branch.rs` | Ramos comuns a todas as entradas. | `Branches` · `Heads` · `video_caps` · `on_pad_added` · `attach_video` · `attach_audio` |
 | `src/browser.rs` | Entrada **Navegador**: o Chromium roda no auxiliar `sintonia-navegador`, | `BrowserSpec` · `Fontes` · `BrowserLink` · `helper_path` · `available` · `url_host` |
-| `src/camera.rs` | Câmeras: os modos que cada uma anuncia (tamanho, fps, codificação), as | `modes_from_caps` · `caps_for` · `describe_caps` |
+| `src/camera.rs` | Câmeras: os modos que cada uma anuncia (tamanho, fps, codificação), as | `modes_from_caps` · `caps_for` · `rename_pixel_aliases` · `describe_caps` |
 | `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `signal` |
 | `src/devices.rs` | Descoberta de dispositivos de captura (câmeras, placas, NDI, áudio). | `DeviceHandle` · `DeviceWatcher` · `name` · `start` · `devices` |
 | `src/error.rs` | Erros das entradas de mídia. | `MediaResult` · `MediaError` |

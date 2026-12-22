@@ -33537,10 +33537,10 @@
    "simbolos": []
   },
   "docs/adr/0006-video-na-placa-de-video.md": {
-   "bytes": 7292,
+   "bytes": 7629,
    "linguagem": "Markdown",
    "resumo": "0006 — Vídeo processado na placa de vídeo",
-   "sha256": "e799597f7f0bd3f4ffd9b7702b9b7b3ab5a6f5570c3deb6cc9d07cee033151ee",
+   "sha256": "61e161d04ada394e5f18a9250c23818ba31d6a25fc886667bc384e691d5ec298",
    "simbolos": []
   },
   "packaging/linux/deb-com-navegador.sh": {

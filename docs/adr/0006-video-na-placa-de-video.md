@@ -121,4 +121,8 @@ um tamanho menor.
     vídeo" e passo na tela.
   - Nesta máquina de desenvolvimento (sem placa, OpenGL por software): Fade 1080p igual
     ao do processador (diferença 0).
+  - Na GTX 1660 (Windows, Direct3D 12): Fade 1080p igual ao do processador; 7,04 ms
+    por quadro na placa (quase tudo é enviar os dois quadros e ler o resultado de
+    volta, esperando) contra 1,65 ms no processador. Confirma que só compensa levar o
+    mixer inteiro para a placa (fases 3 e 4), não efeitos soltos com ida e volta.
 - Fase 2 — a fazer: interface na placa (eframe com `wgpu` no lugar do `glow`).

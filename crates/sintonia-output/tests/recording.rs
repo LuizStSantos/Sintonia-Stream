@@ -169,12 +169,16 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
 
 /// Cor no centro de cada quadro de um arquivo gravado, com o instante.
 fn decoded_colors(path: &std::path::Path) -> anyhow::Result<Vec<(Duration, [u8; 3])>> {
-    let pipeline = gst::parse::launch(&format!(
-        "filesrc location=\"{}\" ! decodebin ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sink sync=false",
-        path.display()
-    ))?
+    // O caminho vai como propriedade: no Windows a `\\` viraria escape no texto.
+    let pipeline = gst::parse::launch(
+        "filesrc name=src ! decodebin ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sink sync=false",
+    )?
     .downcast::<gst::Pipeline>()
     .map_err(|_| anyhow::anyhow!("pipeline"))?;
+    pipeline
+        .by_name("src")
+        .ok_or_else(|| anyhow::anyhow!("filesrc"))?
+        .set_property("location", path.to_string_lossy().as_ref());
     let sink = pipeline
         .by_name("sink")
         .and_then(|e| e.downcast::<gst_app::AppSink>().ok())

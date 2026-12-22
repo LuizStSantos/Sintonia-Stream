@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use gst::prelude::*;
 use sintonia_core::settings::{EncoderSettings, RecordingContainer};
 use sintonia_core::state::OutputState;
-use sintonia_core::{InputId, VideoFormat, VideoFrame};
+use sintonia_core::{InputId, Nv12Frame, VideoFormat, VideoFrame, YuvMatrix};
 use sintonia_media::FileInput;
-use sintonia_mixer::{Mixer, SourceHandle};
+use sintonia_mixer::{Mixer, ProgramSink, ProgramTick, SourceHandle};
 use sintonia_output::{OutputConfig, OutputPipeline, OutputTarget, select_video_encoder};
 
 const FORMAT: VideoFormat = VideoFormat::new(320, 180, 30, 1);
@@ -162,6 +163,126 @@ fn record(container: RecordingContainer) -> anyhow::Result<()> {
     );
 
     drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}
+
+/// Cor no centro de cada quadro de um arquivo gravado, com o instante.
+fn decoded_colors(path: &std::path::Path) -> anyhow::Result<Vec<(Duration, [u8; 3])>> {
+    let pipeline = gst::parse::launch(&format!(
+        "filesrc location=\"{}\" ! decodebin ! videoconvert ! video/x-raw,format=RGBA ! appsink name=sink sync=false",
+        path.display()
+    ))?
+    .downcast::<gst::Pipeline>()
+    .map_err(|_| anyhow::anyhow!("pipeline"))?;
+    let sink = pipeline
+        .by_name("sink")
+        .and_then(|e| e.downcast::<gst_app::AppSink>().ok())
+        .ok_or_else(|| anyhow::anyhow!("appsink"))?;
+    pipeline.set_state(gst::State::Playing)?;
+    let mut colors = Vec::new();
+    while let Ok(sample) = sink.pull_sample() {
+        let (Some(buffer), Some(caps)) = (sample.buffer(), sample.caps()) else {
+            continue;
+        };
+        let info = gst_video::VideoInfo::from_caps(caps)?;
+        let map = buffer.map_readable()?;
+        let stride = info.stride()[0] as usize;
+        let at = (info.height() as usize / 2) * stride + (info.width() as usize / 2) * 4;
+        if let (Some(px), Some(pts)) = (map.get(at..at + 3), buffer.pts()) {
+            colors.push((Duration::from_nanos(pts.nseconds()), [px[0], px[1], px[2]]));
+        }
+    }
+    pipeline.set_state(gst::State::Null)?;
+    Ok(colors)
+}
+
+/// Com o mixer na placa, a gravação recebe NV12 já convertido (sem
+/// `videoconvert` de verdade). Começa em RGBA (mixer no processador), passa
+/// para NV12 e volta: os caps trocam no meio e o arquivo sai inteiro.
+#[test]
+fn records_nv12_from_the_gpu_and_switches_back() -> anyhow::Result<()> {
+    let _vez = one_at_a_time();
+    if !encoders_available() {
+        eprintln!("encoders indisponíveis: teste ignorado");
+        return Ok(());
+    }
+    let dir = temp_dir("nv12");
+    let path = dir.join("gravacao.mp4");
+    let mut output = OutputPipeline::start(&OutputConfig {
+        target: OutputTarget::File {
+            path: path.clone(),
+            container: RecordingContainer::Mp4,
+            split: None,
+        },
+        encoder: EncoderSettings {
+            video_bitrate_kbps: 1000,
+            preset: sintonia_core::settings::EncoderPreset::Ultrafast,
+            ..EncoderSettings::default()
+        },
+        format: FORMAT,
+        detail: path.display().to_string(),
+    })?;
+    let feeder = output.feeder();
+    assert!(feeder.wants_nv12(), "saída com encoder pede NV12");
+    let solid = |rgb: [u8; 3]| {
+        Arc::new(VideoFrame::solid(
+            FORMAT.width,
+            FORMAT.height,
+            [rgb[0], rgb[1], rgb[2], 255],
+        ))
+    };
+    let (red, green, blue) = (
+        solid([200, 30, 30]),
+        solid([30, 200, 30]),
+        solid([30, 30, 200]),
+    );
+    let matrix = YuvMatrix::for_height(FORMAT.height);
+    // Para provar que o NV12 é o que vai para o arquivo, o RGBA do mesmo
+    // tique é outra cor (no ar, os dois são a mesma imagem).
+    let green_nv12 = Arc::new(Nv12Frame::from_rgba(&green, matrix));
+    let audio: Arc<[f32]> = Arc::from(vec![0.0f32; 1600 * 2]);
+    let start = Instant::now();
+    for index in 0..90u64 {
+        let (video, nv12) = match index {
+            0..30 => (Arc::clone(&red), None),
+            30..60 => (Arc::clone(&red), Some(Arc::clone(&green_nv12))),
+            _ => (Arc::clone(&blue), None),
+        };
+        feeder.push(&ProgramTick {
+            index,
+            pts: FORMAT.pts_of(index),
+            duration: FORMAT.frame_duration(),
+            video,
+            nv12,
+            audio: Arc::clone(&audio),
+        });
+        // No ritmo do mixer (a fila descarta o excesso).
+        let due = start + FORMAT.pts_of(index + 1);
+        thread::sleep(due.saturating_duration_since(Instant::now()));
+    }
+    assert!(
+        matches!(output.state(), OutputState::Running { .. }),
+        "{:?}",
+        output.state()
+    );
+    assert_eq!(output.info().dropped_frames, 0);
+    output.stop(Duration::from_secs(5));
+    assert_eq!(output.state(), OutputState::Idle);
+
+    let colors = decoded_colors(&path)?;
+    assert!(colors.len() >= 80, "{} quadros no arquivo", colors.len());
+    let near = |px: [u8; 3], want: [u8; 3]| px.iter().zip(want).all(|(a, b)| a.abs_diff(b) < 40);
+    for (pts, px) in &colors {
+        let ms = pts.as_millis();
+        let want = match ms {
+            0..900 => [200, 30, 30],
+            1100..1900 => [30, 200, 30],
+            2100.. => [30, 30, 200],
+            _ => continue,
+        };
+        assert!(near(*px, want), "{ms} ms: {px:?} (esperado {want:?})");
+    }
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }

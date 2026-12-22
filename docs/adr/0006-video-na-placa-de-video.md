@@ -150,7 +150,20 @@ um tamanho menor.
     quando a escolha muda, e entrega com `Mixer::set_compositor`. Placa que não abre ou
     falha no ar → processador, sem parar; a página Placa de vídeo mostra onde o mixer
     está e por quê. Soak: etapa "Mixer na placa".
+  - **NV12 para os encoders** (feito): a saída com encoder diz que quer NV12
+    (`ProgramSink::wants_nv12`); o mixer pede essas combinações no `FrameJob::nv12` e a
+    placa devolve também o NV12 (`FrameOutput::nv12`, faixa limitada BT.709/BT.601,
+    cor do bloco 2×2 = média dos 4 pixels), igual byte a byte à referência
+    `sintonia_core::yuv`. O `OutputFeeder` manda NV12 com `colorimetry` e o
+    `videoconvert` só passa adiante; sem NV12 (processador), manda RGBA como antes e os
+    caps do `appsrc` trocam no meio sem parar. Com saída pedindo NV12, até a câmera
+    sozinha no ar passa pela placa (sobe o RGBA, volta 1,5 byte por pixel). Medido
+    (Xeon 2,1 GHz, 1080p): `videoconvert` RGBA→NV12 = 6,5 ms por quadro por saída
+    (~20% de um núcleo a 30 fps); NV12 → NV12 passa sem custo. O x264 passou a receber
+    NV12 (é o formato interno dele). O capsfilter do encoder fixa a colorimetria da
+    placa (`YuvMatrix::for_height`): processador e placa dão a mesma cor, e o 4K não é
+    mais marcado como BT.2020.
   - Ainda no processador: conversão das entradas (fase 4), interface (fase 2), saída
-    vertical, ajustes de imagem da entrada (cor, key, posição) e camadas Entrada do
-    Composer. As saídas ainda recebem RGBA e convertem para NV12/UYVY no processador:
-    entregar já convertido pela placa é o próximo passo desta fase.
+    vertical, ajustes de imagem da entrada (cor, key, posição), camadas Entrada do
+    Composer e as saídas NDI/SDI (RGBA → UYVY 4:2:2, ~4 ms por quadro; dá para a placa
+    entregar UYVY do mesmo jeito).

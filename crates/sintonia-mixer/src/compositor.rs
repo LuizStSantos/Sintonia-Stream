@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use sintonia_core::{TransitionKind, VideoFrame};
+use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame};
 
 use crate::compose;
 use crate::mixer::ALL_OVERLAYS;
@@ -56,10 +56,15 @@ pub struct FrameJob {
     /// Combinações de camadas pedidas pelas saídas além do Program inteiro
     /// (gravação limpa), como máscaras de bits.
     pub variants: Vec<u8>,
+    /// Combinações (máscaras, [`ALL_OVERLAYS`] = o Program inteiro) que as
+    /// saídas querem também em NV12. Só a placa converte; o processador deixa
+    /// a conversão para a saída.
+    pub nv12: Vec<u8>,
 }
 
 impl FrameJob {
-    /// Nada a desenhar: Preview e Program são as próprias entradas.
+    /// Nada a desenhar: Preview e Program são as próprias entradas (sem
+    /// contar a conversão para NV12).
     pub fn is_passthrough(&self) -> bool {
         self.preview_layers.is_empty()
             && matches!(self.base, BaseJob::Single(_))
@@ -77,6 +82,8 @@ pub struct FrameOutput {
     pub program: Arc<VideoFrame>,
     /// Program com só algumas camadas, um por máscara de `FrameJob::variants`.
     pub variants: Vec<(u8, Arc<VideoFrame>)>,
+    /// As combinações de `FrameJob::nv12` que a placa converteu.
+    pub nv12: Vec<(u8, Arc<Nv12Frame>)>,
 }
 
 impl FrameOutput {
@@ -86,6 +93,11 @@ impl FrameOutput {
             .iter()
             .find(|(m, _)| *m == mask)
             .map_or(&self.program, |(_, f)| f)
+    }
+
+    /// A combinação `mask` em NV12, se a placa converteu.
+    pub fn nv12(&self, mask: u8) -> Option<&Arc<Nv12Frame>> {
+        self.nv12.iter().find(|(m, _)| *m == mask).map(|(_, f)| f)
     }
 }
 
@@ -162,6 +174,7 @@ pub fn render_cpu(job: &FrameJob) -> FrameOutput {
         preview,
         program: with(ALL_OVERLAYS),
         variants: job.variants.iter().map(|&m| (m, with(m))).collect(),
+        nv12: Vec::new(),
     }
 }
 
@@ -184,12 +197,15 @@ mod tests {
             layers: Vec::new(),
             ftb: 0.0,
             variants: Vec::new(),
+            nv12: vec![ALL_OVERLAYS],
         };
         assert!(job.is_passthrough());
         let out = render_cpu(&job);
         assert_eq!(out.index, 7);
         assert!(Arc::ptr_eq(&out.program, &cam));
         assert!(Arc::ptr_eq(&out.preview, &cam));
+        // O processador não converte: a saída usa o RGBA.
+        assert!(out.nv12(ALL_OVERLAYS).is_none());
     }
 
     #[test]
@@ -209,6 +225,7 @@ mod tests {
             }],
             ftb: 0.0,
             variants: vec![0b0001],
+            nv12: Vec::new(),
         };
         assert!(!job.is_passthrough());
         let out = render_cpu(&job);

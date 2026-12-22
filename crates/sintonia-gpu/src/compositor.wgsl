@@ -13,6 +13,14 @@ struct Params {
     p4: u32,
     p5: u32,
     p6: u32,
+    p7: u32,
+    p8: u32,
+    p9: u32,
+    p10: u32,
+    p11: u32,
+    p12: u32,
+    p13: u32,
+    p14: u32,
 }
 
 @group(0) @binding(0) var tex_a: texture_2d<f32>;
@@ -120,4 +128,36 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         default: {}
     }
     return vec4<f32>(o) / 255.0;
+}
+
+// ---- NV12 para os encoders (a conta de `sintonia_core::yuv`, em inteiros).
+// p0–p8: coeficientes ×65536 das linhas Y, U e V (R, G, B), com sinal.
+
+fn coef(v: u32) -> i32 {
+    return bitcast<i32>(v);
+}
+
+// Plano Y: um ponto por pixel.
+@fragment
+fn fs_y(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let c = vec3<i32>(load_a(u32(pos.x), u32(pos.y)).rgb);
+    // + 16 (preto) e meio, para arredondar.
+    let y = (c.r * coef(params.p0) + c.g * coef(params.p1) + c.b * coef(params.p2) + 1081344) >> 16u;
+    return vec4<f32>(f32(clamp(y, 0, 255)) / 255.0, 0.0, 0.0, 1.0);
+}
+
+// Plano U/V: um ponto por bloco 2×2, da soma dos 4 pixels (na borda de
+// tamanho ímpar, o pixel da borda conta de novo).
+@fragment
+fn fs_uv(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let size = textureDimensions(tex_a);
+    let x0 = u32(pos.x) * 2u;
+    let y0 = u32(pos.y) * 2u;
+    let x1 = min(x0 + 1u, size.x - 1u);
+    let y1 = min(y0 + 1u, size.y - 1u);
+    let s = vec3<i32>(load_a(x0, y0).rgb + load_a(x1, y0).rgb + load_a(x0, y1).rgb + load_a(x1, y1).rgb);
+    // + 128 (sem cor) e meio, na escala da soma (×4).
+    let u = (s.r * coef(params.p3) + s.g * coef(params.p4) + s.b * coef(params.p5) + 33685504) >> 18u;
+    let v = (s.r * coef(params.p6) + s.g * coef(params.p7) + s.b * coef(params.p8) + 33685504) >> 18u;
+    return vec4<f32>(f32(clamp(u, 0, 255)) / 255.0, f32(clamp(v, 0, 255)) / 255.0, 0.0, 1.0);
 }

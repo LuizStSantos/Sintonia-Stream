@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1433 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1432 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 164 arquivos
+- Rust: 165 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Shell: 11 arquivos
@@ -76,6 +76,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
 | `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `ClickAction` · `label` · `new` · `duration` |
 | `src/vertical.rs` | Saída vertical 9:16 (Instagram, TikTok, YouTube Shorts, Kwai): um 2º Output | `VerticalModel` · `VerticalPosition` · `VerticalSettings` · `StreamFormat` · `label` · `hint` |
+| `src/yuv.rs` | Quadros NV12 (4:2:0) para os encoders. | `YuvMatrix` · `Nv12Frame` · `for_height` · `colorimetry` · `coefficients` · `luma` |
 
 ## `crates/sintonia-engine/` — Fachada única usada pela interface. Orquestra:
 

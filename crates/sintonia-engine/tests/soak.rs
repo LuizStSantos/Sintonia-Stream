@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, gravando em NV12, e de volta ao processador",
         mixer_na_placa,
     ),
 ];
@@ -2313,55 +2313,79 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         GpuSettings::chosen(first.name.clone())
     };
     let before = e.settings().gpu;
-    e.update_settings(|c| c.gpu = chosen)?;
-    wait(Duration::from_secs(60), "o mixer ir para a placa", || {
+    // Gravando desde antes: a gravação começa em RGBA (processador), passa a
+    // receber NV12 da placa e volta para RGBA no fim, sem parar.
+    let dir = s.dir.join("gravacoes");
+    clear_dir(&dir);
+    let path = e.start_recording()?;
+    let on_gpu = (|| -> anyhow::Result<()> {
+        wait_running(|| e.recording_info().state, "gravação começar")?;
+        e.update_settings(|c| c.gpu = chosen)?;
+        wait(Duration::from_secs(60), "o mixer ir para a placa", || {
+            let g = e.gpu_status();
+            !g.mixer_opening && (g.mixer_on_gpu || g.mixer_error.is_some())
+        })?;
+        if let Some(why) = e.gpu_status().mixer_error {
+            bail!("o mixer não foi para a placa: {why}");
+        }
+        let start = e.mixer_status().stats.frame_count;
+        e.overlay_toggle_input(0, logo)?;
+        let mut target = b;
+        for kind in [
+            TransitionKind::Fade,
+            TransitionKind::Wipe,
+            TransitionKind::Slide,
+            TransitionKind::Zoom,
+        ] {
+            e.set_preview(Some(target));
+            e.transition(TransitionConfig::new(kind, 300));
+            wait_program(e, target, &format!("{kind:?} com o mixer na placa"))?;
+            target = if target == a { b } else { a };
+        }
+        e.toggle_fade_to_black();
+        wait(Duration::from_secs(8), "FTB na placa", || {
+            e.mixer_status().ftb_level >= 0.99
+        })?;
+        e.toggle_fade_to_black();
+        wait(Duration::from_secs(8), "FTB voltar", || {
+            e.mixer_status().ftb_level <= 0.01
+        })?;
+        e.overlay_out_all();
         let g = e.gpu_status();
-        !g.mixer_opening && (g.mixer_on_gpu || g.mixer_error.is_some())
-    })?;
-    let g = e.gpu_status();
-    if let Some(why) = g.mixer_error {
-        bail!("o mixer não foi para a placa: {why}");
-    }
-    let start = e.mixer_status().stats.frame_count;
-    e.overlay_toggle_input(0, logo)?;
-    let mut target = b;
-    for kind in [
-        TransitionKind::Fade,
-        TransitionKind::Wipe,
-        TransitionKind::Slide,
-        TransitionKind::Zoom,
-    ] {
-        e.set_preview(Some(target));
-        e.transition(TransitionConfig::new(kind, 300));
-        wait_program(e, target, &format!("{kind:?} com o mixer na placa"))?;
-        target = if target == a { b } else { a };
-    }
-    e.toggle_fade_to_black();
-    wait(Duration::from_secs(8), "FTB na placa", || {
-        e.mixer_status().ftb_level >= 0.99
-    })?;
-    e.toggle_fade_to_black();
-    wait(Duration::from_secs(8), "FTB voltar", || {
-        e.mixer_status().ftb_level <= 0.01
-    })?;
+        if !g.mixer_on_gpu {
+            bail!(
+                "o mixer saiu da placa no meio: {}",
+                g.mixer_error.unwrap_or_default()
+            );
+        }
+        let frames = e.mixer_status().stats.frame_count.saturating_sub(start);
+        if frames < 30 {
+            bail!("só {frames} quadros com o mixer na placa");
+        }
+        Ok(())
+    })();
+    // Sempre: volta a escolha de antes e fecha a gravação.
     e.overlay_out_all();
-    let g = e.gpu_status();
-    if !g.mixer_on_gpu {
-        bail!(
-            "o mixer saiu da placa no meio: {}",
-            g.mixer_error.unwrap_or_default()
-        );
-    }
-    let frames = e.mixer_status().stats.frame_count.saturating_sub(start);
-    if frames < 30 {
-        bail!("só {frames} quadros com o mixer na placa");
-    }
     e.update_settings(|c| c.gpu = before)?;
     wait(
         Duration::from_secs(30),
         "o mixer voltar à escolha de antes",
         || !e.gpu_status().mixer_opening,
     )?;
+    thread::sleep(Duration::from_millis(500));
+    let state = e.recording_info().state;
+    e.stop_recording();
+    let closed = wait(
+        Duration::from_secs(15),
+        "a gravação (RGBA → NV12 → RGBA) fechar",
+        || !e.is_recording() && file_size(&path) > 10_000,
+    );
+    clear_dir(&dir);
+    on_gpu?;
+    if let OutputState::Error(err) = state {
+        bail!("a gravação falhou com o mixer na placa (NV12): {err}");
+    }
+    closed?;
     Ok(None)
 }
 

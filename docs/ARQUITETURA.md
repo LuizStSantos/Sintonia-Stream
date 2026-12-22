@@ -43,9 +43,12 @@ segura o áudio de cada quadro até o vídeo dele chegar. Quadro sem nada para d
 nem passa pela placa. A engine abre a placa numa thread própria (`apply_gpu_mixer`,
 ao iniciar e quando a escolha muda) e entrega o compositor com `Mixer::
 set_compositor`; erro na placa = volta sozinho para o processador
-(`Mixer::compositor()` diz quem desenha e por quê). `self_test_mixer` compara tudo com
-o processador ponto a ponto. A interface e a conversão das entradas vêm nas próximas
-fases.
+(`Mixer::compositor()` diz quem desenha e por quê). Saídas com encoder pedem **NV12**
+(`ProgramSink::wants_nv12`): com o mixer na placa, o tique chega com `nv12` já
+convertido (`sintonia_core::yuv`, a referência) e o `OutputFeeder` troca os caps do
+`appsrc` (o `videoconvert` só passa adiante); no processador vai RGBA, como sempre.
+`self_test_mixer` compara tudo com o processador ponto a ponto, inclusive o NV12. A
+interface e a conversão das entradas vêm nas próximas fases.
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto

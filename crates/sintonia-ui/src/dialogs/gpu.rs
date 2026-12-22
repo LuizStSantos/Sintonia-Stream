@@ -72,8 +72,9 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
     hint(
         ui,
         "Desenha as transições, as camadas de overlay e o FTB no tamanho do projeto, na \
-         placa e no processador, compara o resultado ponto a ponto e mede um quadro com \
-         Fade e uma camada por cima. Testa a escolha acima, mesmo antes de salvar.",
+         placa e no processador, compara o resultado ponto a ponto (também a imagem já \
+         preparada para os encoders) e mede um quadro com Fade e uma camada por cima. \
+         Testa a escolha acima, mesmo antes de salvar.",
     );
     ui.add_space(6.0);
     ui.horizontal(|ui| {
@@ -119,7 +120,8 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
 
 /// Onde o mixer está desenhando agora (ele muda sozinho ao salvar a escolha).
 fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
-    const WHAT: &str = "Misturar as entradas (transições, overlays 1–4, FTB)";
+    const WHAT: &str = "Misturar as entradas (transições, overlays 1–4, FTB) e preparar a \
+                        imagem da transmissão e da gravação";
     if status.mixer_opening {
         busy(ui, &format!("{WHAT}: abrindo a placa…"));
     } else if status.mixer_on_gpu {
@@ -321,9 +323,9 @@ fn ms(v: f32) -> String {
 }
 
 fn busy(ui: &mut Ui, text: &str) {
-    ui.horizontal(|ui| {
+    ui.horizontal_top(|ui| {
         ui.add(egui::Spinner::new().size(16.0).color(color::accent()));
-        ui.label(RichText::new(text).color(color::text_dim()));
+        ui.add(egui::Label::new(RichText::new(text).color(color::text_dim())).wrap());
     });
 }
 

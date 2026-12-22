@@ -32,12 +32,14 @@ pub mod state;
 pub mod time;
 pub mod transition;
 pub mod vertical;
+pub mod yuv;
 
 pub use error::{CoreError, CoreResult};
 pub use format::{AUDIO_FORMAT, AudioFormat, VideoFormat};
 pub use frame::{FrameSlot, VideoFrame};
 pub use ids::InputId;
 pub use transition::{TransitionConfig, TransitionKind};
+pub use yuv::{Nv12Frame, YuvMatrix};
 
 /// Nome do produto exibido na interface e nos metadados.
 pub const PRODUCT_NAME: &str = "Sintonia Stream";

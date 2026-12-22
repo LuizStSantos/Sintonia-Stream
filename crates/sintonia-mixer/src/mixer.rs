@@ -1099,8 +1099,8 @@ const MAX_PENDING: usize = 8;
 /// Um quadro já misturado (áudio) esperando o vídeo dele.
 struct Pending {
     index: u64,
-    /// Saídas e a combinação de camadas de cada uma.
-    sinks: Vec<(Arc<dyn ProgramSink>, u8)>,
+    /// Saídas, a combinação de camadas de cada uma e se ela quer NV12.
+    sinks: Vec<(Arc<dyn ProgramSink>, u8, bool)>,
     /// Áudio do quadro (só se há saídas).
     audio: Option<Arc<[f32]>>,
 }
@@ -1139,6 +1139,7 @@ fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob 
             .collect(),
         ftb: plan.ftb_level,
         variants: Vec::new(),
+        nv12: Vec::new(),
     }
 }
 
@@ -1215,7 +1216,7 @@ fn render_loop(shared: &Shared) {
         let active: u8 = job.layers.iter().fold(0, |m, l| m | (1 << l.channel));
         // Cada saída recebe o Program com as camadas dela (gravação limpa): só
         // monta outra versão se alguém pede e há uma camada que ele não quer.
-        let sinks: Vec<(Arc<dyn ProgramSink>, u8)> = plan
+        let sinks: Vec<(Arc<dyn ProgramSink>, u8, bool)> = plan
             .sinks
             .iter()
             .map(|(sink, mask)| {
@@ -1224,12 +1225,16 @@ fn render_loop(shared: &Shared) {
                 } else {
                     *mask & active
                 };
-                (Arc::clone(sink), key)
+                (Arc::clone(sink), key, sink.wants_nv12())
             })
             .collect();
-        for (_, key) in &sinks {
+        for (_, key, nv12) in &sinks {
             if *key != ALL_OVERLAYS && !job.variants.contains(key) {
                 job.variants.push(*key);
+            }
+            // Encoders: com o mixer na placa, a placa já entrega em NV12.
+            if *nv12 && !job.nv12.contains(key) {
+                job.nv12.push(*key);
             }
         }
 
@@ -1300,12 +1305,13 @@ fn render_loop(shared: &Shared) {
             };
             publish(shared, &out, &mut last_preview, &mut last_program);
             if let Some(audio_tick) = done.audio {
-                for (sink, key) in &done.sinks {
+                for (sink, key, nv12) in &done.sinks {
                     sink.push(&ProgramTick {
                         index: done.index,
                         pts: format.pts_of(done.index),
                         duration: format.pts_of(done.index + 1) - format.pts_of(done.index),
                         video: Arc::clone(out.variant(*key)),
+                        nv12: nv12.then(|| out.nv12(*key).cloned()).flatten(),
                         audio: Arc::clone(&audio_tick),
                     });
                 }
@@ -1324,6 +1330,7 @@ fn render_loop(shared: &Shared) {
                 pts: format.pts_of(index),
                 duration: format.pts_of(index + 1) - format.pts_of(index),
                 video,
+                nv12: None,
                 audio: audio_raw,
             });
         }
@@ -1349,6 +1356,7 @@ fn render_loop(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sintonia_core::{Nv12Frame, YuvMatrix};
 
     const FMT: VideoFormat = VideoFormat::new(32, 18, 100, 1);
     const RED: [u8; 4] = [255, 0, 0, 255];
@@ -1496,6 +1504,19 @@ mod tests {
     impl ProgramSink for CollectSink {
         fn push(&self, tick: &ProgramTick) {
             self.0.lock().push(tick.clone());
+        }
+    }
+
+    /// Saída que pede NV12 (como os encoders).
+    struct Nv12Sink(Mutex<Vec<ProgramTick>>);
+
+    impl ProgramSink for Nv12Sink {
+        fn push(&self, tick: &ProgramTick) {
+            self.0.lock().push(tick.clone());
+        }
+
+        fn wants_nv12(&self) -> bool {
+            true
         }
     }
 
@@ -1910,6 +1931,14 @@ mod tests {
                     let mut out = render_cpu(&j);
                     let stamp = [(j.index % 251) as u8, 0, 0, 255];
                     out.program = Arc::new(VideoFrame::solid(FMT.width, FMT.height, stamp));
+                    out.nv12 = j
+                        .nv12
+                        .iter()
+                        .map(|&m| {
+                            let yuv = Nv12Frame::from_rgba(out.variant(m), YuvMatrix::Bt601);
+                            (m, Arc::new(yuv))
+                        })
+                        .collect();
                     out
                 })
                 .into_iter()
@@ -1943,10 +1972,26 @@ mod tests {
         assert_eq!(m.compositor().label, "Placa de teste");
 
         let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let encoder = Arc::new(Nv12Sink(Mutex::new(Vec::new())));
         let id = m.add_sink(sink.clone());
-        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        let enc_id = m.add_sink(encoder.clone());
+        assert!(wait_until(
+            || sink.0.lock().len() >= 10 && encoder.0.lock().len() >= 3
+        ));
         m.remove_sink(id);
+        m.remove_sink(enc_id);
+        // A saída que pede NV12 recebe a mesma imagem convertida; a outra, não.
+        let c = YuvMatrix::Bt601.coefficients();
+        for t in encoder.0.lock().iter() {
+            let yuv = t.nv12.as_ref().expect("NV12 da placa");
+            let [r, g, b, _] = t.video.pixel(0, 0).expect("pixel");
+            assert_eq!(
+                yuv.luma_at(0, 0),
+                Some(sintonia_core::yuv::luma(&c, r, g, b))
+            );
+        }
         let ticks = sink.0.lock();
+        assert!(ticks.iter().all(|t| t.nv12.is_none()));
         for w in ticks.windows(2) {
             assert!(w[1].index > w[0].index, "índices em ordem");
         }

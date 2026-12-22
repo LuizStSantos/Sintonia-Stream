@@ -10,7 +10,7 @@ use gst::prelude::*;
 use parking_lot::{Condvar, Mutex};
 use sintonia_core::settings::{EncoderSettings, RecordingContainer};
 use sintonia_core::state::{OutputInfo, OutputState};
-use sintonia_core::{AUDIO_FORMAT, VideoFormat, VideoFrame};
+use sintonia_core::{AUDIO_FORMAT, Nv12Frame, VideoFormat, VideoFrame, YuvMatrix};
 use sintonia_mixer::{ProgramSink, ProgramTick};
 
 use crate::encoder::{
@@ -130,9 +130,50 @@ impl AsRef<[u8]> for FrameBytes {
     }
 }
 
+/// Envolve um `Arc<Nv12Frame>` para virar `gst::Buffer` sem cópia.
+struct Nv12Bytes(Arc<Nv12Frame>);
+
+impl AsRef<[u8]> for Nv12Bytes {
+    fn as_ref(&self) -> &[u8] {
+        self.0.data()
+    }
+}
+
+/// Quadros na fila do vídeo, no máximo (RGBA ou NV12).
+const MAX_QUEUED: u64 = 8;
+
+/// Formato dos quadros que estão indo para o `appsrc`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sent {
+    Rgba,
+    Nv12(YuvMatrix),
+}
+
+/// Caps NV12 do projeto, com a colorimetria da conversão.
+fn nv12_caps(format: &VideoFormat, matrix: YuvMatrix) -> gst::Caps {
+    gst::Caps::builder("video/x-raw")
+        .field("format", "NV12")
+        .field("width", i32::try_from(format.width).unwrap_or(1280))
+        .field("height", i32::try_from(format.height).unwrap_or(720))
+        .field(
+            "framerate",
+            gst::Fraction::new(
+                i32::try_from(format.fps_num).unwrap_or(30),
+                i32::try_from(format.fps_den).unwrap_or(1),
+            ),
+        )
+        .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
+        .field("colorimetry", matrix.colorimetry())
+        .build()
+}
+
 /// Recebe os quadros do mixer e os empurra para os `appsrc`.
 ///
 /// É o objeto registrado no mixer (`Arc<dyn ProgramSink>`); nunca bloqueia.
+/// Saídas com encoder pedem NV12: com o mixer na placa de vídeo, o quadro já
+/// chega convertido e o `videoconvert` só passa adiante (sem gastar
+/// processador). Sem NV12 (mixer no processador), vai RGBA, como sempre; os
+/// caps do `appsrc` trocam junto.
 pub struct OutputFeeder {
     video: gst_app::AppSrc,
     audio: gst_app::AppSrc,
@@ -142,6 +183,11 @@ pub struct OutputFeeder {
     dropped: AtomicU64,
     frame_bytes: u64,
     max_bytes: u64,
+    format: VideoFormat,
+    /// Aceita NV12 (saída com encoder).
+    accepts_nv12: bool,
+    rgba_caps: gst::Caps,
+    sent: Mutex<Sent>,
 }
 
 impl std::fmt::Debug for OutputFeeder {
@@ -164,11 +210,35 @@ impl ProgramSink for OutputFeeder {
         let base = *self.base_pts.lock().get_or_insert(tick.pts);
         let pts = clock(tick.pts.saturating_sub(base));
 
+        let nv12 = tick.nv12.as_ref().filter(|f| {
+            self.accepts_nv12 && (f.width(), f.height()) == (self.format.width, self.format.height)
+        });
+        let kind = nv12.map_or(Sent::Rgba, |f| Sent::Nv12(f.matrix()));
+        {
+            // Troca de formato (mixer foi para a placa ou voltou): os caps
+            // novos entram na fila do appsrc antes do quadro.
+            let mut sent = self.sent.lock();
+            if *sent != kind {
+                let caps = match kind {
+                    Sent::Rgba => self.rgba_caps.clone(),
+                    Sent::Nv12(matrix) => nv12_caps(&self.format, matrix),
+                };
+                self.video.set_caps(Some(&caps));
+                *sent = kind;
+            }
+        }
+        let size = nv12.map_or(self.frame_bytes, |f| f.data().len() as u64);
+
         // Fila cheia: o appsrc (leaky) vai descartar este quadro.
-        if self.video.current_level_bytes() + self.frame_bytes > self.max_bytes {
+        if self.video.current_level_bytes() + size > self.max_bytes
+            || self.video.current_level_buffers() >= MAX_QUEUED
+        {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
-        let mut video = gst::Buffer::from_slice(FrameBytes(Arc::clone(&tick.video)));
+        let mut video = match nv12 {
+            Some(f) => gst::Buffer::from_slice(Nv12Bytes(Arc::clone(f))),
+            None => gst::Buffer::from_slice(FrameBytes(Arc::clone(&tick.video))),
+        };
         if let Some(b) = video.get_mut() {
             b.set_pts(pts);
             b.set_duration(clock(tick.duration));
@@ -186,6 +256,10 @@ impl ProgramSink for OutputFeeder {
             ));
         }
         let _ = self.audio.push_buffer(audio);
+    }
+
+    fn wants_nv12(&self) -> bool {
+        self.accepts_nv12
     }
 }
 
@@ -521,6 +595,7 @@ impl OutputPipeline {
             .do_timestamp(false)
             .block(false)
             .max_bytes((format.frame_bytes() * 8) as u64)
+            .max_buffers(MAX_QUEUED)
             .leaky_type(gst_app::AppLeakyType::Downstream)
             .build();
         let vqueue = make("queue")?;
@@ -539,6 +614,12 @@ impl OutputPipeline {
                 .field("format", spec.input_format)
                 .field("width", i32::try_from(out_w).unwrap_or(1280))
                 .field("height", i32::try_from(out_h).unwrap_or(720))
+                // A mesma colorimetria do NV12 da placa: o processador e a
+                // placa dão a mesma cor (e o 4K não vira BT.2020 por engano).
+                .field(
+                    "colorimetry",
+                    YuvMatrix::for_height(format.height).colorimetry(),
+                )
                 .build(),
         );
         let venc = build_video_encoder(spec, &config.encoder, &format)?;
@@ -657,6 +738,10 @@ impl OutputPipeline {
             dropped: AtomicU64::new(0),
             frame_bytes,
             max_bytes: frame_bytes * 8,
+            format,
+            accepts_nv12: true,
+            rgba_caps: video_caps,
+            sent: Mutex::new(Sent::Rgba),
         });
 
         let mut this = Self {
@@ -821,6 +906,8 @@ impl OutputPipeline {
                 .map_err(|e| OutputError::Gst(format!("thread do bus: {e}")))?
         };
         let frame_bytes = format.frame_bytes() as u64;
+        // NDI e SDI ficam em RGBA (convertem para UYVY, 4:2:2).
+        let rgba_caps = video_src.caps().unwrap_or_else(gst::Caps::new_empty);
         let feeder = Arc::new(OutputFeeder {
             video: video_src,
             audio: audio_src,
@@ -829,6 +916,10 @@ impl OutputPipeline {
             dropped: AtomicU64::new(0),
             frame_bytes,
             max_bytes: frame_bytes * 4,
+            format,
+            accepts_nv12: false,
+            rgba_caps,
+            sent: Mutex::new(Sent::Rgba),
         });
         let mut this = Self {
             pipeline,

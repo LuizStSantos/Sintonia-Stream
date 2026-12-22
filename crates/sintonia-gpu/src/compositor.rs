@@ -14,13 +14,17 @@
 //!   logo).
 //! - A placa não guarda os quadros das entradas (só lembra quais são): os
 //!   buffers das câmeras voltam para elas na hora.
+//! - **NV12 para os encoders**: as combinações que as saídas pedem em NV12
+//!   (`FrameJob::nv12`) saem já convertidas (a conta de `sintonia_core::yuv`),
+//!   e o encoder não converte RGBA no processador. Com saída pedindo NV12, até
+//!   o quadro sem nada para desenhar passa pela placa (só para converter).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use sintonia_core::{TransitionKind, VideoFrame};
+use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame, YuvMatrix};
 use sintonia_mixer::compose::ease_in_out;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
 
@@ -38,7 +42,7 @@ const MAX_INPUTS: usize = 12;
 /// Passos de desenho num quadro, no máximo.
 const MAX_PASSES: usize = 96;
 /// Bytes dos parâmetros de um passo (`Params` no shader).
-const PARAMS_SIZE: u64 = 32;
+const PARAMS_SIZE: u64 = 64;
 
 // Operações do shader (compositor.wgsl).
 const OP_FADE: u32 = 1;
@@ -85,6 +89,11 @@ enum Cmd {
         src: Src,
         image: usize,
     },
+    /// Converte `src` para NV12 e lê de volta na leitura NV12 `image`.
+    Nv12 {
+        src: Src,
+        image: usize,
+    },
 }
 
 /// Uma imagem pronta de um quadro.
@@ -112,6 +121,10 @@ struct Plan {
     preview: usize,
     program: usize,
     variants: Vec<(u8, usize)>,
+    /// Leituras NV12 do quadro.
+    yuv: usize,
+    /// Cada combinação pedida em NV12 e a leitura dela.
+    nv12: Vec<(u8, usize)>,
 }
 
 /// Um quadro enviado à placa.
@@ -123,6 +136,8 @@ struct InFlight {
     preview: usize,
     program: usize,
     variants: Vec<(u8, usize)>,
+    yuv: Vec<Readback>,
+    nv12: Vec<(u8, usize)>,
 }
 
 /// Quadro de entrada guardado na placa. Lembra qual é sem segurá-lo: o
@@ -154,6 +169,16 @@ pub struct GpuCompositor {
     params: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
+    /// Conversão para NV12: plano Y e plano U/V.
+    pipeline_y: wgpu::RenderPipeline,
+    pipeline_uv: wgpu::RenderPipeline,
+    plane_y: (wgpu::Texture, wgpu::TextureView),
+    plane_uv: (wgpu::Texture, wgpu::TextureView),
+    /// Bytes por linha (alinhados para a cópia) dos planos Y e U/V.
+    yuv_rows: (u32, u32),
+    matrix: YuvMatrix,
+    coefficients: [i32; 9],
+    free_yuv: Vec<wgpu::Buffer>,
     zoom_map: wgpu::Texture,
     zoom_view: wgpu::TextureView,
     targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -269,31 +294,57 @@ impl GpuCompositor {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("mixer"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let make_pipeline = |entry: &str, format| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("mixer"),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs"),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    buffers: &[],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = make_pipeline("fs", wgpu::TextureFormat::Rgba8Unorm);
+        let pipeline_y = make_pipeline("fs_y", wgpu::TextureFormat::R8Unorm);
+        let pipeline_uv = make_pipeline("fs_uv", wgpu::TextureFormat::Rg8Unorm);
+        let plane = |label, size, format| {
+            texture(
+                label,
+                size,
+                format,
+                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            )
+        };
+        let (half_w, half_h) = (width.div_ceil(2), height.div_ceil(2));
+        let plane_y = plane("mixer-nv12-y", frame, wgpu::TextureFormat::R8Unorm);
+        let plane_uv = plane(
+            "mixer-nv12-uv",
+            frame_size(half_w, half_h),
+            wgpu::TextureFormat::Rg8Unorm,
+        );
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let yuv_rows = (
+            width.next_multiple_of(align),
+            (2 * half_w).next_multiple_of(align),
+        );
+        let matrix = YuvMatrix::for_height(height);
         ctx.check()?;
         Ok(Self {
             padded_row: (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
@@ -304,6 +355,14 @@ impl GpuCompositor {
             params,
             layout,
             pipeline,
+            pipeline_y,
+            pipeline_uv,
+            plane_y,
+            plane_uv,
+            yuv_rows,
+            matrix,
+            coefficients: matrix.coefficients(),
+            free_yuv: Vec::new(),
             zoom_map,
             zoom_view,
             targets,
@@ -495,13 +554,19 @@ impl GpuCompositor {
             Base::Drawn => true,
         };
 
-        // Program e as versões sem algumas camadas.
+        // Program, as versões sem algumas camadas e as pedidas em NV12: cada
+        // combinação diferente de camadas é desenhada uma vez.
         let keep = (job.ftb > 0.0).then(|| ((1.0 - job.ftb.clamp(0.0, 1.0)) * 256.0) as u32);
-        let mut drawn: Vec<(Vec<usize>, usize)> = Vec::new();
-        let mut program = 0;
-        let mut variants = Vec::new();
-        for mask in std::iter::once(ALL_OVERLAYS).chain(job.variants.iter().copied()) {
-            let layers: Vec<(usize, u32, [u32; 7])> = job
+        let mut masks = vec![ALL_OVERLAYS];
+        for &m in job.variants.iter().chain(&job.nv12) {
+            if !masks.contains(&m) {
+                masks.push(m);
+            }
+        }
+        type Layers = Vec<(usize, u32, [u32; 7])>;
+        let mut groups: Vec<(Layers, Vec<u8>)> = Vec::new();
+        for mask in masks {
+            let layers: Layers = job
                 .layers
                 .iter()
                 .enumerate()
@@ -511,57 +576,95 @@ impl GpuCompositor {
                     Some((i, op, params))
                 })
                 .collect();
-            let key: Vec<usize> = layers.iter().map(|(i, ..)| *i).collect();
-            let image = if let Some((_, image)) = drawn.iter().find(|(k, _)| *k == key) {
-                *image
+            let same = |g: &Layers| g.iter().map(|l| l.0).eq(layers.iter().map(|l| l.0));
+            match groups.iter_mut().find(|(g, _)| same(g)) {
+                Some((_, ms)) => ms.push(mask),
+                None => groups.push((layers, vec![mask])),
+            }
+        }
+        let mut program = 0;
+        let mut variants = Vec::new();
+        let mut nv12 = Vec::new();
+        let mut yuv = 0;
+        for (layers, group) in groups {
+            let rgba = group
+                .iter()
+                .any(|m| *m == ALL_OVERLAYS || job.variants.contains(m));
+            let wants_yuv = group.iter().any(|m| job.nv12.contains(m));
+            // Onde fica a imagem pronta na placa (`None` = não subiu) e, se
+            // não passou pela placa, o próprio quadro.
+            let (src, frame) = if !base_fits || (layers.is_empty() && keep.is_none()) {
+                match &base {
+                    Base::Frame(f) => {
+                        let src = (wants_yuv && self.fits(f)).then(|| self.upload(f));
+                        (src, Some(Arc::clone(f)))
+                    }
+                    Base::Drawn => (Some(Src::Target(BASE)), None),
+                }
             } else {
-                let image = if !base_fits || (layers.is_empty() && keep.is_none()) {
-                    match &base {
-                        Base::Frame(f) => push(&mut images, Image::Ready(Arc::clone(f))),
-                        Base::Drawn => read(&mut cmds, &mut images, Src::Target(BASE)),
-                    }
-                } else {
-                    let mut cur = match &base {
-                        Base::Frame(f) => self.upload(f),
-                        Base::Drawn => Src::Target(BASE),
-                    };
-                    let mut n = 0;
-                    for (i, op, params) in &layers {
-                        let Some(layer) = job.layers.get(*i) else {
-                            continue;
-                        };
-                        let b = self.upload(&layer.frame);
-                        let dst = CHAIN[n % 2];
-                        cmds.push(Cmd::Pass {
-                            op: *op,
-                            params: *params,
-                            a: cur,
-                            b,
-                            dst,
-                        });
-                        cur = Src::Target(dst);
-                        n += 1;
-                    }
-                    if let Some(keep) = keep {
-                        let dst = CHAIN[n % 2];
-                        cmds.push(Cmd::Pass {
-                            op: OP_DARKEN,
-                            params: [keep, 0, 0, 0, 0, 0, 0],
-                            a: cur,
-                            b: cur,
-                            dst,
-                        });
-                        cur = Src::Target(dst);
-                    }
-                    read(&mut cmds, &mut images, cur)
+                let mut cur = match &base {
+                    Base::Frame(f) => self.upload(f),
+                    Base::Drawn => Src::Target(BASE),
                 };
-                drawn.push((key, image));
-                image
+                let mut n = 0;
+                for (i, op, params) in &layers {
+                    let Some(layer) = job.layers.get(*i) else {
+                        continue;
+                    };
+                    let b = self.upload(&layer.frame);
+                    let dst = CHAIN[n % 2];
+                    cmds.push(Cmd::Pass {
+                        op: *op,
+                        params: *params,
+                        a: cur,
+                        b,
+                        dst,
+                    });
+                    cur = Src::Target(dst);
+                    n += 1;
+                }
+                if let Some(keep) = keep {
+                    let dst = CHAIN[n % 2];
+                    cmds.push(Cmd::Pass {
+                        op: OP_DARKEN,
+                        params: [keep, 0, 0, 0, 0, 0, 0],
+                        a: cur,
+                        b: cur,
+                        dst,
+                    });
+                    cur = Src::Target(dst);
+                }
+                (Some(cur), None)
             };
-            if mask == ALL_OVERLAYS {
-                program = image;
-            } else {
-                variants.push((mask, image));
+            // Leituras logo depois dos passos desta combinação (a próxima
+            // reaproveita as imagens de trabalho).
+            let image = match (rgba, frame, src) {
+                (false, ..) => None,
+                (true, Some(f), _) => Some(push(&mut images, Image::Ready(f))),
+                (true, None, Some(src)) => Some(read(&mut cmds, &mut images, src)),
+                (true, None, None) => None,
+            };
+            let yuv_image = match (wants_yuv, src) {
+                (true, Some(src)) => {
+                    cmds.push(Cmd::Nv12 { src, image: yuv });
+                    yuv += 1;
+                    Some(yuv - 1)
+                }
+                _ => None,
+            };
+            for m in group {
+                if let Some(image) = image {
+                    if m == ALL_OVERLAYS {
+                        program = image;
+                    } else if job.variants.contains(&m) {
+                        variants.push((m, image));
+                    }
+                }
+                if let Some(y) = yuv_image
+                    && job.nv12.contains(&m)
+                {
+                    nv12.push((m, y));
+                }
             }
         }
 
@@ -600,14 +703,23 @@ impl GpuCompositor {
             preview,
             program,
             variants,
+            yuv,
+            nv12,
         }
     }
 
     /// Envia os passos à placa e começa a ler as imagens de volta.
-    fn submit(&mut self, cmds: &[Cmd], images: &mut [Image]) -> Result<(), String> {
+    fn submit(
+        &mut self,
+        cmds: &[Cmd],
+        images: &mut [Image],
+        yuv: &[Readback],
+    ) -> Result<(), String> {
+        // Um lugar de parâmetros por passo (a conversão NV12 usa um para os
+        // seus dois passos).
         let passes = cmds
             .iter()
-            .filter(|c| matches!(c, Cmd::Pass { .. }))
+            .filter(|c| matches!(c, Cmd::Pass { .. } | Cmd::Nv12 { .. }))
             .count();
         if passes > MAX_PASSES {
             return Err(format!("passos demais num quadro ({passes})"));
@@ -616,25 +728,34 @@ impl GpuCompositor {
         let mut bytes = vec![0u8; (self.param_stride * passes.max(1) as u64) as usize];
         let mut n = 0usize;
         for cmd in cmds {
-            if let Cmd::Pass { op, params, .. } = cmd {
-                let at = n * self.param_stride as usize;
-                let words = std::iter::once(*op).chain(params.iter().copied());
-                for (k, w) in words.enumerate() {
-                    if let Some(dst) = bytes.get_mut(at + k * 4..at + k * 4 + 4) {
-                        dst.copy_from_slice(&w.to_le_bytes());
-                    }
+            let words: Vec<u32> = match cmd {
+                Cmd::Pass { op, params, .. } => {
+                    std::iter::once(*op).chain(params.iter().copied()).collect()
                 }
-                n += 1;
+                Cmd::Nv12 { .. } => std::iter::once(0)
+                    .chain(self.coefficients.iter().map(|c| c.cast_unsigned()))
+                    .collect(),
+                Cmd::Read { .. } => continue,
+            };
+            let at = n * self.param_stride as usize;
+            for (k, w) in words.iter().enumerate() {
+                if let Some(dst) = bytes.get_mut(at + k * 4..at + k * 4 + 4) {
+                    dst.copy_from_slice(&w.to_le_bytes());
+                }
             }
+            n += 1;
         }
         if passes > 0 {
             self.ctx.queue.write_buffer(&self.params, 0, &bytes);
         }
         // Grupos de leitura de cada par de imagens (ficam para os próximos quadros).
         for cmd in cmds {
-            if let Cmd::Pass { a, b, .. } = cmd
-                && !self.bind_groups.contains_key(&(*a, *b))
-            {
+            let (a, b) = match cmd {
+                Cmd::Pass { a, b, .. } => (a, b),
+                Cmd::Nv12 { src, .. } => (src, src),
+                Cmd::Read { .. } => continue,
+            };
+            if !self.bind_groups.contains_key(&(*a, *b)) {
                 let (Some(va), Some(vb)) = (self.view(*a), self.view(*b)) else {
                     return Err("imagem de trabalho sumiu".to_owned());
                 };
@@ -726,17 +847,74 @@ impl GpuCompositor {
                         size,
                     );
                 }
+                Cmd::Nv12 { src, image } => {
+                    let (Some(group), Some(r)) =
+                        (self.bind_groups.get(&(*src, *src)), yuv.get(*image))
+                    else {
+                        return Err("conversão sem imagem".to_owned());
+                    };
+                    let offset = u32::try_from(n * self.param_stride)
+                        .map_err(|_| "parâmetros grandes demais".to_owned())?;
+                    for (pipeline, (_, view)) in [
+                        (&self.pipeline_y, &self.plane_y),
+                        (&self.pipeline_uv, &self.plane_uv),
+                    ] {
+                        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                            label: Some("mixer-nv12"),
+                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                view,
+                                depth_slice: None,
+                                resolve_target: None,
+                                ops: wgpu::Operations {
+                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                    store: wgpu::StoreOp::Store,
+                                },
+                            })],
+                            ..Default::default()
+                        });
+                        pass.set_pipeline(pipeline);
+                        pass.set_bind_group(0, group, &[offset]);
+                        pass.draw(0..3, 0..1);
+                    }
+                    n += 1;
+                    let (y_row, uv_row) = self.yuv_rows;
+                    let half = frame_size(self.width.div_ceil(2), self.height.div_ceil(2));
+                    for (texture, offset, row, extent) in [
+                        (&self.plane_y.0, 0, y_row, size),
+                        (
+                            &self.plane_uv.0,
+                            u64::from(y_row) * u64::from(self.height),
+                            uv_row,
+                            half,
+                        ),
+                    ] {
+                        encoder.copy_texture_to_buffer(
+                            texture.as_image_copy(),
+                            wgpu::TexelCopyBufferInfo {
+                                buffer: &r.buffer,
+                                layout: wgpu::TexelCopyBufferLayout {
+                                    offset,
+                                    bytes_per_row: Some(row),
+                                    rows_per_image: Some(extent.height),
+                                },
+                            },
+                            extent,
+                        );
+                    }
+                }
             }
         }
         self.ctx.queue.submit([encoder.finish()]);
-        for image in images.iter() {
-            if let Image::Reading(r) = image {
-                let state = Arc::clone(&r.state);
-                r.buffer.map_async(wgpu::MapMode::Read, .., move |result| {
-                    let value = if result.is_ok() { READ_OK } else { READ_FAILED };
-                    state.store(value, Ordering::Release);
-                });
-            }
+        let reading = images.iter().filter_map(|image| match image {
+            Image::Reading(r) => Some(r),
+            _ => None,
+        });
+        for r in reading.chain(yuv) {
+            let state = Arc::clone(&r.state);
+            r.buffer.map_async(wgpu::MapMode::Read, .., move |result| {
+                let value = if result.is_ok() { READ_OK } else { READ_FAILED };
+                state.store(value, Ordering::Release);
+            });
         }
         let _ = self.ctx.device.poll(wgpu::PollType::Poll);
         Ok(())
@@ -747,15 +925,16 @@ impl GpuCompositor {
         let mut out = Vec::new();
         while let Some(front) = self.in_flight.front() {
             let mut ready = true;
-            for image in &front.images {
-                match image {
-                    Image::Ready(_) => {}
-                    Image::ToRead => return Err("quadro sem leitura".to_owned()),
-                    Image::Reading(r) => match r.state.load(Ordering::Acquire) {
-                        READING => ready = false,
-                        READ_FAILED => return Err("a placa não devolveu o quadro".to_owned()),
-                        _ => {}
-                    },
+            let reading = front.images.iter().filter_map(|image| match image {
+                Image::Reading(r) => Some(Ok(r)),
+                Image::ToRead => Some(Err("quadro sem leitura".to_owned())),
+                Image::Ready(_) => None,
+            });
+            for r in reading.chain(front.yuv.iter().map(Ok)) {
+                match r?.state.load(Ordering::Acquire) {
+                    READING => ready = false,
+                    READ_FAILED => return Err("a placa não devolveu o quadro".to_owned()),
+                    _ => {}
                 }
             }
             if !ready {
@@ -767,6 +946,10 @@ impl GpuCompositor {
             let mut frames = Vec::with_capacity(frame.images.len());
             for image in frame.images {
                 frames.push(self.finish_image(image)?);
+            }
+            let mut yuv = Vec::with_capacity(frame.yuv.len());
+            for r in frame.yuv {
+                yuv.push(self.finish_yuv(r)?);
             }
             let pick = |i: usize| {
                 frames
@@ -782,6 +965,14 @@ impl GpuCompositor {
                     .variants
                     .iter()
                     .map(|(m, i)| Ok((*m, pick(*i)?)))
+                    .collect::<Result<_, String>>()?,
+                nv12: frame
+                    .nv12
+                    .iter()
+                    .map(|(m, i)| {
+                        let f = yuv.get(*i).ok_or("NV12 do quadro faltando")?;
+                        Ok((*m, Arc::clone(f)))
+                    })
                     .collect::<Result<_, String>>()?,
             });
         }
@@ -808,6 +999,62 @@ impl GpuCompositor {
         VideoFrame::new(self.width, self.height, data)
             .map(Arc::new)
             .map_err(|e| e.to_string())
+    }
+
+    /// Monta o quadro NV12 lido da placa (no arranjo do GStreamer) e devolve
+    /// a área de leitura.
+    fn finish_yuv(&mut self, r: Readback) -> Result<Arc<Nv12Frame>, String> {
+        let (w, h) = (self.width, self.height);
+        let stride = Nv12Frame::stride(w);
+        let mut data = vec![0u8; Nv12Frame::byte_len(w, h)];
+        {
+            let view = r.buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
+            let (y_row, uv_row) = (self.yuv_rows.0 as usize, self.yuv_rows.1 as usize);
+            let uv_at = y_row * h as usize;
+            let planes = [
+                (0, y_row, w as usize, h as usize, 0),
+                (
+                    uv_at,
+                    uv_row,
+                    2 * w.div_ceil(2) as usize,
+                    h.div_ceil(2) as usize,
+                    Nv12Frame::uv_offset(w, h),
+                ),
+            ];
+            for (from, row, used, rows, to) in planes {
+                for line in 0..rows {
+                    let (src, dst) = (from + line * row, to + line * stride);
+                    if let (Some(s), Some(d)) =
+                        (view.get(src..src + used), data.get_mut(dst..dst + used))
+                    {
+                        d.copy_from_slice(s);
+                    }
+                }
+            }
+        }
+        r.buffer.unmap();
+        self.free_yuv.push(r.buffer);
+        Nv12Frame::new(w, h, self.matrix, data)
+            .map(Arc::new)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Uma área de leitura NV12 livre (ou nova).
+    fn yuv_readback(&mut self) -> Readback {
+        let size = u64::from(self.yuv_rows.0) * u64::from(self.height)
+            + u64::from(self.yuv_rows.1) * u64::from(self.height.div_ceil(2));
+        let buffer = self.free_yuv.pop().unwrap_or_else(|| {
+            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("mixer-leitura-nv12"),
+                size,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        Readback {
+            buffer,
+            state: Arc::new(AtomicU8::new(READING)),
+        }
     }
 
     /// Uma área de leitura livre (ou nova).
@@ -858,14 +1105,17 @@ impl Compositor for GpuCompositor {
             preview,
             program,
             variants,
+            yuv,
+            nv12,
         } = self.plan(&job);
+        let yuv: Vec<Readback> = (0..yuv).map(|_| self.yuv_readback()).collect();
         if !cmds.is_empty() {
             for image in images.iter_mut() {
                 if matches!(image, Image::ToRead) {
                     *image = Image::Reading(self.readback());
                 }
             }
-            self.submit(&cmds, &mut images)?;
+            self.submit(&cmds, &mut images, &yuv)?;
         }
         self.in_flight.push_back(InFlight {
             index: job.index,
@@ -874,6 +1124,8 @@ impl Compositor for GpuCompositor {
             preview,
             program,
             variants,
+            yuv,
+            nv12,
         });
         // Quadro que não passou pela placa sai já (se não há outro antes dele).
         out.extend(self.collect()?);
@@ -1062,16 +1314,48 @@ mod tests {
             layers,
             ftb,
             variants: Vec::new(),
+            nv12: Vec::new(),
         }
     }
 
-    /// Desenha cada trabalho na placa e no processador e compara tudo.
+    fn nv12_diff(a: &Nv12Frame, b: &Nv12Frame) -> u8 {
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        assert_eq!(a.data().len(), b.data().len());
+        a.data()
+            .iter()
+            .zip(b.data())
+            .map(|(x, y)| x.abs_diff(*y))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Desenha cada trabalho na placa e no processador e compara tudo,
+    /// inclusive o NV12 contra a conversão de referência.
     fn same_as_cpu(gpu: &mut GpuCompositor, jobs: Vec<FrameJob>) {
         let mut expected = Vec::new();
         let mut got = Vec::new();
         for (i, mut job) in jobs.into_iter().enumerate() {
             job.index = i as u64;
-            expected.push(render_cpu(&job));
+            // A referência desenha também as combinações pedidas só em NV12.
+            let mut reference = job.clone();
+            for m in &job.nv12 {
+                if *m != ALL_OVERLAYS && !reference.variants.contains(m) {
+                    reference.variants.push(*m);
+                }
+            }
+            let want = render_cpu(&reference);
+            let nv12: Vec<(u8, Nv12Frame)> = job
+                .nv12
+                .iter()
+                .map(|&m| {
+                    let f = want.variant(m);
+                    (
+                        m,
+                        Nv12Frame::from_rgba(f, YuvMatrix::for_height(f.height())),
+                    )
+                })
+                .collect();
+            expected.push((want, job.variants.len(), nv12));
             // O que saiu na hora vem no `render`; o resto, esperando. Um de
             // cada vez: com 3 na placa o quadro novo ficaria de fora.
             got.extend(gpu.render(job).expect("placa"));
@@ -1083,12 +1367,17 @@ mod tests {
             "a placa não devolveu todos os quadros"
         );
         for out in got {
-            let want = &expected[out.index as usize];
+            let (want, variants, nv12) = &expected[out.index as usize];
             let what = format!("quadro {}", out.index);
             assert_eq!(max_diff(&out.preview, &want.preview), 0, "{what}: Preview");
             assert_eq!(max_diff(&out.program, &want.program), 0, "{what}: Program");
-            assert_eq!(out.variants.len(), want.variants.len(), "{what}");
-            for (m, f) in &want.variants {
+            assert_eq!(out.variants.len(), *variants, "{what}");
+            assert_eq!(out.nv12.len(), nv12.len(), "{what}: NV12");
+            for (m, f) in nv12 {
+                let got = out.nv12(*m).expect("NV12");
+                assert_eq!(nv12_diff(got, f), 0, "{what}: NV12 {m:#06b}");
+            }
+            for (m, f) in want.variants.iter().take(*variants) {
                 assert_eq!(
                     max_diff(out.variant(*m), f),
                     0,
@@ -1123,7 +1412,10 @@ mod tests {
                     to: Arc::clone(&b),
                     t,
                 };
-                jobs.push(job(base, Vec::new(), 0.0, w, h));
+                let mut j = job(base, Vec::new(), 0.0, w, h);
+                // Tamanho ímpar também no NV12 (bloco 2×2 na borda).
+                j.nv12 = vec![ALL_OVERLAYS];
+                jobs.push(j);
             }
         }
         same_as_cpu(&mut gpu, jobs);
@@ -1159,6 +1451,9 @@ mod tests {
                     let mut j = job(BaseJob::Single(Arc::clone(&cam)), layers.clone(), ftb, w, h);
                     // Gravação limpa: sem a camada 3, sem a 1, sem nenhuma.
                     j.variants = vec![0b0001, 0b0100, 0];
+                    // Em NV12: o Program, uma versão limpa e uma pedida só em
+                    // NV12 (sem a versão RGBA).
+                    j.nv12 = vec![ALL_OVERLAYS, 0b0001, 0b0010];
                     jobs.push(j);
                 }
             }
@@ -1183,7 +1478,13 @@ mod tests {
         );
         j.preview_layers = vec![Arc::clone(&logo), Arc::clone(&lower)];
         j.variants = vec![0];
+        // A mesma, com a versão limpa pedida só em NV12 (sai direto da
+        // transição, sem leitura RGBA).
+        let mut only_nv12 = j.clone();
+        only_nv12.variants.clear();
+        only_nv12.nv12 = vec![ALL_OVERLAYS, 0];
         jobs.push(j);
+        jobs.push(only_nv12);
         same_as_cpu(&mut gpu, jobs);
     }
 
@@ -1213,6 +1514,32 @@ mod tests {
         assert_eq!(out.len(), 1, "sem nada para desenhar, sai no mesmo quadro");
         assert!(Arc::ptr_eq(&out[0].program, &cam));
         assert_eq!(out[0].index, 41);
+    }
+
+    #[test]
+    fn camera_alone_on_air_is_also_converted_to_nv12() {
+        let (w, h) = (98, 55);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let cam = pattern(w, h, 11);
+        let mut j = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
+        j.nv12 = vec![ALL_OVERLAYS];
+        let mut out = gpu.render(j).expect("placa");
+        out.extend(gpu.finish().expect("placa"));
+        assert_eq!(out.len(), 1);
+        // O RGBA continua sendo o da câmera (sem leitura); só o NV12 veio da placa.
+        assert!(Arc::ptr_eq(&out[0].program, &cam));
+        let want = Nv12Frame::from_rgba(&cam, YuvMatrix::for_height(h));
+        assert_eq!(
+            nv12_diff(out[0].nv12(ALL_OVERLAYS).expect("NV12"), &want),
+            0
+        );
+        // Sem saída pedindo NV12, o mesmo quadro nem passa pela placa.
+        let j = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
+        let out = gpu.render(j).expect("placa");
+        assert_eq!(out.len(), 1);
+        assert!(out[0].nv12.is_empty());
     }
 
     #[test]
@@ -1260,10 +1587,14 @@ mod tests {
         use sintonia_core::{InputId, TransitionConfig, VideoFormat};
         use sintonia_mixer::{Mixer, ProgramSink, ProgramTick, SourceHandle};
 
-        struct Collect(Mutex<Vec<ProgramTick>>);
+        struct Collect(Mutex<Vec<ProgramTick>>, bool);
         impl ProgramSink for Collect {
             fn push(&self, tick: &ProgramTick) {
                 self.0.lock().push(tick.clone());
+            }
+
+            fn wants_nv12(&self) -> bool {
+                self.1
             }
         }
         let format = VideoFormat::new(96, 54, 30, 1);
@@ -1283,8 +1614,10 @@ mod tests {
         m.cut();
         m.set_preview(Some(b));
         m.set_compositor(Some(Box::new(gpu)));
-        let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+        let sink = Arc::new(Collect(Mutex::new(Vec::new()), false));
+        let encoder = Arc::new(Collect(Mutex::new(Vec::new()), true));
         let id = m.add_sink(sink.clone());
+        let enc_id = m.add_sink(encoder.clone());
         let wait = |cond: &dyn Fn() -> bool| {
             let end = Instant::now() + Duration::from_secs(10);
             while !cond() && Instant::now() < end {
@@ -1297,6 +1630,17 @@ mod tests {
         assert!(wait(&|| m.program() == Some(b)), "a transição não terminou");
         assert!(wait(&|| sink.0.lock().len() >= 20));
         m.remove_sink(id);
+        m.remove_sink(enc_id);
+        // O encoder recebeu cada quadro também em NV12, igual à conversão de
+        // referência do RGBA do mesmo quadro (inclusive no meio do Fade).
+        let encoded = encoder.0.lock();
+        assert!(encoded.len() >= 20);
+        let matrix = YuvMatrix::for_height(format.height);
+        for t in encoded.iter() {
+            let yuv = t.nv12.as_ref().expect("NV12 da placa");
+            assert_eq!(nv12_diff(yuv, &Nv12Frame::from_rgba(&t.video, matrix)), 0);
+        }
+        assert!(sink.0.lock().iter().all(|t| t.nv12.is_none()));
         let info = m.compositor();
         assert!(info.on_gpu && info.failure.is_none(), "{info:?}");
         let ticks = sink.0.lock();

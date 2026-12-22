@@ -47,7 +47,8 @@ pub const VIDEO_ENCODERS: &[VideoEncoderSpec] = &[
         factory: "x264enc",
         label: "x264 (software)",
         hardware: false,
-        input_format: "I420",
+        // O x264 trabalha em NV12 por dentro: recebe o da placa sem conversão.
+        input_format: "NV12",
     },
     VideoEncoderSpec {
         factory: "openh264enc",

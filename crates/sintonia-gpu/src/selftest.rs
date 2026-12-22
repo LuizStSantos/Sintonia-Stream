@@ -4,9 +4,9 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use sintonia_core::{TransitionKind, VideoFrame};
+use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame, YuvMatrix};
 use sintonia_mixer::compositor::render_cpu;
-use sintonia_mixer::{BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
+use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
 
 use crate::adapter::GpuAdapter;
 use crate::blend::GpuContext;
@@ -100,7 +100,8 @@ pub fn self_test(
 ///
 /// - todos os desenhos do mixer (cada transição, cada efeito de camada, FTB e
 ///   a gravação limpa) no tamanho do projeto, na placa e no processador,
-///   comparados ponto a ponto;
+///   comparados ponto a ponto, e cada um também convertido para NV12 (o que
+///   vai para os encoders);
 /// - o tempo de um quadro típico (Fade com uma camada por cima), com quadros
 ///   novos a cada vez como os de uma câmera, esperando a placa.
 ///
@@ -123,13 +124,16 @@ pub fn self_test_mixer(
         TransitionKind::Slide,
         TransitionKind::Zoom,
     ];
-    let job = |base, layers, ftb, variants| FrameJob {
+    let job = |base, layers, ftb, variants: Vec<u8>| FrameJob {
         index: 0,
         preview: Arc::clone(&b),
         preview_layers: vec![Arc::clone(&logo)],
         base,
         layers,
         ftb,
+        nv12: std::iter::once(ALL_OVERLAYS)
+            .chain(variants.iter().copied())
+            .collect(),
         variants,
     };
     let layer = |kind, level| LayerJob {
@@ -156,12 +160,19 @@ pub fn self_test_mixer(
             jobs.push(job(base, vec![layer(kind, level)], 0.3, vec![0]));
         }
     }
+    // Uma entrada sozinha no ar: só a conversão para NV12.
+    jobs.push(job(
+        BaseJob::Single(Arc::clone(&a)),
+        Vec::new(),
+        0.0,
+        Vec::new(),
+    ));
     let mut max_diff = 0u8;
     let mut expected = Vec::new();
     let mut got = Vec::new();
     for (i, mut j) in jobs.into_iter().enumerate() {
         j.index = i as u64;
-        expected.push(render_cpu(&j));
+        expected.push((render_cpu(&j), j.nv12.clone()));
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
         // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
         // fora (no ar é o certo; aqui todos têm de ser comparados).
@@ -181,7 +192,7 @@ pub fn self_test_mixer(
         else {
             return Err(GpuError::Rejected("quadro que não foi pedido".to_owned()));
         };
-        max_diff = max_diff.max(output_diff(out, want));
+        max_diff = max_diff.max(output_diff(out, &want.0, &want.1));
     }
 
     // Tempo de um quadro típico, com quadros novos como os de uma câmera.
@@ -202,6 +213,8 @@ pub fn self_test_mixer(
             Vec::new(),
         );
         j.preview_layers.clear();
+        // O tempo é o do desenho, como antes (a conversão já foi conferida).
+        j.nv12.clear();
         j.index = u64::from(i);
         let start = Instant::now();
         let want = render_cpu(&j);
@@ -215,7 +228,7 @@ pub fn self_test_mixer(
             cpu_s += cpu_t;
         }
         for o in &out {
-            max_diff = max_diff.max(output_diff(o, &want));
+            max_diff = max_diff.max(output_diff(o, &want, &[]));
         }
     }
     let report = SelfTestReport {
@@ -240,11 +253,28 @@ pub fn self_test_mixer(
     Ok(report)
 }
 
-/// Maior diferença entre duas saídas do mixer (Preview, Program e versões).
-fn output_diff(a: &FrameOutput, b: &FrameOutput) -> u8 {
+/// Maior diferença entre a saída da placa `a` e a do processador `b`
+/// (Preview, Program e versões), e entre o NV12 da placa e a conversão de
+/// referência. `nv12` = combinações pedidas em NV12 (faltar uma = 255).
+fn output_diff(a: &FrameOutput, b: &FrameOutput, nv12: &[u8]) -> u8 {
     let mut d = diff(&a.preview, &b.preview).max(diff(&a.program, &b.program));
     for (mask, frame) in &b.variants {
         d = d.max(diff(a.variant(*mask), frame));
+    }
+    for mask in nv12 {
+        let want = b.variant(*mask);
+        let reference = Nv12Frame::from_rgba(want, YuvMatrix::for_height(want.height()));
+        d = d.max(a.nv12(*mask).map_or(u8::MAX, |got| {
+            if got.data().len() != reference.data().len() {
+                return u8::MAX;
+            }
+            got.data()
+                .iter()
+                .zip(reference.data())
+                .map(|(&x, &y)| x.abs_diff(y))
+                .max()
+                .unwrap_or(0)
+        }));
     }
     d
 }

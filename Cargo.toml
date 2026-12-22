@@ -68,6 +68,8 @@ sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 # Overlays (grafismos do Composer e fontes de dados)
 ab_glyph = "0.2"
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+# Escala com SIMD (camadas Entrada do Composer: câmera no retângulo da camada).
+fast_image_resize = { version = "6", default-features = false, features = ["std", "only_u8x4"] }
 # Fontes instaladas no computador (Windows, macOS e Linux/fontconfig).
 fontdb = "0.24"
 csv = "1"

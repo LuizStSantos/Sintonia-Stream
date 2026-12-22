@@ -1,7 +1,7 @@
 //! Ramos comuns a todas as entradas.
 //!
 //! ```text
-//! origem ─┬─ vídeo: queue [videoconvert deinterlace] videoconvert videoscale
+//! origem ─┬─ vídeo: queue [videoconvert deinterlace] (teto de fps, ao vivo) videoconvert videoscale
 //!         │          caps(RGBA WxH) [imagefreeze, só imagem] tee
 //!         │          ├─ queue appsink(video)      → ajustes (cor/key/posição) → SourceHandle.video
 //!         │          └─ queue videorate(10fps) videoscale caps(RGBA 320xN) appsink(thumb)
@@ -12,6 +12,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use gst::prelude::*;
 use parking_lot::Mutex;
@@ -135,18 +136,6 @@ impl Branches {
                 _ => None,
             }
         };
-        // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p (ou 1080i
-        // desentrelaçado, um quadro por campo) num projeto 30p converteria para
-        // RGBA o dobro de quadros, e o mixer só usa metade. Corta antes da
-        // conversão, que é a parte cara. Arquivos tocam no próprio ritmo.
-        let cap_rate = if self.live && !self.is_image {
-            let rate = make("videorate")?;
-            rate.set_property("drop-only", true);
-            rate.set_property("max-rate", project_max_rate(&self.format));
-            Some(rate)
-        } else {
-            None
-        };
         let convert = make("videoconvert")?;
         let scale = make("videoscale")?;
         let caps = make("capsfilter")?;
@@ -251,9 +240,6 @@ impl Branches {
         if let Some((pre, d)) = &deinterlace {
             head.extend([pre, d]);
         }
-        if let Some(rate) = &cap_rate {
-            head.push(rate);
-        }
         head.extend([&convert, &scale, &caps]);
         if let Some((videobox, full)) = &boxed {
             head.extend([videobox, full]);
@@ -277,6 +263,24 @@ impl Branches {
         gst::Element::link_many(head.iter().copied())?;
         gst::Element::link_many([&tee, &main_queue, &main_sink])?;
         gst::Element::link_many([&tee, &thumb_queue, &rate, &thumb_scale, &thumb_sink])?;
+        // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p (ou 1080i
+        // desentrelaçado, um quadro por campo) num projeto 30p converteria para
+        // RGBA o dobro de quadros, e o mixer só usa metade. Corta antes da
+        // conversão, que é a parte cara. Arquivos tocam no próprio ritmo.
+        if self.live && !self.is_image {
+            let before_convert = deinterlace.as_ref().map_or(&queue, |(_, d)| d);
+            if let Some(src) = before_convert.static_pad("src") {
+                let cap = Mutex::new(RateCap::new(self.format.frame_duration()));
+                src.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                    let pts = info.buffer().and_then(|b| b.pts()).map(Duration::from);
+                    if cap.lock().admit(pts, Instant::now()) {
+                        gst::PadProbeReturn::Ok
+                    } else {
+                        gst::PadProbeReturn::Drop
+                    }
+                });
+            }
+        }
         for e in &all {
             e.sync_state_with_parent()?;
         }
@@ -331,19 +335,53 @@ struct ImageFit {
     bottom: i32,
 }
 
-/// Calcula o encaixe da imagem do `pad` em `w`×`h` mantendo a proporção.
-/// `None` se a imagem já tem a proporção do quadro ou se as caps não dizem o tamanho.
-/// Teto de quadros por segundo de uma entrada ao vivo: o fps do projeto
-/// arredondado para cima (29,97 → 30, para uma fonte de 29,97 nunca perder quadro).
-fn project_max_rate(format: &VideoFormat) -> i32 {
-    let fps = format.fps().ceil();
-    if fps.is_finite() && fps >= 1.0 {
-        fps.min(f64::from(i32::MAX)) as i32
-    } else {
-        i32::MAX
+/// Teto de quadros de uma entrada ao vivo: só passa um quadro se ele vem
+/// pelo menos 3/4 de quadro do projeto depois do último que passou, contando
+/// pelo tempo do quadro **ou** pelo relógio de quando chegou (o que deixar
+/// passar). 60p num projeto 30p fica com um sim, um não; 29,97 ou 30 passam
+/// inteiros.
+///
+/// Não é o `videorate` de propósito: ele só olha o tempo do quadro, e quando a
+/// fonte volta o tempo (o NDI faz isso ao reacertar o relógio, "slope …
+/// resetting") ele joga fora **todos** os quadros até o tempo alcançar — a
+/// imagem congelava segundos e voltava. Aqui o tempo voltando (ou parado)
+/// recomeça a conta, e o relógio de chegada segura um tempo que anda devagar.
+struct RateCap {
+    min_gap: Duration,
+    /// Tempo do quadro e hora de chegada do último que passou.
+    last: Option<(Option<Duration>, Instant)>,
+}
+
+impl RateCap {
+    fn new(frame: Duration) -> Self {
+        Self {
+            min_gap: frame * 3 / 4,
+            last: None,
+        }
+    }
+
+    /// `true` = o quadro passa (e vira o último).
+    fn admit(&mut self, pts: Option<Duration>, now: Instant) -> bool {
+        let pass = match self.last {
+            None => true,
+            Some((last_pts, last_at)) => {
+                let by_arrival = now.saturating_duration_since(last_at) >= self.min_gap;
+                let by_pts = match (pts, last_pts) {
+                    (Some(p), Some(l)) => p <= l || p - l >= self.min_gap,
+                    _ => false,
+                };
+                by_arrival || by_pts
+            }
+        };
+        if pass {
+            self.last = Some((pts, now));
+        }
+        pass
     }
 }
 
+/// Calcula o encaixe da imagem do `pad` em `w`×`h` mantendo a proporção.
+/// `None` se a imagem já tem a proporção do quadro ou se as caps não dizem o tamanho.
 fn image_fit(pad: &gst::Pad, w: u32, h: u32) -> Option<ImageFit> {
     let caps = pad.current_caps()?;
     let info = gst_video::VideoInfo::from_caps(&caps).ok()?;
@@ -407,15 +445,74 @@ pub(crate) fn link_pad(pad: &gst::Pad, element: &gst::Element) -> MediaResult<()
 mod tests {
     use super::*;
 
+    /// Quantos de `n` quadros passam, com o tempo de cada um em `pts(i)` e a
+    /// chegada em `arrival(i)` (ms).
+    fn passed(
+        project: VideoFormat,
+        n: u64,
+        pts: impl Fn(u64) -> Option<f64>,
+        arrival: impl Fn(u64) -> f64,
+    ) -> Vec<u64> {
+        let t0 = Instant::now();
+        let mut cap = RateCap::new(project.frame_duration());
+        (0..n)
+            .filter(|&i| {
+                let at = t0 + Duration::from_secs_f64(arrival(i) / 1000.0);
+                cap.admit(pts(i).map(|ms| Duration::from_secs_f64(ms / 1000.0)), at)
+            })
+            .collect()
+    }
+
     #[test]
     fn live_inputs_never_exceed_the_project_rate() {
-        let rate = |num, den| project_max_rate(&VideoFormat::new(1920, 1080, num, den));
-        assert_eq!(rate(30, 1), 30);
-        // 29,97: teto 30, então uma câmera a 29,97 passa inteira.
-        assert_eq!(rate(30000, 1001), 30);
-        assert_eq!(rate(60000, 1001), 60);
-        assert_eq!(rate(25, 1), 25);
-        assert_eq!(rate(24000, 1001), 24);
+        let p30 = VideoFormat::new(1920, 1080, 30, 1);
+        let p2997 = VideoFormat::new(1920, 1080, 30000, 1001);
+        let at = |fps: f64| move |i: u64| i as f64 * 1000.0 / fps;
+        let pts = |fps: f64| move |i: u64| Some(i as f64 * 1000.0 / fps);
+        // 60p num projeto 30p: um sim, um não.
+        assert_eq!(passed(p30, 60, pts(60.0), at(60.0)).len(), 30);
+        // 30 e 29,97 passam inteiros, nos dois projetos.
+        assert_eq!(passed(p30, 60, pts(29.97), at(29.97)).len(), 60);
+        assert_eq!(passed(p2997, 60, pts(30.0), at(30.0)).len(), 60);
+        // 1080i desentrelaçado: os dois campos chegam juntos, fica um.
+        let fields = passed(p2997, 60, pts(59.94), |i| (i / 2) as f64 * 33.37);
+        assert_eq!(fields.len(), 30);
+        // Chegando aos trancos (rede): o tempo do quadro deixa passar todos.
+        assert_eq!(
+            passed(p30, 30, pts(30.0), |i| (i / 5) as f64 * 166.0).len(),
+            30
+        );
+        // Sem tempo nos quadros: vale a chegada.
+        assert_eq!(passed(p30, 60, |_| None, at(60.0)).len(), 30);
+    }
+
+    /// O NDI reacertando o relógio (tempo volta 2 s): a imagem não congela.
+    #[test]
+    fn source_clock_going_back_does_not_freeze_the_picture() {
+        let p30 = VideoFormat::new(1920, 1080, 30, 1);
+        let back = |i: u64| {
+            let ms = i as f64 * 1000.0 / 30.0;
+            Some(if i >= 30 {
+                ms - 2000.0 + 10_000.0
+            } else {
+                ms + 10_000.0
+            })
+        };
+        assert_eq!(
+            passed(p30, 90, back, |i| i as f64 * 1000.0 / 30.0).len(),
+            90
+        );
+        // Tempo andando devagar demais (relógio da fonte errado): a chegada segura.
+        let slow = |i: u64| Some(i as f64 * 10.0);
+        assert_eq!(
+            passed(p30, 60, slow, |i| i as f64 * 1000.0 / 30.0).len(),
+            60
+        );
+        // Tempo parado (todos iguais): não trava.
+        assert_eq!(
+            passed(p30, 30, |_| Some(5.0), |i| i as f64 * 33.3).len(),
+            30
+        );
     }
 
     #[test]

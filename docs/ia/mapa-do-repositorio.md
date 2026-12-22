@@ -18,7 +18,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 ## Linguagens
 
-- Rust: 161 arquivos
+- Rust: 162 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Shell: 11 arquivos
@@ -172,14 +172,15 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | Arquivo | O que tem | Principais itens |
 |---|---|---|
 | `Cargo.toml` |  |  |
+| `examples/custo_modelo.rs` | Mede quanto custa desenhar um modelo com camadas Entrada (o que a thread do | `main` |
 | `examples/desenhar_modelo.rs` | Desenha os modelos de exemplo em PNG (para conferir o visual sem abrir o app). | `main` |
 | `src/data.rs` | Fontes de dados dos overlays: CSV (inclui Google Sheets), RSS/Atom e JSON. | `fetch` · `google_sheets_csv_url` · `google_sheet_tabs` · `parse_sheet_tabs` · `google_sheets_gviz_url` · `parse_csv` |
-| `src/feeds.rs` | Quadros das entradas para as camadas **Entrada** dos modelos do Composer | `InputFeeds` · `new` · `set` · `frame` · `len` · `is_empty` |
+| `src/feeds.rs` | Quadros das entradas para as camadas **Entrada** dos modelos do Composer | `InputFeeds` · `new` · `set` · `frame` · `stamp` · `len` |
 | `src/fonts.rs` | Fontes dos títulos: as embutidas (as mesmas da interface do Sintonia) e as | `Fonts` · `TextFont` · `get` · `font` · `text_font` · `scan_system_fonts` |
 | `src/hub.rs` | Atualiza as fontes de dados numa thread própria (nunca na UI) e guarda os | `DataHub` · `start` · `set_sources` · `refresh` · `version` · `status` |
 | `src/lib.rs` | Overlays (grafismos) do Sintonia Stream, no modelo do composer do NoAr: |  |
 | `src/package.rs` | Levar modelos do Composer para outro computador: um arquivo | `PackageError` · `Exported` · `export_models` · `import_models` |
-| `src/render.rs` | Desenho de um modelo do Composer num quadro RGBA transparente. | `Phase` · `Renderer` · `in_duration` · `out_duration` · `has_motion` · `clock_key` |
+| `src/render.rs` | Desenho de um modelo do Composer num quadro RGBA transparente. | `Phase` · `Renderer` · `in_duration` · `out_duration` · `has_motion` · `has_scroll` |
 | `src/still.rs` | Prévia de um modelo (a tela do Composer) desenhada fora da thread da UI. | `StillRenderer` · `start` · `request` · `play` · `stop` · `is_playing` |
 | `src/title.rs` | Entrada de título: um modelo do Composer desenhado numa thread própria, | `TitleInput` · `start` · `slot` · `thumbnail` · `model` · `values` |
 

@@ -6,6 +6,7 @@
 //! Composer) só lê. O lock é segurado por microssegundos e nunca junto com
 //! outro, então não trava nem a engine nem o desenho.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use parking_lot::RwLock;
@@ -36,6 +37,23 @@ impl InputFeeds {
         slot.latest()
     }
 
+    /// Marca do vídeo das entradas `numbers` agora: muda quando qualquer uma
+    /// recebe quadro novo (ou a lista de entradas muda). Igual = nada a
+    /// redesenhar nas camadas Entrada.
+    pub fn stamp(&self, numbers: impl IntoIterator<Item = u32>) -> u64 {
+        let slots = self.slots.read();
+        let mut h = DefaultHasher::new();
+        for n in numbers {
+            let slot = usize::try_from(n)
+                .ok()
+                .and_then(|n| n.checked_sub(1))
+                .and_then(|i| slots.get(i))
+                .and_then(Option::as_ref);
+            (n, slot.map(|s| (Arc::as_ptr(s) as usize, s.seq()))).hash(&mut h);
+        }
+        h.finish()
+    }
+
     /// Quantas entradas a lista tem (inclui as sem vídeo).
     pub fn len(&self) -> usize {
         self.slots.read().len()
@@ -63,5 +81,11 @@ mod tests {
         assert_eq!(f.pixel(0, 0), Some([9, 8, 7, 255]));
         assert!(feeds.frame(3).is_none());
         assert_eq!(feeds.len(), 2);
+
+        // A marca só muda com quadro novo.
+        let before = feeds.stamp([2]);
+        assert_eq!(feeds.stamp([2]), before);
+        slot.publish(Arc::new(VideoFrame::solid(4, 2, [1, 2, 3, 255])));
+        assert_ne!(feeds.stamp([2]), before);
     }
 }

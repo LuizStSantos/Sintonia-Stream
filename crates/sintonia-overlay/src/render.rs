@@ -14,7 +14,8 @@ use std::time::Duration;
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
 use chrono::{DateTime, Datelike, Local};
-use rayon::prelude::*;
+use fast_image_resize::images::{Image, ImageRef};
+use fast_image_resize::{FilterType, MulDiv, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use sintonia_core::VideoFrame;
 use sintonia_core::overlay::{
     Animation, FontFamily, LayerKind, OverlayLayer, OverlayModel, Rgba, ScrollDirection, Shape,
@@ -73,11 +74,26 @@ pub fn out_duration(model: &OverlayModel) -> Duration {
 /// O modelo tem letreiro (texto rolando) ou vídeo de outra entrada: precisa
 /// redesenhar todo quadro.
 pub fn has_motion(model: &OverlayModel) -> bool {
-    model.has_input_layers()
-        || model
+    model.has_input_layers() || has_scroll(model)
+}
+
+/// O modelo tem letreiro (texto rolando): muda a cada quadro.
+pub fn has_scroll(model: &OverlayModel) -> bool {
+    model
+        .layers
+        .iter()
+        .any(|l| l.visible && l.kind == LayerKind::Text && l.scroll != ScrollDirection::Static)
+}
+
+/// Marca do vídeo das camadas Entrada do modelo (ver [`InputFeeds::stamp`]).
+pub fn input_stamp(model: &OverlayModel, feeds: &InputFeeds) -> u64 {
+    feeds.stamp(
+        model
             .layers
             .iter()
-            .any(|l| l.visible && l.kind == LayerKind::Text && l.scroll != ScrollDirection::Static)
+            .filter(|l| l.visible && l.kind == LayerKind::Input)
+            .map(|l| l.input),
+    )
 }
 
 /// Textos dos relógios do modelo agora (muda → precisa redesenhar).
@@ -171,6 +187,10 @@ pub struct Renderer {
     placeholders: bool,
     /// Formas (arredondado, elipse) que recortam o vídeo das camadas Entrada.
     masks: HashMap<u64, Arc<Mask>>,
+    /// Escala das camadas Entrada (SIMD; guarda os buffers entre quadros).
+    resizer: Resizer,
+    /// Quadro com a cor multiplicada pelo alfa (só entrada com key/transparência).
+    premultiplied: Vec<u8>,
 }
 
 impl std::fmt::Debug for Renderer {
@@ -195,6 +215,8 @@ impl Renderer {
             feeds: None,
             placeholders: false,
             masks: HashMap::new(),
+            resizer: Resizer::new(),
+            premultiplied: Vec::new(),
         }
     }
 
@@ -491,21 +513,67 @@ impl Renderer {
                 h: fh,
             },
         };
-        let scaled = scale_frame(&frame, source, video.w as u32, video.h as u32)?;
+        let scaled = self.scale_frame(&frame, source, video.w as u32, video.h as u32)?;
         let mask = if layer.shape == Shape::Rectangle {
             None
         } else {
             self.mask(geo, video, layer.shape, inner_radius)
         };
-        pix.draw_pixmap(
-            video.x as i32,
-            video.y as i32,
-            scaled.as_ref(),
-            &PixmapPaint::default(),
-            Transform::identity(),
-            mask.as_deref(),
-        );
+        match mask {
+            Some(mask) => pix.draw_pixmap(
+                video.x as i32,
+                video.y as i32,
+                scaled.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                Some(&mask),
+            ),
+            // Vídeo ocupando a camada toda (sem borda): já é o conteúdo.
+            None if border == 0.0 && scaled.width() == geo.w && scaled.height() == geo.h => {
+                return Some(Arc::new(scaled));
+            }
+            None => blit(&mut pix, &scaled, video.x as i32, video.y as i32, None, 1.0),
+        }
         Some(Arc::new(pix))
+    }
+
+    /// Escala o trecho `source` do quadro para `w`×`h` num `Pixmap`
+    /// (pré-multiplicado, como o `tiny-skia` quer). Convolução bilinear com
+    /// SIMD: reduzindo, cada pixel junta todos os de origem que cobre (sem
+    /// serrilhar). Vídeo opaco (o comum) vai direto, sem cópia.
+    fn scale_frame(&mut self, frame: &VideoFrame, source: Area, w: u32, h: u32) -> Option<Pixmap> {
+        let mut out = Pixmap::new(w.max(1), h.max(1))?;
+        let (fw, fh) = (frame.width(), frame.height());
+        let data = frame.data();
+        if fw == 0 || fh == 0 || data.len() < fw as usize * fh as usize * 4 {
+            return None;
+        }
+        let opaque = data.chunks_exact(4).fold(0xFF, |all, px| all & px[3]) == 0xFF;
+        let src = if opaque {
+            ImageRef::new(fw, fh, data, PixelType::U8x4).ok()?
+        } else {
+            // Key/transparência: cor × alfa antes de escalar (as bordas do
+            // recorte não escurecem) e o resultado já sai pré-multiplicado.
+            self.premultiplied.resize(data.len(), 0);
+            let straight = ImageRef::new(fw, fh, data, PixelType::U8x4).ok()?;
+            let mut premul =
+                Image::from_slice_u8(fw, fh, &mut self.premultiplied, PixelType::U8x4).ok()?;
+            MulDiv::new().multiply_alpha(&straight, &mut premul).ok()?;
+            ImageRef::new(fw, fh, &self.premultiplied, PixelType::U8x4).ok()?
+        };
+        let (ow, oh) = (out.width(), out.height());
+        let mut dst = Image::from_slice_u8(ow, oh, out.data_mut(), PixelType::U8x4).ok()?;
+        let options = ResizeOptions::new()
+            .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+            .crop(
+                f64::from(source.x),
+                f64::from(source.y),
+                f64::from(source.w),
+                f64::from(source.h),
+            )
+            .use_alpha(false);
+        self.resizer.resize(&src, &mut dst, &options).ok()?;
+        Some(out)
     }
 
     /// Máscara (do tamanho da camada) com a forma no retângulo do vídeo.
@@ -628,75 +696,6 @@ fn fill_shape_in(pix: &mut Pixmap, area: Area, shape: Shape, radius: f32, [r, g,
     );
 }
 
-/// Escala o trecho `source` do quadro para `w`×`h` (pré-multiplicado, como o
-/// `Pixmap` quer). Bilinear; reduzindo mais de 2× tira 4 amostras por pixel
-/// para não serrilhar. Linhas em paralelo.
-fn scale_frame(frame: &VideoFrame, source: Area, w: u32, h: u32) -> Option<Pixmap> {
-    let mut out = Pixmap::new(w.max(1), h.max(1))?;
-    let (fw, fh) = (frame.width() as usize, frame.height() as usize);
-    let data = frame.data();
-    if fw == 0 || fh == 0 || data.len() < fw * fh * 4 {
-        return None;
-    }
-    let step_x = source.w / w as f32;
-    let step_y = source.h / h as f32;
-    let taps: &[(f32, f32)] = if step_x > 2.0 || step_y > 2.0 {
-        &[(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)]
-    } else {
-        &[(0.0, 0.0)]
-    };
-    let scale = 1.0 / taps.len() as f32;
-    out.data_mut()
-        .par_chunks_mut(w as usize * 4)
-        .enumerate()
-        .for_each(|(y, row)| {
-            let cy = source.y + (y as f32 + 0.5) * step_y - 0.5;
-            for (x, px) in row.chunks_exact_mut(4).enumerate() {
-                let cx = source.x + (x as f32 + 0.5) * step_x - 0.5;
-                let mut acc = [0.0f32; 4];
-                for (ox, oy) in taps {
-                    let p = sample_premultiplied(data, fw, fh, cx + ox * step_x, cy + oy * step_y);
-                    for (a, v) in acc.iter_mut().zip(p) {
-                        *a += v;
-                    }
-                }
-                let alpha = (acc[3] * scale).round().clamp(0.0, 255.0);
-                for (i, v) in acc.iter().take(3).enumerate() {
-                    px[i] = (v * scale).round().clamp(0.0, alpha) as u8;
-                }
-                px[3] = alpha as u8;
-            }
-        });
-    Some(out)
-}
-
-/// Amostra bilinear de um quadro RGBA (alfa não pré-multiplicado), devolvendo
-/// a cor pré-multiplicada (assim as bordas de um key não escurecem).
-fn sample_premultiplied(data: &[u8], w: usize, h: usize, x: f32, y: f32) -> [f32; 4] {
-    let x = x.clamp(0.0, (w - 1) as f32);
-    let y = y.clamp(0.0, (h - 1) as f32);
-    let (x0, y0) = (x.floor() as usize, y.floor() as usize);
-    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
-    let (fx, fy) = (x - x0 as f32, y - y0 as f32);
-    let fetch = |xx: usize, yy: usize| -> [f32; 4] {
-        let i = (yy * w + xx) * 4;
-        let a = f32::from(data[i + 3]);
-        let k = a / 255.0;
-        [
-            f32::from(data[i]) * k,
-            f32::from(data[i + 1]) * k,
-            f32::from(data[i + 2]) * k,
-            a,
-        ]
-    };
-    let (p00, p10, p01, p11) = (fetch(x0, y0), fetch(x1, y0), fetch(x0, y1), fetch(x1, y1));
-    std::array::from_fn(|c| {
-        let top = p00[c] + (p10[c] - p00[c]) * fx;
-        let bottom = p01[c] + (p11[c] - p01[c]) * fx;
-        top + (bottom - top) * fy
-    })
-}
-
 fn content_key(
     layer: &OverlayLayer,
     text: &str,
@@ -791,6 +790,15 @@ fn composite(
     if opacity <= 0.0 {
         return;
     }
+    let (tx, ty) = (
+        geo.x + dx + bw * (1.0 - scale) / 2.0,
+        geo.y + dy + bh * (1.0 - scale) / 2.0,
+    );
+    if scale == 1.0 && tx.fract() == 0.0 && ty.fract() == 0.0 {
+        // O caso comum (parada no lugar, deslizando, wipe, fade): sem escala.
+        blit(frame, content, tx as i32, ty as i32, crop, opacity);
+        return;
+    }
     let cropped;
     let src = match crop {
         Some(0) => return,
@@ -804,22 +812,66 @@ fn composite(
         }
         _ => content,
     };
-    let (tx, ty) = (
-        geo.x + dx + bw * (1.0 - scale) / 2.0,
-        geo.y + dy + bh * (1.0 - scale) / 2.0,
-    );
-    let exact = scale == 1.0 && tx.fract() == 0.0 && ty.fract() == 0.0;
     let paint = PixmapPaint {
         opacity,
         blend_mode: BlendMode::SourceOver,
-        quality: if exact {
-            FilterQuality::Nearest
-        } else {
-            FilterQuality::Bilinear
-        },
+        quality: FilterQuality::Bilinear,
     };
     let transform = Transform::from_row(scale, 0.0, 0.0, scale, tx, ty);
     frame.draw_pixmap(0, 0, src.as_ref(), &paint, transform, None);
+}
+
+/// Põe `src` sobre `dst` com o canto em (`x`, `y`), sem escala ("source over",
+/// pré-multiplicado), só as `width` primeiras colunas (wipe) e com `opacity`.
+/// Bem mais leve que o `draw_pixmap` do tiny-skia, que passa cada pixel pelo
+/// pipeline inteiro: transparente pula, opaco copia, o resto mistura.
+fn blit(dst: &mut Pixmap, src: &Pixmap, x: i32, y: i32, width: Option<u32>, opacity: f32) {
+    let op = (opacity.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let sw = src.width().min(width.unwrap_or(u32::MAX)) as i32;
+    let (dw, dh) = (dst.width() as i32, dst.height() as i32);
+    let (x0, y0) = (x.max(0), y.max(0));
+    let (x1, y1) = ((x + sw).min(dw), (y + src.height() as i32).min(dh));
+    if op == 0 || x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let n = (x1 - x0) as usize * 4;
+    let stride = src.width() as usize * 4;
+    let (from, to) = (src.data(), dst.data_mut());
+    for row in y0..y1 {
+        let s = ((row - y) as usize) * stride + (x0 - x) as usize * 4;
+        let d = (row as usize * dw as usize + x0 as usize) * 4;
+        let (Some(s), Some(d)) = (from.get(s..s + n), to.get_mut(d..d + n)) else {
+            return;
+        };
+        for (dp, sp) in d.chunks_exact_mut(4).zip(s.chunks_exact(4)) {
+            let sa = u32::from(sp[3]);
+            if sa == 0 {
+                continue;
+            }
+            if op == 255 {
+                if sa == 255 {
+                    dp.copy_from_slice(sp);
+                    continue;
+                }
+                let keep = 255 - sa;
+                for (dc, &sc) in dp.iter_mut().zip(sp) {
+                    *dc = (u32::from(sc) + div255(u32::from(*dc) * keep)).min(255) as u8;
+                }
+            } else {
+                let keep = 255 - div255(sa * op);
+                for (dc, &sc) in dp.iter_mut().zip(sp) {
+                    *dc =
+                        (div255(u32::from(sc) * op) + div255(u32::from(*dc) * keep)).min(255) as u8;
+                }
+            }
+        }
+    }
+}
+
+/// `v / 255` arredondado (v até 255·255).
+fn div255(v: u32) -> u32 {
+    let v = v + 128;
+    (v + (v >> 8)) >> 8
 }
 
 /// Preenche o retângulo todo com a forma.
@@ -1315,6 +1367,70 @@ mod tests {
         let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
         assert_eq!(f.pixel(50, 50), Some(BLUE));
         assert!(has_motion(&model));
+    }
+
+    /// Entrada com key (transparente) e meio transparente: o recorte continua
+    /// transparente e a cor não escurece (pré-multiplica antes de escalar).
+    #[test]
+    fn keyed_input_keeps_its_transparency() {
+        let model = OverlayModel {
+            layers: vec![OverlayLayer {
+                x: 0.0,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+                anim_in: Animation::None,
+                ..OverlayLayer::new(1, LayerKind::Input)
+            }],
+            ..OverlayModel::default()
+        };
+        let mut r = Renderer::new(32, 18).with_feeds(feeds(&[[200, 40, 10, 0]]));
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        assert_eq!(f.pixel(16, 9).map(|p| p[3]), Some(0), "key: transparente");
+        let mut r = Renderer::new(32, 18).with_feeds(feeds(&[[200, 40, 10, 128]]));
+        let f = r.render_frame(&model, &values(), Phase::Hold, Duration::ZERO, &now());
+        let px = f.pixel(16, 9).expect("pixel");
+        assert_eq!(px[3], 128);
+        for (got, want) in px.iter().zip([200u8, 40, 10]) {
+            assert!(got.abs_diff(want) <= 2, "cor {px:?} (esperado ≈ {want})");
+        }
+    }
+
+    /// A mistura rápida (camada parada no lugar) dá o mesmo que o tiny-skia.
+    #[test]
+    fn fast_blend_matches_tiny_skia() {
+        let mut base = Pixmap::new(40, 20).expect("base");
+        base.fill(tiny_skia::Color::from_rgba8(10, 120, 200, 255));
+        let mut layer = Pixmap::new(24, 12).expect("camada");
+        for (i, px) in layer.data_mut().chunks_exact_mut(4).enumerate() {
+            let a = (i * 37 % 256) as u8;
+            // Pré-multiplicado: cor ≤ alfa.
+            px.copy_from_slice(&[a / 2, a, a / 3, a]);
+        }
+        for opacity in [1.0, 0.6] {
+            let mut fast = base.clone();
+            blit(&mut fast, &layer, 7, 5, None, opacity);
+            let mut reference = base.clone();
+            reference.draw_pixmap(
+                7,
+                5,
+                layer.as_ref(),
+                &PixmapPaint {
+                    opacity,
+                    blend_mode: BlendMode::SourceOver,
+                    quality: FilterQuality::Nearest,
+                },
+                Transform::identity(),
+                None,
+            );
+            for (a, b) in fast.data().iter().zip(reference.data()) {
+                assert!(a.abs_diff(*b) <= 1, "opacidade {opacity}: {a} × {b}");
+            }
+        }
+        // Wipe: só as primeiras colunas; fora do quadro não estoura.
+        let mut cut = base.clone();
+        blit(&mut cut, &layer, 30, 15, Some(4), 1.0);
+        assert_eq!(cut.pixel(35, 16), base.pixel(35, 16), "além das 4 colunas");
     }
 
     #[test]

@@ -461,10 +461,13 @@ impl Drop for CaptureInput {
     }
 }
 
-/// Quadros que o receptor NDI guarda enquanto o resto do pipeline não pega.
-/// O padrão do plugin é 10 (1080p ≈ 40 MB, 4K ≈ 160 MB por entrada quando o
-/// computador está apertado); ao vivo só o mais novo interessa.
-const NDI_QUEUE: u32 = 3;
+/// Itens que o receptor NDI guarda enquanto o resto do pipeline não pega.
+/// A fila é uma só para vídeo **e** áudio (e metadados): com 3, um tranco de
+/// rede ou do processador já jogava quadros fora ("Dropping old buffer") e a
+/// imagem engasgava. 8 ≈ 4 quadros de vídeo + o som deles (~130 ms a 30 fps);
+/// o padrão do plugin é 10 (1080p ≈ 40 MB por entrada quando o computador
+/// está apertado).
+const NDI_QUEUE: u32 = 8;
 
 fn limit_ndi_queue(src: &gst::Element) {
     if src.find_property("max-queue-length").is_some() {

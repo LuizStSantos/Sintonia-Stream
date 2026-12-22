@@ -18,7 +18,9 @@ use sintonia_core::overlay::OverlayModel;
 use sintonia_core::{FrameSlot, VideoFormat, VideoFrame};
 
 use crate::feeds::InputFeeds;
-use crate::render::{Phase, Renderer, clock_key, has_motion, in_duration, out_duration};
+use crate::render::{
+    Phase, Renderer, clock_key, has_scroll, in_duration, input_stamp, out_duration,
+};
 
 /// Largura da miniatura da lista de entradas.
 const THUMB_WIDTH: u32 = 320;
@@ -169,10 +171,11 @@ impl Drop for TitleInput {
 }
 
 fn run(shared: &Shared, format: VideoFormat, feeds: Arc<InputFeeds>) {
-    let mut renderer = Renderer::new(format.width, format.height).with_feeds(feeds);
+    let mut renderer = Renderer::new(format.width, format.height).with_feeds(Arc::clone(&feeds));
     let frame = format.frame_duration().max(Duration::from_millis(10));
     let started = Instant::now();
     let mut last_clock = String::new();
+    let mut last_inputs = 0u64;
     let mut last_thumb: Option<Instant> = None;
     let mut next_tick = Instant::now();
     while shared.running.load(Ordering::Acquire) {
@@ -198,11 +201,16 @@ fn run(shared: &Shared, format: VideoFormat, feeds: Arc<InputFeeds>) {
             };
             let clock = clock_key(&c.model, &Local::now());
             let animating = matches!(c.stage, Stage::In(_) | Stage::Out(_));
+            // Camadas Entrada: só quando chega quadro novo de alguma (câmera
+            // mais lenta que o projeto, VT pausado, imagem: nada a refazer).
+            let inputs = input_stamp(&c.model, &feeds);
             let need = c.dirty
                 || animating
-                || (phase.is_some() && (has_motion(&c.model) || clock != last_clock));
+                || (phase.is_some()
+                    && (has_scroll(&c.model) || inputs != last_inputs || clock != last_clock));
             c.dirty = false;
             last_clock = clock;
+            last_inputs = inputs;
             need.then(|| (c.model.clone(), c.values.clone(), phase))
         };
         if let Some((model, values, phase)) = work {

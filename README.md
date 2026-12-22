@@ -386,9 +386,10 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   NVIDIA, a NVIDIA), uma placa pelo nome ou **Processador**. O **mixer** (transições,
   overlays 1–4 com efeito, FTB e gravação limpa) desenha nessa placa; se ela não abrir ou
   falhar no meio, o mixer volta sozinho para o processador sem parar o ar, e a página
-  mostra onde ele está desenhando. Com o mixer na placa, a transmissão e a gravação já
-  recebem a imagem pronta para o encoder (NV12): o processador deixa de converter cada
-  quadro de cada saída. **Testar a placa** desenha tudo isso na placa e no
+  mostra onde ele está desenhando. Com o mixer na placa, a transmissão, a gravação e as
+  saídas **NDI** e **SDI** (Blackmagic, 8 e 10 bits) já recebem a imagem no formato
+  delas (NV12, UYVY, v210): o processador deixa de converter cada quadro de cada
+  saída. **Testar a placa** desenha tudo isso na placa e no
   processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
   leva por quadro. A interface e a conversão das entradas passam para a placa nas
   próximas versões (ADR 0006).

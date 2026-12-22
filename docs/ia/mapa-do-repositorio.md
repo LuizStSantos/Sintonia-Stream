@@ -76,7 +76,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
 | `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `ClickAction` · `label` · `new` · `duration` |
 | `src/vertical.rs` | Saída vertical 9:16 (Instagram, TikTok, YouTube Shorts, Kwai): um 2º Output | `VerticalModel` · `VerticalPosition` · `VerticalSettings` · `StreamFormat` · `label` · `hint` |
-| `src/yuv.rs` | Quadros NV12 (4:2:0) para os encoders. | `YuvMatrix` · `Nv12Frame` · `for_height` · `colorimetry` · `coefficients` · `luma` |
+| `src/yuv.rs` | Quadros YUV prontos para as saídas. | `YuvMatrix` · `YuvLayout` · `YuvPlane` · `YuvFormat` · `YuvFrame` · `for_height` |
 
 ## `crates/sintonia-engine/` — Fachada única usada pela interface. Orquestra:
 

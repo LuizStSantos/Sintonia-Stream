@@ -14,17 +14,19 @@
 //!   logo).
 //! - A placa não guarda os quadros das entradas (só lembra quais são): os
 //!   buffers das câmeras voltam para elas na hora.
-//! - **NV12 para os encoders**: as combinações que as saídas pedem em NV12
-//!   (`FrameJob::nv12`) saem já convertidas (a conta de `sintonia_core::yuv`),
-//!   e o encoder não converte RGBA no processador. Com saída pedindo NV12, até
-//!   o quadro sem nada para desenhar passa pela placa (só para converter).
+//! - **YUV para as saídas**: as combinações que as saídas pedem em YUV
+//!   (`FrameJob::yuv`: NV12 nos encoders, UYVY no NDI e no SDI, v210 no SDI
+//!   de 10 bits) saem já convertidas (a conta de `sintonia_core::yuv`), e a
+//!   saída não converte RGBA no processador. Com saída pedindo YUV, até o
+//!   quadro sem nada para desenhar passa pela placa (só para converter).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame, YuvMatrix};
+use sintonia_core::yuv::YuvPlane;
+use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout};
 use sintonia_mixer::compose::ease_in_out;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
 
@@ -89,10 +91,11 @@ enum Cmd {
         src: Src,
         image: usize,
     },
-    /// Converte `src` para NV12 e lê de volta na leitura NV12 `image`.
-    Nv12 {
+    /// Converte `src` para `format` e lê de volta na leitura YUV `image`.
+    Yuv {
         src: Src,
         image: usize,
+        format: YuvFormat,
     },
 }
 
@@ -121,10 +124,10 @@ struct Plan {
     preview: usize,
     program: usize,
     variants: Vec<(u8, usize)>,
-    /// Leituras NV12 do quadro.
-    yuv: usize,
-    /// Cada combinação pedida em NV12 e a leitura dela.
-    nv12: Vec<(u8, usize)>,
+    /// Formato de cada leitura YUV do quadro.
+    yuv: Vec<YuvFormat>,
+    /// Cada combinação pedida em YUV e a leitura dela.
+    yuv_out: Vec<(u8, usize)>,
 }
 
 /// Um quadro enviado à placa.
@@ -136,8 +139,8 @@ struct InFlight {
     preview: usize,
     program: usize,
     variants: Vec<(u8, usize)>,
-    yuv: Vec<Readback>,
-    nv12: Vec<(u8, usize)>,
+    yuv: Vec<(YuvFormat, Readback)>,
+    yuv_out: Vec<(u8, usize)>,
 }
 
 /// Quadro de entrada guardado na placa. Lembra qual é sem segurá-lo: o
@@ -148,6 +151,30 @@ struct InputSlot {
     view: wgpu::TextureView,
     texture: wgpu::Texture,
     used: u64,
+}
+
+/// Conversão para um arranjo YUV: um passo por plano e uma leitura com os
+/// planos um depois do outro.
+struct YuvTarget {
+    layout: YuvLayout,
+    planes: Vec<YuvPlaneTarget>,
+    /// Tamanho da leitura.
+    size: u64,
+    free: Vec<wgpu::Buffer>,
+}
+
+/// Um plano: o passo que o desenha, onde ele fica e onde vai no quadro.
+struct YuvPlaneTarget {
+    pipeline: wgpu::RenderPipeline,
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    extent: wgpu::Extent3d,
+    /// Bytes por linha na leitura (alinhados para a cópia).
+    row: u32,
+    /// Onde começa na leitura.
+    offset: u64,
+    /// Onde vai no quadro do GStreamer.
+    plane: YuvPlane,
 }
 
 /// O fundo do Program num quadro.
@@ -169,16 +196,9 @@ pub struct GpuCompositor {
     params: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
-    /// Conversão para NV12: plano Y e plano U/V.
-    pipeline_y: wgpu::RenderPipeline,
-    pipeline_uv: wgpu::RenderPipeline,
-    plane_y: (wgpu::Texture, wgpu::TextureView),
-    plane_uv: (wgpu::Texture, wgpu::TextureView),
-    /// Bytes por linha (alinhados para a cópia) dos planos Y e U/V.
-    yuv_rows: (u32, u32),
-    matrix: YuvMatrix,
-    coefficients: [i32; 9],
-    free_yuv: Vec<wgpu::Buffer>,
+    /// Conversões para as saídas (NV12, UYVY e v210), feitas ao abrir: o
+    /// shader não compila na thread do mixer.
+    yuv: Vec<YuvTarget>,
     zoom_map: wgpu::Texture,
     zoom_view: wgpu::TextureView,
     targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -322,29 +342,54 @@ impl GpuCompositor {
             })
         };
         let pipeline = make_pipeline("fs", wgpu::TextureFormat::Rgba8Unorm);
-        let pipeline_y = make_pipeline("fs_y", wgpu::TextureFormat::R8Unorm);
-        let pipeline_uv = make_pipeline("fs_uv", wgpu::TextureFormat::Rg8Unorm);
-        let plane = |label, size, format| {
-            texture(
-                label,
-                size,
-                format,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            )
-        };
-        let (half_w, half_h) = (width.div_ceil(2), height.div_ceil(2));
-        let plane_y = plane("mixer-nv12-y", frame, wgpu::TextureFormat::R8Unorm);
-        let plane_uv = plane(
-            "mixer-nv12-uv",
-            frame_size(half_w, half_h),
-            wgpu::TextureFormat::Rg8Unorm,
-        );
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let yuv_rows = (
-            width.next_multiple_of(align),
-            (2 * half_w).next_multiple_of(align),
-        );
-        let matrix = YuvMatrix::for_height(height);
+        // Cada plano de cada arranjo: o passo, o formato da imagem e os bytes
+        // de cada ponto dela.
+        use wgpu::TextureFormat as F;
+        type Steps = &'static [(&'static str, F, usize)];
+        let specs: [(YuvLayout, Steps); 3] = [
+            (
+                YuvLayout::Nv12,
+                &[("fs_y", F::R8Unorm, 1), ("fs_uv", F::Rg8Unorm, 2)],
+            ),
+            (YuvLayout::Uyvy, &[("fs_uyvy", F::Rgba8Unorm, 4)]),
+            (YuvLayout::V210, &[("fs_v210", F::Rgba32Uint, 16)]),
+        ];
+        let mut yuv = Vec::new();
+        for (layout, steps) in specs {
+            let mut planes = Vec::new();
+            let mut offset = 0u64;
+            for (&(entry, format, texel), plane) in steps.iter().zip(layout.planes(width, height)) {
+                let extent = frame_size(
+                    u32::try_from(plane.row_bytes / texel).unwrap_or(u32::MAX),
+                    u32::try_from(plane.rows).unwrap_or(u32::MAX),
+                );
+                let (texture, view) = texture(
+                    "mixer-yuv",
+                    extent,
+                    format,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                );
+                let row = u32::try_from(plane.row_bytes)
+                    .unwrap_or(u32::MAX)
+                    .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+                planes.push(YuvPlaneTarget {
+                    pipeline: make_pipeline(entry, format),
+                    texture,
+                    view,
+                    extent,
+                    row,
+                    offset,
+                    plane,
+                });
+                offset += u64::from(row) * u64::from(extent.height);
+            }
+            yuv.push(YuvTarget {
+                layout,
+                planes,
+                size: offset,
+                free: Vec::new(),
+            });
+        }
         ctx.check()?;
         Ok(Self {
             padded_row: (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
@@ -355,14 +400,7 @@ impl GpuCompositor {
             params,
             layout,
             pipeline,
-            pipeline_y,
-            pipeline_uv,
-            plane_y,
-            plane_uv,
-            yuv_rows,
-            matrix,
-            coefficients: matrix.coefficients(),
-            free_yuv: Vec::new(),
+            yuv,
             zoom_map,
             zoom_view,
             targets,
@@ -554,11 +592,11 @@ impl GpuCompositor {
             Base::Drawn => true,
         };
 
-        // Program, as versões sem algumas camadas e as pedidas em NV12: cada
+        // Program, as versões sem algumas camadas e as pedidas em YUV: cada
         // combinação diferente de camadas é desenhada uma vez.
         let keep = (job.ftb > 0.0).then(|| ((1.0 - job.ftb.clamp(0.0, 1.0)) * 256.0) as u32);
         let mut masks = vec![ALL_OVERLAYS];
-        for &m in job.variants.iter().chain(&job.nv12) {
+        for &m in job.variants.iter().chain(job.yuv.iter().map(|(m, _)| m)) {
             if !masks.contains(&m) {
                 masks.push(m);
             }
@@ -584,13 +622,20 @@ impl GpuCompositor {
         }
         let mut program = 0;
         let mut variants = Vec::new();
-        let mut nv12 = Vec::new();
-        let mut yuv = 0;
+        let mut yuv: Vec<YuvFormat> = Vec::new();
+        let mut yuv_out = Vec::new();
         for (layers, group) in groups {
             let rgba = group
                 .iter()
                 .any(|m| *m == ALL_OVERLAYS || job.variants.contains(m));
-            let wants_yuv = group.iter().any(|m| job.nv12.contains(m));
+            // Os formatos pedidos para esta combinação (cada um uma vez).
+            let mut formats: Vec<YuvFormat> = Vec::new();
+            for (m, f) in &job.yuv {
+                if group.contains(m) && !formats.contains(f) {
+                    formats.push(*f);
+                }
+            }
+            let wants_yuv = !formats.is_empty();
             // Onde fica a imagem pronta na placa (`None` = não subiu) e, se
             // não passou pela placa, o próprio quadro.
             let (src, frame) = if !base_fits || (layers.is_empty() && keep.is_none()) {
@@ -644,14 +689,18 @@ impl GpuCompositor {
                 (true, None, Some(src)) => Some(read(&mut cmds, &mut images, src)),
                 (true, None, None) => None,
             };
-            let yuv_image = match (wants_yuv, src) {
-                (true, Some(src)) => {
-                    cmds.push(Cmd::Nv12 { src, image: yuv });
-                    yuv += 1;
-                    Some(yuv - 1)
+            let mut converted = Vec::new();
+            if let Some(src) = src {
+                for format in formats {
+                    cmds.push(Cmd::Yuv {
+                        src,
+                        image: yuv.len(),
+                        format,
+                    });
+                    converted.push((format, yuv.len()));
+                    yuv.push(format);
                 }
-                _ => None,
-            };
+            }
             for m in group {
                 if let Some(image) = image {
                     if m == ALL_OVERLAYS {
@@ -660,10 +709,10 @@ impl GpuCompositor {
                         variants.push((m, image));
                     }
                 }
-                if let Some(y) = yuv_image
-                    && job.nv12.contains(&m)
-                {
-                    nv12.push((m, y));
+                for (format, i) in &converted {
+                    if job.yuv.contains(&(m, *format)) {
+                        yuv_out.push((m, *i));
+                    }
                 }
             }
         }
@@ -704,7 +753,7 @@ impl GpuCompositor {
             program,
             variants,
             yuv,
-            nv12,
+            yuv_out,
         }
     }
 
@@ -713,13 +762,13 @@ impl GpuCompositor {
         &mut self,
         cmds: &[Cmd],
         images: &mut [Image],
-        yuv: &[Readback],
+        yuv: &[(YuvFormat, Readback)],
     ) -> Result<(), String> {
-        // Um lugar de parâmetros por passo (a conversão NV12 usa um para os
-        // seus dois passos).
+        // Um lugar de parâmetros por passo (a conversão YUV usa um para todos
+        // os planos dela).
         let passes = cmds
             .iter()
-            .filter(|c| matches!(c, Cmd::Pass { .. } | Cmd::Nv12 { .. }))
+            .filter(|c| matches!(c, Cmd::Pass { .. } | Cmd::Yuv { .. }))
             .count();
         if passes > MAX_PASSES {
             return Err(format!("passos demais num quadro ({passes})"));
@@ -732,8 +781,14 @@ impl GpuCompositor {
                 Cmd::Pass { op, params, .. } => {
                     std::iter::once(*op).chain(params.iter().copied()).collect()
                 }
-                Cmd::Nv12 { .. } => std::iter::once(0)
-                    .chain(self.coefficients.iter().map(|c| c.cast_unsigned()))
+                Cmd::Yuv { format, .. } => std::iter::once(0)
+                    .chain(
+                        format
+                            .matrix
+                            .coefficients()
+                            .iter()
+                            .map(|c| c.cast_unsigned()),
+                    )
                     .collect(),
                 Cmd::Read { .. } => continue,
             };
@@ -752,7 +807,7 @@ impl GpuCompositor {
         for cmd in cmds {
             let (a, b) = match cmd {
                 Cmd::Pass { a, b, .. } => (a, b),
-                Cmd::Nv12 { src, .. } => (src, src),
+                Cmd::Yuv { src, .. } => (src, src),
                 Cmd::Read { .. } => continue,
             };
             if !self.bind_groups.contains_key(&(*a, *b)) {
@@ -847,22 +902,21 @@ impl GpuCompositor {
                         size,
                     );
                 }
-                Cmd::Nv12 { src, image } => {
-                    let (Some(group), Some(r)) =
-                        (self.bind_groups.get(&(*src, *src)), yuv.get(*image))
-                    else {
+                Cmd::Yuv { src, image, format } => {
+                    let (Some(group), Some((_, r)), Some(target)) = (
+                        self.bind_groups.get(&(*src, *src)),
+                        yuv.get(*image),
+                        self.yuv.iter().find(|t| t.layout == format.layout),
+                    ) else {
                         return Err("conversão sem imagem".to_owned());
                     };
                     let offset = u32::try_from(n * self.param_stride)
                         .map_err(|_| "parâmetros grandes demais".to_owned())?;
-                    for (pipeline, (_, view)) in [
-                        (&self.pipeline_y, &self.plane_y),
-                        (&self.pipeline_uv, &self.plane_uv),
-                    ] {
+                    for plane in &target.planes {
                         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("mixer-nv12"),
+                            label: Some("mixer-yuv"),
                             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view,
+                                view: &plane.view,
                                 depth_slice: None,
                                 resolve_target: None,
                                 ops: wgpu::Operations {
@@ -872,33 +926,23 @@ impl GpuCompositor {
                             })],
                             ..Default::default()
                         });
-                        pass.set_pipeline(pipeline);
+                        pass.set_pipeline(&plane.pipeline);
                         pass.set_bind_group(0, group, &[offset]);
                         pass.draw(0..3, 0..1);
                     }
                     n += 1;
-                    let (y_row, uv_row) = self.yuv_rows;
-                    let half = frame_size(self.width.div_ceil(2), self.height.div_ceil(2));
-                    for (texture, offset, row, extent) in [
-                        (&self.plane_y.0, 0, y_row, size),
-                        (
-                            &self.plane_uv.0,
-                            u64::from(y_row) * u64::from(self.height),
-                            uv_row,
-                            half,
-                        ),
-                    ] {
+                    for plane in &target.planes {
                         encoder.copy_texture_to_buffer(
-                            texture.as_image_copy(),
+                            plane.texture.as_image_copy(),
                             wgpu::TexelCopyBufferInfo {
                                 buffer: &r.buffer,
                                 layout: wgpu::TexelCopyBufferLayout {
-                                    offset,
-                                    bytes_per_row: Some(row),
-                                    rows_per_image: Some(extent.height),
+                                    offset: plane.offset,
+                                    bytes_per_row: Some(plane.row),
+                                    rows_per_image: Some(plane.extent.height),
                                 },
                             },
-                            extent,
+                            plane.extent,
                         );
                     }
                 }
@@ -909,7 +953,7 @@ impl GpuCompositor {
             Image::Reading(r) => Some(r),
             _ => None,
         });
-        for r in reading.chain(yuv) {
+        for r in reading.chain(yuv.iter().map(|(_, r)| r)) {
             let state = Arc::clone(&r.state);
             r.buffer.map_async(wgpu::MapMode::Read, .., move |result| {
                 let value = if result.is_ok() { READ_OK } else { READ_FAILED };
@@ -930,7 +974,7 @@ impl GpuCompositor {
                 Image::ToRead => Some(Err("quadro sem leitura".to_owned())),
                 Image::Ready(_) => None,
             });
-            for r in reading.chain(front.yuv.iter().map(Ok)) {
+            for r in reading.chain(front.yuv.iter().map(|(_, r)| Ok(r))) {
                 match r?.state.load(Ordering::Acquire) {
                     READING => ready = false,
                     READ_FAILED => return Err("a placa não devolveu o quadro".to_owned()),
@@ -948,8 +992,8 @@ impl GpuCompositor {
                 frames.push(self.finish_image(image)?);
             }
             let mut yuv = Vec::with_capacity(frame.yuv.len());
-            for r in frame.yuv {
-                yuv.push(self.finish_yuv(r)?);
+            for (format, r) in frame.yuv {
+                yuv.push(self.finish_yuv(format, r)?);
             }
             let pick = |i: usize| {
                 frames
@@ -966,11 +1010,11 @@ impl GpuCompositor {
                     .iter()
                     .map(|(m, i)| Ok((*m, pick(*i)?)))
                     .collect::<Result<_, String>>()?,
-                nv12: frame
-                    .nv12
+                yuv: frame
+                    .yuv_out
                     .iter()
                     .map(|(m, i)| {
-                        let f = yuv.get(*i).ok_or("NV12 do quadro faltando")?;
+                        let f = yuv.get(*i).ok_or("YUV do quadro faltando")?;
                         Ok((*m, Arc::clone(f)))
                     })
                     .collect::<Result<_, String>>()?,
@@ -1001,29 +1045,23 @@ impl GpuCompositor {
             .map_err(|e| e.to_string())
     }
 
-    /// Monta o quadro NV12 lido da placa (no arranjo do GStreamer) e devolve
+    /// Monta o quadro YUV lido da placa (no arranjo do GStreamer) e devolve
     /// a área de leitura.
-    fn finish_yuv(&mut self, r: Readback) -> Result<Arc<Nv12Frame>, String> {
+    fn finish_yuv(&mut self, format: YuvFormat, r: Readback) -> Result<Arc<YuvFrame>, String> {
         let (w, h) = (self.width, self.height);
-        let stride = Nv12Frame::stride(w);
-        let mut data = vec![0u8; Nv12Frame::byte_len(w, h)];
+        let target = self
+            .yuv
+            .iter_mut()
+            .find(|t| t.layout == format.layout)
+            .ok_or("arranjo YUV desconhecido")?;
+        let mut data = vec![0u8; format.layout.byte_len(w, h)];
         {
             let view = r.buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
-            let (y_row, uv_row) = (self.yuv_rows.0 as usize, self.yuv_rows.1 as usize);
-            let uv_at = y_row * h as usize;
-            let planes = [
-                (0, y_row, w as usize, h as usize, 0),
-                (
-                    uv_at,
-                    uv_row,
-                    2 * w.div_ceil(2) as usize,
-                    h.div_ceil(2) as usize,
-                    Nv12Frame::uv_offset(w, h),
-                ),
-            ];
-            for (from, row, used, rows, to) in planes {
-                for line in 0..rows {
-                    let (src, dst) = (from + line * row, to + line * stride);
+            for p in &target.planes {
+                let used = p.plane.row_bytes;
+                for line in 0..p.plane.rows {
+                    let src = p.offset as usize + line * p.row as usize;
+                    let dst = p.plane.offset + line * p.plane.stride;
                     if let (Some(s), Some(d)) =
                         (view.get(src..src + used), data.get_mut(dst..dst + used))
                     {
@@ -1033,28 +1071,27 @@ impl GpuCompositor {
             }
         }
         r.buffer.unmap();
-        self.free_yuv.push(r.buffer);
-        Nv12Frame::new(w, h, self.matrix, data)
+        target.free.push(r.buffer);
+        YuvFrame::new(w, h, format, data)
             .map(Arc::new)
             .map_err(|e| e.to_string())
     }
 
-    /// Uma área de leitura NV12 livre (ou nova).
-    fn yuv_readback(&mut self) -> Readback {
-        let size = u64::from(self.yuv_rows.0) * u64::from(self.height)
-            + u64::from(self.yuv_rows.1) * u64::from(self.height.div_ceil(2));
-        let buffer = self.free_yuv.pop().unwrap_or_else(|| {
+    /// Uma área de leitura YUV livre (ou nova) para `layout`.
+    fn yuv_readback(&mut self, layout: YuvLayout) -> Option<Readback> {
+        let target = self.yuv.iter_mut().find(|t| t.layout == layout)?;
+        let buffer = target.free.pop().unwrap_or_else(|| {
             self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("mixer-leitura-nv12"),
-                size,
+                label: Some("mixer-leitura-yuv"),
+                size: target.size,
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             })
         });
-        Readback {
+        Some(Readback {
             buffer,
             state: Arc::new(AtomicU8::new(READING)),
-        }
+        })
     }
 
     /// Uma área de leitura livre (ou nova).
@@ -1106,9 +1143,16 @@ impl Compositor for GpuCompositor {
             program,
             variants,
             yuv,
-            nv12,
+            yuv_out,
         } = self.plan(&job);
-        let yuv: Vec<Readback> = (0..yuv).map(|_| self.yuv_readback()).collect();
+        let mut readbacks = Vec::with_capacity(yuv.len());
+        for format in yuv {
+            let r = self
+                .yuv_readback(format.layout)
+                .ok_or("arranjo YUV desconhecido")?;
+            readbacks.push((format, r));
+        }
+        let yuv = readbacks;
         if !cmds.is_empty() {
             for image in images.iter_mut() {
                 if matches!(image, Image::ToRead) {
@@ -1125,7 +1169,7 @@ impl Compositor for GpuCompositor {
             program,
             variants,
             yuv,
-            nv12,
+            yuv_out,
         });
         // Quadro que não passou pela placa sai já (se não há outro antes dele).
         out.extend(self.collect()?);
@@ -1314,12 +1358,35 @@ mod tests {
             layers,
             ftb,
             variants: Vec::new(),
-            nv12: Vec::new(),
+            yuv: Vec::new(),
         }
     }
 
-    fn nv12_diff(a: &Nv12Frame, b: &Nv12Frame) -> u8 {
+    // O que as saídas pedem: encoders, NDI/SDI e SDI de 10 bits em 4K.
+    const NV12: YuvFormat = YuvFormat {
+        layout: YuvLayout::Nv12,
+        matrix: sintonia_core::YuvMatrix::Bt709,
+    };
+    const UYVY: YuvFormat = YuvFormat {
+        layout: YuvLayout::Uyvy,
+        matrix: sintonia_core::YuvMatrix::Bt601,
+    };
+    const V210: YuvFormat = YuvFormat {
+        layout: YuvLayout::V210,
+        matrix: sintonia_core::YuvMatrix::Bt2020,
+    };
+
+    /// O Program inteiro nos três formatos.
+    fn all_formats() -> Vec<(u8, YuvFormat)> {
+        [NV12, UYVY, V210]
+            .into_iter()
+            .map(|f| (ALL_OVERLAYS, f))
+            .collect()
+    }
+
+    fn yuv_diff(a: &YuvFrame, b: &YuvFrame) -> u8 {
         assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        assert_eq!(a.format(), b.format());
         assert_eq!(a.data().len(), b.data().len());
         a.data()
             .iter()
@@ -1330,32 +1397,26 @@ mod tests {
     }
 
     /// Desenha cada trabalho na placa e no processador e compara tudo,
-    /// inclusive o NV12 contra a conversão de referência.
+    /// inclusive o YUV contra a conversão de referência.
     fn same_as_cpu(gpu: &mut GpuCompositor, jobs: Vec<FrameJob>) {
         let mut expected = Vec::new();
         let mut got = Vec::new();
         for (i, mut job) in jobs.into_iter().enumerate() {
             job.index = i as u64;
-            // A referência desenha também as combinações pedidas só em NV12.
+            // A referência desenha também as combinações pedidas só em YUV.
             let mut reference = job.clone();
-            for m in &job.nv12 {
+            for (m, _) in &job.yuv {
                 if *m != ALL_OVERLAYS && !reference.variants.contains(m) {
                     reference.variants.push(*m);
                 }
             }
             let want = render_cpu(&reference);
-            let nv12: Vec<(u8, Nv12Frame)> = job
-                .nv12
+            let yuv: Vec<(u8, YuvFrame)> = job
+                .yuv
                 .iter()
-                .map(|&m| {
-                    let f = want.variant(m);
-                    (
-                        m,
-                        Nv12Frame::from_rgba(f, YuvMatrix::for_height(f.height())),
-                    )
-                })
+                .map(|&(m, f)| (m, YuvFrame::from_rgba(want.variant(m), f)))
                 .collect();
-            expected.push((want, job.variants.len(), nv12));
+            expected.push((want, job.variants.len(), yuv));
             // O que saiu na hora vem no `render`; o resto, esperando. Um de
             // cada vez: com 3 na placa o quadro novo ficaria de fora.
             got.extend(gpu.render(job).expect("placa"));
@@ -1367,15 +1428,16 @@ mod tests {
             "a placa não devolveu todos os quadros"
         );
         for out in got {
-            let (want, variants, nv12) = &expected[out.index as usize];
+            let (want, variants, yuv) = &expected[out.index as usize];
             let what = format!("quadro {}", out.index);
             assert_eq!(max_diff(&out.preview, &want.preview), 0, "{what}: Preview");
             assert_eq!(max_diff(&out.program, &want.program), 0, "{what}: Program");
             assert_eq!(out.variants.len(), *variants, "{what}");
-            assert_eq!(out.nv12.len(), nv12.len(), "{what}: NV12");
-            for (m, f) in nv12 {
-                let got = out.nv12(*m).expect("NV12");
-                assert_eq!(nv12_diff(got, f), 0, "{what}: NV12 {m:#06b}");
+            assert_eq!(out.yuv.len(), yuv.len(), "{what}: YUV");
+            for (m, f) in yuv {
+                let got = out.yuv(*m, f.format()).expect("YUV");
+                let format = f.format().layout;
+                assert_eq!(yuv_diff(got, f), 0, "{what}: {format:?} {m:#06b}");
             }
             for (m, f) in want.variants.iter().take(*variants) {
                 assert_eq!(
@@ -1413,8 +1475,9 @@ mod tests {
                     t,
                 };
                 let mut j = job(base, Vec::new(), 0.0, w, h);
-                // Tamanho ímpar também no NV12 (bloco 2×2 na borda).
-                j.nv12 = vec![ALL_OVERLAYS];
+                // Tamanho ímpar também em YUV (bloco na borda, v210 com
+                // grupo pela metade).
+                j.yuv = all_formats();
                 jobs.push(j);
             }
         }
@@ -1451,9 +1514,10 @@ mod tests {
                     let mut j = job(BaseJob::Single(Arc::clone(&cam)), layers.clone(), ftb, w, h);
                     // Gravação limpa: sem a camada 3, sem a 1, sem nenhuma.
                     j.variants = vec![0b0001, 0b0100, 0];
-                    // Em NV12: o Program, uma versão limpa e uma pedida só em
-                    // NV12 (sem a versão RGBA).
-                    j.nv12 = vec![ALL_OVERLAYS, 0b0001, 0b0010];
+                    // Em YUV: o Program nos três formatos, uma versão limpa e
+                    // uma pedida só em YUV (sem a versão RGBA).
+                    j.yuv = all_formats();
+                    j.yuv.extend([(0b0001, NV12), (0b0010, UYVY)]);
                     jobs.push(j);
                 }
             }
@@ -1478,13 +1542,13 @@ mod tests {
         );
         j.preview_layers = vec![Arc::clone(&logo), Arc::clone(&lower)];
         j.variants = vec![0];
-        // A mesma, com a versão limpa pedida só em NV12 (sai direto da
+        // A mesma, com a versão limpa pedida só em YUV (sai direto da
         // transição, sem leitura RGBA).
-        let mut only_nv12 = j.clone();
-        only_nv12.variants.clear();
-        only_nv12.nv12 = vec![ALL_OVERLAYS, 0];
+        let mut only_yuv = j.clone();
+        only_yuv.variants.clear();
+        only_yuv.yuv = vec![(ALL_OVERLAYS, V210), (0, UYVY), (0, NV12)];
         jobs.push(j);
-        jobs.push(only_nv12);
+        jobs.push(only_yuv);
         same_as_cpu(&mut gpu, jobs);
     }
 
@@ -1517,29 +1581,29 @@ mod tests {
     }
 
     #[test]
-    fn camera_alone_on_air_is_also_converted_to_nv12() {
+    fn camera_alone_on_air_is_also_converted_to_yuv() {
         let (w, h) = (98, 55);
         let Some(mut gpu) = open(w, h) else {
             return;
         };
         let cam = pattern(w, h, 11);
         let mut j = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
-        j.nv12 = vec![ALL_OVERLAYS];
+        j.yuv = all_formats();
         let mut out = gpu.render(j).expect("placa");
         out.extend(gpu.finish().expect("placa"));
         assert_eq!(out.len(), 1);
-        // O RGBA continua sendo o da câmera (sem leitura); só o NV12 veio da placa.
+        // O RGBA continua sendo o da câmera (sem leitura); só o YUV veio da placa.
         assert!(Arc::ptr_eq(&out[0].program, &cam));
-        let want = Nv12Frame::from_rgba(&cam, YuvMatrix::for_height(h));
-        assert_eq!(
-            nv12_diff(out[0].nv12(ALL_OVERLAYS).expect("NV12"), &want),
-            0
-        );
-        // Sem saída pedindo NV12, o mesmo quadro nem passa pela placa.
+        for format in [NV12, UYVY, V210] {
+            let want = YuvFrame::from_rgba(&cam, format);
+            let got = out[0].yuv(ALL_OVERLAYS, format).expect("YUV");
+            assert_eq!(yuv_diff(got, &want), 0, "{format:?}");
+        }
+        // Sem saída pedindo YUV, o mesmo quadro nem passa pela placa.
         let j = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
         let out = gpu.render(j).expect("placa");
         assert_eq!(out.len(), 1);
-        assert!(out[0].nv12.is_empty());
+        assert!(out[0].yuv.is_empty());
     }
 
     #[test]
@@ -1587,13 +1651,13 @@ mod tests {
         use sintonia_core::{InputId, TransitionConfig, VideoFormat};
         use sintonia_mixer::{Mixer, ProgramSink, ProgramTick, SourceHandle};
 
-        struct Collect(Mutex<Vec<ProgramTick>>, bool);
+        struct Collect(Mutex<Vec<ProgramTick>>, Option<YuvFormat>);
         impl ProgramSink for Collect {
             fn push(&self, tick: &ProgramTick) {
                 self.0.lock().push(tick.clone());
             }
 
-            fn wants_nv12(&self) -> bool {
+            fn wants_yuv(&self) -> Option<YuvFormat> {
                 self.1
             }
         }
@@ -1614,10 +1678,12 @@ mod tests {
         m.cut();
         m.set_preview(Some(b));
         m.set_compositor(Some(Box::new(gpu)));
-        let sink = Arc::new(Collect(Mutex::new(Vec::new()), false));
-        let encoder = Arc::new(Collect(Mutex::new(Vec::new()), true));
+        let sink = Arc::new(Collect(Mutex::new(Vec::new()), None));
+        let encoder = Arc::new(Collect(Mutex::new(Vec::new()), Some(NV12)));
+        let sdi = Arc::new(Collect(Mutex::new(Vec::new()), Some(V210)));
         let id = m.add_sink(sink.clone());
         let enc_id = m.add_sink(encoder.clone());
+        let sdi_id = m.add_sink(sdi.clone());
         let wait = |cond: &dyn Fn() -> bool| {
             let end = Instant::now() + Duration::from_secs(10);
             while !cond() && Instant::now() < end {
@@ -1631,16 +1697,20 @@ mod tests {
         assert!(wait(&|| sink.0.lock().len() >= 20));
         m.remove_sink(id);
         m.remove_sink(enc_id);
-        // O encoder recebeu cada quadro também em NV12, igual à conversão de
-        // referência do RGBA do mesmo quadro (inclusive no meio do Fade).
-        let encoded = encoder.0.lock();
-        assert!(encoded.len() >= 20);
-        let matrix = YuvMatrix::for_height(format.height);
-        for t in encoded.iter() {
-            let yuv = t.nv12.as_ref().expect("NV12 da placa");
-            assert_eq!(nv12_diff(yuv, &Nv12Frame::from_rgba(&t.video, matrix)), 0);
+        m.remove_sink(sdi_id);
+        // O encoder (NV12) e o SDI (v210) receberam cada quadro também no
+        // formato deles, igual à conversão de referência do RGBA do mesmo
+        // quadro (inclusive no meio do Fade).
+        for out in [&encoder, &sdi] {
+            let got = out.0.lock();
+            assert!(got.len() >= 20);
+            let format = out.1.expect("formato");
+            for t in got.iter() {
+                let yuv = t.yuv.as_ref().expect("YUV da placa");
+                assert_eq!(yuv_diff(yuv, &YuvFrame::from_rgba(&t.video, format)), 0);
+            }
         }
-        assert!(sink.0.lock().iter().all(|t| t.nv12.is_none()));
+        assert!(sink.0.lock().iter().all(|t| t.yuv.is_none()));
         let info = m.compositor();
         assert!(info.on_gpu && info.failure.is_none(), "{info:?}");
         let ticks = sink.0.lock();

@@ -10,7 +10,9 @@ use gst::prelude::*;
 use parking_lot::{Condvar, Mutex};
 use sintonia_core::settings::{EncoderSettings, RecordingContainer};
 use sintonia_core::state::{OutputInfo, OutputState};
-use sintonia_core::{AUDIO_FORMAT, Nv12Frame, VideoFormat, VideoFrame, YuvMatrix};
+use sintonia_core::{
+    AUDIO_FORMAT, VideoFormat, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix,
+};
 use sintonia_mixer::{ProgramSink, ProgramTick};
 
 use crate::encoder::{
@@ -130,29 +132,31 @@ impl AsRef<[u8]> for FrameBytes {
     }
 }
 
-/// Envolve um `Arc<Nv12Frame>` para virar `gst::Buffer` sem cópia.
-struct Nv12Bytes(Arc<Nv12Frame>);
+/// Envolve um `Arc<YuvFrame>` para virar `gst::Buffer` sem cópia.
+struct YuvBytes(Arc<YuvFrame>);
 
-impl AsRef<[u8]> for Nv12Bytes {
+impl AsRef<[u8]> for YuvBytes {
     fn as_ref(&self) -> &[u8] {
         self.0.data()
     }
 }
 
-/// Quadros na fila do vídeo, no máximo (RGBA ou NV12).
+/// Quadros na fila do vídeo das saídas com encoder, no máximo (RGBA ou YUV).
 const MAX_QUEUED: u64 = 8;
+/// Quadros na fila do NDI e do SDI: ao vivo, sem acumular atraso.
+const RAW_QUEUED: u64 = 4;
 
 /// Formato dos quadros que estão indo para o `appsrc`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sent {
     Rgba,
-    Nv12(YuvMatrix),
+    Yuv(YuvFormat),
 }
 
-/// Caps NV12 do projeto, com a colorimetria da conversão.
-fn nv12_caps(format: &VideoFormat, matrix: YuvMatrix) -> gst::Caps {
+/// Caps YUV do projeto, com a colorimetria da conversão.
+fn yuv_caps(format: &VideoFormat, yuv: YuvFormat) -> gst::Caps {
     gst::Caps::builder("video/x-raw")
-        .field("format", "NV12")
+        .field("format", yuv.layout.gst_format())
         .field("width", i32::try_from(format.width).unwrap_or(1280))
         .field("height", i32::try_from(format.height).unwrap_or(720))
         .field(
@@ -163,17 +167,18 @@ fn nv12_caps(format: &VideoFormat, matrix: YuvMatrix) -> gst::Caps {
             ),
         )
         .field("pixel-aspect-ratio", gst::Fraction::new(1, 1))
-        .field("colorimetry", matrix.colorimetry())
+        .field("colorimetry", yuv.matrix.colorimetry())
         .build()
 }
 
 /// Recebe os quadros do mixer e os empurra para os `appsrc`.
 ///
 /// É o objeto registrado no mixer (`Arc<dyn ProgramSink>`); nunca bloqueia.
-/// Saídas com encoder pedem NV12: com o mixer na placa de vídeo, o quadro já
-/// chega convertido e o `videoconvert` só passa adiante (sem gastar
-/// processador). Sem NV12 (mixer no processador), vai RGBA, como sempre; os
-/// caps do `appsrc` trocam junto.
+/// Cada saída pede o formato dela (NV12 nos encoders, UYVY no NDI e no SDI,
+/// v210 no SDI de 10 bits): com o mixer na placa de vídeo, o quadro já chega
+/// convertido e o `videoconvert` só passa adiante (sem gastar processador).
+/// Sem ele (mixer no processador), vai RGBA, como sempre; os caps do `appsrc`
+/// trocam junto.
 pub struct OutputFeeder {
     video: gst_app::AppSrc,
     audio: gst_app::AppSrc,
@@ -183,9 +188,10 @@ pub struct OutputFeeder {
     dropped: AtomicU64,
     frame_bytes: u64,
     max_bytes: u64,
+    max_buffers: u64,
     format: VideoFormat,
-    /// Aceita NV12 (saída com encoder).
-    accepts_nv12: bool,
+    /// O formato que esta saída pede à placa.
+    yuv: Option<YuvFormat>,
     rgba_caps: gst::Caps,
     sent: Mutex<Sent>,
 }
@@ -210,10 +216,11 @@ impl ProgramSink for OutputFeeder {
         let base = *self.base_pts.lock().get_or_insert(tick.pts);
         let pts = clock(tick.pts.saturating_sub(base));
 
-        let nv12 = tick.nv12.as_ref().filter(|f| {
-            self.accepts_nv12 && (f.width(), f.height()) == (self.format.width, self.format.height)
+        let yuv = tick.yuv.as_ref().filter(|f| {
+            Some(f.format()) == self.yuv
+                && (f.width(), f.height()) == (self.format.width, self.format.height)
         });
-        let kind = nv12.map_or(Sent::Rgba, |f| Sent::Nv12(f.matrix()));
+        let kind = yuv.map_or(Sent::Rgba, |f| Sent::Yuv(f.format()));
         {
             // Troca de formato (mixer foi para a placa ou voltou): os caps
             // novos entram na fila do appsrc antes do quadro.
@@ -221,22 +228,22 @@ impl ProgramSink for OutputFeeder {
             if *sent != kind {
                 let caps = match kind {
                     Sent::Rgba => self.rgba_caps.clone(),
-                    Sent::Nv12(matrix) => nv12_caps(&self.format, matrix),
+                    Sent::Yuv(yuv) => yuv_caps(&self.format, yuv),
                 };
                 self.video.set_caps(Some(&caps));
                 *sent = kind;
             }
         }
-        let size = nv12.map_or(self.frame_bytes, |f| f.data().len() as u64);
+        let size = yuv.map_or(self.frame_bytes, |f| f.data().len() as u64);
 
         // Fila cheia: o appsrc (leaky) vai descartar este quadro.
         if self.video.current_level_bytes() + size > self.max_bytes
-            || self.video.current_level_buffers() >= MAX_QUEUED
+            || self.video.current_level_buffers() >= self.max_buffers
         {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
-        let mut video = match nv12 {
-            Some(f) => gst::Buffer::from_slice(Nv12Bytes(Arc::clone(f))),
+        let mut video = match yuv {
+            Some(f) => gst::Buffer::from_slice(YuvBytes(Arc::clone(f))),
             None => gst::Buffer::from_slice(FrameBytes(Arc::clone(&tick.video))),
         };
         if let Some(b) = video.get_mut() {
@@ -258,8 +265,8 @@ impl ProgramSink for OutputFeeder {
         let _ = self.audio.push_buffer(audio);
     }
 
-    fn wants_nv12(&self) -> bool {
-        self.accepts_nv12
+    fn wants_yuv(&self) -> Option<YuvFormat> {
+        self.yuv
     }
 }
 
@@ -414,6 +421,26 @@ fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst:
     }
 }
 
+/// O YUV da saída NDI: UYVY na cor que o GStreamer usaria no tamanho do
+/// projeto (a conversão vem antes da escala).
+fn ndi_yuv(project: &VideoFormat) -> YuvFormat {
+    YuvFormat::new(
+        YuvLayout::Uyvy,
+        YuvMatrix::gstreamer_default(project.height),
+    )
+}
+
+/// O YUV da saída SDI: UYVY (ou v210 em 10 bits) na cor que a placa
+/// Blackmagic pede para o formato (SD BT.601, HD BT.709, 4K BT.2020).
+fn sdi_yuv(m: &sintonia_core::sdi::SdiMode, ten_bit: bool) -> YuvFormat {
+    let layout = if ten_bit {
+        YuvLayout::V210
+    } else {
+        YuvLayout::Uyvy
+    };
+    YuvFormat::new(layout, YuvMatrix::gstreamer_default(m.height))
+}
+
 /// Depois do `videoconvert`: escala, cadência e formato de pixel do modo da
 /// placa, e o `interlace` nos entrelaçados (1080i, SD). Para 4K, a conversão
 /// e a escala usam várias threads (senão não fecham 60 quadros por segundo).
@@ -445,7 +472,8 @@ fn sdi_video_chain(
     caps.set_property(
         "caps",
         gst::Caps::builder("video/x-raw")
-            .field("format", if ten_bit { "v210" } else { "UYVY" })
+            .field("format", sdi_yuv(m, ten_bit).layout.gst_format())
+            .field("colorimetry", sdi_yuv(m, ten_bit).matrix.colorimetry())
             .field("width", int(m.width, 1920))
             .field("height", int(m.height, 1080))
             .field("framerate", gst::Fraction::new(int(num, 30), int(den, 1)))
@@ -514,6 +542,7 @@ fn ndi_video_chain(
         "caps",
         gst::Caps::builder("video/x-raw")
             .field("format", "UYVY")
+            .field("colorimetry", ndi_yuv(project).matrix.colorimetry())
             .field("width", int(w, 1920))
             .field("height", int(h, 1080))
             .field("framerate", gst::Fraction::new(int(num, 30), int(den, 1)))
@@ -739,7 +768,11 @@ impl OutputPipeline {
             frame_bytes,
             max_bytes: frame_bytes * 8,
             format,
-            accepts_nv12: true,
+            max_buffers: MAX_QUEUED,
+            yuv: Some(YuvFormat::new(
+                YuvLayout::Nv12,
+                YuvMatrix::for_height(format.height),
+            )),
             rgba_caps: video_caps,
             sent: Mutex::new(Sent::Rgba),
         });
@@ -794,7 +827,9 @@ impl OutputPipeline {
         let aconvert = make("audioconvert")?;
         let aresample = make("audioresample")?;
 
-        match &config.target {
+        // O que a saída pede à placa: UYVY (ou v210 no SDI de 10 bits), na
+        // cor que vai sair (a mesma que o `videoconvert` usaria).
+        let yuv = match &config.target {
             OutputTarget::Ndi {
                 name,
                 width,
@@ -826,6 +861,7 @@ impl OutputPipeline {
                 last.link_pads(Some("src"), &combiner, Some("video"))?;
                 link_request(&aresample, &combiner, "audio")?;
                 combiner.link(&sink)?;
+                ndi_yuv(&format)
             }
             OutputTarget::DeckLink {
                 device,
@@ -880,13 +916,14 @@ impl OutputPipeline {
                 pipeline.add_many(audio)?;
                 gst::Element::link_many(video.iter().copied())?;
                 gst::Element::link_many(audio)?;
+                sdi_yuv(m, *ten_bit)
             }
             _ => {
                 return Err(OutputError::InvalidTarget(
                     "alvo não é uma saída sem compressão".into(),
                 ));
             }
-        }
+        };
 
         let shared = Arc::new(Shared {
             state: Mutex::new(OutputState::Starting),
@@ -906,7 +943,6 @@ impl OutputPipeline {
                 .map_err(|e| OutputError::Gst(format!("thread do bus: {e}")))?
         };
         let frame_bytes = format.frame_bytes() as u64;
-        // NDI e SDI ficam em RGBA (convertem para UYVY, 4:2:2).
         let rgba_caps = video_src.caps().unwrap_or_else(gst::Caps::new_empty);
         let feeder = Arc::new(OutputFeeder {
             video: video_src,
@@ -917,7 +953,8 @@ impl OutputPipeline {
             frame_bytes,
             max_bytes: frame_bytes * 4,
             format,
-            accepts_nv12: false,
+            max_buffers: RAW_QUEUED,
+            yuv: Some(yuv),
             rgba_caps,
             sent: Mutex::new(Sent::Rgba),
         });
@@ -1101,6 +1138,7 @@ fn raw_sources(format: &VideoFormat) -> (gst_app::AppSrc, gst_app::AppSrc) {
         .do_timestamp(false)
         .block(false)
         .max_bytes((format.frame_bytes() * 4) as u64)
+        .max_buffers(RAW_QUEUED)
         .leaky_type(gst_app::AppLeakyType::Downstream)
         .build();
     let audio_caps = gst::Caps::builder("audio/x-raw")
@@ -1240,14 +1278,26 @@ mod tests {
         mode: &str,
         make_chain: impl FnOnce(&gst::Element) -> Vec<gst::Element>,
     ) -> gst::Caps {
+        negotiate_from(project, None, mode, make_chain).0
+    }
+
+    /// Quadros do `project` em RGBA (`yuv` = `None`) ou no YUV que a placa
+    /// entrega → conversão → `make_chain`. Devolve as caps negociadas e se o
+    /// `videoconvert` só passou os quadros adiante (sem converter).
+    fn negotiate_from(
+        project: &VideoFormat,
+        yuv: Option<YuvFormat>,
+        mode: &str,
+        make_chain: impl FnOnce(&gst::Element) -> Vec<gst::Element>,
+    ) -> (gst::Caps, bool) {
         gst::init().expect("gst");
         let pipeline = gst::Pipeline::new();
         let src = make("videotestsrc").expect("src");
         src.set_property("num-buffers", 6i32);
         let src_caps = make("capsfilter").expect("caps");
-        src_caps.set_property(
-            "caps",
-            gst::Caps::builder("video/x-raw")
+        let caps = match yuv {
+            Some(yuv) => yuv_caps(project, yuv),
+            None => gst::Caps::builder("video/x-raw")
                 .field("format", "RGBA")
                 .field("width", project.width as i32)
                 .field("height", project.height as i32)
@@ -1256,8 +1306,23 @@ mod tests {
                     gst::Fraction::new(project.fps_num as i32, project.fps_den as i32),
                 )
                 .build(),
-        );
+        };
+        src_caps.set_property("caps", caps);
         let convert = make("videoconvert").expect("convert");
+        // Os buffers que entram e saem da conversão: os mesmos = não converteu.
+        let seen: [Arc<Mutex<Vec<usize>>>; 2] = Default::default();
+        for (pad, list) in ["sink", "src"].into_iter().zip(seen.iter()) {
+            let list = Arc::clone(list);
+            convert.static_pad(pad).expect("pad").add_probe(
+                gst::PadProbeType::BUFFER,
+                move |_, info| {
+                    if let Some(b) = info.buffer() {
+                        list.lock().push(b.as_ptr() as usize);
+                    }
+                    gst::PadProbeReturn::Ok
+                },
+            );
+        }
         let chain = make_chain(&convert);
         let sink = make("fakesink").expect("sink");
         let mut all = vec![&src, &src_caps, &convert];
@@ -1281,7 +1346,70 @@ mod tests {
             .and_then(|p| p.current_caps())
             .expect("caps negociadas");
         let _ = pipeline.set_state(gst::State::Null);
-        caps
+        let (inn, out) = (seen[0].lock().clone(), seen[1].lock().clone());
+        (caps, !inn.is_empty() && inn == out)
+    }
+
+    #[test]
+    fn yuv_from_the_gpu_goes_through_without_converting() {
+        // NDI no tamanho do projeto e menor (a escala vem depois da conversão).
+        let project = VideoFormat::new(640, 360, 30, 1);
+        for (size, rate) in [((0, 0), (0, 0)), ((320, 180), (15, 1))] {
+            let (caps, passed) = negotiate_from(&project, Some(ndi_yuv(&project)), "ndi", |c| {
+                ndi_video_chain(&project, size, rate, c).expect("cadeia")
+            });
+            assert!(passed, "NDI {size:?}: o videoconvert converteu ({caps})");
+            let s = caps.structure(0).expect("estrutura");
+            assert_eq!(s.get::<&str>("format").ok(), Some("UYVY"));
+        }
+        // SDI: HD, entrelaçado, SD (outra cor e escala) e 4K em 10 bits.
+        for (mode, ten_bit, project, format, colorimetry) in [
+            (
+                "1080p2997",
+                false,
+                (1920, 1080, 30000, 1001),
+                "UYVY",
+                "bt709",
+            ),
+            (
+                "1080i5994",
+                false,
+                (1920, 1080, 30000, 1001),
+                "UYVY",
+                "bt709",
+            ),
+            ("ntsc", false, (640, 360, 30000, 1001), "UYVY", "bt601"),
+            ("720p50", true, (1280, 720, 50, 1), "v210", "bt709"),
+            (
+                "2160p2997",
+                true,
+                (3840, 2160, 30000, 1001),
+                "v210",
+                "bt2020",
+            ),
+        ] {
+            let m = sintonia_core::sdi::sdi_mode(mode).expect("modo");
+            let (w, h, num, den) = project;
+            let project = VideoFormat::new(w, h, num, den);
+            let yuv = sdi_yuv(m, ten_bit);
+            let (caps, passed) = negotiate_from(&project, Some(yuv), mode, |c| {
+                sdi_video_chain(m, ten_bit, c).expect("cadeia")
+            });
+            assert!(passed, "{mode}: o videoconvert converteu ({caps})");
+            let s = caps.structure(0).expect("estrutura");
+            assert_eq!(s.get::<&str>("format").ok(), Some(format), "{mode}");
+            assert_eq!(
+                s.get::<&str>("colorimetry").ok(),
+                Some(colorimetry),
+                "{mode}: {caps}"
+            );
+        }
+        // RGBA (mixer no processador): aí sim converte.
+        let project = VideoFormat::new(640, 360, 30, 1);
+        let (_, passed) = negotiate_from(&project, None, "ndi rgba", |c| {
+            ndi_video_chain(&project, (0, 0), (0, 0), c).expect("cadeia")
+        });
+        assert!(!passed);
     }
 
     #[test]

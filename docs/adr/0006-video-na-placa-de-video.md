@@ -150,20 +150,25 @@ um tamanho menor.
     quando a escolha muda, e entrega com `Mixer::set_compositor`. Placa que não abre ou
     falha no ar → processador, sem parar; a página Placa de vídeo mostra onde o mixer
     está e por quê. Soak: etapa "Mixer na placa".
-  - **NV12 para os encoders** (feito): a saída com encoder diz que quer NV12
-    (`ProgramSink::wants_nv12`); o mixer pede essas combinações no `FrameJob::nv12` e a
-    placa devolve também o NV12 (`FrameOutput::nv12`, faixa limitada BT.709/BT.601,
-    cor do bloco 2×2 = média dos 4 pixels), igual byte a byte à referência
-    `sintonia_core::yuv`. O `OutputFeeder` manda NV12 com `colorimetry` e o
-    `videoconvert` só passa adiante; sem NV12 (processador), manda RGBA como antes e os
-    caps do `appsrc` trocam no meio sem parar. Com saída pedindo NV12, até a câmera
-    sozinha no ar passa pela placa (sobe o RGBA, volta 1,5 byte por pixel). Medido
-    (Xeon 2,1 GHz, 1080p): `videoconvert` RGBA→NV12 = 6,5 ms por quadro por saída
-    (~20% de um núcleo a 30 fps); NV12 → NV12 passa sem custo. O x264 passou a receber
-    NV12 (é o formato interno dele). O capsfilter do encoder fixa a colorimetria da
-    placa (`YuvMatrix::for_height`): processador e placa dão a mesma cor, e o 4K não é
-    mais marcado como BT.2020.
+  - **YUV para as saídas** (feito): cada saída diz o formato que quer
+    (`ProgramSink::wants_yuv` → `YuvFormat` = arranjo + matriz): **NV12** nos encoders,
+    **UYVY** no NDI e no SDI de 8 bits e **v210** (10 bits) no SDI de 10 bits. O mixer
+    pede essas combinações no `FrameJob::yuv` e a placa devolve também o YUV
+    (`FrameOutput::yuv`, faixa limitada, cor do bloco = média dos pixels dele), igual
+    byte a byte à referência `sintonia_core::yuv` (`YuvFrame::from_rgba`). Um passo por
+    plano: `fs_y`/`fs_uv` (NV12), `fs_uyvy` (um ponto por par de pixels) e `fs_v210` (um
+    ponto `Rgba32Uint` por grupo de 6 pixels, os 4 números de 32 bits do v210). O
+    `OutputFeeder` manda o YUV com `colorimetry` e o `videoconvert` só passa adiante; sem
+    ele (processador), manda RGBA como antes e os caps do `appsrc` trocam no meio sem
+    parar. Com saída pedindo YUV, até a câmera sozinha no ar passa pela placa.
+    Medido (Xeon 2,1 GHz, 1 núcleo, 1080p, por quadro e por saída): RGBA→NV12 6,5 ms,
+    RGBA→UYVY 5,1 ms, **RGBA→v210 17,8 ms**; NV12/UYVY/v210 já prontos passam sem custo
+    (UYVY→v210 ainda custaria 2 ms, por isso o v210 sai pronto da placa). A matriz é a da
+    saída: encoders `YuvMatrix::for_height` (BT.709 também em 4K: o vídeo é SDR, e o 4K
+    não é mais marcado como BT.2020); NDI a do GStreamer no tamanho do projeto
+    (`gstreamer_default`); SDI a que a placa Blackmagic pede para o formato (SD BT.601, HD
+    BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
+    capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
   - Ainda no processador: conversão das entradas (fase 4), interface (fase 2), saída
     vertical, ajustes de imagem da entrada (cor, key, posição), camadas Entrada do
-    Composer e as saídas NDI/SDI (RGBA → UYVY 4:2:2, ~4 ms por quadro; dá para a placa
-    entregar UYVY do mesmo jeito).
+    Composer e as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder).

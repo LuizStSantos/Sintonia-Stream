@@ -130,34 +130,88 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     return vec4<f32>(o) / 255.0;
 }
 
-// ---- NV12 para os encoders (a conta de `sintonia_core::yuv`, em inteiros).
+// ---- YUV para as saídas (a conta de `sintonia_core::yuv`, em inteiros):
+// NV12 (encoders), UYVY (NDI, SDI) e v210 (SDI de 10 bits).
 // p0–p8: coeficientes ×65536 das linhas Y, U e V (R, G, B), com sinal.
 
 fn coef(v: u32) -> i32 {
     return bitcast<i32>(v);
 }
 
-// Plano Y: um ponto por pixel.
-@fragment
-fn fs_y(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let c = vec3<i32>(load_a(u32(pos.x), u32(pos.y)).rgb);
-    // + 16 (preto) e meio, para arredondar.
-    let y = (c.r * coef(params.p0) + c.g * coef(params.p1) + c.b * coef(params.p2) + 1081344) >> 16u;
-    return vec4<f32>(f32(clamp(y, 0, 255)) / 255.0, 0.0, 0.0, 1.0);
+// Arredonda `acc` (coeficientes × cores somadas de 2^k pixels) para `bits`
+// bits a partir de `base` (16 no Y, 128 no U/V, na escala de 8 bits).
+fn level(acc: i32, base: i32, k: u32, bits: u32) -> i32 {
+    let shift = 16u + k - (bits - 8u);
+    let v = (acc + (base << (16u + k)) + (1 << (shift - 1u))) >> shift;
+    return clamp(v, 0, (1 << bits) - 1);
 }
 
-// Plano U/V: um ponto por bloco 2×2, da soma dos 4 pixels (na borda de
-// tamanho ímpar, o pixel da borda conta de novo).
+fn luma(c: vec3<i32>, bits: u32) -> i32 {
+    return level(c.r * coef(params.p0) + c.g * coef(params.p1) + c.b * coef(params.p2), 16, 0u, bits);
+}
+
+// U e V de `s` = soma de 2^k pixels.
+fn chroma(s: vec3<i32>, k: u32, bits: u32) -> vec2<i32> {
+    let u = level(s.r * coef(params.p3) + s.g * coef(params.p4) + s.b * coef(params.p5), 128, k, bits);
+    let v = level(s.r * coef(params.p6) + s.g * coef(params.p7) + s.b * coef(params.p8), 128, k, bits);
+    return vec2<i32>(u, v);
+}
+
+// Pixel (x, y) preso à borda (tamanhos ímpares repetem o último).
+fn rgb_at(x: u32, y: u32) -> vec3<i32> {
+    let size = textureDimensions(tex_a);
+    return vec3<i32>(load_a(min(x, size.x - 1u), min(y, size.y - 1u)).rgb);
+}
+
+// NV12, plano Y: um ponto por pixel.
+@fragment
+fn fs_y(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let y = luma(rgb_at(u32(pos.x), u32(pos.y)), 8u);
+    return vec4<f32>(f32(y) / 255.0, 0.0, 0.0, 1.0);
+}
+
+// NV12, plano U/V: um ponto por bloco 2×2, da soma dos 4 pixels.
 @fragment
 fn fs_uv(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let size = textureDimensions(tex_a);
-    let x0 = u32(pos.x) * 2u;
-    let y0 = u32(pos.y) * 2u;
-    let x1 = min(x0 + 1u, size.x - 1u);
-    let y1 = min(y0 + 1u, size.y - 1u);
-    let s = vec3<i32>(load_a(x0, y0).rgb + load_a(x1, y0).rgb + load_a(x0, y1).rgb + load_a(x1, y1).rgb);
-    // + 128 (sem cor) e meio, na escala da soma (×4).
-    let u = (s.r * coef(params.p3) + s.g * coef(params.p4) + s.b * coef(params.p5) + 33685504) >> 18u;
-    let v = (s.r * coef(params.p6) + s.g * coef(params.p7) + s.b * coef(params.p8) + 33685504) >> 18u;
-    return vec4<f32>(f32(clamp(u, 0, 255)) / 255.0, f32(clamp(v, 0, 255)) / 255.0, 0.0, 1.0);
+    let x = u32(pos.x) * 2u;
+    let y = u32(pos.y) * 2u;
+    let s = rgb_at(x, y) + rgb_at(x + 1u, y) + rgb_at(x, y + 1u) + rgb_at(x + 1u, y + 1u);
+    let uv = chroma(s, 2u, 8u);
+    return vec4<f32>(f32(uv.x) / 255.0, f32(uv.y) / 255.0, 0.0, 1.0);
+}
+
+// UYVY: um ponto (U, Y, V, Y) por par de pixels.
+@fragment
+fn fs_uyvy(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let x = u32(pos.x) * 2u;
+    let y = u32(pos.y);
+    let a = rgb_at(x, y);
+    let b = rgb_at(x + 1u, y);
+    let uv = chroma(a + b, 1u, 8u);
+    return vec4<f32>(vec4<i32>(uv.x, luma(a, 8u), uv.y, luma(b, 8u))) / 255.0;
+}
+
+// v210: um ponto (4 números de 32 bits) por grupo de 6 pixels, em 10 bits.
+@fragment
+fn fs_v210(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
+    let x = u32(pos.x) * 6u;
+    let y = u32(pos.y);
+    var ys: array<u32, 6>;
+    var us: array<u32, 3>;
+    var vs: array<u32, 3>;
+    for (var j = 0u; j < 3u; j++) {
+        let a = rgb_at(x + 2u * j, y);
+        let b = rgb_at(x + 2u * j + 1u, y);
+        ys[2u * j] = u32(luma(a, 10u));
+        ys[2u * j + 1u] = u32(luma(b, 10u));
+        let uv = chroma(a + b, 1u, 10u);
+        us[j] = u32(uv.x);
+        vs[j] = u32(uv.y);
+    }
+    return vec4<u32>(
+        us[0] | (ys[0] << 10u) | (vs[0] << 20u),
+        ys[1] | (us[1] << 10u) | (ys[2] << 20u),
+        vs[1] | (ys[3] << 10u) | (us[2] << 20u),
+        ys[4] | (vs[2] << 10u) | (ys[5] << 20u),
+    );
 }

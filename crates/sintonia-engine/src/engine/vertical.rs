@@ -220,7 +220,7 @@ fn run(shared: &Shared, rx: &Receiver<ProgramTick>) {
             if !outputs.is_empty() {
                 let vtick = ProgramTick {
                     video: Arc::clone(&frame),
-                    nv12: None,
+                    yuv: None,
                     ..tick.clone()
                 };
                 for out in &outputs {

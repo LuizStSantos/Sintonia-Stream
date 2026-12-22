@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame, YuvMatrix};
+use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix};
 use sintonia_mixer::compositor::render_cpu;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
 
@@ -124,6 +124,11 @@ pub fn self_test_mixer(
         TransitionKind::Slide,
         TransitionKind::Zoom,
     ];
+    // O que as saídas pedem: NV12 (encoders, também na gravação limpa),
+    // UYVY (NDI, SDI) e v210 (SDI de 10 bits, em 4K).
+    let nv12 = YuvFormat::new(YuvLayout::Nv12, YuvMatrix::for_height(height));
+    let uyvy = YuvFormat::new(YuvLayout::Uyvy, YuvMatrix::gstreamer_default(height));
+    let v210 = YuvFormat::new(YuvLayout::V210, YuvMatrix::Bt2020);
     let job = |base, layers, ftb, variants: Vec<u8>| FrameJob {
         index: 0,
         preview: Arc::clone(&b),
@@ -131,9 +136,14 @@ pub fn self_test_mixer(
         base,
         layers,
         ftb,
-        nv12: std::iter::once(ALL_OVERLAYS)
-            .chain(variants.iter().copied())
-            .collect(),
+        yuv: [
+            (ALL_OVERLAYS, nv12),
+            (ALL_OVERLAYS, uyvy),
+            (ALL_OVERLAYS, v210),
+        ]
+        .into_iter()
+        .chain(variants.iter().map(|&m| (m, nv12)))
+        .collect(),
         variants,
     };
     let layer = |kind, level| LayerJob {
@@ -160,7 +170,7 @@ pub fn self_test_mixer(
             jobs.push(job(base, vec![layer(kind, level)], 0.3, vec![0]));
         }
     }
-    // Uma entrada sozinha no ar: só a conversão para NV12.
+    // Uma entrada sozinha no ar: só a conversão para YUV.
     jobs.push(job(
         BaseJob::Single(Arc::clone(&a)),
         Vec::new(),
@@ -172,7 +182,7 @@ pub fn self_test_mixer(
     let mut got = Vec::new();
     for (i, mut j) in jobs.into_iter().enumerate() {
         j.index = i as u64;
-        expected.push((render_cpu(&j), j.nv12.clone()));
+        expected.push((render_cpu(&j), j.yuv.clone()));
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
         // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
         // fora (no ar é o certo; aqui todos têm de ser comparados).
@@ -214,7 +224,7 @@ pub fn self_test_mixer(
         );
         j.preview_layers.clear();
         // O tempo é o do desenho, como antes (a conversão já foi conferida).
-        j.nv12.clear();
+        j.yuv.clear();
         j.index = u64::from(i);
         let start = Instant::now();
         let want = render_cpu(&j);
@@ -254,17 +264,16 @@ pub fn self_test_mixer(
 }
 
 /// Maior diferença entre a saída da placa `a` e a do processador `b`
-/// (Preview, Program e versões), e entre o NV12 da placa e a conversão de
-/// referência. `nv12` = combinações pedidas em NV12 (faltar uma = 255).
-fn output_diff(a: &FrameOutput, b: &FrameOutput, nv12: &[u8]) -> u8 {
+/// (Preview, Program e versões), e entre o YUV da placa e a conversão de
+/// referência. `yuv` = combinações pedidas em YUV (faltar uma = 255).
+fn output_diff(a: &FrameOutput, b: &FrameOutput, yuv: &[(u8, YuvFormat)]) -> u8 {
     let mut d = diff(&a.preview, &b.preview).max(diff(&a.program, &b.program));
     for (mask, frame) in &b.variants {
         d = d.max(diff(a.variant(*mask), frame));
     }
-    for mask in nv12 {
-        let want = b.variant(*mask);
-        let reference = Nv12Frame::from_rgba(want, YuvMatrix::for_height(want.height()));
-        d = d.max(a.nv12(*mask).map_or(u8::MAX, |got| {
+    for (mask, format) in yuv {
+        let reference = YuvFrame::from_rgba(b.variant(*mask), *format);
+        d = d.max(a.yuv(*mask, *format).map_or(u8::MAX, |got| {
             if got.data().len() != reference.data().len() {
                 return u8::MAX;
             }

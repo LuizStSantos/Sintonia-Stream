@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use gst::prelude::*;
 use sintonia_core::settings::{EncoderSettings, RecordingContainer};
 use sintonia_core::state::OutputState;
-use sintonia_core::{InputId, Nv12Frame, VideoFormat, VideoFrame, YuvMatrix};
+use sintonia_core::{InputId, VideoFormat, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix};
 use sintonia_media::FileInput;
 use sintonia_mixer::{Mixer, ProgramSink, ProgramTick, SourceHandle};
 use sintonia_output::{OutputConfig, OutputPipeline, OutputTarget, select_video_encoder};
@@ -228,7 +228,12 @@ fn records_nv12_from_the_gpu_and_switches_back() -> anyhow::Result<()> {
         detail: path.display().to_string(),
     })?;
     let feeder = output.feeder();
-    assert!(feeder.wants_nv12(), "saída com encoder pede NV12");
+    let nv12 = YuvFormat::new(YuvLayout::Nv12, YuvMatrix::for_height(FORMAT.height));
+    assert_eq!(
+        feeder.wants_yuv(),
+        Some(nv12),
+        "saída com encoder pede NV12"
+    );
     let solid = |rgb: [u8; 3]| {
         Arc::new(VideoFrame::solid(
             FORMAT.width,
@@ -241,14 +246,13 @@ fn records_nv12_from_the_gpu_and_switches_back() -> anyhow::Result<()> {
         solid([30, 200, 30]),
         solid([30, 30, 200]),
     );
-    let matrix = YuvMatrix::for_height(FORMAT.height);
     // Para provar que o NV12 é o que vai para o arquivo, o RGBA do mesmo
     // tique é outra cor (no ar, os dois são a mesma imagem).
-    let green_nv12 = Arc::new(Nv12Frame::from_rgba(&green, matrix));
+    let green_nv12 = Arc::new(YuvFrame::from_rgba(&green, nv12));
     let audio: Arc<[f32]> = Arc::from(vec![0.0f32; 1600 * 2]);
     let start = Instant::now();
     for index in 0..90u64 {
-        let (video, nv12) = match index {
+        let (video, yuv) = match index {
             0..30 => (Arc::clone(&red), None),
             30..60 => (Arc::clone(&red), Some(Arc::clone(&green_nv12))),
             _ => (Arc::clone(&blue), None),
@@ -258,7 +262,7 @@ fn records_nv12_from_the_gpu_and_switches_back() -> anyhow::Result<()> {
             pts: FORMAT.pts_of(index),
             duration: FORMAT.frame_duration(),
             video,
-            nv12,
+            yuv,
             audio: Arc::clone(&audio),
         });
         // No ritmo do mixer (a fila descarta o excesso).

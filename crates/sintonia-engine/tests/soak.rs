@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, gravando em NV12, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
 ];
@@ -2318,6 +2318,20 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
     let dir = s.dir.join("gravacoes");
     clear_dir(&dir);
     let path = e.start_recording()?;
+    // O NDI do Output, onde houver NDI: passa a receber UYVY da placa.
+    let external = e.settings().external;
+    e.update_settings(|c| {
+        c.external.ndi = vec![sintonia_core::ndi::NdiOutput::main()];
+        c.external.sdi.clear();
+    })?;
+    let ndi = match e.start_external() {
+        Ok(_) => true,
+        Err(err) if err.to_string().contains("NDI") => {
+            println!("[{}] mixer na placa sem NDI aqui: só a gravação", s.round);
+            false
+        }
+        Err(err) => bail!("erro da Externa sem explicar o que falta: {err}"),
+    };
     let on_gpu = (|| -> anyhow::Result<()> {
         wait_running(|| e.recording_info().state, "gravação começar")?;
         e.update_settings(|c| c.gpu = chosen)?;
@@ -2362,9 +2376,18 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         if frames < 30 {
             bail!("só {frames} quadros com o mixer na placa");
         }
+        if ndi {
+            for (name, info) in e.external_infos() {
+                if let OutputState::Error(err) = info.state {
+                    bail!("o NDI {name} falhou com o mixer na placa (UYVY): {err}");
+                }
+            }
+        }
         Ok(())
     })();
-    // Sempre: volta a escolha de antes e fecha a gravação.
+    // Sempre: volta a escolha de antes, desliga o NDI e fecha a gravação.
+    e.stop_external();
+    e.update_settings(|c| c.external = external)?;
     e.overlay_out_all();
     e.update_settings(|c| c.gpu = before)?;
     wait(

@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use sintonia_core::{Nv12Frame, TransitionKind, VideoFrame};
+use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame};
 
 use crate::compose;
 use crate::mixer::ALL_OVERLAYS;
@@ -57,14 +57,14 @@ pub struct FrameJob {
     /// (gravação limpa), como máscaras de bits.
     pub variants: Vec<u8>,
     /// Combinações (máscaras, [`ALL_OVERLAYS`] = o Program inteiro) que as
-    /// saídas querem também em NV12. Só a placa converte; o processador deixa
-    /// a conversão para a saída.
-    pub nv12: Vec<u8>,
+    /// saídas querem também em YUV, e em qual formato. Só a placa converte; o
+    /// processador deixa a conversão para a saída.
+    pub yuv: Vec<(u8, YuvFormat)>,
 }
 
 impl FrameJob {
     /// Nada a desenhar: Preview e Program são as próprias entradas (sem
-    /// contar a conversão para NV12).
+    /// contar a conversão para YUV).
     pub fn is_passthrough(&self) -> bool {
         self.preview_layers.is_empty()
             && matches!(self.base, BaseJob::Single(_))
@@ -82,8 +82,9 @@ pub struct FrameOutput {
     pub program: Arc<VideoFrame>,
     /// Program com só algumas camadas, um por máscara de `FrameJob::variants`.
     pub variants: Vec<(u8, Arc<VideoFrame>)>,
-    /// As combinações de `FrameJob::nv12` que a placa converteu.
-    pub nv12: Vec<(u8, Arc<Nv12Frame>)>,
+    /// As combinações de `FrameJob::yuv` que a placa converteu (o formato
+    /// está no quadro).
+    pub yuv: Vec<(u8, Arc<YuvFrame>)>,
 }
 
 impl FrameOutput {
@@ -95,9 +96,12 @@ impl FrameOutput {
             .map_or(&self.program, |(_, f)| f)
     }
 
-    /// A combinação `mask` em NV12, se a placa converteu.
-    pub fn nv12(&self, mask: u8) -> Option<&Arc<Nv12Frame>> {
-        self.nv12.iter().find(|(m, _)| *m == mask).map(|(_, f)| f)
+    /// A combinação `mask` no formato `format`, se a placa converteu.
+    pub fn yuv(&self, mask: u8, format: YuvFormat) -> Option<&Arc<YuvFrame>> {
+        self.yuv
+            .iter()
+            .find(|(m, f)| *m == mask && f.format() == format)
+            .map(|(_, f)| f)
     }
 }
 
@@ -174,7 +178,7 @@ pub fn render_cpu(job: &FrameJob) -> FrameOutput {
         preview,
         program: with(ALL_OVERLAYS),
         variants: job.variants.iter().map(|&m| (m, with(m))).collect(),
-        nv12: Vec::new(),
+        yuv: Vec::new(),
     }
 }
 
@@ -197,7 +201,13 @@ mod tests {
             layers: Vec::new(),
             ftb: 0.0,
             variants: Vec::new(),
-            nv12: vec![ALL_OVERLAYS],
+            yuv: vec![(
+                ALL_OVERLAYS,
+                sintonia_core::YuvFormat::new(
+                    sintonia_core::YuvLayout::Nv12,
+                    sintonia_core::YuvMatrix::Bt709,
+                ),
+            )],
         };
         assert!(job.is_passthrough());
         let out = render_cpu(&job);
@@ -205,7 +215,7 @@ mod tests {
         assert!(Arc::ptr_eq(&out.program, &cam));
         assert!(Arc::ptr_eq(&out.preview, &cam));
         // O processador não converte: a saída usa o RGBA.
-        assert!(out.nv12(ALL_OVERLAYS).is_none());
+        assert!(out.yuv.is_empty());
     }
 
     #[test]
@@ -225,7 +235,7 @@ mod tests {
             }],
             ftb: 0.0,
             variants: vec![0b0001],
-            nv12: Vec::new(),
+            yuv: Vec::new(),
         };
         assert!(!job.is_passthrough());
         let out = render_cpu(&job);

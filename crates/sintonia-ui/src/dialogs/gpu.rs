@@ -73,7 +73,7 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
         ui,
         "Desenha as transições, as camadas de overlay e o FTB no tamanho do projeto, na \
          placa e no processador, compara o resultado ponto a ponto (também a imagem já \
-         preparada para os encoders) e mede um quadro com Fade e uma camada por cima. \
+         preparada para as saídas) e mede um quadro com Fade e uma camada por cima. \
          Testa a escolha acima, mesmo antes de salvar.",
     );
     ui.add_space(6.0);
@@ -121,7 +121,7 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
 /// Onde o mixer está desenhando agora (ele muda sozinho ao salvar a escolha).
 fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
     const WHAT: &str = "Misturar as entradas (transições, overlays 1–4, FTB) e preparar a \
-                        imagem da transmissão e da gravação";
+                        imagem da transmissão, da gravação, do NDI e do SDI";
     if status.mixer_opening {
         busy(ui, &format!("{WHAT}: abrindo a placa…"));
     } else if status.mixer_on_gpu {

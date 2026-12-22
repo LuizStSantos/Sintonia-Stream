@@ -17,8 +17,8 @@ const WAIT: Duration = Duration::from_secs(5);
 /// Uma placa de vídeo aberta.
 pub struct GpuContext {
     adapter: GpuAdapter,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
     max_texture: u32,
     /// Último erro que a placa avisou fora de hora (o padrão da `wgpu` seria
     /// fechar o programa; aqui vira erro na próxima chamada).
@@ -93,7 +93,7 @@ impl GpuContext {
     }
 
     /// Erro avisado pela placa desde a última chamada, se houve.
-    fn check(&self) -> GpuResult<()> {
+    pub(crate) fn check(&self) -> GpuResult<()> {
         if self.lost.load(Ordering::Acquire) {
             return Err(GpuError::Lost(self.adapter.name.clone()));
         }

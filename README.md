@@ -383,10 +383,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   ou NDI a 60p num projeto 30p) são convertidas só no fps do projeto.
   Em **Configurações → Placa de vídeo** escolha qual placa o programa usa (como o
   "Graphics Adapter" do vMix): **Automática** (a mais forte; no notebook com Intel e
-  NVIDIA, a NVIDIA), uma placa pelo nome ou **Processador**. **Testar a placa** faz o
-  mesmo Fade na placa e no processador, confere que o resultado é igual e mostra quanto
-  cada um leva por quadro. A mistura e a interface passam para essa placa nas próximas
-  versões (ADR 0006).
+  NVIDIA, a NVIDIA), uma placa pelo nome ou **Processador**. O **mixer** (transições,
+  overlays 1–4 com efeito, FTB e gravação limpa) desenha nessa placa; se ela não abrir ou
+  falhar no meio, o mixer volta sozinho para o processador sem parar o ar, e a página
+  mostra onde ele está desenhando. **Testar a placa** desenha tudo isso na placa e no
+  processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
+  leva por quadro. A interface e a conversão das entradas passam para a placa nas
+  próximas versões (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída

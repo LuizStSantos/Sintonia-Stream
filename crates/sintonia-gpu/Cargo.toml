@@ -10,14 +10,12 @@ publish.workspace = true
 
 [dependencies]
 sintonia-core.workspace = true
+sintonia-mixer.workspace = true
 parking_lot.workspace = true
 pollster.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 wgpu.workspace = true
-
-[dev-dependencies]
-sintonia-mixer.workspace = true
 
 [lints]
 workspace = true

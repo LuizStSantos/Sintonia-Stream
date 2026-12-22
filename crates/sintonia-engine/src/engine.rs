@@ -419,6 +419,9 @@ impl Engine {
             stop: AtomicBool::new(false),
         });
         inner.restart_monitor();
+        // Mixer na placa de vídeo escolhida (em segundo plano).
+        let gpu = inner.settings.read().gpu.clone();
+        inner.apply_gpu_mixer(gpu);
         let vertical = inner.settings.read().vertical.clone();
         if let Err(e) = inner.apply_vertical(&vertical) {
             tracing::warn!("saída vertical: {e}");
@@ -552,6 +555,9 @@ impl Engine {
         }
         if before.overlays.models != after.overlays.models {
             self.inner.update_title_models(&after.overlays.models);
+        }
+        if before.gpu != after.gpu {
+            self.inner.apply_gpu_mixer(after.gpu.clone());
         }
         let (old_m, new_m) = (&before.audio.monitor, &after.audio.monitor);
         if old_m.enabled != new_m.enabled || old_m.device != new_m.device {

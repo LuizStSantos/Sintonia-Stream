@@ -14,15 +14,15 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1432 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1433 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 162 arquivos
+- Rust: 164 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Shell: 11 arquivos
-- Outro: 9 arquivos
+- Outro: 10 arquivos
 - YAML: 7 arquivos
 - Python: 6 arquivos
 - Desktop: 1 arquivos
@@ -86,7 +86,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `CameraFormatInfo` · `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` |
 | `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `ScreenRequest` · `AutomationStatus` · `AutomationState` · `FinishedRecordings` · `begin` |
-| `src/engine/gpu.rs` | Placa de vídeo (ADR 0006, fase 1): listar as placas e testar a escolhida, | `GpuStatus` · `GpuState` · `gpu_status` · `gpu_scan` · `gpu_self_test` |
+| `src/engine/gpu.rs` | Placa de vídeo (ADR 0006): listar as placas, testar a escolhida e pôr o | `GpuStatus` · `GpuState` · `gpu_status` · `gpu_scan` · `gpu_self_test` · `apply_gpu_mixer` |
 | `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/engine/vertical.rs` | Saída vertical 9:16: um "barramento" registrado no mixer como mais uma | `VerticalBus` · `attach` · `detach` · `has_outputs` · `apply_vertical` · `ensure_vertical` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
@@ -112,10 +112,12 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `Cargo.toml` |  |  |
 | `examples/memoria.rs` | Memória do processo ao abrir a placa e testar várias vezes seguidas | `rss_mb` · `blend` · `main` |
 | `src/adapter.rs` | Placas de vídeo do computador e a escolha de qual usar. | `GpuKind` · `GpuAdapter` · `GpuScan` · `Choice` · `label` · `detail` |
-| `src/blend.rs` | Placa aberta ([`GpuContext`]) e o Fade feito nela ([`GpuBlender`]). | `GpuContext` · `GpuBlender` · `open` · `adapter` · `max_texture` · `blender` |
+| `src/blend.rs` | Placa aberta ([`GpuContext`]) e o Fade feito nela ([`GpuBlender`]). | `GpuContext` · `GpuBlender` · `open` · `adapter` · `max_texture` · `check` |
 | `src/blend.wgsl` |  |  |
+| `src/compositor.rs` | Mixer na placa de vídeo (ADR 0006, fase 3). | `GpuCompositor` · `into_compositor` · `finish` |
+| `src/compositor.wgsl` |  |  |
 | `src/lib.rs` | Placa de vídeo do Sintonia Stream (ADR 0006). | `GpuError` · `GpuResult` |
-| `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `test_pattern` |
+| `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `self_test_mixer` · `test_pattern` |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
 
@@ -146,10 +148,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `overlay` · `overlay_effect` · `blend` · `wipe` |
+| `src/compositor.rs` | Quem desenha cada quadro do mixer (ADR 0006, fase 3): o processador, sempre | `LayerJob` · `BaseJob` · `FrameJob` · `FrameOutput` · `CompositorInfo` · `Compositor` |
 | `src/lib.rs` | Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada — cor, chroma/luma key e posição (zoom, | `LookControl` · `apply` · `sample_color` · `auto_key_color` · `new` · `look` |
 | `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
-| `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `format` · `events` |
+| `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `set_compositor` · `compositor` |
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
 | `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` |
 | `src/vertical.rs` | Saída vertical 9:16: transforma o quadro deitado do Output num quadro em | `render` · `scale` |

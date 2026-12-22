@@ -1,7 +1,7 @@
 # 0006 — Vídeo processado na placa de vídeo
 
 **Situação.** Aceita: **opção A** (mixer na placa com `wgpu`), escolhida pelo usuário.
-Fase 1 entregue (ver "Andamento" no fim).
+Fases 1 e 3 (mixer na placa) entregues (ver "Andamento" no fim).
 
 **Contexto.** Num projeto real (3 câmeras DeckLink 1080p29,97, 1 NDI, transmissão
 1080p, saída SDI) o Sintonia usou 70% do processador e o vMix 7%. A maior parte da
@@ -126,3 +126,31 @@ um tamanho menor.
     volta, esperando) contra 1,65 ms no processador. Confirma que só compensa levar o
     mixer inteiro para a placa (fases 3 e 4), não efeitos soltos com ida e volta.
 - Fase 2 — a fazer: interface na placa (eframe com `wgpu` no lugar do `glow`).
+- **Fase 3 — mixer na placa, feita** (antes da 2, a pedido: a interface continua no
+  `glow` e recebe os quadros prontos, como antes).
+  - `sintonia-mixer/src/compositor.rs`: o laço do mixer monta um `FrameJob` por quadro
+    (Preview com as camadas só dele, fundo ou transição, camadas 1–4 com efeito e
+    ponto, FTB, versões sem camadas pedidas pelas saídas) e um `Compositor` devolve os
+    `FrameOutput`. `CpuCompositor` = `compose.rs` de sempre (`render_cpu` é a
+    referência). O `sintonia-gpu` passa a depender do `sintonia-mixer` (para esses
+    tipos); o mixer continua sem `wgpu`.
+  - `GpuCompositor` (`sintonia-gpu/src/compositor.rs` + `compositor.wgsl`): um passo de
+    shader por desenho, com as contas inteiras do processador; bordas, deslocamentos e
+    pesos são calculados no processador do mesmo jeito (o zoom das camadas usa um mapa
+    de colunas/linhas, para não depender da divisão da placa). Resultado igual ponto a
+    ponto em todas as transições e efeitos (testes e `self_test_mixer`, diferença 0).
+  - Não espera a placa: envia o quadro, devolve os que já voltaram (até 3 na placa;
+    passou disso o quadro fica de fora; 2 s sem voltar nada = erro). O mixer guarda o
+    áudio de cada quadro (`Pending`) até o vídeo chegar, então som e imagem saem juntos,
+    1 quadro depois quando há desenho. Quadro sem nada para desenhar sai na hora, sem
+    passar pela placa (o caso de uma câmera no ar sem camadas).
+  - A placa não segura os quadros das câmeras (lembra deles por `Weak`): o buffer volta
+    para a entrada na hora. Quadro que não mudou (logo, título parado) não sobe de novo.
+  - Engine: `apply_gpu_mixer` abre a placa da escolha numa thread própria, ao iniciar e
+    quando a escolha muda, e entrega com `Mixer::set_compositor`. Placa que não abre ou
+    falha no ar → processador, sem parar; a página Placa de vídeo mostra onde o mixer
+    está e por quê. Soak: etapa "Mixer na placa".
+  - Ainda no processador: conversão das entradas (fase 4), interface (fase 2), saída
+    vertical, ajustes de imagem da entrada (cor, key, posição) e camadas Entrada do
+    Composer. As saídas ainda recebem RGBA e convertem para NV12/UYVY no processador:
+    entregar já convertido pela placa é o próximo passo desta fase.

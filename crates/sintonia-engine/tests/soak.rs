@@ -166,8 +166,12 @@ const ETAPAS: &[(&str, Etapa)] = &[
         camada_travada,
     ),
     (
-        "Placa de vídeo: listar, testar o Fade (placa = processador) e só processador",
+        "Placa de vídeo: listar, testar o mixer (placa = processador) e só processador",
         placa_de_video,
+    ),
+    (
+        "Mixer na placa: transições, camadas e FTB na placa, e de volta ao processador",
+        mixer_na_placa,
     ),
 ];
 
@@ -2233,9 +2237,9 @@ fn navegador(s: &mut Soak) -> anyhow::Result<Option<String>> {
 /// Camada de overlay travada: o operador (tela e API) não põe, não tira, não
 /// muda o título nem fecha a entrada que está nela; "Tirar todas" passa por
 /// cima. A automação põe e tira; a PlayList (tirar overlays ao começar) tira.
-/// Placa de vídeo (ADR 0006): lista as placas, testa a escolhida (o Fade na
-/// placa tem de dar o mesmo que no processador) e "só processador". Sem placa
-/// nenhuma (nem por software), fica ignorada.
+/// Placa de vídeo (ADR 0006): lista as placas, testa a escolhida (o que o
+/// mixer desenha na placa tem de dar o mesmo que no processador) e "só
+/// processador". Sem placa nenhuma (nem por software), fica ignorada.
 fn placa_de_video(s: &mut Soak) -> anyhow::Result<Option<String>> {
     use sintonia_core::gpu::GpuSettings;
     let e = &s.engine;
@@ -2273,7 +2277,7 @@ fn placa_de_video(s: &mut Soak) -> anyhow::Result<Option<String>> {
     match run(settings)? {
         Ok(r) if r.passed() => {}
         Ok(r) => bail!(
-            "Fade na placa {} diferente do processador (diferença {})",
+            "mixer na placa {} diferente do processador (diferença {})",
             r.adapter.name,
             r.max_diff
         ),
@@ -2283,6 +2287,81 @@ fn placa_de_video(s: &mut Soak) -> anyhow::Result<Option<String>> {
         Err(why) if why.contains("processador") => {}
         other => bail!("\"só processador\" não deveria testar a placa: {other:?}"),
     }
+    Ok(None)
+}
+
+/// Mixer na placa (ADR 0006, fase 3): escolhe a placa em Configurações, faz
+/// transições, camadas e FTB com o mixer nela (sem cair para o processador) e
+/// volta para a escolha de antes. No CI a placa é a por software, pelo nome.
+fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_core::gpu::GpuSettings;
+    let (a, b, logo) = (s.id(CAM_A)?, s.id(CAM_B)?, s.id(LOGO)?);
+    let e = &s.engine;
+    e.gpu_scan();
+    wait(Duration::from_secs(30), "listar as placas", || {
+        let g = e.gpu_status();
+        !g.scanning && g.adapters.is_some()
+    })?;
+    let adapters = e.gpu_status().adapters.unwrap_or_default();
+    let Some(first) = adapters.first() else {
+        return Ok(Some("nenhuma placa de vídeo (nem por software)".to_owned()));
+    };
+    let auto = sintonia_engine::gpu::choose(&adapters, &GpuSettings::default());
+    let chosen = if auto.index.is_some() {
+        GpuSettings::default()
+    } else {
+        GpuSettings::chosen(first.name.clone())
+    };
+    let before = e.settings().gpu;
+    e.update_settings(|c| c.gpu = chosen)?;
+    wait(Duration::from_secs(60), "o mixer ir para a placa", || {
+        let g = e.gpu_status();
+        !g.mixer_opening && (g.mixer_on_gpu || g.mixer_error.is_some())
+    })?;
+    let g = e.gpu_status();
+    if let Some(why) = g.mixer_error {
+        bail!("o mixer não foi para a placa: {why}");
+    }
+    let start = e.mixer_status().stats.frame_count;
+    e.overlay_toggle_input(0, logo)?;
+    let mut target = b;
+    for kind in [
+        TransitionKind::Fade,
+        TransitionKind::Wipe,
+        TransitionKind::Slide,
+        TransitionKind::Zoom,
+    ] {
+        e.set_preview(Some(target));
+        e.transition(TransitionConfig::new(kind, 300));
+        wait_program(e, target, &format!("{kind:?} com o mixer na placa"))?;
+        target = if target == a { b } else { a };
+    }
+    e.toggle_fade_to_black();
+    wait(Duration::from_secs(8), "FTB na placa", || {
+        e.mixer_status().ftb_level >= 0.99
+    })?;
+    e.toggle_fade_to_black();
+    wait(Duration::from_secs(8), "FTB voltar", || {
+        e.mixer_status().ftb_level <= 0.01
+    })?;
+    e.overlay_out_all();
+    let g = e.gpu_status();
+    if !g.mixer_on_gpu {
+        bail!(
+            "o mixer saiu da placa no meio: {}",
+            g.mixer_error.unwrap_or_default()
+        );
+    }
+    let frames = e.mixer_status().stats.frame_count.saturating_sub(start);
+    if frames < 30 {
+        bail!("só {frames} quadros com o mixer na placa");
+    }
+    e.update_settings(|c| c.gpu = before)?;
+    wait(
+        Duration::from_secs(30),
+        "o mixer voltar à escolha de antes",
+        || !e.gpu_status().mixer_opening,
+    )?;
     Ok(None)
 }
 

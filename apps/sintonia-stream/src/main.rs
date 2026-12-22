@@ -64,7 +64,14 @@ struct Cli {
 
 /// Log no terminal e num arquivo por dia em `logs_dir` ("sintonia-2026-12-07.log").
 fn init_logging(filter: &str, logs_dir: Option<&Path>) -> Option<PathBuf> {
-    let filter = std::env::var("SINTONIA_LOG").unwrap_or_else(|_| filter.to_owned());
+    let mut filter = std::env::var("SINTONIA_LOG").unwrap_or_else(|_| filter.to_owned());
+    // Ao abrir, o programa procura as placas de vídeo (mixer na placa) e o
+    // driver reclama, como "erro", das interfaces que esta máquina não tem
+    // (Vulkan, EGL). Não são erros do programa: os da placa em uso saem pelo
+    // `sintonia_gpu`. Para ver tudo: SINTONIA_LOG="info,wgpu_hal=debug".
+    if !filter.contains("wgpu") {
+        filter.push_str(",wgpu_hal=off");
+    }
     let filter = EnvFilter::try_new(&filter).unwrap_or_else(|_| EnvFilter::new("info"));
     let file = logs_dir.and_then(|dir| {
         fs::create_dir_all(dir).ok()?;

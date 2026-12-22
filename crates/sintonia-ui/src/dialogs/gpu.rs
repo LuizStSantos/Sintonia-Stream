@@ -1,7 +1,7 @@
 //! Configurações → Placa de vídeo: qual placa o programa usa (como o
-//! "Graphics Adapter" do vMix) e o teste que compara a placa com o
-//! processador. A lista e o teste rodam na engine, em segundo plano; aqui só
-//! se lê o estado (ADR 0006, fase 1).
+//! "Graphics Adapter" do vMix), o teste que compara a placa com o processador
+//! e o que já está nela (encoders e o mixer). A lista, o teste e a abertura da
+//! placa rodam na engine, em segundo plano; aqui só se lê o estado (ADR 0006).
 
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
     if status.adapters.is_none() && !status.scanning {
         app.engine.gpu_scan();
     }
-    if status.scanning || status.testing {
+    if status.scanning || status.testing || status.mixer_opening {
         ui.ctx().request_repaint_after(Duration::from_millis(150));
     }
 
@@ -71,9 +71,9 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
     section(ui, "TESTE");
     hint(
         ui,
-        "Faz o mesmo Fade, no tamanho do projeto, na placa e no processador, compara o \
-         resultado ponto a ponto e mostra quanto cada um leva por quadro. Testa a escolha \
-         acima, mesmo antes de salvar.",
+        "Desenha as transições, as camadas de overlay e o FTB no tamanho do projeto, na \
+         placa e no processador, compara o resultado ponto a ponto e mede um quadro com \
+         Fade e uma camada por cima. Testa a escolha acima, mesmo antes de salvar.",
     );
     ui.add_space(6.0);
     ui.horizontal(|ui| {
@@ -106,14 +106,47 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
         "Codificar a transmissão, a gravação e o MultiCorder (NVENC, Quick Sync, AMF): \
          escolha em Saídas e encoders.",
     );
+    mixer_line(ui, &status);
     icon_line(
         ui,
         Icon::Clock,
         color::text_dim(),
         color::text_dim(),
-        "Misturar as entradas (transições, overlays, FTB) e desenhar a interface: nas \
-         próximas versões, nesta placa. Até lá isso continua no processador.",
+        "Desenhar a interface e converter as entradas: nas próximas versões, nesta placa. \
+         Até lá isso continua no processador.",
     );
+}
+
+/// Onde o mixer está desenhando agora (ele muda sozinho ao salvar a escolha).
+fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
+    const WHAT: &str = "Misturar as entradas (transições, overlays 1–4, FTB)";
+    if status.mixer_opening {
+        busy(ui, &format!("{WHAT}: abrindo a placa…"));
+    } else if status.mixer_on_gpu {
+        icon_line(
+            ui,
+            Icon::Check,
+            color::preview(),
+            color::text(),
+            &format!("{WHAT}: na placa {}.", status.mixer_label),
+        );
+    } else if let Some(why) = &status.mixer_error {
+        icon_line(
+            ui,
+            Icon::Warning,
+            color::warning(),
+            color::warning(),
+            &format!("{WHAT}: no processador, porque a placa falhou ({why})."),
+        );
+    } else {
+        icon_line(
+            ui,
+            Icon::Check,
+            color::text_dim(),
+            color::text(),
+            &format!("{WHAT}: no processador."),
+        );
+    }
 }
 
 /// Cartões: Automática, cada placa e Processador, dois por linha.
@@ -252,14 +285,14 @@ fn report(ui: &mut Ui, r: &SelfTestReport) {
         .num_columns(2)
         .spacing([16.0, 4.0])
         .show(ui, |ui| {
-            super::field_label(ui, "Fade na placa");
+            super::field_label(ui, "Na placa");
             ui.label(
                 RichText::new(format!("{} ms por quadro", ms(r.gpu_ms)))
                     .monospace()
                     .color(color::text()),
             );
             ui.end_row();
-            super::field_label(ui, "Fade no processador");
+            super::field_label(ui, "No processador");
             ui.label(
                 RichText::new(format!("{} ms por quadro", ms(r.cpu_ms)))
                     .monospace()
@@ -276,8 +309,9 @@ fn report(ui: &mut Ui, r: &SelfTestReport) {
         });
     hint(
         ui,
-        "O tempo da placa conta enviar os dois quadros e ler o resultado de volta, um de \
-         cada vez. No mixer a leitura fica para o quadro seguinte e o processador não espera.",
+        "Um quadro com Fade e uma camada por cima. O tempo da placa conta enviar os quadros \
+         e esperar o resultado voltar; no mixer a leitura fica para o quadro seguinte e o \
+         processador não espera.",
     );
 }
 

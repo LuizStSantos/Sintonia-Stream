@@ -1,6 +1,6 @@
 //! Thread do mixer e sua API de controle.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,7 +17,9 @@ use sintonia_core::{
     AUDIO_FORMAT, FrameSlot, InputId, TransitionConfig, TransitionKind, VideoFormat, VideoFrame,
 };
 
-use crate::compose;
+use crate::compositor::{
+    BaseJob, Compositor, CompositorInfo, CpuCompositor, FrameJob, FrameOutput, LayerJob, render_cpu,
+};
 use crate::loudness::{self, LoudnessProcessor};
 use crate::sink::{ProgramSink, ProgramTick, SinkId};
 use crate::source::SourceHandle;
@@ -213,6 +215,10 @@ struct Shared {
     loudness_status: Mutex<LoudnessStatus>,
     running: AtomicBool,
     events: Sender<MixerEvent>,
+    /// Compositor pedido pela engine; a thread do mixer pega no próximo quadro.
+    compositor_next: Mutex<Option<Box<dyn Compositor>>>,
+    /// Quem está desenhando agora, para a tela.
+    compositor_info: Mutex<CompositorInfo>,
 }
 
 impl Shared {
@@ -311,6 +317,12 @@ impl Mixer {
             loudness_status: Mutex::new(LoudnessStatus::default()),
             running: AtomicBool::new(true),
             events: tx,
+            compositor_next: Mutex::new(None),
+            compositor_info: Mutex::new(CompositorInfo {
+                label: CpuCompositor.label(),
+                on_gpu: false,
+                failure: None,
+            }),
         });
         let thread_shared = Arc::clone(&shared);
         let thread = thread::Builder::new()
@@ -323,6 +335,18 @@ impl Mixer {
             thread: Some(thread),
             events_rx: rx,
         })
+    }
+
+    /// Troca quem desenha os quadros: a placa de vídeo (aberta pela engine)
+    /// ou, com `None`, o processador. Vale a partir do próximo quadro.
+    pub fn set_compositor(&self, compositor: Option<Box<dyn Compositor>>) {
+        let compositor = compositor.unwrap_or_else(|| Box::new(CpuCompositor));
+        *self.shared.compositor_next.lock() = Some(compositor);
+    }
+
+    /// Quem está desenhando os quadros agora.
+    pub fn compositor(&self) -> CompositorInfo {
+        self.shared.compositor_info.lock().clone()
     }
 
     /// Formato de vídeo do projeto.
@@ -1068,6 +1092,79 @@ impl AudioMixState {
     }
 }
 
+/// Quadros esperando o vídeo do compositor (a placa entrega depois). Passou
+/// disso, a placa não está dando conta: os mais velhos saem sem vídeo.
+const MAX_PENDING: usize = 8;
+
+/// Um quadro já misturado (áudio) esperando o vídeo dele.
+struct Pending {
+    index: u64,
+    /// Saídas e a combinação de camadas de cada uma.
+    sinks: Vec<(Arc<dyn ProgramSink>, u8)>,
+    /// Áudio do quadro (só se há saídas).
+    audio: Option<Arc<[f32]>>,
+}
+
+/// O pedido de desenho do quadro `index`: só junta os quadros mais recentes.
+fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob {
+    let base = match &plan.transition {
+        Some((kind, from, to, p)) => BaseJob::Transition {
+            kind: *kind,
+            from: latest_or_black(from.as_ref(), black),
+            to: latest_or_black(to.as_ref(), black),
+            t: *p,
+        },
+        None => BaseJob::Single(latest_or_black(plan.program.as_ref(), black)),
+    };
+    FrameJob {
+        index,
+        preview: latest_or_black(plan.preview.as_ref(), black),
+        preview_layers: plan
+            .preview_overlays
+            .iter()
+            .filter_map(|slot| slot.latest())
+            .collect(),
+        base,
+        layers: plan
+            .overlays
+            .iter()
+            .filter_map(|(ch, slot, kind, level)| {
+                Some(LayerJob {
+                    channel: *ch,
+                    frame: slot.latest()?,
+                    kind: *kind,
+                    level: *level,
+                })
+            })
+            .collect(),
+        ftb: plan.ftb_level,
+        variants: Vec::new(),
+    }
+}
+
+/// Publica Preview e Program para a interface, só quando mudaram.
+fn publish(
+    shared: &Shared,
+    out: &FrameOutput,
+    last_preview: &mut Option<Arc<VideoFrame>>,
+    last_program: &mut Option<Arc<VideoFrame>>,
+) {
+    if !last_preview
+        .as_ref()
+        .is_some_and(|l| Arc::ptr_eq(l, &out.preview))
+    {
+        shared.preview_out.publish(Arc::clone(&out.preview));
+        *last_preview = Some(Arc::clone(&out.preview));
+    }
+    if !last_program
+        .as_ref()
+        .is_some_and(|l| Arc::ptr_eq(l, &out.program))
+    {
+        shared.program_out.publish(Arc::clone(&out.program));
+        *last_program = Some(Arc::clone(&out.program));
+    }
+}
+
 fn render_loop(shared: &Shared) {
     let format = shared.format;
     let frame_duration = format.frame_duration();
@@ -1081,6 +1178,8 @@ fn render_loop(shared: &Shared) {
     };
     let mut last_preview: Option<Arc<VideoFrame>> = None;
     let mut last_program: Option<Arc<VideoFrame>> = None;
+    let mut compositor: Box<dyn Compositor> = Box::new(CpuCompositor);
+    let mut pending: VecDeque<Pending> = VecDeque::new();
 
     let start = Instant::now();
     let mut index: u64 = 0;
@@ -1110,41 +1209,29 @@ fn render_loop(shared: &Shared) {
         let t0 = Instant::now();
         let plan = plan_frame(shared, t0, frame_duration);
 
-        // ---- vídeo
-        let mut preview = latest_or_black(plan.preview.as_ref(), &black);
-        for slot in &plan.preview_overlays {
-            if let Some(top) = slot.latest() {
-                preview = Arc::new(compose::overlay(&preview, &top, 1.0));
+        // ---- vídeo: o pedido do quadro (quem desenha é o compositor)
+        let mut job = frame_job(&plan, index, &black);
+        // Camadas com algo no ar neste quadro.
+        let active: u8 = job.layers.iter().fold(0, |m, l| m | (1 << l.channel));
+        // Cada saída recebe o Program com as camadas dela (gravação limpa): só
+        // monta outra versão se alguém pede e há uma camada que ele não quer.
+        let sinks: Vec<(Arc<dyn ProgramSink>, u8)> = plan
+            .sinks
+            .iter()
+            .map(|(sink, mask)| {
+                let key = if mask & active == active {
+                    ALL_OVERLAYS
+                } else {
+                    *mask & active
+                };
+                (Arc::clone(sink), key)
+            })
+            .collect();
+        for (_, key) in &sinks {
+            if *key != ALL_OVERLAYS && !job.variants.contains(key) {
+                job.variants.push(*key);
             }
         }
-        let base = match &plan.transition {
-            Some((kind, from, to, p)) => {
-                let a = latest_or_black(from.as_ref(), &black);
-                let b = latest_or_black(to.as_ref(), &black);
-                compose::compose(*kind, &a, &b, *p)
-            }
-            None => latest_or_black(plan.program.as_ref(), &black),
-        };
-        let overlay_tops: Vec<(usize, Arc<VideoFrame>, TransitionKind, f32)> = plan
-            .overlays
-            .iter()
-            .filter_map(|(ch, slot, kind, level)| Some((*ch, slot.latest()?, *kind, *level)))
-            .collect();
-        // Camadas com algo no ar neste quadro.
-        let active: u8 = overlay_tops.iter().fold(0, |m, (ch, ..)| m | (1 << ch));
-        let compose_with = |mask: u8| {
-            let mut frame = Arc::clone(&base);
-            for (ch, top, kind, level) in &overlay_tops {
-                if mask & (1 << ch) != 0 {
-                    frame = Arc::new(compose::overlay_effect(&frame, top, *kind, *level));
-                }
-            }
-            if plan.ftb_level > 0.0 {
-                frame = Arc::new(compose::darken(&frame, plan.ftb_level));
-            }
-            frame
-        };
-        let program = compose_with(ALL_OVERLAYS);
 
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
@@ -1159,52 +1246,69 @@ fn render_loop(shared: &Shared) {
         shared.master_meter.update(peak_levels(&master));
         *shared.loudness_status.lock() = audio.loudness.status();
 
-        // ---- publicação (UI só recebe quando o quadro muda de fato)
-        if !last_preview
-            .as_ref()
-            .is_some_and(|l| Arc::ptr_eq(l, &preview))
-        {
-            shared.preview_out.publish(Arc::clone(&preview));
-            last_preview = Some(preview);
-        }
-        if !last_program
-            .as_ref()
-            .is_some_and(|l| Arc::ptr_eq(l, &program))
-        {
-            shared.program_out.publish(Arc::clone(&program));
-            last_program = Some(Arc::clone(&program));
+        // O áudio deste quadro espera o vídeo dele (a placa entrega depois).
+        pending.push_back(Pending {
+            index,
+            audio: (!sinks.is_empty()).then(|| Arc::from(master)),
+            sinks,
+        });
+        while pending.len() > MAX_PENDING {
+            pending.pop_front();
+            dropped += 1;
         }
 
-        if !plan.sinks.is_empty() {
-            let audio_tick: Arc<[f32]> = Arc::from(master);
-            // Um quadro por combinação de camadas (só monta o "limpo" se alguém
-            // pede e há uma camada que ele não quer no ar).
-            let mut frames_by_mask: Vec<(u8, Arc<VideoFrame>)> = Vec::new();
-            for (sink, mask) in &plan.sinks {
-                let key = if mask & active == active {
-                    ALL_OVERLAYS
-                } else {
-                    *mask & active
-                };
-                let video = match frames_by_mask.iter().find(|(m, _)| *m == key) {
-                    Some((_, f)) => Arc::clone(f),
-                    None => {
-                        let f = if key == ALL_OVERLAYS {
-                            Arc::clone(&program)
-                        } else {
-                            compose_with(key)
-                        };
-                        frames_by_mask.push((key, Arc::clone(&f)));
-                        f
-                    }
-                };
-                sink.push(&ProgramTick {
-                    index,
-                    pts: format.pts_of(index),
-                    duration: format.pts_of(index + 1) - format.pts_of(index),
-                    video,
-                    audio: Arc::clone(&audio_tick),
-                });
+        // ---- desenho
+        if let Some(next) = shared.compositor_next.lock().take() {
+            compositor = next;
+            *shared.compositor_info.lock() = CompositorInfo {
+                label: compositor.label(),
+                on_gpu: compositor.on_gpu(),
+                failure: None,
+            };
+            tracing::info!("mixer desenhando em: {}", compositor.label());
+        }
+        let outputs = if compositor.on_gpu() {
+            match compositor.render(job.clone()) {
+                Ok(outputs) => outputs,
+                Err(e) => {
+                    // A placa falhou: volta para o processador sem parar o ar.
+                    tracing::warn!(
+                        "placa de vídeo saiu do mixer: {e}; voltando para o processador"
+                    );
+                    compositor = Box::new(CpuCompositor);
+                    *shared.compositor_info.lock() = CompositorInfo {
+                        label: compositor.label(),
+                        on_gpu: false,
+                        failure: Some(e),
+                    };
+                    vec![render_cpu(&job)]
+                }
+            }
+        } else {
+            vec![render_cpu(&job)]
+        };
+
+        // ---- publicação (UI só recebe quando o quadro muda de fato) e saídas
+        for out in outputs {
+            // Quadros que a placa não entregou: saem sem vídeo nem áudio.
+            while pending.front().is_some_and(|p| p.index < out.index) {
+                pending.pop_front();
+                dropped += 1;
+            }
+            let Some(done) = pending.pop_front_if(|p| p.index == out.index) else {
+                continue;
+            };
+            publish(shared, &out, &mut last_preview, &mut last_program);
+            if let Some(audio_tick) = done.audio {
+                for (sink, key) in &done.sinks {
+                    sink.push(&ProgramTick {
+                        index: done.index,
+                        pts: format.pts_of(done.index),
+                        duration: format.pts_of(done.index + 1) - format.pts_of(done.index),
+                        video: Arc::clone(out.variant(*key)),
+                        audio: Arc::clone(&audio_tick),
+                    });
+                }
             }
         }
         // MultiCorder: cada entrada crua, no mesmo relógio do Program.
@@ -1774,5 +1878,113 @@ mod tests {
         m.remove_source(a);
         assert_eq!(m.program(), None);
         assert!(wait_until(|| program_pixel(&m) == Some([0, 0, 0, 255])));
+    }
+
+    /// Compositor de teste que entrega cada quadro um tique depois, como a
+    /// placa. O quadro sai pintado com o próprio índice, para conferir que
+    /// cada saída recebe o vídeo do quadro certo.
+    struct LateCompositor {
+        held: Option<FrameJob>,
+        calls: u64,
+        fail_after: u64,
+    }
+
+    impl Compositor for LateCompositor {
+        fn label(&self) -> String {
+            "Placa de teste".to_owned()
+        }
+
+        fn on_gpu(&self) -> bool {
+            true
+        }
+
+        fn render(&mut self, job: FrameJob) -> Result<Vec<FrameOutput>, String> {
+            self.calls += 1;
+            if self.calls > self.fail_after {
+                return Err("a placa de teste caiu".to_owned());
+            }
+            Ok(self
+                .held
+                .replace(job)
+                .map(|j| {
+                    let mut out = render_cpu(&j);
+                    let stamp = [(j.index % 251) as u8, 0, 0, 255];
+                    out.program = Arc::new(VideoFrame::solid(FMT.width, FMT.height, stamp));
+                    out
+                })
+                .into_iter()
+                .collect())
+        }
+    }
+
+    fn on_air_with_audio(m: &Mixer) {
+        let a = InputId::from_raw(1);
+        let src = source(RED);
+        src.audio.lock().push(&vec![0.5; 48_000]);
+        m.add_source(a, src);
+        m.set_preview(Some(a));
+        m.cut();
+    }
+
+    #[test]
+    fn late_compositor_delivers_each_frame_with_its_own_audio() {
+        let m = Mixer::start(FMT).expect("mixer");
+        on_air_with_audio(&m);
+        m.set_compositor(Some(Box::new(LateCompositor {
+            held: None,
+            calls: 0,
+            fail_after: u64::MAX,
+        })));
+        assert!(wait_until(|| m.compositor().on_gpu));
+        assert_eq!(m.compositor().label, "Placa de teste");
+
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 10));
+        m.remove_sink(id);
+        let ticks = sink.0.lock();
+        for w in ticks.windows(2) {
+            assert!(w[1].index > w[0].index, "índices em ordem");
+        }
+        for t in ticks.iter() {
+            // O vídeo é o do quadro do tique, não o do anterior.
+            assert_eq!(
+                t.video.pixel(0, 0),
+                Some([(t.index % 251) as u8, 0, 0, 255])
+            );
+            assert_eq!(t.pts, FMT.pts_of(t.index));
+            assert_eq!(t.audio.len(), 480 * 2);
+            assert!(t.audio.iter().all(|s| (*s - 0.5).abs() < 1e-6));
+        }
+    }
+
+    #[test]
+    fn failing_compositor_falls_back_to_the_processor() {
+        let m = Mixer::start(FMT).expect("mixer");
+        on_air_with_audio(&m);
+        m.set_compositor(Some(Box::new(LateCompositor {
+            held: None,
+            calls: 0,
+            fail_after: 5,
+        })));
+        assert!(wait_until(|| m.compositor().failure.is_some()));
+        let info = m.compositor();
+        assert!(!info.on_gpu);
+        assert_eq!(info.label, "Processador");
+        assert_eq!(info.failure.as_deref(), Some("a placa de teste caiu"));
+
+        // O ar continua, desenhado no processador.
+        let sink = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        assert!(wait_until(|| sink.0.lock().len() >= 5));
+        m.remove_sink(id);
+        assert_eq!(
+            sink.0.lock().last().and_then(|t| t.video.pixel(0, 0)),
+            Some(RED)
+        );
+
+        // Escolher a placa de novo limpa o aviso.
+        m.set_compositor(None);
+        assert!(wait_until(|| m.compositor().failure.is_none()));
     }
 }

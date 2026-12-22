@@ -11,16 +11,22 @@
 //! - [`self_test`] compara a placa com o processador, ponto a ponto, e mede
 //!   quanto cada um leva por quadro.
 //!
+//! Fase 3: [`GpuCompositor`] é o mixer na placa (transições, overlays 1–4 com
+//! efeito, FTB e gravação limpa), entregue pela engine ao `sintonia-mixer`;
+//! [`self_test_mixer`] é o teste dele.
+//!
 //! Tudo aqui **espera a placa**: chame de uma thread própria, nunca da
 //! interface nem do mixer.
 
 mod adapter;
 mod blend;
+mod compositor;
 mod selftest;
 
 pub use adapter::{Choice, GpuAdapter, GpuKind, GpuScan, choose, scan};
 pub use blend::{GpuBlender, GpuContext};
-pub use selftest::{SelfTestReport, TOLERANCE, self_test, test_pattern};
+pub use compositor::GpuCompositor;
+pub use selftest::{SelfTestReport, TOLERANCE, self_test, self_test_mixer, test_pattern};
 pub use sintonia_core::gpu::{GpuMode, GpuSettings};
 
 /// Falhas da placa de vídeo. As mensagens vão para a tela.

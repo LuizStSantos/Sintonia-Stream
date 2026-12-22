@@ -1,0 +1,1308 @@
+//! Mixer na placa de vídeo (ADR 0006, fase 3).
+//!
+//! O [`GpuCompositor`] desenha cada quadro do mixer: transições, camadas de
+//! overlay com efeito, Fade To Black e as versões sem algumas camadas
+//! (gravação limpa). As contas são as mesmas, em inteiros, do processador
+//! (`sintonia_mixer::compose`), e o resultado sai igual ponto a ponto.
+//!
+//! - **Nunca espera a placa**: envia o quadro e devolve os que já voltaram (em
+//!   geral o anterior). O mixer segura o áudio de cada quadro até o vídeo dele
+//!   chegar.
+//! - Quadro sem nada para desenhar (uma entrada no ar, sem camadas) nem passa
+//!   pela placa: sai na hora, sem cópia.
+//! - Quadro de entrada que não mudou não sobe de novo (o título parado, o
+//!   logo).
+//! - A placa não guarda os quadros das entradas (só lembra quais são): os
+//!   buffers das câmeras voltam para elas na hora.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
+
+use sintonia_core::{TransitionKind, VideoFrame};
+use sintonia_mixer::compose::ease_in_out;
+use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
+
+use crate::blend::GpuContext;
+use crate::{GpuError, GpuResult};
+
+/// Quadros na placa ao mesmo tempo. Passou disso, a placa está atrasada e o
+/// quadro novo fica de fora (o mixer conta como perdido).
+const MAX_IN_FLIGHT: usize = 3;
+/// Tempo sem nenhum quadro voltar para considerar que a placa parou (o mixer
+/// volta para o processador).
+const STALL: Duration = Duration::from_secs(2);
+/// Quadros de entrada guardados na placa ao mesmo tempo.
+const MAX_INPUTS: usize = 12;
+/// Passos de desenho num quadro, no máximo.
+const MAX_PASSES: usize = 96;
+/// Bytes dos parâmetros de um passo (`Params` no shader).
+const PARAMS_SIZE: u64 = 32;
+
+// Operações do shader (compositor.wgsl).
+const OP_FADE: u32 = 1;
+const OP_WIPE: u32 = 2;
+const OP_SLIDE: u32 = 3;
+const OP_ZOOM: u32 = 4;
+const OP_LAYER: u32 = 5;
+const OP_LAYER_WIPE: u32 = 6;
+const OP_LAYER_SLIDE: u32 = 7;
+const OP_LAYER_ZOOM: u32 = 8;
+const OP_DARKEN: u32 = 9;
+
+// Imagens de trabalho na placa (sempre as mesmas, de quadro em quadro).
+const PREVIEW: [usize; 2] = [0, 1];
+const BASE: usize = 2;
+const CHAIN: [usize; 2] = [3, 4];
+const TARGETS: usize = 5;
+
+/// Leitura de um quadro de volta da placa.
+const READING: u8 = 0;
+const READ_OK: u8 = 1;
+const READ_FAILED: u8 = 2;
+
+/// De onde um passo lê.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Src {
+    /// Quadro de entrada guardado na placa.
+    Input(usize),
+    /// Imagem de trabalho.
+    Target(usize),
+}
+
+/// Um passo de desenho ou uma leitura de volta.
+#[derive(Debug)]
+enum Cmd {
+    Pass {
+        op: u32,
+        params: [u32; 7],
+        a: Src,
+        b: Src,
+        dst: usize,
+    },
+    Read {
+        src: Src,
+        image: usize,
+    },
+}
+
+/// Uma imagem pronta de um quadro.
+#[derive(Debug)]
+enum Image {
+    /// Não passou pela placa (é um quadro de entrada).
+    Ready(Arc<VideoFrame>),
+    /// Vai ser lida da placa (ainda sem área de leitura).
+    ToRead,
+    /// Voltando da placa.
+    Reading(Readback),
+}
+
+#[derive(Debug)]
+struct Readback {
+    buffer: wgpu::Buffer,
+    state: Arc<AtomicU8>,
+}
+
+/// O plano de um quadro: passos, imagens e quais delas são o Preview, o
+/// Program e cada versão sem camadas.
+struct Plan {
+    cmds: Vec<Cmd>,
+    images: Vec<Image>,
+    preview: usize,
+    program: usize,
+    variants: Vec<(u8, usize)>,
+}
+
+/// Um quadro enviado à placa.
+#[derive(Debug)]
+struct InFlight {
+    index: u64,
+    since: Instant,
+    images: Vec<Image>,
+    preview: usize,
+    program: usize,
+    variants: Vec<(u8, usize)>,
+}
+
+/// Quadro de entrada guardado na placa. Lembra qual é sem segurá-lo: o
+/// buffer da câmera volta para ela assim que o mixer larga.
+#[derive(Debug)]
+struct InputSlot {
+    frame: Weak<VideoFrame>,
+    view: wgpu::TextureView,
+    texture: wgpu::Texture,
+    used: u64,
+}
+
+/// O fundo do Program num quadro.
+enum Base {
+    /// Um quadro de entrada (sem transição, ou transição na ponta).
+    Frame(Arc<VideoFrame>),
+    /// A transição desenhada na placa.
+    Drawn,
+}
+
+/// O mixer na placa de vídeo. Criado por [`GpuContext::into_compositor`] numa
+/// thread própria (abrir a placa espera o driver) e entregue ao mixer.
+pub struct GpuCompositor {
+    ctx: GpuContext,
+    width: u32,
+    height: u32,
+    padded_row: u32,
+    param_stride: u64,
+    params: wgpu::Buffer,
+    layout: wgpu::BindGroupLayout,
+    pipeline: wgpu::RenderPipeline,
+    zoom_map: wgpu::Texture,
+    zoom_view: wgpu::TextureView,
+    targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
+    inputs: Vec<InputSlot>,
+    bind_groups: HashMap<(Src, Src), wgpu::BindGroup>,
+    free_readbacks: Vec<wgpu::Buffer>,
+    in_flight: VecDeque<InFlight>,
+    frame_no: u64,
+}
+
+impl std::fmt::Debug for GpuCompositor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuCompositor")
+            .field("adapter", &self.ctx.adapter().name)
+            .field("size", &(self.width, self.height))
+            .field("in_flight", &self.in_flight.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl GpuContext {
+    /// O mixer na placa, para quadros `width`×`height`. Fica com a placa
+    /// aberta. **Espera o driver** (compila o shader): fora da thread do mixer.
+    pub fn into_compositor(self, width: u32, height: u32) -> GpuResult<GpuCompositor> {
+        GpuCompositor::new(self, width, height)
+    }
+}
+
+impl GpuCompositor {
+    fn new(ctx: GpuContext, width: u32, height: u32) -> GpuResult<Self> {
+        if width == 0 || height == 0 || width.max(height) > ctx.max_texture() {
+            return Err(GpuError::TooLarge(width, height, ctx.max_texture()));
+        }
+        let device = &ctx.device;
+        let texture = |label, size: wgpu::Extent3d, format, usage| {
+            let texture = device.create_texture(&wgpu::TextureDescriptor {
+                label: Some(label),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            (texture, view)
+        };
+        let frame = frame_size(width, height);
+        let targets = (0..TARGETS)
+            .map(|_| {
+                texture(
+                    "mixer-trabalho",
+                    frame,
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                )
+            })
+            .collect();
+        let (zoom_map, zoom_view) = texture(
+            "mixer-zoom",
+            wgpu::Extent3d {
+                width: width.max(height),
+                height: 2 * OVERLAY_ROWS,
+                depth_or_array_layers: 1,
+            },
+            wgpu::TextureFormat::R32Sint,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        let align = u64::from(device.limits().min_uniform_buffer_offset_alignment);
+        let param_stride = PARAMS_SIZE.next_multiple_of(align.max(1));
+        let params = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("mixer-passos"),
+            size: param_stride * MAX_PASSES as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let tex_entry = |binding, sample_type| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let float = wgpu::TextureSampleType::Float { filterable: false };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("mixer"),
+            entries: &[
+                tex_entry(0, float),
+                tex_entry(1, float),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: wgpu::BufferSize::new(PARAMS_SIZE),
+                    },
+                    count: None,
+                },
+                tex_entry(3, wgpu::TextureSampleType::Sint),
+            ],
+        });
+        let shader = device.create_shader_module(wgpu::include_wgsl!("compositor.wgsl"));
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("mixer"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("mixer"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        ctx.check()?;
+        Ok(Self {
+            padded_row: (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
+            ctx,
+            width,
+            height,
+            param_stride,
+            params,
+            layout,
+            pipeline,
+            zoom_map,
+            zoom_view,
+            targets,
+            inputs: Vec::new(),
+            bind_groups: HashMap::new(),
+            free_readbacks: Vec::new(),
+            in_flight: VecDeque::new(),
+            frame_no: 0,
+        })
+    }
+
+    /// Espera a placa entregar todos os quadros enviados e devolve-os. Só
+    /// para testes e para o teste da placa: **espera**.
+    pub fn finish(&mut self) -> GpuResult<Vec<FrameOutput>> {
+        let deadline = Instant::now() + STALL;
+        let mut out = Vec::new();
+        while !self.in_flight.is_empty() {
+            self.ctx
+                .device
+                .poll(wgpu::PollType::Wait {
+                    submission_index: None,
+                    timeout: Some(STALL),
+                })
+                .map_err(|e| match e {
+                    wgpu::PollError::Timeout => GpuError::Timeout,
+                    other => GpuError::Rejected(other.to_string()),
+                })?;
+            self.ctx.check()?;
+            let ready = self.collect().map_err(GpuError::Rejected)?;
+            if ready.is_empty() && Instant::now() > deadline {
+                return Err(GpuError::Timeout);
+            }
+            out.extend(ready);
+        }
+        Ok(out)
+    }
+
+    /// O quadro cabe na placa (tem o tamanho do projeto).
+    fn fits(&self, frame: &VideoFrame) -> bool {
+        (frame.width(), frame.height()) == (self.width, self.height)
+    }
+
+    /// Põe `frame` na placa (se já não está) e diz onde ficou.
+    fn upload(&mut self, frame: &Arc<VideoFrame>) -> Src {
+        let now = self.frame_no;
+        if let Some(i) = self
+            .inputs
+            .iter()
+            .position(|s| std::ptr::eq(s.frame.as_ptr(), Arc::as_ptr(frame)))
+        {
+            if let Some(slot) = self.inputs.get_mut(i) {
+                slot.used = now;
+            }
+            return Src::Input(i);
+        }
+        // Lugar: o de um quadro que já não existe; senão um novo; senão o que
+        // está há mais tempo sem uso. Nunca um já usado neste quadro.
+        let free = |s: &InputSlot| s.used < now;
+        let dead = self
+            .inputs
+            .iter()
+            .position(|s| free(s) && s.frame.strong_count() == 0);
+        let oldest = || {
+            self.inputs
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| free(s))
+                .min_by_key(|(_, s)| s.used)
+                .map(|(i, _)| i)
+        };
+        let reuse = dead.or_else(|| (self.inputs.len() >= MAX_INPUTS).then(oldest).flatten());
+        let index = match reuse {
+            Some(i) => i,
+            None => {
+                let texture = self.ctx.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("mixer-entrada"),
+                    size: frame_size(self.width, self.height),
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                });
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                self.inputs.push(InputSlot {
+                    frame: Weak::new(),
+                    view,
+                    texture,
+                    used: now,
+                });
+                self.inputs.len() - 1
+            }
+        };
+        if let Some(slot) = self.inputs.get_mut(index) {
+            self.ctx.queue.write_texture(
+                slot.texture.as_image_copy(),
+                frame.data(),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.width * 4),
+                    rows_per_image: Some(self.height),
+                },
+                frame_size(self.width, self.height),
+            );
+            slot.frame = Arc::downgrade(frame);
+            slot.used = now;
+        }
+        Src::Input(index)
+    }
+
+    fn view(&self, src: Src) -> Option<&wgpu::TextureView> {
+        match src {
+            Src::Input(i) => self.inputs.get(i).map(|s| &s.view),
+            Src::Target(i) => self.targets.get(i).map(|(_, v)| v),
+        }
+    }
+
+    fn texture(&self, src: Src) -> Option<&wgpu::Texture> {
+        match src {
+            Src::Input(i) => self.inputs.get(i).map(|s| &s.texture),
+            Src::Target(i) => self.targets.get(i).map(|(t, _)| t),
+        }
+    }
+
+    /// Planeja o quadro: os passos na placa e de onde sai cada imagem.
+    fn plan(&mut self, job: &FrameJob) -> Plan {
+        let mut cmds = Vec::new();
+        let mut images = Vec::new();
+        let mut zoom_rows = Vec::new();
+
+        // Preview com as camadas só dele (inteiras).
+        let tops: Vec<Arc<VideoFrame>> = job
+            .preview_layers
+            .iter()
+            .filter(|f| self.fits(f))
+            .cloned()
+            .collect();
+        let preview = if tops.is_empty() || !self.fits(&job.preview) {
+            push(&mut images, Image::Ready(Arc::clone(&job.preview)))
+        } else {
+            let mut cur = self.upload(&job.preview);
+            for (n, top) in tops.iter().enumerate() {
+                let b = self.upload(top);
+                let dst = PREVIEW[n % 2];
+                cmds.push(Cmd::Pass {
+                    op: OP_LAYER,
+                    params: [256, 0, 0, 0, 0, 0, 0],
+                    a: cur,
+                    b,
+                    dst,
+                });
+                cur = Src::Target(dst);
+            }
+            read(&mut cmds, &mut images, cur)
+        };
+
+        // Fundo: a entrada, ou a transição (as mesmas decisões de `compose`).
+        let base = match &job.base {
+            BaseJob::Single(frame) => Base::Frame(Arc::clone(frame)),
+            BaseJob::Transition { kind, from, to, t } => {
+                let t = *t;
+                if !from.same_size(to) || !self.fits(from) {
+                    Base::Frame(Arc::clone(if t < 0.5 { from } else { to }))
+                } else if t <= 0.0 {
+                    Base::Frame(Arc::clone(from))
+                } else if t >= 1.0 {
+                    Base::Frame(Arc::clone(to))
+                } else if let Some((op, params)) = transition_op(*kind, t, self.width, self.height)
+                {
+                    let a = self.upload(from);
+                    let b = self.upload(to);
+                    cmds.push(Cmd::Pass {
+                        op,
+                        params,
+                        a,
+                        b,
+                        dst: BASE,
+                    });
+                    Base::Drawn
+                } else {
+                    // Corte: metade de cada.
+                    Base::Frame(Arc::clone(if t < 0.5 { from } else { to }))
+                }
+            }
+        };
+        let base_fits = match &base {
+            Base::Frame(f) => self.fits(f),
+            Base::Drawn => true,
+        };
+
+        // Program e as versões sem algumas camadas.
+        let keep = (job.ftb > 0.0).then(|| ((1.0 - job.ftb.clamp(0.0, 1.0)) * 256.0) as u32);
+        let mut drawn: Vec<(Vec<usize>, usize)> = Vec::new();
+        let mut program = 0;
+        let mut variants = Vec::new();
+        for mask in std::iter::once(ALL_OVERLAYS).chain(job.variants.iter().copied()) {
+            let layers: Vec<(usize, u32, [u32; 7])> = job
+                .layers
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| mask & (1 << l.channel) != 0 && self.fits(&l.frame))
+                .filter_map(|(i, l)| {
+                    let (op, params) = layer_op(l, self.width, &mut zoom_rows)?;
+                    Some((i, op, params))
+                })
+                .collect();
+            let key: Vec<usize> = layers.iter().map(|(i, ..)| *i).collect();
+            let image = if let Some((_, image)) = drawn.iter().find(|(k, _)| *k == key) {
+                *image
+            } else {
+                let image = if !base_fits || (layers.is_empty() && keep.is_none()) {
+                    match &base {
+                        Base::Frame(f) => push(&mut images, Image::Ready(Arc::clone(f))),
+                        Base::Drawn => read(&mut cmds, &mut images, Src::Target(BASE)),
+                    }
+                } else {
+                    let mut cur = match &base {
+                        Base::Frame(f) => self.upload(f),
+                        Base::Drawn => Src::Target(BASE),
+                    };
+                    let mut n = 0;
+                    for (i, op, params) in &layers {
+                        let Some(layer) = job.layers.get(*i) else {
+                            continue;
+                        };
+                        let b = self.upload(&layer.frame);
+                        let dst = CHAIN[n % 2];
+                        cmds.push(Cmd::Pass {
+                            op: *op,
+                            params: *params,
+                            a: cur,
+                            b,
+                            dst,
+                        });
+                        cur = Src::Target(dst);
+                        n += 1;
+                    }
+                    if let Some(keep) = keep {
+                        let dst = CHAIN[n % 2];
+                        cmds.push(Cmd::Pass {
+                            op: OP_DARKEN,
+                            params: [keep, 0, 0, 0, 0, 0, 0],
+                            a: cur,
+                            b: cur,
+                            dst,
+                        });
+                        cur = Src::Target(dst);
+                    }
+                    read(&mut cmds, &mut images, cur)
+                };
+                drawn.push((key, image));
+                image
+            };
+            if mask == ALL_OVERLAYS {
+                program = image;
+            } else {
+                variants.push((mask, image));
+            }
+        }
+
+        // Mapas do zoom das camadas (uma linha de colunas e uma de linhas cada).
+        for (row, level) in zoom_rows {
+            let t = ease_in_out(level);
+            let mut map = zoom_line(self.width, t);
+            map.resize(self.width.max(self.height) as usize, -1);
+            let mut rows = zoom_line(self.height, t);
+            rows.resize(self.width.max(self.height) as usize, -1);
+            map.extend(rows);
+            let bytes: Vec<u8> = map.iter().flat_map(|v| v.to_le_bytes()).collect();
+            self.ctx.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &self.zoom_map,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x: 0, y: row, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.width.max(self.height) * 4),
+                    rows_per_image: Some(2),
+                },
+                wgpu::Extent3d {
+                    width: self.width.max(self.height),
+                    height: 2,
+                    depth_or_array_layers: 1,
+                },
+            );
+        }
+        Plan {
+            cmds,
+            images,
+            preview,
+            program,
+            variants,
+        }
+    }
+
+    /// Envia os passos à placa e começa a ler as imagens de volta.
+    fn submit(&mut self, cmds: &[Cmd], images: &mut [Image]) -> Result<(), String> {
+        let passes = cmds
+            .iter()
+            .filter(|c| matches!(c, Cmd::Pass { .. }))
+            .count();
+        if passes > MAX_PASSES {
+            return Err(format!("passos demais num quadro ({passes})"));
+        }
+        // Parâmetros de todos os passos de uma vez.
+        let mut bytes = vec![0u8; (self.param_stride * passes.max(1) as u64) as usize];
+        let mut n = 0usize;
+        for cmd in cmds {
+            if let Cmd::Pass { op, params, .. } = cmd {
+                let at = n * self.param_stride as usize;
+                let words = std::iter::once(*op).chain(params.iter().copied());
+                for (k, w) in words.enumerate() {
+                    if let Some(dst) = bytes.get_mut(at + k * 4..at + k * 4 + 4) {
+                        dst.copy_from_slice(&w.to_le_bytes());
+                    }
+                }
+                n += 1;
+            }
+        }
+        if passes > 0 {
+            self.ctx.queue.write_buffer(&self.params, 0, &bytes);
+        }
+        // Grupos de leitura de cada par de imagens (ficam para os próximos quadros).
+        for cmd in cmds {
+            if let Cmd::Pass { a, b, .. } = cmd
+                && !self.bind_groups.contains_key(&(*a, *b))
+            {
+                let (Some(va), Some(vb)) = (self.view(*a), self.view(*b)) else {
+                    return Err("imagem de trabalho sumiu".to_owned());
+                };
+                let group = self
+                    .ctx
+                    .device
+                    .create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("mixer"),
+                        layout: &self.layout,
+                        entries: &[
+                            wgpu::BindGroupEntry {
+                                binding: 0,
+                                resource: wgpu::BindingResource::TextureView(va),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 1,
+                                resource: wgpu::BindingResource::TextureView(vb),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 2,
+                                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                                    buffer: &self.params,
+                                    offset: 0,
+                                    size: wgpu::BufferSize::new(PARAMS_SIZE),
+                                }),
+                            },
+                            wgpu::BindGroupEntry {
+                                binding: 3,
+                                resource: wgpu::BindingResource::TextureView(&self.zoom_view),
+                            },
+                        ],
+                    });
+                self.bind_groups.insert((*a, *b), group);
+            }
+        }
+
+        let mut encoder = self
+            .ctx
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("mixer"),
+            });
+        let size = frame_size(self.width, self.height);
+        let mut n = 0u64;
+        for cmd in cmds {
+            match cmd {
+                Cmd::Pass { a, b, dst, .. } => {
+                    let (Some(group), Some((_, view))) =
+                        (self.bind_groups.get(&(*a, *b)), self.targets.get(*dst))
+                    else {
+                        return Err("imagem de trabalho sumiu".to_owned());
+                    };
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("mixer"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..Default::default()
+                    });
+                    pass.set_pipeline(&self.pipeline);
+                    let offset = u32::try_from(n * self.param_stride)
+                        .map_err(|_| "parâmetros grandes demais".to_owned())?;
+                    pass.set_bind_group(0, group, &[offset]);
+                    pass.draw(0..3, 0..1);
+                    n += 1;
+                }
+                Cmd::Read { src, image } => {
+                    let (Some(texture), Some(Image::Reading(r))) =
+                        (self.texture(*src), images.get(*image))
+                    else {
+                        return Err("leitura sem imagem".to_owned());
+                    };
+                    encoder.copy_texture_to_buffer(
+                        texture.as_image_copy(),
+                        wgpu::TexelCopyBufferInfo {
+                            buffer: &r.buffer,
+                            layout: wgpu::TexelCopyBufferLayout {
+                                offset: 0,
+                                bytes_per_row: Some(self.padded_row),
+                                rows_per_image: Some(self.height),
+                            },
+                        },
+                        size,
+                    );
+                }
+            }
+        }
+        self.ctx.queue.submit([encoder.finish()]);
+        for image in images.iter() {
+            if let Image::Reading(r) = image {
+                let state = Arc::clone(&r.state);
+                r.buffer.map_async(wgpu::MapMode::Read, .., move |result| {
+                    let value = if result.is_ok() { READ_OK } else { READ_FAILED };
+                    state.store(value, Ordering::Release);
+                });
+            }
+        }
+        let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        Ok(())
+    }
+
+    /// Entrega, em ordem, os quadros que já voltaram da placa.
+    fn collect(&mut self) -> Result<Vec<FrameOutput>, String> {
+        let mut out = Vec::new();
+        while let Some(front) = self.in_flight.front() {
+            let mut ready = true;
+            for image in &front.images {
+                match image {
+                    Image::Ready(_) => {}
+                    Image::ToRead => return Err("quadro sem leitura".to_owned()),
+                    Image::Reading(r) => match r.state.load(Ordering::Acquire) {
+                        READING => ready = false,
+                        READ_FAILED => return Err("a placa não devolveu o quadro".to_owned()),
+                        _ => {}
+                    },
+                }
+            }
+            if !ready {
+                break;
+            }
+            let Some(frame) = self.in_flight.pop_front() else {
+                break;
+            };
+            let mut frames = Vec::with_capacity(frame.images.len());
+            for image in frame.images {
+                frames.push(self.finish_image(image)?);
+            }
+            let pick = |i: usize| {
+                frames
+                    .get(i)
+                    .cloned()
+                    .ok_or_else(|| "imagem do quadro faltando".to_owned())
+            };
+            out.push(FrameOutput {
+                index: frame.index,
+                preview: pick(frame.preview)?,
+                program: pick(frame.program)?,
+                variants: frame
+                    .variants
+                    .iter()
+                    .map(|(m, i)| Ok((*m, pick(*i)?)))
+                    .collect::<Result<_, String>>()?,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Copia a imagem lida da placa para um quadro e devolve a área de leitura.
+    fn finish_image(&mut self, image: Image) -> Result<Arc<VideoFrame>, String> {
+        let r = match image {
+            Image::Ready(frame) => return Ok(frame),
+            Image::ToRead => return Err("quadro sem leitura".to_owned()),
+            Image::Reading(r) => r,
+        };
+        let row = self.width as usize * 4;
+        let mut data = Vec::with_capacity(row * self.height as usize);
+        {
+            let view = r.buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
+            for line in view.chunks(self.padded_row as usize) {
+                data.extend_from_slice(line.get(..row).unwrap_or(line));
+            }
+        }
+        r.buffer.unmap();
+        self.free_readbacks.push(r.buffer);
+        VideoFrame::new(self.width, self.height, data)
+            .map(Arc::new)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Uma área de leitura livre (ou nova).
+    fn readback(&mut self) -> Readback {
+        let buffer = self.free_readbacks.pop().unwrap_or_else(|| {
+            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("mixer-leitura"),
+                size: u64::from(self.padded_row) * u64::from(self.height),
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        Readback {
+            buffer,
+            state: Arc::new(AtomicU8::new(READING)),
+        }
+    }
+}
+
+impl Compositor for GpuCompositor {
+    fn label(&self) -> String {
+        self.ctx.adapter().name.clone()
+    }
+
+    fn on_gpu(&self) -> bool {
+        true
+    }
+
+    fn render(&mut self, job: FrameJob) -> Result<Vec<FrameOutput>, String> {
+        self.ctx.check().map_err(|e| e.to_string())?;
+        let _ = self.ctx.device.poll(wgpu::PollType::Poll);
+        let mut out = self.collect()?;
+        if self.in_flight.len() >= MAX_IN_FLIGHT {
+            // A placa está atrasada: este quadro fica de fora.
+            if self
+                .in_flight
+                .front()
+                .is_some_and(|f| f.since.elapsed() > STALL)
+            {
+                return Err("a placa de vídeo parou de responder".to_owned());
+            }
+            return Ok(out);
+        }
+        self.frame_no += 1;
+        let Plan {
+            cmds,
+            mut images,
+            preview,
+            program,
+            variants,
+        } = self.plan(&job);
+        if !cmds.is_empty() {
+            for image in images.iter_mut() {
+                if matches!(image, Image::ToRead) {
+                    *image = Image::Reading(self.readback());
+                }
+            }
+            self.submit(&cmds, &mut images)?;
+        }
+        self.in_flight.push_back(InFlight {
+            index: job.index,
+            since: Instant::now(),
+            images,
+            preview,
+            program,
+            variants,
+        });
+        // Quadro que não passou pela placa sai já (se não há outro antes dele).
+        out.extend(self.collect()?);
+        Ok(out)
+    }
+}
+
+/// Camadas de overlay (linhas de mapa de zoom: duas por camada).
+const OVERLAY_ROWS: u32 = sintonia_core::overlay::OVERLAY_CHANNELS as u32;
+
+fn frame_size(width: u32, height: u32) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    }
+}
+
+fn push(images: &mut Vec<Image>, image: Image) -> usize {
+    images.push(image);
+    images.len() - 1
+}
+
+/// Lê `src` de volta (a área de leitura é escolhida antes de enviar).
+fn read(cmds: &mut Vec<Cmd>, images: &mut Vec<Image>, src: Src) -> usize {
+    let image = push(images, Image::ToRead);
+    cmds.push(Cmd::Read { src, image });
+    image
+}
+
+/// O passo da transição `kind` no progresso `t` (0 < t < 1), com as bordas
+/// calculadas como em `compose`. `None` = corte (não desenha).
+fn transition_op(kind: TransitionKind, t: f32, width: u32, height: u32) -> Option<(u32, [u32; 7])> {
+    let (w, h) = (width as usize, height as usize);
+    let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+    match kind {
+        TransitionKind::Cut => None,
+        TransitionKind::Fade => {
+            let weight = (t.clamp(0.0, 1.0) * 256.0) as u16;
+            Some((OP_FADE, [u32::from(weight), 0, 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Wipe => {
+            let t = ease_in_out(t);
+            let edge = ((w as f32) * t.clamp(0.0, 1.0)).round() as usize;
+            Some((OP_WIPE, [n(edge), 0, 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Slide => {
+            let t = ease_in_out(t);
+            let offset = (((w as f32) * t.clamp(0.0, 1.0)).round() as usize).min(w);
+            Some((OP_SLIDE, [n(offset), n(w - offset), 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Zoom => {
+            let t = ease_in_out(t).clamp(0.0, 1.0);
+            let sw = ((w as f32) * t).round().max(1.0) as usize;
+            let sh = ((h as f32) * t).round().max(1.0) as usize;
+            let x0 = (w - sw.min(w)) / 2;
+            let y0 = (h - sh.min(h)) / 2;
+            Some((OP_ZOOM, [n(x0), n(y0), n(sw), n(sh), n(w), n(h), 0]))
+        }
+    }
+}
+
+/// O passo da camada `layer` (como `compose::overlay_effect`). `None` = a
+/// camada não aparece neste quadro. Zoom anota a linha do mapa e o ponto.
+fn layer_op(
+    layer: &LayerJob,
+    width: u32,
+    zoom_rows: &mut Vec<(u32, f32)>,
+) -> Option<(u32, [u32; 7])> {
+    let level = layer.level;
+    let w = width as usize;
+    let n = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+    if matches!(layer.kind, TransitionKind::Cut | TransitionKind::Fade) || level >= 1.0 {
+        let strength = (level.clamp(0.0, 1.0) * 256.0) as u32;
+        return (strength > 0).then_some((OP_LAYER, [strength, 0, 0, 0, 0, 0, 0]));
+    }
+    if level <= 0.0 {
+        return None;
+    }
+    let t = ease_in_out(level);
+    match layer.kind {
+        TransitionKind::Wipe => {
+            let x1 = ((w as f32 * t).round() as usize).min(w);
+            Some((OP_LAYER_WIPE, [n(x1), 0, 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Slide => {
+            let x0 = ((1.0 - t) * w as f32).round() as usize;
+            Some((OP_LAYER_SLIDE, [n(x0), 0, 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Zoom => {
+            let row = 2 * n(layer.channel);
+            if !zoom_rows.iter().any(|(r, _)| *r == row) {
+                zoom_rows.push((row, level));
+            }
+            Some((OP_LAYER_ZOOM, [row, 0, 0, 0, 0, 0, 0]))
+        }
+        TransitionKind::Cut | TransitionKind::Fade => None,
+    }
+}
+
+/// De onde vem cada coluna (ou linha) de uma camada crescendo do centro no
+/// ponto `t` (já suavizado): −1 = fora. A mesma conta de `overlay_effect`.
+fn zoom_line(size: u32, t: f32) -> Vec<i32> {
+    let n = size as f32;
+    let c = n / 2.0;
+    (0..size as usize)
+        .map(|i| {
+            let v = c + (i as f32 + 0.5 - c) / t;
+            if v < 0.0 || v >= n { -1 } else { v as i32 }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GpuSettings, choose, scan};
+    use sintonia_mixer::compositor::render_cpu;
+
+    fn required() -> bool {
+        std::env::var_os("SINTONIA_GPU_OBRIGATORIA").is_some_and(|v| v != "0")
+    }
+
+    /// Qualquer placa, até a por software; `None` (teste pulado) sem nenhuma.
+    fn open(width: u32, height: u32) -> Option<GpuCompositor> {
+        let found = scan();
+        let index = choose(found.adapters(), &GpuSettings::default())
+            .index
+            .or_else(|| (!found.adapters().is_empty()).then_some(0));
+        let Some(index) = index else {
+            assert!(!required(), "nenhuma placa de vídeo (nem por software)");
+            eprintln!("sem placa de vídeo: teste pulado");
+            return None;
+        };
+        match found
+            .open(index)
+            .and_then(|ctx| ctx.into_compositor(width, height))
+        {
+            Ok(c) => Some(c),
+            Err(e) => {
+                assert!(!required(), "{e}");
+                eprintln!("placa não abriu ({e}): teste pulado");
+                None
+            }
+        }
+    }
+
+    /// Quadro com cor e transparência variando ponto a ponto (inclui 0 e 255).
+    fn pattern(w: u32, h: u32, seed: u32) -> Arc<VideoFrame> {
+        let mut data = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let v = x.wrapping_mul(31 + seed) ^ y.wrapping_mul(17 + seed * 3);
+                let alpha = match (x + y + seed) % 5 {
+                    0 => 0,
+                    1 => 255,
+                    _ => v.wrapping_mul(7) % 256,
+                };
+                data.extend_from_slice(&[
+                    (v % 256) as u8,
+                    ((v >> 3) % 256) as u8,
+                    ((x * 5 + seed * 40) % 256) as u8,
+                    alpha as u8,
+                ]);
+            }
+        }
+        Arc::new(VideoFrame::new(w, h, data).expect("quadro"))
+    }
+
+    fn max_diff(a: &VideoFrame, b: &VideoFrame) -> u8 {
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        a.data()
+            .iter()
+            .zip(b.data())
+            .map(|(x, y)| x.abs_diff(*y))
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn job(base: BaseJob, layers: Vec<LayerJob>, ftb: f32, w: u32, h: u32) -> FrameJob {
+        FrameJob {
+            index: 0,
+            preview: pattern(w, h, 9),
+            preview_layers: Vec::new(),
+            base,
+            layers,
+            ftb,
+            variants: Vec::new(),
+        }
+    }
+
+    /// Desenha cada trabalho na placa e no processador e compara tudo.
+    fn same_as_cpu(gpu: &mut GpuCompositor, jobs: Vec<FrameJob>) {
+        let mut expected = Vec::new();
+        for (i, mut job) in jobs.into_iter().enumerate() {
+            job.index = i as u64;
+            expected.push(render_cpu(&job));
+            gpu.render(job).expect("placa");
+        }
+        let mut got = Vec::new();
+        // O que saiu na hora já veio no `render`; o resto chega aqui.
+        got.extend(gpu.finish().expect("placa"));
+        for out in got {
+            let want = &expected[out.index as usize];
+            let what = format!("quadro {}", out.index);
+            assert_eq!(max_diff(&out.preview, &want.preview), 0, "{what}: Preview");
+            assert_eq!(max_diff(&out.program, &want.program), 0, "{what}: Program");
+            assert_eq!(out.variants.len(), want.variants.len(), "{what}");
+            for (m, f) in &want.variants {
+                assert_eq!(
+                    max_diff(out.variant(*m), f),
+                    0,
+                    "{what}: sem camadas {m:#06b}"
+                );
+            }
+        }
+    }
+
+    const KINDS: [TransitionKind; 5] = [
+        TransitionKind::Cut,
+        TransitionKind::Fade,
+        TransitionKind::Wipe,
+        TransitionKind::Slide,
+        TransitionKind::Zoom,
+    ];
+
+    #[test]
+    fn every_transition_matches_the_cpu() {
+        // Tamanho ímpar: linha que não é múltipla de 256 bytes.
+        let (w, h) = (333, 77);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let (a, b) = (pattern(w, h, 1), pattern(w, h, 2));
+        let mut jobs = Vec::new();
+        for kind in KINDS {
+            for t in [0.0, 0.01, 0.13, 0.5, 0.77, 0.999, 1.0] {
+                let base = BaseJob::Transition {
+                    kind,
+                    from: Arc::clone(&a),
+                    to: Arc::clone(&b),
+                    t,
+                };
+                jobs.push(job(base, Vec::new(), 0.0, w, h));
+            }
+        }
+        same_as_cpu(&mut gpu, jobs);
+    }
+
+    #[test]
+    fn every_layer_effect_and_ftb_match_the_cpu() {
+        let (w, h) = (161, 90);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let cam = pattern(w, h, 3);
+        let logo = pattern(w, h, 4);
+        let lower = pattern(w, h, 5);
+        let mut jobs = Vec::new();
+        for kind in KINDS {
+            for level in [0.0, 0.05, 0.3, 0.62, 0.97, 1.0] {
+                let layers = vec![
+                    LayerJob {
+                        channel: 0,
+                        frame: Arc::clone(&logo),
+                        kind,
+                        level,
+                    },
+                    LayerJob {
+                        channel: 2,
+                        frame: Arc::clone(&lower),
+                        kind: TransitionKind::Zoom,
+                        level: 1.0 - level * 0.5,
+                    },
+                ];
+                for ftb in [0.0, 0.35] {
+                    let mut j = job(BaseJob::Single(Arc::clone(&cam)), layers.clone(), ftb, w, h);
+                    // Gravação limpa: sem a camada 3, sem a 1, sem nenhuma.
+                    j.variants = vec![0b0001, 0b0100, 0];
+                    jobs.push(j);
+                }
+            }
+        }
+        // Camadas por cima de uma transição, e camadas no Preview.
+        let mut j = job(
+            BaseJob::Transition {
+                kind: TransitionKind::Wipe,
+                from: Arc::clone(&cam),
+                to: Arc::clone(&lower),
+                t: 0.4,
+            },
+            vec![LayerJob {
+                channel: 1,
+                frame: Arc::clone(&logo),
+                kind: TransitionKind::Slide,
+                level: 0.5,
+            }],
+            0.0,
+            w,
+            h,
+        );
+        j.preview_layers = vec![Arc::clone(&logo), Arc::clone(&lower)];
+        j.variants = vec![0];
+        jobs.push(j);
+        same_as_cpu(&mut gpu, jobs);
+    }
+
+    #[test]
+    fn nothing_to_draw_comes_back_at_once_without_copying() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let cam = pattern(w, h, 6);
+        // Camada de outro tamanho não aparece (como no processador).
+        let odd = pattern(10, 10, 7);
+        let mut j = job(
+            BaseJob::Single(Arc::clone(&cam)),
+            vec![LayerJob {
+                channel: 0,
+                frame: odd,
+                kind: TransitionKind::Fade,
+                level: 1.0,
+            }],
+            0.0,
+            w,
+            h,
+        );
+        j.index = 41;
+        let out = gpu.render(j).expect("placa");
+        assert_eq!(out.len(), 1, "sem nada para desenhar, sai no mesmo quadro");
+        assert!(Arc::ptr_eq(&out[0].program, &cam));
+        assert_eq!(out[0].index, 41);
+    }
+
+    #[test]
+    fn camera_frames_are_not_held_by_the_gpu() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let logo = pattern(w, h, 8);
+        let mut delivered = 0;
+        for i in 0..20 {
+            // Cada quadro da câmera é novo; só o logo se repete.
+            let cam = pattern(w, h, i);
+            let weak = Arc::downgrade(&cam);
+            let mut j = job(
+                BaseJob::Single(cam),
+                vec![LayerJob {
+                    channel: 0,
+                    frame: Arc::clone(&logo),
+                    kind: TransitionKind::Fade,
+                    level: 1.0,
+                }],
+                0.0,
+                w,
+                h,
+            );
+            j.index = i.into();
+            j.preview = Arc::clone(&logo);
+            delivered += gpu.render(j).expect("placa").len();
+            assert!(
+                weak.upgrade().is_none(),
+                "a placa segurou o quadro da câmera"
+            );
+        }
+        delivered += gpu.finish().expect("placa").len();
+        // Até 3 na placa ao mesmo tempo; o resto pode ter ficado de fora.
+        assert!(delivered >= 3, "{delivered} quadros entregues");
+        // Lugares na placa: o logo e as câmeras que vão sendo trocadas.
+        assert!(gpu.inputs.len() <= 3, "{} lugares", gpu.inputs.len());
+    }
+
+    #[test]
+    fn mixer_runs_on_the_gpu_during_a_transition() {
+        use parking_lot::Mutex;
+        use sintonia_core::{InputId, TransitionConfig, VideoFormat};
+        use sintonia_mixer::{Mixer, ProgramSink, ProgramTick, SourceHandle};
+
+        struct Collect(Mutex<Vec<ProgramTick>>);
+        impl ProgramSink for Collect {
+            fn push(&self, tick: &ProgramTick) {
+                self.0.lock().push(tick.clone());
+            }
+        }
+        let format = VideoFormat::new(96, 54, 30, 1);
+        let Some(gpu) = open(format.width, format.height) else {
+            return;
+        };
+        let m = Mixer::start(format).expect("mixer");
+        let (a, b) = (InputId::from_raw(1), InputId::from_raw(2));
+        for (id, seed) in [(a, 1), (b, 2)] {
+            let src = SourceHandle::new();
+            src.video
+                .publish(pattern(format.width, format.height, seed));
+            src.audio.lock().push(&vec![0.25; 96_000]);
+            m.add_source(id, src);
+        }
+        m.set_preview(Some(a));
+        m.cut();
+        m.set_preview(Some(b));
+        m.set_compositor(Some(Box::new(gpu)));
+        let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+        let id = m.add_sink(sink.clone());
+        let wait = |cond: &dyn Fn() -> bool| {
+            let end = Instant::now() + Duration::from_secs(10);
+            while !cond() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            cond()
+        };
+        assert!(wait(&|| m.compositor().on_gpu), "{:?}", m.compositor());
+        m.transition(TransitionConfig::new(TransitionKind::Fade, 500));
+        assert!(wait(&|| m.program() == Some(b)), "a transição não terminou");
+        assert!(wait(&|| sink.0.lock().len() >= 20));
+        m.remove_sink(id);
+        let info = m.compositor();
+        assert!(info.on_gpu && info.failure.is_none(), "{info:?}");
+        let ticks = sink.0.lock();
+        for w in ticks.windows(2) {
+            assert!(w[1].index > w[0].index, "índices em ordem");
+        }
+        assert!(ticks.iter().all(|t| t.audio.len() == 1600 * 2));
+        // Algum quadro saiu no meio do Fade (nem a nem b puros).
+        let (pa, pb) = (pattern(96, 54, 1), pattern(96, 54, 2));
+        assert!(
+            ticks.iter().any(|t| *t.video != *pa && *t.video != *pb),
+            "nenhum quadro da transição chegou à saída"
+        );
+    }
+}

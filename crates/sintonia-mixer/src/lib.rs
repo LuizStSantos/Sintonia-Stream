@@ -15,6 +15,7 @@
 //! [`VideoFormat`]: sintonia_core::VideoFormat
 
 pub mod compose;
+pub mod compositor;
 pub mod look;
 mod loudness;
 mod mixer;
@@ -22,6 +23,9 @@ mod sink;
 mod source;
 pub mod vertical;
 
+pub use compositor::{
+    BaseJob, Compositor, CompositorInfo, CpuCompositor, FrameJob, FrameOutput, LayerJob,
+};
 pub use mixer::{ALL_OVERLAYS, Mixer, MixerError, MixerEvent};
 pub use sink::{ProgramSink, ProgramTick, SinkId};
 pub use source::SourceHandle;

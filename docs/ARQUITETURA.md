@@ -21,7 +21,7 @@
                  apps/sintonia-navegador ── Chromium (CEF) fora da tela, 1 processo por entrada
                  (processo à parte)     Navegador; quadros/som/eventos por TCP local → appsrc
                  sintonia-gpu ─────── placa de vídeo (wgpu): lista, escolhe e testa a placa;
-                 (só core + wgpu)      a engine chama numa thread própria (ADR 0006)
+                 (core, mixer, wgpu)   GpuCompositor = mixer na placa (ADR 0006)
                                                      tudo usa os tipos de sintonia-core
 ```
 
@@ -31,12 +31,21 @@ o formato do vMix (funções, XML, TCP 8099) para esse núcleo. Um supervisor se
 `Settings::api` e sobe/derruba os servidores; cada conexão tem sua thread e nada
 passa pela thread da interface. Guia de uso: `docs/API.md`.
 
-**Placa de vídeo** (`sintonia-gpu`, ADR 0006): único lugar com `wgpu`. Hoje lista as
-placas (`scan`), aplica a escolha de Configurações → Placa de vídeo (`choose`,
-`Settings::gpu`) e faz o Fade num shader para comparar com o processador
-(`self_test`). A engine roda isso numa thread própria (`gpu_scan`, `gpu_self_test`) e a
-interface só lê `gpu_status()`. Nas próximas fases o mixer e a interface passam para a
-placa, com o processador de reserva.
+**Placa de vídeo** (`sintonia-gpu`, ADR 0006): único lugar com `wgpu`. Lista as
+placas (`scan`) e aplica a escolha de Configurações → Placa de vídeo (`choose`,
+`Settings::gpu`). **Quem desenha o mixer** é um `Compositor` (`sintonia-mixer/src/
+compositor.rs`): a cada quadro o mixer monta um `FrameJob` (Preview, fundo ou
+transição, camadas, FTB, versões sem camadas) e o compositor devolve os quadros
+prontos. O `CpuCompositor` é o de sempre (`compose.rs`); o `GpuCompositor`
+(`sintonia-gpu/src/compositor.rs` + `compositor.wgsl`) faz as mesmas contas inteiras
+num shader e **não espera a placa**: entrega o quadro no tique seguinte, e o mixer
+segura o áudio de cada quadro até o vídeo dele chegar. Quadro sem nada para desenhar
+nem passa pela placa. A engine abre a placa numa thread própria (`apply_gpu_mixer`,
+ao iniciar e quando a escolha muda) e entrega o compositor com `Mixer::
+set_compositor`; erro na placa = volta sozinho para o processador
+(`Mixer::compositor()` diz quem desenha e por quê). `self_test_mixer` compara tudo com
+o processador ponto a ponto. A interface e a conversão das entradas vêm nas próximas
+fases.
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto
@@ -123,6 +132,6 @@ Veja `docs/adr/`:
 ## Próximos passos sugeridos
 
 - Entradas: câmeras/placas de captura (`mfvideosrc`/`avfvideosrc`/`v4l2src`), NDI, SRT/RTMP de entrada, captura de tela.
-- Mixer em GPU (wgpu) para 1080p60/4K com muitas camadas; overlays (lower thirds, logos), multiview.
+- Interface e conversão das entradas na placa (fases 2 e 4 do ADR 0006); multiview na placa.
 - Saídas: Externa (placa de saída / câmera virtual), MultiCorder, reconexão automática do stream.
 - Windows/macOS: instaladores assinados; GStreamer embutido no `.app`.

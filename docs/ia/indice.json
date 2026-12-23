@@ -17416,10 +17416,10 @@
    ]
   },
   "crates/sintonia-media/src/file_input.rs": {
-   "bytes": 20672,
+   "bytes": 21308,
    "linguagem": "Rust",
    "resumo": "Entrada de arquivo (vídeo, imagem ou áudio).",
-   "sha256": "5d3a4d76971465ed1bb4acd4460e41fa4068e41adbd3fb92d53cef00d070619b",
+   "sha256": "ea8552eb171474d3d9d6f9f0dc9cd6a2e156c8b50440e1bc47ef25218896a722",
    "simbolos": [
     {
      "linha": 31,
@@ -17681,63 +17681,63 @@
      "tipo": "fn"
     },
     {
-     "linha": 413,
+     "linha": 424,
      "nome": "toggle_play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 422,
+     "linha": 433,
      "nome": "restart",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 427,
+     "linha": 438,
      "nome": "seek",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 447,
+     "linha": 458,
      "nome": "info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 480,
+     "linha": 491,
      "nome": "Drop for FileInput",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 481,
+     "linha": 492,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 495,
+     "linha": 506,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 572,
+     "linha": 583,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 576,
+     "linha": 587,
      "nome": "kind_by_extension",
      "publico": false,
      "teste": true,
@@ -18164,10 +18164,10 @@
    ]
   },
   "crates/sintonia-media/tests/file_input.rs": {
-   "bytes": 16951,
+   "bytes": 18315,
    "linguagem": "Rust",
    "resumo": "Testes de integração da entrada de arquivo (exigem GStreamer instalado).",
-   "sha256": "ec7680fa760c9e4bb045fac76ac6c59be798bbdeac57f1f81c413da55d37a2ac",
+   "sha256": "adef772ce69eebd7c97fe7e4040a4fc3ddb58e2d72f056888ac911952d342a73",
    "simbolos": [
     {
      "linha": 11,
@@ -18242,6 +18242,13 @@
     {
      "linha": 333,
      "nome": "video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 457,
+     "nome": "pause_right_after_a_seek_really_stops",
      "publico": false,
      "teste": false,
      "tipo": "fn"

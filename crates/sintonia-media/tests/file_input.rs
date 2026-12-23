@@ -448,3 +448,37 @@ fn video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba() -> anyhow::Result<()>
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+/// Pausar logo depois de um seek (o pipeline ainda refazendo o preroll) não
+/// deixa nenhum ramo tocando: a posição para onde parou e não anda com o
+/// relógio — antes, os appsinks sem `async` ficavam em PLAYING e a posição
+/// passava do fim do clipe.
+#[test]
+fn pause_right_after_a_seek_really_stops() -> anyhow::Result<()> {
+    let dir = temp_dir("pausa-seek");
+    let clip = dir.join("pausa.mkv");
+    testing::write_test_clip(&clip, Duration::from_millis(3000), 320, 180)?;
+    let input = FileInput::open(&clip, FORMAT)?;
+    input.play();
+    assert!(wait_until(Duration::from_secs(5), || input.state()
+        == PlaybackState::Playing));
+    thread::sleep(Duration::from_millis(300));
+    for _ in 0..3 {
+        input.seek(Duration::from_millis(1000));
+        input.pause();
+        thread::sleep(Duration::from_millis(1500));
+        let pos = input.position().expect("posição");
+        assert!(
+            pos <= Duration::from_millis(1300),
+            "pausado em 1 s, mas a posição andou: {pos:?}"
+        );
+        assert_eq!(input.state(), PlaybackState::Paused);
+        input.play();
+        assert!(wait_until(Duration::from_secs(3), || input.state()
+            == PlaybackState::Playing));
+        thread::sleep(Duration::from_millis(300));
+    }
+    drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

@@ -407,6 +407,17 @@ impl FileInput {
         if let Err(e) = self.pipeline.set_state(gst::State::Paused) {
             tracing::warn!(id = %self.id, "falha ao pausar: {e}");
         }
+        // No meio de um seek (o pipeline refazendo o preroll) o GStreamer só
+        // anota a pausa para depois e não mexe nos elementos: os appsinks sem
+        // `async` continuam em PLAYING, soltando quadros e com a posição
+        // andando com o relógio (a PlayList via o VT passar do Mark Out).
+        for sink in self.pipeline.iterate_sinks().into_iter().flatten() {
+            if sink.current_state() == gst::State::Playing
+                && let Err(e) = sink.set_state(gst::State::Paused)
+            {
+                tracing::warn!(id = %self.id, "falha ao pausar {}: {e}", sink.name());
+            }
+        }
     }
 
     /// Alterna entre tocar e pausar.

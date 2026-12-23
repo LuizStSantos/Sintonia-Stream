@@ -397,8 +397,12 @@ fn finished_recordings_are_copied_to_another_folder() -> anyhow::Result<()> {
     s.multicorder.inputs = vec!["Câmera 1".into(), "Câmera 2".into()];
     s.multicorder.include_output = false;
     let engine = Engine::new(s, None)?;
-    bars(&engine, "Câmera 1")?;
+    let cam = bars(&engine, "Câmera 1")?;
     bars(&engine, "Câmera 2")?;
+    // Câmera no ar: o Output preto comprime a quase nada (no Mac, com o
+    // VideoToolbox, 1,5 s cabem em menos de 5 KB).
+    engine.set_preview(Some(cam));
+    engine.cut();
     let copy = |origem, pasta: &std::path::Path, id| {
         rule(
             id,

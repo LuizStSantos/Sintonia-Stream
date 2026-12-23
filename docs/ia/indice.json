@@ -13097,10 +13097,10 @@
    ]
   },
   "crates/sintonia-engine/tests/automation.rs": {
-   "bytes": 24103,
+   "bytes": 24292,
    "linguagem": "Rust",
    "resumo": "Automação: regras \"quando X, faça Y\" de verdade (exige GStreamer).",
-   "sha256": "29043ca04f67410827d476dfcaa8fa2afeb9fc3666724d6dca42e3f60df64d40",
+   "sha256": "d95d349d68ef1583aa986d0d8f36b65a91a65b6dd90711b24da9a392aaede2c9",
    "simbolos": [
     {
      "linha": 19,
@@ -13187,21 +13187,21 @@
      "tipo": "fn"
     },
     {
-     "linha": 487,
+     "linha": 491,
      "nome": "play_video_from_the_start_on_output_and_destination_names",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 564,
+     "linha": 568,
      "nome": "rule_changes_what_the_full_screen_shows",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 625,
+     "linha": 629,
      "nome": "rule_calls_another_programs_api_without_logging_the_key",
      "publico": false,
      "teste": false,
@@ -13403,10 +13403,10 @@
    ]
   },
   "crates/sintonia-engine/tests/multicorder_playlist.rs": {
-   "bytes": 14344,
+   "bytes": 14533,
    "linguagem": "Rust",
    "resumo": "MultiCorder (uma gravação por entrada) e PlayList (entradas em sequência).",
-   "sha256": "00d6f202bcac119acad6d93153008e2d71869fa32815a0e51119762f7a33c33d",
+   "sha256": "7902c0c69cb8c115dd12dcfc79365ce3bd2ef1ed7a6dcddd418d61e6093611d9",
    "simbolos": [
     {
      "linha": 14,
@@ -13444,35 +13444,35 @@
      "tipo": "fn"
     },
     {
-     "linha": 113,
+     "linha": 117,
      "nome": "multicorder_without_marked_inputs_is_an_error",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 124,
+     "linha": 128,
      "nome": "playlist_plays_items_in_order_and_stops_or_loops",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 184,
+     "linha": 188,
      "nome": "external_reports_missing_outputs_clearly",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 293,
+     "linha": 297,
      "nome": "several_named_playlists_pick_and_run",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 360,
+     "linha": 364,
      "nome": "playlist_plays_only_the_marked_part_of_a_video",
      "publico": false,
      "teste": false,

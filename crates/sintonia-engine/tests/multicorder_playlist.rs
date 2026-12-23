@@ -59,9 +59,13 @@ fn multicorder_records_each_marked_input_and_output() -> anyhow::Result<()> {
     s.multicorder.inputs = vec!["Câmera A".into(), "Câmera B: palco".into()];
     s.multicorder.include_output = true;
     let engine = Engine::new(s, None)?;
-    generator(&engine, "Câmera A", true)?;
+    let cam = generator(&engine, "Câmera A", true)?;
     generator(&engine, "Câmera B: palco", false)?;
     generator(&engine, "Fora", false)?;
+    // Câmera no ar: o Output preto comprime a quase nada (no Mac, com o
+    // VideoToolbox, 1,5 s cabem em menos de 5 KB).
+    engine.set_preview(Some(cam));
+    engine.cut();
 
     assert_eq!(engine.start_multicorder()?, 3);
     assert!(engine.is_multicorder());

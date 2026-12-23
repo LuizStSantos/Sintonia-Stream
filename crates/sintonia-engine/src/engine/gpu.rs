@@ -42,7 +42,8 @@ pub struct GpuStatus {
     pub mixer_error: Option<String>,
     /// Câmeras e vídeos (não imagem nem título) abertos agora.
     pub video_inputs: usize,
-    /// Destes, os que chegam no YUV de origem (a placa converte e encaixa).
+    /// Destes, os que chegam crus — no YUV de origem e/ou com os ajustes de
+    /// imagem por aplicar: a placa converte, encaixa e ajusta.
     pub inputs_on_gpu: usize,
     /// Pedido de placa para o mixer mais recente (um pedido velho que termina
     /// depois de um novo é ignorado).
@@ -66,7 +67,7 @@ impl Engine {
         for entry in self.inner.inputs.read().iter() {
             if entry.input.moving_video() {
                 status.video_inputs += 1;
-                if entry.input.source_handle().delivers_yuv() {
+                if entry.input.source_handle().delivers_raw() {
                     status.inputs_on_gpu += 1;
                 }
             }

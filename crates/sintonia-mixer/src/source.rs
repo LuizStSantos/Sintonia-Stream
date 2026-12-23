@@ -38,9 +38,10 @@ impl SourceHandle {
         self.on_gpu.load(Ordering::Acquire)
     }
 
-    /// O quadro mais recente é o YUV de origem (a placa converte).
-    pub fn delivers_yuv(&self) -> bool {
-        self.video.peek().is_some_and(|f| f.yuv().is_some())
+    /// O quadro mais recente é cru — no YUV de origem e/ou com os ajustes de
+    /// imagem por aplicar: quem converte e ajusta é a placa.
+    pub fn delivers_raw(&self) -> bool {
+        self.video.peek().is_some_and(|f| f.is_raw())
     }
 }
 

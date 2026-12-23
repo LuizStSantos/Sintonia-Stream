@@ -136,9 +136,9 @@ fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
             hint(
                 ui,
                 &format!(
-                    "Câmeras e vídeos convertidos pela placa agora: {} de {}. Os que estão \
-                     abertos numa janela, no MultiCorder ou numa camada Entrada do Composer \
-                     são convertidos no processador.",
+                    "Câmeras e vídeos que a placa converte e ajusta agora: {} de {}. Os que \
+                     estão abertos numa janela, no MultiCorder ou numa camada Entrada do \
+                     Composer ficam no processador.",
                     status.inputs_on_gpu, status.video_inputs
                 ),
             );
@@ -280,9 +280,16 @@ fn report(ui: &mut Ui, r: &SelfTestReport) {
             Icon::Warning,
             color::program(),
             format!(
-                "Resultado diferente do processador (diferença {} de 255): avise o suporte \
-                 e use \"Processador\".",
-                r.max_diff
+                "Resultado diferente do processador ({}): avise o suporte e use \
+                 \"Processador\".",
+                if r.max_diff > sintonia_engine::gpu::TOLERANCE {
+                    format!("diferença {} de 255", r.max_diff)
+                } else {
+                    format!(
+                        "diferença {} de 255 nas câmeras e vídeos convertidos e ajustados",
+                        r.look_diff
+                    )
+                }
             ),
         )
     };

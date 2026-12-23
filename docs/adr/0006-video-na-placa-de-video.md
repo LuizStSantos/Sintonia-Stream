@@ -169,9 +169,10 @@ um tamanho menor.
     (`gstreamer_default`); SDI a que a placa Blackmagic pede para o formato (SD BT.601, HD
     BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
     capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
-  - Ainda no processador: interface (fase 2), saída vertical, ajustes de imagem da
-    entrada (cor, key, posição), camadas Entrada do Composer, as saídas que levam uma
-    entrada crua (NDI/SDI "Entrada", MultiCorder) e o desentrelaçamento (1080i).
+  - Ainda no processador: interface (fase 2), saída vertical, camadas Entrada do
+    Composer, as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder) e o
+    desentrelaçamento (1080i). Os ajustes de imagem da entrada passaram para a placa na
+    fase 4 parte 2.
 - **Fase 4 parte 1 — entradas sobem no YUV de origem, feita.** A placa converte e
   encaixa; o processador não converte câmera nem vídeo no ar.
   - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080p, por quadro e por entrada, só o
@@ -208,5 +209,47 @@ um tamanho menor.
   - Engine: `GpuStatus::video_inputs`/`inputs_on_gpu`; a página Placa de vídeo mostra
     "Câmeras e vídeos convertidos pela placa agora: N de M". Soak: na etapa "Mixer na
     placa", o VT (I420) vai ao ar, sobe em YUV e o Program mostra o VT.
-  - Fica para a parte 2: desentrelaçar na placa (hoje o `deinterlace` continua antes
-    do `tee`), 10 bits (P010/v210 de entrada) e o ajuste de imagem na placa.
+  - Ficaram para a parte 2: o ajuste de imagem na placa (feito, abaixo),
+    desentrelaçar na placa (hoje o `deinterlace` continua antes do `tee`) e 10 bits
+    (P010/v210 de entrada).
+- **Fase 4 parte 2 — ajustes de imagem da entrada na placa, feita.** Cor, chroma/luma
+  key e posição (zoom, mover, girar, recortar, espelhar) da janela da entrada.
+  - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080p, por quadro e por entrada, o
+    `look::apply` no processador): só cor 42 ms, chroma key 44 ms, posição 64 ms, tudo
+    junto 177 ms. Era de longe o que mais pesava: uma câmera com chroma key ocupava mais
+    de um núcleo inteiro a 30 fps.
+  - A conta saiu do `sintonia-mixer` para `sintonia_core::look::draw` (`apply` é a
+    referência; `LookPlan` = as tabelas da cor, a direção da cor-chave, a rotação e o
+    recorte, prontas para um quadro). O mixer reexporta `look::apply`.
+  - `VideoFrame::adjusted(cru, ajustes)`: quadro com os ajustes por aplicar (o cru pode
+    ser RGBA ou o YUV de origem). `look()`/`unadjusted()` para a placa; quem lê `data()`
+    recebe o ajustado, calculado uma vez (`OnceLock`). `is_raw()` = YUV de origem ou
+    ajustes por aplicar (o que a placa precisa desenhar).
+  - `LookControl::main_frame(quadro, gpu)`: com o mixer na placa e ninguém pedindo o
+    RGBA da entrada nos últimos 2 s (as mesmas regras do YUV), devolve o cru com os
+    ajustes anotados; senão desenha ali, como antes. O redesenho ao mudar os ajustes
+    (entrada pausada, imagem) segue igual. O mixer saindo da placa chama
+    `mixer_left_gpu`: o último quadro é desenhado de novo numa thread à parte (a do
+    mixer nunca faz a conta). A miniatura continua no processador (é pequena).
+  - Entrada (`branch.rs`): o YUV de origem vai à placa mesmo com ajuste (a condição
+    `look.is_neutral()` saiu); os ramos RGBA e YUV publicam por `publish_main`, que
+    decide `gpu` pela mesma regra (`for_gpu`). Gerador, imagem, captura de tela e
+    navegador (RGBA) também deixam o ajuste para a placa.
+  - Placa (`look.wgsl`): o cru da entrada sobe (ou é convertido do YUV) numa imagem à
+    parte do lugar dela, e um passo depois das conversões desenha o ajustado no lugar
+    (`LookStage`: imagem crua, tabela da cor 256×1 e parâmetros). Mesma ordem e mesmos
+    números do processador; no Mesa (llvmpipe) a diferença é 0 em todos os ajustes,
+    sozinho no ar, no Preview e numa camada. A conta é em ponto flutuante, então outra
+    placa pode arredondar 1 ou 2 diferente; o teste aceita até 2 (alfa e cor
+    multiplicada pelo alfa) e alguns pontos na borda de um recorte girado.
+  - A tela não faz a conta: `VideoFrame::prepare_rgba` calcula o RGBA de um quadro cru
+    numa thread à parte e a textura (`textures.rs`) fica com a imagem anterior até ele
+    ficar pronto. O redesenho de uma entrada pausada com a janela dela aberta (o
+    operador mexendo nos ajustes) é feito no processador (`RGBA_HOLD`, agora no core).
+  - "Testar a placa" passa a conferir também uma câmera em NV12 menor que o projeto e
+    quatro ajustes (cor, chroma, luma, zoom espelhado): `SelfTestReport::look_diff`,
+    tolerância `LOOK_TOLERANCE` = 2.
+  - A página Placa de vídeo conta as entradas que a placa converte **e ajusta**
+    ("Câmeras e vídeos que a placa converte e ajusta agora: N de M"). Soak: na etapa
+    "Mixer na placa", o VT no ar ganha um ajuste (só o verde), continua contado como da
+    placa e o Program sai sem vermelho nem azul.

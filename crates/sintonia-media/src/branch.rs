@@ -5,7 +5,8 @@
 //!         │          ├─ queue videoconvert videoscale caps(RGBA WxH) appsink(video)
 //!         │          │        → ajustes (cor/key/posição) → SourceHandle.video
 //!         │          ├─ queue videoconvert appsink(YUV de origem: NV12/I420/UYVY/YUY2)
-//!         │          │        → SourceHandle.video (a placa converte e encaixa)
+//!         │          │        → ajustes anotados → SourceHandle.video
+//!         │          │          (a placa converte, encaixa e ajusta)
 //!         │          └─ queue videorate(10fps) videoscale videoconvert caps(RGBA 320xN)
 //!         │                   appsink(thumb) → ajustes → miniatura
 //!         └─ áudio: queue audioconvert audioresample caps(F32 48k 2ch) appsink(audio)
@@ -13,12 +14,13 @@
 //! ```
 //!
 //! Cada quadro de vídeo segue por um só dos dois ramos principais (sondas no
-//! `tee`): no YUV de origem quando o mixer desenha na placa, a entrada não tem
-//! ajuste de imagem, o formato é um dos quatro e ninguém pediu o RGBA dela
-//! nos últimos 2 s (janela da entrada, MultiCorder, camada Entrada do
-//! Composer); senão em RGBA, como sempre. Imagem estática converte uma vez só
-//! antes do `tee` (`videoconvert videoscale caps(RGBA WxH) [videobox]
-//! imagefreeze`) e não tem o ramo YUV.
+//! `tee`): no YUV de origem quando o mixer desenha na placa, o formato é um
+//! dos quatro e ninguém pediu o RGBA dela nos últimos 2 s (janela da entrada,
+//! MultiCorder, camada Entrada do Composer); senão em RGBA, como sempre. Nas
+//! mesmas condições os ajustes de imagem não são desenhados aqui: o quadro
+//! (YUV ou RGBA) sai cru com eles anotados e a placa aplica. Imagem estática
+//! converte uma vez só antes do `tee` (`videoconvert videoscale caps(RGBA
+//! WxH) [videobox] imagefreeze`) e não tem o ramo YUV.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +28,7 @@ use std::time::{Duration, Instant};
 
 use gst::prelude::*;
 use parking_lot::Mutex;
-use sintonia_core::{FrameSlot, VideoFormat};
+use sintonia_core::{FrameSlot, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
 
 use crate::error::{MediaError, MediaResult};
@@ -39,8 +41,6 @@ use crate::util::{
 const THUMB_WIDTH: u32 = 320;
 /// Taxa máxima de atualização das miniaturas.
 const THUMB_MAX_FPS: i32 = 10;
-/// Alguém leu o RGBA da entrada há menos que isto: ela segue em RGBA.
-const RGBA_HOLD: Duration = Duration::from_secs(2);
 
 /// Monta os ramos de vídeo e áudio de uma entrada a partir de um pad de origem
 /// (dinâmico, de um decodificador/demuxer, ou estático, de uma fonte ao vivo).
@@ -193,24 +193,23 @@ impl Branches {
             .drop(true)
             .build();
         // Os ajustes da entrada (cor, key, posição) são aplicados aqui, na
-        // thread do GStreamer — nunca na do mixer.
-        let slot = Arc::clone(&self.handle.video);
-        let slot_preroll = Arc::clone(&slot);
-        let look = Arc::clone(&self.handle.look);
-        let look_preroll = Arc::clone(&look);
+        // thread do GStreamer — nunca na do mixer — ou, com o mixer na placa,
+        // ficam anotados no quadro e a placa aplica.
+        let handle = self.handle.clone();
+        let handle_preroll = self.handle.clone();
         main_sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        slot.publish(look.main_frame(frame));
+                        publish_main(&handle, frame);
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .new_preroll(move |sink| {
                     let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_frame(&sample) {
-                        slot_preroll.publish(look_preroll.main_frame(frame));
+                        publish_main(&handle_preroll, frame);
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
@@ -358,23 +357,21 @@ impl Branches {
             .max_buffers(1)
             .drop(true)
             .build();
-        let slot = Arc::clone(&self.handle.video);
-        let slot_preroll = Arc::clone(&slot);
-        let look = Arc::clone(&self.handle.look);
-        let look_preroll = Arc::clone(&look);
+        let handle = self.handle.clone();
+        let handle_preroll = self.handle.clone();
         sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_yuv(&sample, canvas) {
-                        slot.publish(look.main_frame(frame));
+                        publish_main(&handle, frame);
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .new_preroll(move |sink| {
                     let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
                     if let Some(frame) = sample_to_yuv(&sample, canvas) {
-                        slot_preroll.publish(look_preroll.main_frame(frame));
+                        publish_main(&handle_preroll, frame);
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
@@ -406,10 +403,7 @@ impl Branches {
                             }
                         }
                         Some(_) => {
-                            let yuv = native.load(Ordering::Acquire)
-                                && handle.mixer_on_gpu()
-                                && handle.look.is_neutral()
-                                && !handle.video.rgba_wanted_within(RGBA_HOLD);
+                            let yuv = native.load(Ordering::Acquire) && for_gpu(&handle);
                             to_yuv.store(yuv, Ordering::Release);
                         }
                         None => {}
@@ -473,6 +467,22 @@ impl Branches {
         link_pad(pad, &queue)?;
         Ok(queue)
     }
+}
+
+/// O mixer está na placa e ninguém pediu o RGBA desta entrada há pouco: o
+/// quadro vai cru (YUV de origem, ajustes por aplicar) e a placa faz a conta.
+fn for_gpu(handle: &SourceHandle) -> bool {
+    handle.mixer_on_gpu()
+        && !handle
+            .video
+            .rgba_wanted_within(sintonia_core::frame::RGBA_HOLD)
+}
+
+/// Publica um quadro do ramo principal, com os ajustes da entrada aplicados
+/// aqui ou anotados para a placa.
+fn publish_main(handle: &SourceHandle, frame: VideoFrame) {
+    let gpu = for_gpu(handle);
+    handle.video.publish(handle.look.main_frame(frame, gpu));
 }
 
 /// As caps são de um YUV que a placa converte sozinha.

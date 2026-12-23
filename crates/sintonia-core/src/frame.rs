@@ -1,13 +1,14 @@
 //! Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente.
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
 use crate::error::{CoreError, CoreResult};
+use crate::look::InputLook;
 use crate::source_yuv::SourceYuv;
 
 /// Bytes emprestados de quem produziu o quadro (ex.: o buffer do GStreamer):
@@ -24,12 +25,28 @@ enum Bytes {
     /// O YUV de origem de uma entrada (mixer na placa): a placa converte; o
     /// RGBA só é calculado no processador se alguém pedir.
     Yuv(Arc<LazyRgba>),
+    /// O quadro cru de uma entrada com ajustes de imagem (mixer na placa): a
+    /// placa aplica; o RGBA ajustado só é calculado no processador se alguém
+    /// pedir.
+    Adjusted(Arc<Adjusted>),
 }
 
 /// YUV de origem e o RGBA dele, calculado uma vez, na primeira leitura.
 struct LazyRgba {
     source: SourceYuv,
     rgba: OnceLock<Vec<u8>>,
+    /// Já tem uma thread calculando o RGBA ([`VideoFrame::prepare_rgba`]).
+    preparing: AtomicBool,
+}
+
+/// Quadro cru, os ajustes dele e o RGBA ajustado, calculado uma vez, na
+/// primeira leitura.
+struct Adjusted {
+    raw: Arc<VideoFrame>,
+    look: InputLook,
+    rgba: OnceLock<Vec<u8>>,
+    /// Já tem uma thread calculando o RGBA ([`VideoFrame::prepare_rgba`]).
+    preparing: AtomicBool,
 }
 
 impl Bytes {
@@ -38,6 +55,9 @@ impl Bytes {
             Self::Owned(v) => v,
             Self::Shared(s) => (**s).as_ref(),
             Self::Yuv(l) => l.rgba.get_or_init(|| l.source.to_rgba()),
+            Self::Adjusted(a) => a
+                .rgba
+                .get_or_init(|| crate::look::draw::apply(&a.raw, &a.look).into_data()),
         }
     }
 }
@@ -47,9 +67,10 @@ impl Bytes {
 /// Quadros são imutáveis e circulam como `Arc<VideoFrame>`, de modo que
 /// preview, program, UI e saídas compartilham o mesmo buffer sem cópia.
 ///
-/// O quadro de uma entrada pode vir no YUV de origem ([`VideoFrame::from_yuv`]):
-/// a placa de vídeo converte direto dele ([`VideoFrame::yuv`]); quem lê os
-/// bytes no processador recebe o RGBA, calculado na primeira leitura.
+/// O quadro de uma entrada pode vir no YUV de origem ([`VideoFrame::from_yuv`])
+/// e/ou sem os ajustes de imagem aplicados ([`VideoFrame::adjusted`]): a placa
+/// de vídeo converte e ajusta direto dele ([`VideoFrame::is_raw`]); quem lê os
+/// bytes no processador recebe o RGBA pronto, calculado na primeira leitura.
 #[derive(Clone)]
 pub struct VideoFrame {
     width: u32,
@@ -115,11 +136,36 @@ impl VideoFrame {
             data: Bytes::Yuv(Arc::new(LazyRgba {
                 source,
                 rgba: OnceLock::new(),
+                preparing: AtomicBool::new(false),
             })),
         }
     }
 
-    /// O YUV de origem, se o quadro veio assim (a placa converte dele).
+    /// `raw` com os ajustes `look` ainda por aplicar (do tamanho de `raw`).
+    /// Sem ajuste nenhum, é o próprio `raw`.
+    pub fn adjusted(raw: Arc<VideoFrame>, look: InputLook) -> Arc<Self> {
+        if look.is_neutral() {
+            return raw;
+        }
+        // Já ajustado: os ajustes novos valem sobre o cru.
+        let raw = match &raw.data {
+            Bytes::Adjusted(a) => Arc::clone(&a.raw),
+            _ => raw,
+        };
+        Arc::new(Self {
+            width: raw.width,
+            height: raw.height,
+            data: Bytes::Adjusted(Arc::new(Adjusted {
+                raw,
+                look,
+                rgba: OnceLock::new(),
+                preparing: AtomicBool::new(false),
+            })),
+        })
+    }
+
+    /// O YUV de origem, se o quadro veio assim (a placa converte dele). De um
+    /// quadro com ajustes por aplicar, está em [`VideoFrame::unadjusted`].
     pub fn yuv(&self) -> Option<&SourceYuv> {
         match &self.data {
             Bytes::Yuv(l) => Some(&l.source),
@@ -127,10 +173,65 @@ impl VideoFrame {
         }
     }
 
-    /// O RGBA deste quadro YUV já foi calculado no processador (alguém leu
+    /// Os ajustes de imagem ainda por aplicar (a placa aplica).
+    pub fn look(&self) -> Option<&InputLook> {
+        match &self.data {
+            Bytes::Adjusted(a) => Some(&a.look),
+            _ => None,
+        }
+    }
+
+    /// O quadro sem os ajustes por aplicar (o próprio, se não há).
+    pub fn unadjusted(&self) -> &VideoFrame {
+        match &self.data {
+            Bytes::Adjusted(a) => &a.raw,
+            _ => self,
+        }
+    }
+
+    /// Ainda não é o RGBA pronto: vem no YUV de origem e/ou com ajustes por
+    /// aplicar. Com o mixer na placa, é ela que faz essa conta.
+    pub fn is_raw(&self) -> bool {
+        matches!(&self.data, Bytes::Yuv(_) | Bytes::Adjusted(_))
+    }
+
+    /// O RGBA deste quadro cru já foi calculado no processador (alguém leu
     /// os bytes). Para diagnóstico e testes: com o mixer na placa, não deve.
     pub fn converted_on_cpu(&self) -> bool {
-        matches!(&self.data, Bytes::Yuv(l) if l.rgba.get().is_some())
+        match &self.data {
+            Bytes::Yuv(l) => l.rgba.get().is_some(),
+            Bytes::Adjusted(a) => a.rgba.get().is_some() || a.raw.converted_on_cpu(),
+            _ => false,
+        }
+    }
+
+    /// Os bytes RGBA podem ser lidos sem conta: quadro comum, ou cru com o
+    /// RGBA já calculado.
+    pub fn rgba_ready(&self) -> bool {
+        match &self.data {
+            Bytes::Yuv(l) => l.rgba.get().is_some(),
+            Bytes::Adjusted(a) => a.rgba.get().is_some(),
+            _ => true,
+        }
+    }
+
+    /// Para quem não pode esperar a conta (a thread da interface): se o RGBA
+    /// já está pronto, `true`; senão começa a calcular numa thread à parte
+    /// (uma só por quadro) e devolve `false` — leia de novo depois. Ajustes
+    /// de imagem em 1080p levam dezenas de milissegundos.
+    pub fn prepare_rgba(self: &Arc<Self>) -> bool {
+        let preparing = match &self.data {
+            Bytes::Yuv(l) if l.rgba.get().is_none() => &l.preparing,
+            Bytes::Adjusted(a) if a.rgba.get().is_none() => &a.preparing,
+            _ => return true,
+        };
+        if !preparing.swap(true, Ordering::AcqRel) {
+            let frame = Arc::clone(self);
+            rayon::spawn(move || {
+                let _ = frame.data();
+            });
+        }
+        false
     }
 
     /// Quadro preenchido com uma única cor RGBA.
@@ -170,7 +271,7 @@ impl VideoFrame {
         match self.data {
             Bytes::Owned(v) => v,
             Bytes::Shared(s) => (*s).as_ref().to_vec(),
-            Bytes::Yuv(_) => self.data().to_vec(),
+            Bytes::Yuv(_) | Bytes::Adjusted(_) => self.data().to_vec(),
         }
     }
 
@@ -202,6 +303,11 @@ fn now_ms() -> u64 {
     u64::try_from(ms).unwrap_or(u64::MAX - 1) + 1
 }
 
+/// Alguém leu o RGBA de uma entrada há menos que isto ([`FrameSlot::latest`]):
+/// ela segue mandando RGBA pronto (convertido e ajustado no processador) em vez
+/// do cru para a placa.
+pub const RGBA_HOLD: Duration = Duration::from_secs(2);
+
 /// "Caixa de correio" que guarda apenas o quadro mais recente.
 ///
 /// Produtores (pipelines GStreamer, mixer) publicam; consumidores (mixer,
@@ -211,7 +317,8 @@ fn now_ms() -> u64 {
 /// Leitura com [`FrameSlot::latest`] anota que alguém no processador quer o
 /// RGBA (um monitor da entrada aberto, o MultiCorder, uma camada Entrada do
 /// Composer): a entrada deixa de mandar o YUV de origem por um tempo
-/// ([`FrameSlot::rgba_wanted_within`]). A placa lê com [`FrameSlot::peek`].
+/// ([`FrameSlot::rgba_wanted_within`], em geral por [`RGBA_HOLD`]). A placa lê
+/// com [`FrameSlot::peek`].
 #[derive(Default)]
 pub struct FrameSlot {
     frame: Mutex<Option<Arc<VideoFrame>>>,
@@ -346,6 +453,48 @@ mod tests {
         assert!(f.converted_on_cpu());
         assert_eq!(f.pixel(1, 1), Some([255, 255, 255, 255]));
         assert_eq!(f.data().len(), 4 * 2 * 4);
+    }
+
+    #[test]
+    fn adjusted_frame_is_drawn_only_when_read() {
+        let raw = Arc::new(VideoFrame::solid(4, 2, [200, 100, 50, 255]));
+        assert!(Arc::ptr_eq(
+            &VideoFrame::adjusted(Arc::clone(&raw), InputLook::default()),
+            &raw
+        ));
+        let mut look = InputLook::default();
+        look.position.mirror = true;
+        look.colour.brightness = 0.2;
+        let f = VideoFrame::adjusted(Arc::clone(&raw), look);
+        assert!(f.is_raw() && f.yuv().is_none());
+        assert_eq!(f.look(), Some(&look));
+        assert!(std::ptr::eq(f.unadjusted(), &*raw));
+        assert!(!f.converted_on_cpu());
+        assert_eq!(f.data(), crate::look::draw::apply(&raw, &look).data());
+        assert!(f.converted_on_cpu());
+        // Ajuste novo sobre um já ajustado: vale sobre o cru.
+        look.colour.brightness = -0.2;
+        let g = VideoFrame::adjusted(f, look);
+        assert!(std::ptr::eq(g.unadjusted(), &*raw));
+        assert_eq!(g.data(), crate::look::draw::apply(&raw, &look).data());
+    }
+
+    #[test]
+    fn prepare_rgba_draws_on_another_thread() {
+        let plain = Arc::new(VideoFrame::solid(4, 2, [1, 2, 3, 255]));
+        assert!(plain.rgba_ready() && plain.prepare_rgba());
+        let mut look = InputLook::default();
+        look.colour.red = 0.0;
+        let f = VideoFrame::adjusted(plain, look);
+        assert!(!f.rgba_ready());
+        // A primeira chamada só pede; quem chama não faz a conta.
+        assert!(!f.prepare_rgba());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !f.rgba_ready() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(f.prepare_rgba(), "calculado na outra thread");
+        assert_eq!(f.pixel(0, 0), Some([0, 2, 3, 255]));
     }
 
     #[test]

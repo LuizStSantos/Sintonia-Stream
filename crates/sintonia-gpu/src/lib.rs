@@ -26,7 +26,9 @@ mod selftest;
 pub use adapter::{Choice, GpuAdapter, GpuKind, GpuScan, choose, scan};
 pub use blend::{GpuBlender, GpuContext};
 pub use compositor::GpuCompositor;
-pub use selftest::{SelfTestReport, TOLERANCE, self_test, self_test_mixer, test_pattern};
+pub use selftest::{
+    LOOK_TOLERANCE, SelfTestReport, TOLERANCE, self_test, self_test_mixer, test_pattern,
+};
 pub use sintonia_core::gpu::{GpuMode, GpuSettings};
 
 /// Falhas da placa de vídeo. As mensagens vão para a tela.

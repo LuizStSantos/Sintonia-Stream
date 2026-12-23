@@ -53,7 +53,10 @@ já convertido (`sintonia_core::yuv`, a referência) e o `OutputFeeder` troca os
 chegam (NV12, I420, UYVY, YUY2) num `VideoFrame::from_yuv` (`sintonia_core::source_yuv`)
 e a placa converte e encaixa (`source.wgsl`); quem lê os bytes recebe o RGBA calculado
 uma vez no processador e avisa (`FrameSlot::latest`), e a entrada volta ao RGBA enquanto
-alguém precisar. A interface vem na fase 2.
+alguém precisar. Os **ajustes de imagem** da entrada (cor, key, posição) também ficam
+para a placa (fase 4 parte 2): o quadro sai cru com eles anotados
+(`VideoFrame::adjusted`) e `look.wgsl` aplica a mesma conta de
+`sintonia_core::look::draw` (a referência no processador). A interface vem na fase 2.
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto

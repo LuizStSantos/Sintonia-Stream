@@ -64,12 +64,13 @@ pub struct FrameJob {
 
 impl FrameJob {
     /// Nada a desenhar: Preview e Program são as próprias entradas (sem
-    /// contar a conversão para YUV das saídas). Entrada no YUV de origem
-    /// sempre passa pela placa (para virar RGBA).
+    /// contar a conversão para YUV das saídas). Entrada crua (YUV de origem
+    /// ou ajustes por aplicar) sempre passa pela placa (para virar o RGBA
+    /// pronto).
     pub fn is_passthrough(&self) -> bool {
         self.preview_layers.is_empty()
-            && self.preview.yuv().is_none()
-            && matches!(&self.base, BaseJob::Single(f) if f.yuv().is_none())
+            && !self.preview.is_raw()
+            && matches!(&self.base, BaseJob::Single(f) if !f.is_raw())
             && self.layers.is_empty()
             && self.ftb <= 0.0
     }

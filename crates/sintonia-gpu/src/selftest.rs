@@ -4,6 +4,8 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use sintonia_core::look::{InputLook, KeyMode};
+use sintonia_core::source_yuv::{Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix};
 use sintonia_mixer::compositor::render_cpu;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
@@ -14,6 +16,11 @@ use crate::{GpuError, GpuResult};
 
 /// Diferença aceita por canal (0–255) entre placa e processador.
 pub const TOLERANCE: u8 = 1;
+
+/// Diferença aceita nas entradas que a placa converte (YUV de origem) e
+/// ajusta (cor, key, zoom): a conta é em ponto flutuante, e a placa pode
+/// arredondar um pouco diferente.
+pub const LOOK_TOLERANCE: u8 = 2;
 
 /// Resultado do teste da placa.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,12 +38,15 @@ pub struct SelfTestReport {
     pub cpu_ms: f32,
     /// Maior diferença num canal entre os dois resultados.
     pub max_diff: u8,
+    /// Maior diferença nas entradas convertidas e ajustadas pela placa, como
+    /// aparece (alfa e cor multiplicada pelo alfa).
+    pub look_diff: u8,
 }
 
 impl SelfTestReport {
     /// Placa e processador deram o mesmo resultado (dentro da tolerância).
     pub fn passed(&self) -> bool {
-        self.max_diff <= TOLERANCE
+        self.max_diff <= TOLERANCE && self.look_diff <= LOOK_TOLERANCE
     }
 }
 
@@ -82,6 +92,7 @@ pub fn self_test(
         gpu_ms: (gpu_s * 1000.0 / f64::from(frames)) as f32,
         cpu_ms: (cpu_s * 1000.0 / f64::from(frames)) as f32,
         max_diff,
+        look_diff: 0,
     };
     tracing::info!(
         "teste da placa {} ({}): {}×{}, placa {:.2} ms, processador {:.2} ms, diferença {}",
@@ -102,6 +113,9 @@ pub fn self_test(
 ///   a gravação limpa) no tamanho do projeto, na placa e no processador,
 ///   comparados ponto a ponto, e cada um também convertido para NV12 (o que
 ///   vai para os encoders);
+/// - uma câmera em NV12 menor que o projeto (a placa converte e encaixa) e
+///   os ajustes de imagem das entradas (cor, chroma e luma key, zoom), que a
+///   placa aplica;
 /// - o tempo de um quadro típico (Fade com uma camada por cima), com quadros
 ///   novos a cada vez como os de uma câmera, esperando a placa.
 ///
@@ -177,16 +191,50 @@ pub fn self_test_mixer(
         0.0,
         Vec::new(),
     ));
+    // As entradas que a placa converte e ajusta (conta em ponto flutuante):
+    // uma câmera em NV12 com metade do tamanho (converte e encaixa) e os
+    // ajustes de imagem, na própria entrada e na câmera.
+    let ordinary = jobs.len();
+    let camera = nv12_camera(width, height);
+    if let Some(cam) = &camera {
+        let mut j = job(
+            BaseJob::Single(Arc::clone(cam)),
+            Vec::new(),
+            0.0,
+            Vec::new(),
+        );
+        j.preview = Arc::clone(cam);
+        j.yuv.clear();
+        jobs.push(j);
+    }
+    for look in test_looks() {
+        for raw in std::iter::once(&a).chain(camera.as_ref()) {
+            let adjusted = VideoFrame::adjusted(Arc::clone(raw), look);
+            let mut j = job(
+                BaseJob::Single(Arc::clone(&adjusted)),
+                Vec::new(),
+                0.0,
+                Vec::new(),
+            );
+            j.preview = adjusted;
+            j.yuv.clear();
+            jobs.push(j);
+        }
+    }
     let mut max_diff = 0u8;
+    let mut look_diff = 0u8;
     let mut expected = Vec::new();
     let mut got = Vec::new();
     for (i, mut j) in jobs.into_iter().enumerate() {
         j.index = i as u64;
-        expected.push((render_cpu(&j), j.yuv.clone()));
+        // A placa primeiro: a referência converte e ajusta no processador o
+        // mesmo quadro (e a placa não pode ler o resultado dela).
+        let reference = j.clone();
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
         // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
         // fora (no ar é o certo; aqui todos têm de ser comparados).
         got.extend(gpu.finish()?);
+        expected.push((render_cpu(&reference), reference.yuv.clone()));
     }
     if got.len() != expected.len() {
         return Err(GpuError::Rejected(format!(
@@ -196,13 +244,19 @@ pub fn self_test_mixer(
         )));
     }
     for out in &got {
-        let Some(want) = usize::try_from(out.index)
+        let Some((i, want)) = usize::try_from(out.index)
             .ok()
-            .and_then(|i| expected.get(i))
+            .and_then(|i| Some((i, expected.get(i)?)))
         else {
             return Err(GpuError::Rejected("quadro que não foi pedido".to_owned()));
         };
-        max_diff = max_diff.max(output_diff(out, &want.0, &want.1));
+        if i < ordinary {
+            max_diff = max_diff.max(output_diff(out, &want.0, &want.1));
+        } else {
+            look_diff = look_diff
+                .max(shown_diff(&out.program, &want.0.program))
+                .max(shown_diff(&out.preview, &want.0.preview));
+        }
     }
 
     // Tempo de um quadro típico, com quadros novos como os de uma câmera.
@@ -249,16 +303,19 @@ pub fn self_test_mixer(
         gpu_ms: (gpu_s * 1000.0 / f64::from(frames)) as f32,
         cpu_ms: (cpu_s * 1000.0 / f64::from(frames)) as f32,
         max_diff,
+        look_diff,
     };
     tracing::info!(
-        "teste do mixer na placa {} ({}): {}×{}, placa {:.2} ms, processador {:.2} ms, diferença {}",
+        "teste do mixer na placa {} ({}): {}×{}, placa {:.2} ms, processador {:.2} ms, \
+         diferença {}, nas entradas convertidas e ajustadas {}",
         report.adapter.name,
         report.adapter.api,
         width,
         height,
         report.gpu_ms,
         report.cpu_ms,
-        max_diff
+        max_diff,
+        look_diff
     );
     Ok(report)
 }
@@ -286,6 +343,80 @@ fn output_diff(a: &FrameOutput, b: &FrameOutput, yuv: &[(u8, YuvFormat)]) -> u8 
         }));
     }
     d
+}
+
+/// Câmera em NV12 com metade do tamanho do projeto (`None` se pequeno demais).
+fn nv12_camera(width: u32, height: u32) -> Option<Arc<VideoFrame>> {
+    let (w, h) = ((width / 2).max(2), (height / 2).max(2));
+    let matrix = YuvMatrix::for_height(h);
+    let yuv = YuvFrame::from_rgba(
+        &test_pattern(w, h, 4),
+        YuvFormat::new(YuvLayout::Nv12, matrix),
+    );
+    let planes = YuvLayout::Nv12
+        .planes(w, h)
+        .iter()
+        .map(|p| SourcePlane {
+            offset: p.offset,
+            stride: p.stride,
+        })
+        .collect();
+    let bytes: sintonia_core::frame::SharedBytes = Arc::new(yuv.data().to_vec());
+    let source = SourceYuv::new(
+        SourceLayout::Nv12,
+        (w, h),
+        matrix,
+        YuvRange::Limited,
+        planes,
+        bytes,
+        (width, height),
+        Fit::inside(w, h, (1, 1), (width, height)),
+    )
+    .ok()?;
+    Some(Arc::new(VideoFrame::from_yuv(source)))
+}
+
+/// Ajustes de imagem para o teste: cor, chroma key com reflexo, luma key e
+/// zoom (sem sair da imagem: o teste compara cada ponto).
+fn test_looks() -> Vec<InputLook> {
+    let mut colour = InputLook::default();
+    colour.colour.brightness = 0.1;
+    colour.colour.contrast = 1.2;
+    colour.colour.gamma = 1.3;
+    colour.colour.saturation = 1.5;
+    colour.colour.blue = 0.7;
+    colour.colour.opacity = 0.8;
+    let mut chroma = InputLook::default();
+    chroma.key.mode = KeyMode::Chroma;
+    chroma.key.color = [30, 200, 40];
+    chroma.key.spill = 0.5;
+    let mut luma = InputLook::default();
+    luma.key.mode = KeyMode::Luma;
+    luma.key.luma_threshold = 0.3;
+    luma.key.luma_softness = 0.2;
+    let mut zoom = InputLook::default();
+    zoom.position.zoom = 1.25;
+    zoom.position.pan_x = 0.05;
+    zoom.position.mirror = true;
+    vec![colour, chroma, luma, zoom]
+}
+
+/// Maior diferença como aparece: alfa e cor multiplicada pelo alfa (onde
+/// quase some, a cor não importa). 255 se os tamanhos não batem.
+fn shown_diff(a: &VideoFrame, b: &VideoFrame) -> u8 {
+    if a.data().len() != b.data().len() {
+        return u8::MAX;
+    }
+    let mut worst = 0u32;
+    for (p, q) in a.data().chunks_exact(4).zip(b.data().chunks_exact(4)) {
+        let (pa, qa) = (u32::from(p[3]), u32::from(q[3]));
+        worst = worst.max(pa.abs_diff(qa));
+        for c in 0..3 {
+            let d = (u32::from(p[c]) * pa).abs_diff(u32::from(q[c]) * qa);
+            worst = worst.max(d.div_ceil(255));
+        }
+    }
+    u8::try_from(worst).unwrap_or(u8::MAX)
 }
 
 /// Maior diferença por canal (255 se os tamanhos não batem).
@@ -382,10 +513,13 @@ mod tests {
         };
         let r = self_test_mixer(ctx, 320, 180, 3).expect("teste");
         eprintln!(
-            "mixer na placa {}: placa {:.2} ms, processador {:.2} ms, diferença {}",
-            r.adapter.name, r.gpu_ms, r.cpu_ms, r.max_diff
+            "mixer na placa {}: placa {:.2} ms, processador {:.2} ms, diferença {}, \
+             entradas convertidas e ajustadas {}",
+            r.adapter.name, r.gpu_ms, r.cpu_ms, r.max_diff, r.look_diff
         );
         assert_eq!(r.max_diff, 0, "placa e processador diferem");
+        assert!(r.look_diff <= LOOK_TOLERANCE, "entradas na placa diferem");
+        assert!(r.passed());
     }
 
     #[test]

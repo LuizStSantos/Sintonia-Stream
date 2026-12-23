@@ -391,10 +391,13 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   delas (NV12, UYVY, v210): o processador deixa de converter cada quadro de cada
   saída. As **câmeras e vídeos** no ar também sobem como chegam (NV12, I420, UYVY,
   YUY2) e a placa converte e ajusta ao tamanho do projeto; entrada fora do ar só gasta
-  a miniatura. Uma entrada aberta numa janela, no MultiCorder, numa camada Entrada do
-  Composer ou com ajuste de imagem (cor, key, posição) volta a ser convertida no
-  processador enquanto precisar. A página mostra quantas a placa está convertendo.
-  **Testar a placa** desenha tudo isso na placa e no
+  a miniatura. Os **ajustes de imagem** da entrada (cor, chroma/luma key, zoom, mover,
+  girar, recortar, espelhar) também são feitos na placa — no processador, uma câmera com
+  chroma key em 1080p ocupava mais de um núcleo. Uma entrada aberta numa janela, no
+  MultiCorder ou numa camada Entrada do Composer volta a ser convertida e ajustada no
+  processador enquanto precisar. A página mostra quantas a placa está convertendo e
+  ajustando. **Testar a placa** desenha tudo isso (inclusive uma câmera em NV12 e os
+  ajustes) na placa e no
   processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
   leva por quadro. A interface passa para a placa numa próxima versão (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num

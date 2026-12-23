@@ -980,10 +980,15 @@ fn rgba_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<Vid
         .unwrap_or_else(|| Arc::clone(black))
 }
 
-/// Avisa todas as entradas onde o mixer está desenhando.
+/// Avisa todas as entradas onde o mixer está desenhando. Saindo da placa, a
+/// que mandou o último quadro cru com ajustes é ajustada de novo (numa thread
+/// dela, não nesta).
 fn tell_sources(shared: &Shared, on_gpu: bool) {
     for source in shared.state.lock().sources.values() {
         source.on_gpu.store(on_gpu, Ordering::Release);
+        if !on_gpu {
+            source.look.mixer_left_gpu(&source.video);
+        }
     }
 }
 

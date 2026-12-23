@@ -327,12 +327,47 @@ fn video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba() -> anyhow::Result<()>
     // Ninguém mais lê: em pouco mais de 2 s, YUV de novo.
     assert!(wait_until(Duration::from_secs(4), in_yuv), "volta ao YUV");
 
-    // O mixer saiu da placa: RGBA.
+    // Com ajuste de imagem (espelhar): continua em YUV, com o ajuste anotado
+    // para a placa; o processador não desenha nada.
+    let mut look = sintonia_core::look::InputLook::default();
+    look.position.mirror = true;
+    handle.look.set(look, &handle.video, None);
+    let adjusted = || {
+        handle.video.peek().is_some_and(|f| {
+            f.look() == Some(&look) && f.unadjusted().yuv().is_some() && !f.converted_on_cpu()
+        })
+    };
+    assert!(
+        wait_until(Duration::from_secs(5), adjusted),
+        "YUV com o ajuste anotado"
+    );
+    let frame = handle.video.peek().expect("quadro");
+    // Quem lê recebe o espelhado (a referência que a placa segue).
+    for i in 0..7u32 {
+        let x = 40 + 17 + i * 34;
+        let (a, b) = (
+            frame.pixel(319 - x, 40).expect("pixel"),
+            rgba.pixel(x, 40).expect("pixel"),
+        );
+        let d = a.iter().zip(b).map(|(p, q)| p.abs_diff(q)).max();
+        assert!(d <= Some(6), "barra {i} espelhada: {a:?} × {b:?}");
+    }
+
+    // O mixer saiu da placa: RGBA, com o ajuste desenhado aqui.
     handle.on_gpu.store(false, Ordering::Release);
     assert!(wait_until(Duration::from_secs(3), || handle
         .video
         .peek()
-        .is_some_and(|f| f.yuv().is_none())));
+        .is_some_and(|f| !f.is_raw())));
+    let frame = handle.video.peek().expect("quadro");
+    let (a, b) = (
+        frame.pixel(319 - 57, 40).expect("pixel"),
+        rgba.pixel(57, 40).expect("pixel"),
+    );
+    assert!(
+        a.iter().zip(b).all(|(p, q)| p.abs_diff(q) <= 6),
+        "espelhado no processador: {a:?} × {b:?}"
+    );
     drop(input);
     let _ = std::fs::remove_dir_all(dir);
     Ok(())

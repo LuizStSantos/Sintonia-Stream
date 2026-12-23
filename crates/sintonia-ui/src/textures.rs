@@ -50,6 +50,12 @@ fn upload_with(
     if slot.as_ref().is_some_and(|t| t.seq == seq) {
         return;
     }
+    // Quadro cru (mixer na placa) ainda sem RGBA: a conta (um ajuste de
+    // imagem em 1080p leva dezenas de ms) vai para outra thread e a tela fica
+    // com a imagem que já tem; o quadro aparece numa das próximas pinturas.
+    if !frame.prepare_rgba() {
+        return;
+    }
     let size = [frame.width() as usize, frame.height() as usize];
     // Quadros de vídeo são opacos (ou transparentes com cor zero): RGBA
     // "pré-multiplicado" == RGBA comum, sem conversão. Grafismos têm meio-alfa.

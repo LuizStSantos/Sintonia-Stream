@@ -2,7 +2,10 @@
 //! chroma/luma key e posição (zoom, mover, girar, recortar, espelhar).
 //!
 //! Valores relativos (frações do quadro), para valerem igual no quadro do
-//! mixer e na miniatura. O desenho fica em `sintonia_mixer::look`.
+//! mixer e na miniatura. O desenho (a referência, no processador) fica em
+//! [`draw`]; a placa de vídeo faz a mesma conta.
+
+pub mod draw;
 
 use serde::{Deserialize, Serialize};
 

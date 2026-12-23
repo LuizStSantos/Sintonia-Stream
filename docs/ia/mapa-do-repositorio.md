@@ -14,14 +14,14 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1432 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1434 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 166 arquivos
+- Rust: 167 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
-- Outro: 11 arquivos
+- Outro: 12 arquivos
 - Shell: 11 arquivos
 - YAML: 7 arquivos
 - Python: 6 arquivos
@@ -64,6 +64,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
+| `src/look/draw.rs` | O desenho dos ajustes de imagem de uma entrada — cor, chroma/luma key e | `LookPlan` · `ColourLut` · `Keyer` · `Geometry` · `apply` · `new` |
 | `src/loudness.rs` | Loudness do master (ITU-R BS.1770-4): padrões, alvos e estado medido. | `LoudnessStandard` · `LoudnessTarget` · `LoudnessMode` · `LoudnessConfig` · `LoudnessStatus` · `label` |
 | `src/navegador.rs` | Conversa entre o Sintonia e o programa auxiliar do navegador | `Inicio` · `Comando` · `AcaoMouse` · `Botao` · `Mouse` · `AcaoTecla` |
 | `src/ndi.rs` | NDI: as saídas da Externa (várias ao mesmo tempo, cada uma com nome na | `NdiOutput` · `NdiQuality` · `fps_label` · `main` · `title` · `size` |
@@ -119,6 +120,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/compositor.rs` | Mixer na placa de vídeo (ADR 0006, fase 3). | `GpuCompositor` · `into_compositor` · `finish` |
 | `src/compositor.wgsl` |  |  |
 | `src/lib.rs` | Placa de vídeo do Sintonia Stream (ADR 0006). | `GpuError` · `GpuResult` |
+| `src/look.wgsl` |  |  |
 | `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `self_test_mixer` · `test_pattern` |
 | `src/source.wgsl` |  |  |
 
@@ -153,11 +155,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/compose.rs` | Composição de quadros: transições e Fade To Black. | `ease_in_out` · `compose` · `overlay` · `overlay_effect` · `blend` · `wipe` |
 | `src/compositor.rs` | Quem desenha cada quadro do mixer (ADR 0006, fase 3): o processador, sempre | `LayerJob` · `BaseJob` · `FrameJob` · `FrameOutput` · `CompositorInfo` · `Compositor` |
 | `src/lib.rs` | Mixer de vídeo e áudio em tempo real, no modelo Preview/Program do vMix. |  |
-| `src/look.rs` | Ajustes de imagem de cada entrada — cor, chroma/luma key e posição (zoom, | `LookControl` · `apply` · `sample_color` · `auto_key_color` · `new` · `look` |
+| `src/look.rs` | Ajustes de imagem de cada entrada — cor, chroma/luma key e posição (zoom, | `LookControl` · `sample_color` · `auto_key_color` · `new` · `look` · `is_neutral` |
 | `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
 | `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `set_compositor` · `compositor` |
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
-| `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` · `mixer_on_gpu` · `delivers_yuv` |
+| `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` · `mixer_on_gpu` · `delivers_raw` |
 | `src/vertical.rs` | Saída vertical 9:16: transforma o quadro deitado do Output num quadro em | `render` · `scale` |
 
 ## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT),

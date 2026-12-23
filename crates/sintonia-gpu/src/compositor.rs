@@ -25,12 +25,19 @@
 //!   converte e encaixa no quadro do projeto, com tarjas onde sobra. A conta é
 //!   a de `sintonia_core::source_yuv`. Preview e Program dessas entradas são
 //!   sempre lidos da placa: o processador nunca converte.
+//! - **Ajustes de imagem das entradas** (fase 4): quadro com cor, key ou
+//!   posição por aplicar ([`VideoFrame::adjusted`]) sobe cru (convertido do
+//!   YUV de origem, ou em RGBA) numa imagem à parte, e um passo (`look.wgsl`)
+//!   desenha o ajustado no lugar da entrada, com os números de
+//!   `sintonia_core::look::draw::LookPlan`.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use sintonia_core::look::InputLook;
+use sintonia_core::look::draw::{Keyer, LookPlan};
 use sintonia_core::source_yuv::{SourceLayout, SourceYuv, ToRgb};
 use sintonia_core::yuv::YuvPlane;
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout};
@@ -54,6 +61,8 @@ const MAX_PASSES: usize = 96;
 const PARAMS_SIZE: u64 = 64;
 /// Bytes dos parâmetros da conversão de uma entrada (`Params` em `source.wgsl`).
 const SOURCE_PARAMS_SIZE: u64 = 96;
+/// Tamanho dos parâmetros dos ajustes de imagem (`Params` em `look.wgsl`).
+const LOOK_PARAMS_SIZE: u64 = 96;
 
 // Operações do shader (compositor.wgsl).
 const OP_FADE: u32 = 1;
@@ -162,6 +171,19 @@ struct InputSlot {
     used: u64,
     /// Planos do YUV de origem (entrada que chega assim).
     planes: Option<SourcePlanes>,
+    /// Quadro cru e tabelas dos ajustes de imagem (entrada que chega assim).
+    look: Option<LookStage>,
+}
+
+/// Os ajustes de imagem de uma entrada na placa: o quadro cru dela (no
+/// tamanho do projeto), a tabela da cor e o grupo do passo.
+#[derive(Debug)]
+struct LookStage {
+    raw: wgpu::Texture,
+    raw_view: wgpu::TextureView,
+    lut: wgpu::Texture,
+    params: wgpu::Buffer,
+    group: wgpu::BindGroup,
 }
 
 /// Os planos de origem de uma entrada na placa e o grupo da conversão.
@@ -180,6 +202,12 @@ struct SourceConvert {
     layout: wgpu::BindGroupLayout,
     /// Plano vazio para os lugares que o arranjo não usa.
     empty: wgpu::TextureView,
+}
+
+/// O passo dos ajustes de imagem das entradas (`look.wgsl`).
+struct LookPass {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
 }
 
 /// Conversão para um arranjo YUV: um passo por plano e uma leitura com os
@@ -230,8 +258,13 @@ pub struct GpuCompositor {
     yuv: Vec<YuvTarget>,
     /// Conversão das entradas no YUV de origem.
     source: SourceConvert,
-    /// Entradas que subiram em YUV neste quadro: convertem antes dos passos.
-    converts: Vec<usize>,
+    /// Entradas que subiram em YUV neste quadro: convertem antes dos passos
+    /// (no lugar delas, ou na imagem crua quando têm ajustes).
+    converts: Vec<(usize, bool)>,
+    /// Ajustes de imagem das entradas.
+    look: LookPass,
+    /// Entradas com ajustes neste quadro: desenhados depois das conversões.
+    looks: Vec<usize>,
     zoom_map: wgpu::Texture,
     zoom_view: wgpu::TextureView,
     targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -376,6 +409,7 @@ impl GpuCompositor {
         };
         let pipeline = make_pipeline("fs", wgpu::TextureFormat::Rgba8Unorm);
         let source = source_convert(device);
+        let look = look_pass(device);
         // Cada plano de cada arranjo: o passo, o formato da imagem e os bytes
         // de cada ponto dela.
         use wgpu::TextureFormat as F;
@@ -437,6 +471,8 @@ impl GpuCompositor {
             yuv,
             source,
             converts: Vec::new(),
+            look,
+            looks: Vec::new(),
             zoom_map,
             zoom_view,
             targets,
@@ -478,8 +514,10 @@ impl GpuCompositor {
     /// a origem cabe numa imagem da placa).
     fn fits(&self, frame: &VideoFrame) -> bool {
         let max = self.ctx.max_texture();
+        let raw = frame.unadjusted();
         (frame.width(), frame.height()) == (self.width, self.height)
-            && frame
+            && raw.same_size(frame)
+            && raw
                 .yuv()
                 .is_none_or(|y| y.width() <= max && y.height() <= max)
     }
@@ -537,16 +575,28 @@ impl GpuCompositor {
                     texture,
                     used: now,
                     planes: None,
+                    look: None,
                 });
                 self.inputs.len() - 1
             }
         };
-        if let Some(source) = frame.yuv() {
-            self.upload_source(index, source);
+        // Com ajustes, o cru vai para a imagem à parte e o passo dos ajustes
+        // desenha no lugar da entrada.
+        let look = frame.look().copied();
+        if look.is_some() {
+            self.look_stage(index);
+        }
+        let raw = frame.unadjusted();
+        if let Some(source) = raw.yuv() {
+            self.upload_source(index, source, look.is_some());
         } else if let Some(slot) = self.inputs.get(index) {
+            let texture = match (&look, &slot.look) {
+                (Some(_), Some(stage)) => &stage.raw,
+                _ => &slot.texture,
+            };
             self.ctx.queue.write_texture(
-                slot.texture.as_image_copy(),
-                frame.data(),
+                texture.as_image_copy(),
+                raw.data(),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(self.width * 4),
@@ -555,6 +605,9 @@ impl GpuCompositor {
                 frame_size(self.width, self.height),
             );
         }
+        if let Some(look) = look {
+            self.upload_look(index, &look);
+        }
         if let Some(slot) = self.inputs.get_mut(index) {
             slot.frame = Arc::downgrade(frame);
             slot.used = now;
@@ -562,9 +615,104 @@ impl GpuCompositor {
         Src::Input(index)
     }
 
+    /// Cria (uma vez por lugar) a imagem crua e as tabelas dos ajustes.
+    fn look_stage(&mut self, index: usize) {
+        if self.inputs.get(index).is_none_or(|s| s.look.is_some()) {
+            return;
+        }
+        let device = &self.ctx.device;
+        let raw = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("mixer-entrada-crua"),
+            size: frame_size(self.width, self.height),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        let lut = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("mixer-ajuste-cor"),
+            size: frame_size(256, 1),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Uint,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let params = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("mixer-ajuste"),
+            size: LOOK_PARAMS_SIZE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let raw_view = raw.create_view(&wgpu::TextureViewDescriptor::default());
+        let lut_view = lut.create_view(&wgpu::TextureViewDescriptor::default());
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("mixer-ajuste"),
+            layout: &self.look.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&raw_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&lut_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: params.as_entire_binding(),
+                },
+            ],
+        });
+        if let Some(slot) = self.inputs.get_mut(index) {
+            slot.look = Some(LookStage {
+                raw,
+                raw_view,
+                lut,
+                params,
+                group,
+            });
+        }
+    }
+
+    /// Sobe os números de `look` para o lugar `index` e marca o passo dos
+    /// ajustes (depois das conversões).
+    fn upload_look(&mut self, index: usize, look: &InputLook) {
+        let Some(stage) = self.inputs.get(index).and_then(|s| s.look.as_ref()) else {
+            return;
+        };
+        let plan = LookPlan::new(look, self.width as usize, self.height as usize);
+        let lut: Vec<u8> = (0..256)
+            .flat_map(|v| {
+                let [r, g, b] = plan.colour.lut;
+                [r[v], g[v], b[v], 0]
+            })
+            .collect();
+        self.ctx.queue.write_texture(
+            stage.lut.as_image_copy(),
+            &lut,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(256 * 4),
+                rows_per_image: Some(1),
+            },
+            frame_size(256, 1),
+        );
+        self.ctx
+            .queue
+            .write_buffer(&stage.params, 0, &look_params(&plan));
+        self.looks.push(index);
+    }
+
     /// Sobe os planos de origem de `source` para o lugar `index` e marca a
-    /// conversão (feita no começo do quadro, antes dos passos).
-    fn upload_source(&mut self, index: usize, source: &SourceYuv) {
+    /// conversão (feita no começo do quadro, antes dos passos), para a imagem
+    /// crua com `into_raw` (a entrada tem ajustes).
+    fn upload_source(&mut self, index: usize, source: &SourceYuv, into_raw: bool) {
         let key = (source.layout(), source.width(), source.height());
         let stale = self
             .inputs
@@ -607,7 +755,7 @@ impl GpuCompositor {
         self.ctx
             .queue
             .write_buffer(&planes.params, 0, &source_params(source));
-        self.converts.push(index);
+        self.converts.push((index, into_raw));
     }
 
     /// Imagens dos planos de origem de um arranjo e tamanho, e o grupo da
@@ -711,7 +859,7 @@ impl GpuCompositor {
             push(&mut images, Image::Ready(Arc::clone(&job.preview)))
         } else if tops.is_empty() {
             // Sozinho: sai como está, ou convertido na placa (YUV de origem).
-            if job.preview.yuv().is_some() {
+            if job.preview.is_raw() {
                 let src = self.upload(&job.preview);
                 read(&mut cmds, &mut images, src)
             } else {
@@ -817,9 +965,10 @@ impl GpuCompositor {
             let (src, frame) = if !base_fits || (layers.is_empty() && keep.is_none()) {
                 match &base {
                     Base::Frame(f) => {
-                        // A entrada no YUV de origem vira RGBA na placa (lida de
-                        // volta); a em RGBA sai como está.
-                        let source = f.yuv().is_some() && self.fits(f);
+                        // A entrada crua (YUV de origem, ajustes por aplicar)
+                        // vira o RGBA pronto na placa (lido de volta); a pronta
+                        // sai como está.
+                        let source = f.is_raw() && self.fits(f);
                         let src = ((wants_yuv || source) && self.fits(f)).then(|| self.upload(f));
                         (src, (!source).then(|| Arc::clone(f)))
                     }
@@ -1032,18 +1181,23 @@ impl GpuCompositor {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("mixer"),
             });
-        // Entradas no YUV de origem: viram RGBA antes de qualquer passo.
-        for index in std::mem::take(&mut self.converts) {
+        // Entradas no YUV de origem: viram RGBA antes de qualquer passo (na
+        // imagem crua, se têm ajustes).
+        for (index, into_raw) in std::mem::take(&mut self.converts) {
             let Some(slot) = self.inputs.get(index) else {
                 continue;
             };
             let Some(planes) = &slot.planes else {
                 continue;
             };
+            let view = match (&slot.look, into_raw) {
+                (Some(stage), true) => &stage.raw_view,
+                _ => &slot.view,
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("mixer-entrada-yuv"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &slot.view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
@@ -1055,6 +1209,31 @@ impl GpuCompositor {
             });
             pass.set_pipeline(&self.source.pipeline);
             pass.set_bind_group(0, &planes.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        // Ajustes de imagem: do cru para o lugar da entrada.
+        for index in std::mem::take(&mut self.looks) {
+            let Some(slot) = self.inputs.get(index) else {
+                continue;
+            };
+            let Some(stage) = &slot.look else {
+                continue;
+            };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("mixer-ajuste"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &slot.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.look.pipeline);
+            pass.set_bind_group(0, &stage.group, &[]);
             pass.draw(0..3, 0..1);
         }
         let size = frame_size(self.width, self.height);
@@ -1503,6 +1682,128 @@ fn source_params(source: &SourceYuv) -> Vec<u8> {
         0,
     ];
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+/// O passo dos ajustes de imagem das entradas (compilado ao abrir).
+fn look_pass(device: &wgpu::Device) -> LookPass {
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("mixer-ajuste"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Uint,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(LOOK_PARAMS_SIZE),
+                },
+                count: None,
+            },
+        ],
+    });
+    let shader = device.create_shader_module(wgpu::include_wgsl!("look.wgsl"));
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("mixer-ajuste"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("mixer-ajuste"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    LookPass { pipeline, layout }
+}
+
+/// Os parâmetros dos ajustes (`Params` em `look.wgsl`), de um [`LookPlan`].
+fn look_params(plan: &LookPlan) -> Vec<u8> {
+    let g = &plan.geometry;
+    let flags =
+        u32::from(g.identity) | (u32::from(g.mirror) << 1) | (u32::from(plan.colour.identity) << 2);
+    let (mode, key, key2) = match plan.keyer {
+        Keyer::Off => (0u32, [0.0f32; 4], [0.0f32; 4]),
+        Keyer::Luma { lo, hi } => (1, [0.0; 4], [lo, hi, 0.0, 0.0]),
+        Keyer::Chroma {
+            dir,
+            mag,
+            lo,
+            hi,
+            spill,
+        } => (2, [dir.0, dir.1, mag, spill], [lo, hi, 0.0, 0.0]),
+    };
+    let size = [
+        u32::try_from(g.w).unwrap_or(u32::MAX),
+        u32::try_from(g.h).unwrap_or(u32::MAX),
+        flags,
+        mode,
+    ];
+    let floats: [f32; 20] = [
+        g.crop.0,
+        g.crop.1,
+        g.crop.2,
+        g.crop.3,
+        g.center.0,
+        g.center.1,
+        g.sin,
+        g.cos,
+        g.inv_zoom,
+        plan.opacity,
+        plan.colour.saturation,
+        0.0,
+        key[0],
+        key[1],
+        key[2],
+        key[3],
+        key2[0],
+        key2[1],
+        key2[2],
+        key2[3],
+    ];
+    size.iter()
+        .copied()
+        .chain(floats.iter().map(|f| f.to_bits()))
+        .flat_map(|w| w.to_le_bytes())
+        .collect()
 }
 
 fn frame_size(width: u32, height: u32) -> wgpu::Extent3d {
@@ -2060,6 +2361,202 @@ mod tests {
             let want = render_cpu(&job);
             let d = max_diff(&got.program, &want.program);
             assert!(d <= 2, "quadro {i}: Program difere {d}");
+        }
+    }
+
+    /// Diferença entre dois quadros com transparência, como aparece: alfa e
+    /// cor multiplicada pelo alfa (onde quase some, a cor não importa).
+    /// Devolve a maior e quantos pontos passam de `limit`.
+    fn shown_diff(a: &VideoFrame, b: &VideoFrame, limit: u32) -> (u32, usize) {
+        assert_eq!((a.width(), a.height()), (b.width(), b.height()));
+        let mut worst = 0;
+        let mut over = 0;
+        for (p, q) in a.data().chunks_exact(4).zip(b.data().chunks_exact(4)) {
+            let (pa, qa) = (u32::from(p[3]), u32::from(q[3]));
+            let mut d = pa.abs_diff(qa);
+            for c in 0..3 {
+                let x = u32::from(p[c]) * pa;
+                let y = u32::from(q[c]) * qa;
+                d = d.max(x.abs_diff(y).div_ceil(255));
+            }
+            worst = worst.max(d);
+            over += usize::from(d > limit);
+        }
+        (worst, over)
+    }
+
+    /// Os ajustes de imagem que a placa aplica: um de cada tipo e todos juntos.
+    fn looks() -> Vec<(&'static str, InputLook)> {
+        use sintonia_core::look::{KeyMode, Position};
+        let mut out = Vec::new();
+        let mut l = InputLook::default();
+        l.colour.brightness = 0.15;
+        l.colour.contrast = 1.3;
+        l.colour.gamma = 1.4;
+        l.colour.saturation = 1.6;
+        l.colour.red = 0.8;
+        out.push(("cor", l));
+        let mut l = InputLook::default();
+        l.colour.saturation = 0.0;
+        l.colour.blue = 1.5;
+        l.colour.opacity = 0.6;
+        out.push(("preto e branco", l));
+        let mut l = InputLook::default();
+        l.key.mode = KeyMode::Chroma;
+        l.key.color = [20, 190, 40];
+        l.key.spill = 0.6;
+        out.push(("chroma", l));
+        let mut l = InputLook::default();
+        l.key.mode = KeyMode::Luma;
+        l.key.luma_threshold = 0.3;
+        l.key.luma_softness = 0.15;
+        out.push(("luma", l));
+        let mut l = InputLook::default();
+        l.position.zoom = 1.3;
+        l.position.pan_x = 0.1;
+        l.position.pan_y = -0.05;
+        out.push(("zoom", l));
+        let mut l = InputLook::default();
+        l.position.rotate = 17.0;
+        l.position.crop = [0.1, 0.05, 0.08, 0.12];
+        l.position.mirror = true;
+        out.push(("girar", l));
+        let mut l = InputLook::default();
+        l.position.mirror = true;
+        l.position.crop = [0.2, 0.0, 0.0, 0.25];
+        out.push(("espelhar", l));
+        out.push((
+            "canto",
+            InputLook {
+                position: Position::picture_in_picture(3),
+                ..InputLook::default()
+            },
+        ));
+        let mut l = out[0].1;
+        l.key = out[2].1.key;
+        l.position.zoom = 0.7;
+        l.position.rotate = -30.0;
+        l.colour.opacity = 0.8;
+        out.push(("tudo", l));
+        out
+    }
+
+    /// Fundo verde com uma figura no meio (para o chroma key).
+    fn green_screen(w: u32, h: u32) -> Arc<VideoFrame> {
+        let mut data = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let inside = x > w / 4 && x < w * 3 / 4 && y > h / 5 && y < h * 4 / 5;
+                let px = if inside {
+                    [(x * 7 % 256) as u8, (90 + y * 3 % 120) as u8, 200, 255]
+                } else {
+                    [20 + (x % 7) as u8, 180 + (y % 20) as u8, 35, 255]
+                };
+                data.extend_from_slice(&px);
+            }
+        }
+        Arc::new(VideoFrame::new(w, h, data).expect("quadro"))
+    }
+
+    #[test]
+    fn input_looks_match_the_cpu() {
+        let (w, h) = (96, 54);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        // Novos a cada ajuste: a referência do processador converte o YUV.
+        let raws = || -> Vec<(&str, Arc<VideoFrame>)> {
+            vec![
+                ("RGBA", pattern(w, h, 4)),
+                ("verde", green_screen(w, h)),
+                (
+                    "NV12",
+                    source_frame(
+                        SourceLayout::Nv12,
+                        (192, 108),
+                        (w, h),
+                        (1, 1),
+                        COLOURS[0],
+                        3,
+                    ),
+                ),
+                (
+                    "UYVY 4:3",
+                    source_frame(SourceLayout::Uyvy, (72, 54), (w, h), (1, 1), COLOURS[1], 5),
+                ),
+            ]
+        };
+        let mut index = 0;
+        for (name, look) in looks() {
+            for (origin, raw) in &raws() {
+                let adjusted = VideoFrame::adjusted(Arc::clone(raw), look);
+                // Sozinho no ar e no Preview; e numa camada por cima de outra.
+                let alone = {
+                    let mut j = job(
+                        BaseJob::Single(Arc::clone(&adjusted)),
+                        Vec::new(),
+                        0.0,
+                        w,
+                        h,
+                    );
+                    j.preview = Arc::clone(&adjusted);
+                    j
+                };
+                let layered = job(
+                    BaseJob::Single(pattern(w, h, 8)),
+                    vec![LayerJob {
+                        channel: 2,
+                        frame: Arc::clone(&adjusted),
+                        kind: TransitionKind::Fade,
+                        level: 1.0,
+                    }],
+                    0.0,
+                    w,
+                    h,
+                );
+                let mut got = Vec::new();
+                for mut j in [alone.clone(), layered.clone()] {
+                    j.index = index;
+                    index += 1;
+                    let mut out = gpu.render(j).expect("desenhar");
+                    out.extend(gpu.finish().expect("terminar"));
+                    got.push(out.pop().expect("quadro"));
+                }
+                assert!(
+                    !adjusted.converted_on_cpu(),
+                    "{name}/{origin}: o processador ajustou"
+                );
+                for out in &got {
+                    assert!(
+                        !Arc::ptr_eq(&out.program, &adjusted)
+                            && !Arc::ptr_eq(&out.preview, &adjusted),
+                        "{name}/{origin}: não passou pela placa"
+                    );
+                }
+                // A referência: o processador desenhando os mesmos trabalhos.
+                let want_alone = render_cpu(&alone);
+                let want_layered = render_cpu(&layered);
+                assert_ne!(
+                    want_alone.program.data(),
+                    raw.data(),
+                    "{name}/{origin}: o ajuste não mudou nada"
+                );
+                // Igual ponto a ponto no Mesa; outra placa pode arredondar
+                // diferente (até 2) e, bem na borda de um recorte girado,
+                // deixar um ponto dentro ou fora.
+                let few = (w * h / 500) as usize;
+                for (what, g, e) in [
+                    ("Program", &got[0].program, &want_alone.program),
+                    ("Preview", &got[0].preview, &want_alone.preview),
+                    ("camada", &got[1].program, &want_layered.program),
+                ] {
+                    let (worst, over) = shown_diff(g, e, 2);
+                    assert!(
+                        over <= few,
+                        "{name}/{origin} {what}: {over} pontos diferem mais que 2 (maior {worst})"
+                    );
+                }
+            }
         }
     }
 

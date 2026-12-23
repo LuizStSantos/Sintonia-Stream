@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
 ];
@@ -2384,6 +2384,29 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
                 (0..f.width()).any(|x| f.pixel(x, y).is_some_and(|p| p[0] > 100 || p[1] > 100))
             })
         })?;
+        // Com ajuste de imagem (só o verde), o VT continua subindo cru e a
+        // placa aplica: o Program sem vermelho nem azul, e a entrada contada
+        // como da placa (desenhado no processador, não contaria). Sem o logo
+        // por cima, que tem cor.
+        e.overlay_out_all();
+        let mut green = InputLook::default();
+        green.colour.red = 0.0;
+        green.colour.blue = 0.0;
+        e.set_input_look(vt, green)?;
+        wait(
+            Duration::from_secs(8),
+            "o ajuste do VT aplicado na placa",
+            || {
+                e.gpu_status().inputs_on_gpu >= 1
+                    && e.program_frame().is_some_and(|(_, f)| {
+                        let y = f.height() / 2;
+                        let row: Vec<[u8; 4]> =
+                            (0..f.width()).filter_map(|x| f.pixel(x, y)).collect();
+                        row.iter().all(|p| p[0] <= 4 && p[2] <= 4) && row.iter().any(|p| p[1] > 100)
+                    })
+            },
+        )?;
+        e.set_input_look(vt, InputLook::default())?;
         e.pause(vt)?;
         e.set_preview(Some(a));
         e.cut();

@@ -58,14 +58,19 @@ impl YuvMatrix {
         }
     }
 
+    /// Pesos do vermelho e do azul no Y (Kr, Kb).
+    pub fn kr_kb(self) -> (f64, f64) {
+        match self {
+            Self::Bt601 => (0.299, 0.114),
+            Self::Bt709 => (0.2126, 0.0722),
+            Self::Bt2020 => (0.2627, 0.0593),
+        }
+    }
+
     /// Coeficientes em ponto fixo (×65536), linhas Y, U e V (R, G, B).
     /// Cada linha soma o valor exato: branco vira Y 235 e cinza, U/V 128.
     pub fn coefficients(self) -> [i32; 9] {
-        let (kr, kb) = match self {
-            Self::Bt601 => (0.299_f64, 0.114_f64),
-            Self::Bt709 => (0.2126_f64, 0.0722_f64),
-            Self::Bt2020 => (0.2627_f64, 0.0593_f64),
-        };
+        let (kr, kb) = self.kr_kb();
         let kg = 1.0 - kr - kb;
         let one = 65536.0_f64;
         let sy = 219.0 / 255.0 * one;

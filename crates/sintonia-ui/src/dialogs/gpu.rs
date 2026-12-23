@@ -132,6 +132,17 @@ fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
             color::text(),
             &format!("{WHAT}: na placa {}.", status.mixer_label),
         );
+        if status.video_inputs > 0 {
+            hint(
+                ui,
+                &format!(
+                    "Câmeras e vídeos convertidos pela placa agora: {} de {}. Os que estão \
+                     abertos numa janela, no MultiCorder ou numa camada Entrada do Composer \
+                     são convertidos no processador.",
+                    status.inputs_on_gpu, status.video_inputs
+                ),
+            );
+        }
     } else if let Some(why) = &status.mixer_error {
         icon_line(
             ui,

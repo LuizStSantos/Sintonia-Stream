@@ -4,8 +4,9 @@ use gst::prelude::*;
 use gst_video::prelude::*;
 use std::sync::Arc;
 
-use sintonia_core::VideoFrame;
 use sintonia_core::frame::SharedBytes;
+use sintonia_core::source_yuv::{Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
+use sintonia_core::{VideoFrame, YuvMatrix};
 
 use crate::error::{MediaError, MediaResult};
 
@@ -149,6 +150,105 @@ pub(crate) fn sample_to_frame(sample: &gst::Sample) -> Option<VideoFrame> {
         out
     };
     VideoFrame::new(info.width(), info.height(), data).ok()
+}
+
+/// Caps dos YUV que a placa converte sozinha (o que decodificadores, câmeras
+/// e placas de captura costumam entregar).
+pub(crate) fn source_yuv_caps() -> gst::Caps {
+    gst::Caps::builder("video/x-raw")
+        .field(
+            "format",
+            gst::List::new(
+                [
+                    SourceLayout::Nv12,
+                    SourceLayout::I420,
+                    SourceLayout::Uyvy,
+                    SourceLayout::Yuy2,
+                ]
+                .map(SourceLayout::gst_format),
+            ),
+        )
+        .build()
+}
+
+/// Matriz e faixa de cor das caps; sem elas, o padrão do GStreamer pela
+/// altura (o mesmo que o `videoconvert` usaria).
+fn source_colour(info: &gst_video::VideoInfo) -> (YuvMatrix, YuvRange) {
+    let c = info.colorimetry();
+    let matrix = match c.matrix() {
+        gst_video::VideoColorMatrix::Bt709 => YuvMatrix::Bt709,
+        gst_video::VideoColorMatrix::Bt601 | gst_video::VideoColorMatrix::Fcc => YuvMatrix::Bt601,
+        gst_video::VideoColorMatrix::Bt2020 => YuvMatrix::Bt2020,
+        _ => YuvMatrix::gstreamer_default(info.height()),
+    };
+    let range = match c.range() {
+        gst_video::VideoColorRange::Range0_255 => YuvRange::Full,
+        _ => YuvRange::Limited,
+    };
+    (matrix, range)
+}
+
+/// `gst::Sample` YUV de origem → [`VideoFrame`] do tamanho `canvas` que guarda
+/// os planos como chegaram (a placa converte e encaixa; o RGBA, se alguém
+/// pedir, sai da mesma conta no processador). Sem cópia quando dá.
+pub(crate) fn sample_to_yuv(sample: &gst::Sample, canvas: (u32, u32)) -> Option<VideoFrame> {
+    let buffer = sample.buffer()?;
+    let info = gst_video::VideoInfo::from_caps(sample.caps()?).ok()?;
+    let layout = SourceLayout::from_gst(info.format().to_str())?;
+    let frame = gst_video::VideoFrameRef::from_buffer_ref_readable(buffer, &info).ok()?;
+    let (w, h) = (info.width(), info.height());
+    let (matrix, range) = source_colour(&info);
+    let par = info.par();
+    let par = (
+        u32::try_from(par.numer()).ok()?.max(1),
+        u32::try_from(par.denom()).ok()?.max(1),
+    );
+    let fit = Fit::inside(w, h, par, canvas);
+    let strides = frame.info().stride();
+    let make = |planes, data| {
+        SourceYuv::new(layout, (w, h), matrix, range, planes, data, canvas, fit)
+            .ok()
+            .map(VideoFrame::from_yuv)
+    };
+    if can_borrow(buffer)
+        && let Some(owned) = sample.buffer_owned()
+        && let Ok(map) = owned.into_mapped_buffer_readable()
+    {
+        // Mesma memória mapeada duas vezes: cada plano começa num deslocamento.
+        let base = map.as_slice().as_ptr() as usize;
+        let planes: Option<Vec<SourcePlane>> = (0..layout.planes())
+            .map(|i| {
+                let ptr = frame.plane_data(u32::try_from(i).ok()?).ok()?.as_ptr() as usize;
+                Some(SourcePlane {
+                    offset: ptr.checked_sub(base)?,
+                    stride: usize::try_from(*strides.get(i)?).ok()?,
+                })
+            })
+            .collect();
+        if let Some(planes) = planes {
+            let len = map.size();
+            let bytes: SharedBytes = Arc::new(GstBytes { map, start: 0, len });
+            if let Some(f) = make(planes, bytes) {
+                return Some(f);
+            }
+        }
+    }
+    // Memória de câmera/placa (ou em pedaços): copia só as linhas úteis.
+    let mut data = Vec::new();
+    let mut planes = Vec::with_capacity(layout.planes());
+    for i in 0..layout.planes() {
+        let (row, rows) = layout.plane_size(i, w, h)?;
+        let stride = usize::try_from(*strides.get(i)?).ok()?;
+        let src = frame.plane_data(u32::try_from(i).ok()?).ok()?;
+        planes.push(SourcePlane {
+            offset: data.len(),
+            stride: row,
+        });
+        for y in 0..rows {
+            data.extend_from_slice(src.get(y * stride..y * stride + row)?);
+        }
+    }
+    make(planes, Arc::new(data))
 }
 
 /// Lê amostras F32LE intercaladas de um `gst::Sample`.

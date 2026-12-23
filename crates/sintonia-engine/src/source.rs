@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sintonia_core::look::InputLook;
-use sintonia_core::state::InputInfo;
+use sintonia_core::state::{InputInfo, InputKind};
 use sintonia_core::{InputId, VideoFrame};
 use sintonia_media::{CaptureInput, FileInput};
 use sintonia_mixer::SourceHandle;
@@ -35,6 +35,16 @@ impl Source {
             Self::File(f) => f.set_title(title),
             Self::Live(l) => l.set_title(title),
             Self::Title(t) => t.set_title(title),
+        }
+    }
+
+    /// Vídeo que chega de câmera, placa, rede ou arquivo de vídeo — o que
+    /// pode subir para a placa no YUV de origem (imagem e título não).
+    pub fn moving_video(&self) -> bool {
+        match self {
+            Self::File(f) => f.kind() == InputKind::Video && f.has_video(),
+            Self::Live(l) => l.has_video(),
+            Self::Title(_) => false,
         }
     }
 

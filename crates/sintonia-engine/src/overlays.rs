@@ -76,6 +76,7 @@ impl TitleEntry {
             audio: AudioRing::shared(),
             controls: AudioControls::shared(),
             look: Default::default(),
+            on_gpu: Default::default(),
         };
         // Título não tem som: nada a misturar no master.
         handle.controls.set_follow_video(true);

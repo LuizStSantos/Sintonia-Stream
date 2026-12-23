@@ -19,12 +19,19 @@
 //!   de 10 bits) saem já convertidas (a conta de `sintonia_core::yuv`), e a
 //!   saída não converte RGBA no processador. Com saída pedindo YUV, até o
 //!   quadro sem nada para desenhar passa pela placa (só para converter).
+//! - **Entradas no YUV de origem** (fase 4): o quadro da entrada pode chegar
+//!   como o decodificador ou a câmera entregam (NV12, I420, UYVY, YUY2) e no
+//!   tamanho dela; os planos sobem como estão e um passo (`source.wgsl`)
+//!   converte e encaixa no quadro do projeto, com tarjas onde sobra. A conta é
+//!   a de `sintonia_core::source_yuv`. Preview e Program dessas entradas são
+//!   sempre lidos da placa: o processador nunca converte.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
+use sintonia_core::source_yuv::{SourceLayout, SourceYuv, ToRgb};
 use sintonia_core::yuv::YuvPlane;
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout};
 use sintonia_mixer::compose::ease_in_out;
@@ -45,6 +52,8 @@ const MAX_INPUTS: usize = 12;
 const MAX_PASSES: usize = 96;
 /// Bytes dos parâmetros de um passo (`Params` no shader).
 const PARAMS_SIZE: u64 = 64;
+/// Bytes dos parâmetros da conversão de uma entrada (`Params` em `source.wgsl`).
+const SOURCE_PARAMS_SIZE: u64 = 96;
 
 // Operações do shader (compositor.wgsl).
 const OP_FADE: u32 = 1;
@@ -151,6 +160,26 @@ struct InputSlot {
     view: wgpu::TextureView,
     texture: wgpu::Texture,
     used: u64,
+    /// Planos do YUV de origem (entrada que chega assim).
+    planes: Option<SourcePlanes>,
+}
+
+/// Os planos de origem de uma entrada na placa e o grupo da conversão.
+#[derive(Debug)]
+struct SourcePlanes {
+    /// Arranjo e tamanho: mudou, refaz.
+    key: (SourceLayout, u32, u32),
+    textures: Vec<wgpu::Texture>,
+    params: wgpu::Buffer,
+    group: wgpu::BindGroup,
+}
+
+/// A conversão das entradas no YUV de origem (`source.wgsl`).
+struct SourceConvert {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    /// Plano vazio para os lugares que o arranjo não usa.
+    empty: wgpu::TextureView,
 }
 
 /// Conversão para um arranjo YUV: um passo por plano e uma leitura com os
@@ -199,6 +228,10 @@ pub struct GpuCompositor {
     /// Conversões para as saídas (NV12, UYVY e v210), feitas ao abrir: o
     /// shader não compila na thread do mixer.
     yuv: Vec<YuvTarget>,
+    /// Conversão das entradas no YUV de origem.
+    source: SourceConvert,
+    /// Entradas que subiram em YUV neste quadro: convertem antes dos passos.
+    converts: Vec<usize>,
     zoom_map: wgpu::Texture,
     zoom_view: wgpu::TextureView,
     targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -342,6 +375,7 @@ impl GpuCompositor {
             })
         };
         let pipeline = make_pipeline("fs", wgpu::TextureFormat::Rgba8Unorm);
+        let source = source_convert(device);
         // Cada plano de cada arranjo: o passo, o formato da imagem e os bytes
         // de cada ponto dela.
         use wgpu::TextureFormat as F;
@@ -401,6 +435,8 @@ impl GpuCompositor {
             layout,
             pipeline,
             yuv,
+            source,
+            converts: Vec::new(),
             zoom_map,
             zoom_view,
             targets,
@@ -438,9 +474,14 @@ impl GpuCompositor {
         Ok(out)
     }
 
-    /// O quadro cabe na placa (tem o tamanho do projeto).
+    /// O quadro cabe na placa (tem o tamanho do projeto; no YUV de origem,
+    /// a origem cabe numa imagem da placa).
     fn fits(&self, frame: &VideoFrame) -> bool {
+        let max = self.ctx.max_texture();
         (frame.width(), frame.height()) == (self.width, self.height)
+            && frame
+                .yuv()
+                .is_none_or(|y| y.width() <= max && y.height() <= max)
     }
 
     /// Põe `frame` na placa (se já não está) e diz onde ficou.
@@ -482,7 +523,11 @@ impl GpuCompositor {
                     sample_count: 1,
                     dimension: wgpu::TextureDimension::D2,
                     format: wgpu::TextureFormat::Rgba8Unorm,
-                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    // Desenhada pela conversão quando a entrada chega em YUV.
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_DST
+                        | wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::COPY_SRC,
                     view_formats: &[],
                 });
                 let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -491,11 +536,14 @@ impl GpuCompositor {
                     view,
                     texture,
                     used: now,
+                    planes: None,
                 });
                 self.inputs.len() - 1
             }
         };
-        if let Some(slot) = self.inputs.get_mut(index) {
+        if let Some(source) = frame.yuv() {
+            self.upload_source(index, source);
+        } else if let Some(slot) = self.inputs.get(index) {
             self.ctx.queue.write_texture(
                 slot.texture.as_image_copy(),
                 frame.data(),
@@ -506,10 +554,130 @@ impl GpuCompositor {
                 },
                 frame_size(self.width, self.height),
             );
+        }
+        if let Some(slot) = self.inputs.get_mut(index) {
             slot.frame = Arc::downgrade(frame);
             slot.used = now;
         }
         Src::Input(index)
+    }
+
+    /// Sobe os planos de origem de `source` para o lugar `index` e marca a
+    /// conversão (feita no começo do quadro, antes dos passos).
+    fn upload_source(&mut self, index: usize, source: &SourceYuv) {
+        let key = (source.layout(), source.width(), source.height());
+        let stale = self
+            .inputs
+            .get(index)
+            .is_none_or(|slot| slot.planes.as_ref().is_none_or(|p| p.key != key));
+        if stale {
+            let planes = self.source_planes(key);
+            if let Some(slot) = self.inputs.get_mut(index) {
+                slot.planes = Some(planes);
+            }
+        }
+        let Some(planes) = self.inputs.get(index).and_then(|s| s.planes.as_ref()) else {
+            return;
+        };
+        for (i, (texture, plane)) in planes.textures.iter().zip(source.planes()).enumerate() {
+            let Some((_, rows)) = source
+                .layout()
+                .plane_size(i, source.width(), source.height())
+            else {
+                continue;
+            };
+            let (Some(bytes), Ok(stride), Ok(rows)) = (
+                source.data().get(plane.offset..),
+                u32::try_from(plane.stride),
+                u32::try_from(rows),
+            ) else {
+                continue;
+            };
+            self.ctx.queue.write_texture(
+                texture.as_image_copy(),
+                bytes,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(stride),
+                    rows_per_image: Some(rows),
+                },
+                texture.size(),
+            );
+        }
+        self.ctx
+            .queue
+            .write_buffer(&planes.params, 0, &source_params(source));
+        self.converts.push(index);
+    }
+
+    /// Imagens dos planos de origem de um arranjo e tamanho, e o grupo da
+    /// conversão delas.
+    fn source_planes(&self, key: (SourceLayout, u32, u32)) -> SourcePlanes {
+        let (layout, w, h) = key;
+        let device = &self.ctx.device;
+        let (cw, ch) = layout.chroma_size(w, h);
+        use wgpu::TextureFormat as F;
+        let specs: Vec<(F, u32, u32)> = match layout {
+            SourceLayout::Nv12 => vec![(F::R8Uint, w, h), (F::Rg8Uint, cw, ch)],
+            SourceLayout::I420 => vec![(F::R8Uint, w, h), (F::R8Uint, cw, ch), (F::R8Uint, cw, ch)],
+            SourceLayout::Uyvy | SourceLayout::Yuy2 => vec![(F::Rgba8Uint, cw, h)],
+        };
+        let textures: Vec<wgpu::Texture> = specs
+            .into_iter()
+            .map(|(format, width, height)| {
+                device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("mixer-entrada-yuv"),
+                    size: frame_size(width, height),
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                    view_formats: &[],
+                })
+            })
+            .collect();
+        let views: Vec<wgpu::TextureView> = textures
+            .iter()
+            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()))
+            .collect();
+        let params = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("mixer-entrada-yuv"),
+            size: SOURCE_PARAMS_SIZE,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let plane = |i: usize| {
+            wgpu::BindingResource::TextureView(views.get(i).unwrap_or(&self.source.empty))
+        };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("mixer-entrada-yuv"),
+            layout: &self.source.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: plane(0),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: plane(1),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: plane(2),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: params.as_entire_binding(),
+                },
+            ],
+        });
+        SourcePlanes {
+            key,
+            textures,
+            params,
+            group,
+        }
     }
 
     fn view(&self, src: Src) -> Option<&wgpu::TextureView> {
@@ -539,8 +707,16 @@ impl GpuCompositor {
             .filter(|f| self.fits(f))
             .cloned()
             .collect();
-        let preview = if tops.is_empty() || !self.fits(&job.preview) {
+        let preview = if !self.fits(&job.preview) {
             push(&mut images, Image::Ready(Arc::clone(&job.preview)))
+        } else if tops.is_empty() {
+            // Sozinho: sai como está, ou convertido na placa (YUV de origem).
+            if job.preview.yuv().is_some() {
+                let src = self.upload(&job.preview);
+                read(&mut cmds, &mut images, src)
+            } else {
+                push(&mut images, Image::Ready(Arc::clone(&job.preview)))
+            }
         } else {
             let mut cur = self.upload(&job.preview);
             for (n, top) in tops.iter().enumerate() {
@@ -641,8 +817,11 @@ impl GpuCompositor {
             let (src, frame) = if !base_fits || (layers.is_empty() && keep.is_none()) {
                 match &base {
                     Base::Frame(f) => {
-                        let src = (wants_yuv && self.fits(f)).then(|| self.upload(f));
-                        (src, Some(Arc::clone(f)))
+                        // A entrada no YUV de origem vira RGBA na placa (lida de
+                        // volta); a em RGBA sai como está.
+                        let source = f.yuv().is_some() && self.fits(f);
+                        let src = ((wants_yuv || source) && self.fits(f)).then(|| self.upload(f));
+                        (src, (!source).then(|| Arc::clone(f)))
                     }
                     Base::Drawn => (Some(Src::Target(BASE)), None),
                 }
@@ -853,6 +1032,31 @@ impl GpuCompositor {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("mixer"),
             });
+        // Entradas no YUV de origem: viram RGBA antes de qualquer passo.
+        for index in std::mem::take(&mut self.converts) {
+            let Some(slot) = self.inputs.get(index) else {
+                continue;
+            };
+            let Some(planes) = &slot.planes else {
+                continue;
+            };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("mixer-entrada-yuv"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &slot.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.source.pipeline);
+            pass.set_bind_group(0, &planes.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         let size = frame_size(self.width, self.height);
         let mut n = 0u64;
         for cmd in cmds {
@@ -1180,6 +1384,127 @@ impl Compositor for GpuCompositor {
 /// Camadas de overlay (linhas de mapa de zoom: duas por camada).
 const OVERLAY_ROWS: u32 = sintonia_core::overlay::OVERLAY_CHANNELS as u32;
 
+/// O passo que converte as entradas no YUV de origem (compilado ao abrir).
+fn source_convert(device: &wgpu::Device) -> SourceConvert {
+    let plane = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Uint,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("mixer-entrada-yuv"),
+        entries: &[
+            plane(0),
+            plane(1),
+            plane(2),
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: wgpu::BufferSize::new(SOURCE_PARAMS_SIZE),
+                },
+                count: None,
+            },
+        ],
+    });
+    let shader = device.create_shader_module(wgpu::include_wgsl!("source.wgsl"));
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some("mixer-entrada-yuv"),
+        bind_group_layouts: &[Some(&layout)],
+        immediate_size: 0,
+    });
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("mixer-entrada-yuv"),
+        layout: Some(&pipeline_layout),
+        vertex: wgpu::VertexState {
+            module: &shader,
+            entry_point: Some("vs"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &shader,
+            entry_point: Some("fs"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                blend: None,
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        primitive: wgpu::PrimitiveState::default(),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview_mask: None,
+        cache: None,
+    });
+    let empty = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("mixer-entrada-yuv-vazio"),
+        size: frame_size(1, 1),
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::R8Uint,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    SourceConvert {
+        pipeline,
+        layout,
+        empty: empty.create_view(&wgpu::TextureViewDescriptor::default()),
+    }
+}
+
+/// Os parâmetros da conversão de `source` (`Params` em `source.wgsl`).
+fn source_params(source: &SourceYuv) -> Vec<u8> {
+    let layout = source.layout();
+    let code = match layout {
+        SourceLayout::Nv12 => 0u32,
+        SourceLayout::I420 => 1,
+        SourceLayout::Uyvy => 2,
+        SourceLayout::Yuy2 => 3,
+    };
+    let (w, h) = (source.width(), source.height());
+    let (cw, ch) = layout.chroma_size(w, h);
+    let fit = source.fit();
+    let (sx, sy) = source.scale();
+    let c = ToRgb::new(source.matrix(), source.range());
+    let words: [u32; 24] = [
+        code,
+        w,
+        h,
+        u32::from(layout.half_rows()),
+        cw,
+        ch,
+        0,
+        0,
+        fit.x,
+        fit.y,
+        fit.width,
+        fit.height,
+        sx.to_bits(),
+        sy.to_bits(),
+        c.y_offset.to_bits(),
+        c.y_scale.to_bits(),
+        c.c_scale.to_bits(),
+        c.cr_r.to_bits(),
+        c.cb_g.to_bits(),
+        c.cr_g.to_bits(),
+        c.cb_b.to_bits(),
+        0,
+        0,
+        0,
+    ];
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
 fn frame_size(width: u32, height: u32) -> wgpu::Extent3d {
     wgpu::Extent3d {
         width,
@@ -1287,6 +1612,7 @@ fn zoom_line(size: u32, t: f32) -> Vec<i32> {
 mod tests {
     use super::*;
     use crate::{GpuSettings, choose, scan};
+    use sintonia_core::source_yuv::{Fit, SourcePlane, YuvRange};
     use sintonia_mixer::compositor::render_cpu;
 
     fn required() -> bool {
@@ -1578,6 +1904,163 @@ mod tests {
         assert_eq!(out.len(), 1, "sem nada para desenhar, sai no mesmo quadro");
         assert!(Arc::ptr_eq(&out[0].program, &cam));
         assert_eq!(out[0].index, 41);
+    }
+
+    /// Entrada no YUV de origem `layout`, `size` (pixels `par`) num quadro
+    /// `canvas`, com bytes variando ponto a ponto e sobra no fim das linhas.
+    fn source_frame(
+        layout: SourceLayout,
+        (w, h): (u32, u32),
+        canvas: (u32, u32),
+        par: (u32, u32),
+        (matrix, range): (sintonia_core::YuvMatrix, YuvRange),
+        seed: u32,
+    ) -> Arc<VideoFrame> {
+        let mut data = Vec::new();
+        let mut planes = Vec::new();
+        for i in 0..layout.planes() {
+            let (row, rows) = layout.plane_size(i, w, h).expect("plano");
+            let stride = row.next_multiple_of(8) + 8;
+            planes.push(SourcePlane {
+                offset: data.len(),
+                stride,
+            });
+            for y in 0..rows {
+                for x in 0..stride {
+                    let v = (x as u32).wrapping_mul(37 + seed)
+                        ^ (y as u32).wrapping_mul(11 + i as u32 * 5 + seed);
+                    data.push(if x < row { (v % 256) as u8 } else { 0xEE });
+                }
+            }
+        }
+        let bytes: sintonia_core::frame::SharedBytes = Arc::new(data);
+        let source = SourceYuv::new(
+            layout,
+            (w, h),
+            matrix,
+            range,
+            planes,
+            bytes,
+            canvas,
+            Fit::inside(w, h, par, canvas),
+        )
+        .expect("quadro de origem");
+        Arc::new(VideoFrame::from_yuv(source))
+    }
+
+    /// A referência do processador, num quadro à parte (não mexe no `frame`).
+    fn cpu_rgba(frame: &VideoFrame) -> VideoFrame {
+        let source = frame.yuv().expect("YUV de origem");
+        let (w, h) = source.canvas();
+        VideoFrame::new(w, h, source.to_rgba()).expect("quadro")
+    }
+
+    const ORIGINS: [SourceLayout; 4] = [
+        SourceLayout::Nv12,
+        SourceLayout::I420,
+        SourceLayout::Uyvy,
+        SourceLayout::Yuy2,
+    ];
+
+    const COLOURS: [(sintonia_core::YuvMatrix, YuvRange); 3] = [
+        (sintonia_core::YuvMatrix::Bt709, YuvRange::Limited),
+        (sintonia_core::YuvMatrix::Bt601, YuvRange::Full),
+        (sintonia_core::YuvMatrix::Bt2020, YuvRange::Limited),
+    ];
+
+    #[test]
+    fn source_yuv_inputs_convert_and_scale_like_the_cpu() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        // Mesmo tamanho, menor, maior, 4:3 (tarjas), ímpar, pixel não
+        // quadrado e bem mais largo (tarjas em cima e embaixo).
+        let cases = [
+            ((64, 36), (1, 1)),
+            ((32, 18), (1, 1)),
+            ((128, 72), (1, 1)),
+            ((48, 36), (1, 1)),
+            ((33, 19), (1, 1)),
+            ((40, 30), (10, 11)),
+            ((150, 37), (1, 1)),
+        ];
+        let mut index = 0;
+        for layout in ORIGINS {
+            for (k, &(size, par)) in cases.iter().enumerate() {
+                let colour = COLOURS[k % COLOURS.len()];
+                let cam = source_frame(layout, size, (w, h), par, colour, k as u32);
+                let mut job = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
+                job.preview = Arc::clone(&cam);
+                job.index = index;
+                index += 1;
+                let mut out = gpu.render(job).expect("desenhar");
+                out.extend(gpu.finish().expect("terminar"));
+                let got = out.pop().expect("quadro");
+                assert!(
+                    !cam.converted_on_cpu(),
+                    "{layout:?} {size:?}: o processador converteu"
+                );
+                let want = cpu_rgba(&cam);
+                let d = max_diff(&got.program, &want);
+                assert!(d <= 1, "{layout:?} {size:?} {colour:?}: Program difere {d}");
+                let d = max_diff(&got.preview, &want);
+                assert!(d <= 1, "{layout:?} {size:?}: Preview difere {d}");
+            }
+        }
+    }
+
+    #[test]
+    fn source_yuv_inputs_mix_like_the_cpu() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let cam = || source_frame(SourceLayout::Nv12, (128, 72), (w, h), (1, 1), COLOURS[0], 1);
+        let usb = || source_frame(SourceLayout::Yuy2, (48, 36), (w, h), (1, 1), COLOURS[1], 2);
+        let mut jobs = Vec::new();
+        for kind in [
+            TransitionKind::Fade,
+            TransitionKind::Wipe,
+            TransitionKind::Slide,
+            TransitionKind::Zoom,
+        ] {
+            jobs.push(job(
+                BaseJob::Transition {
+                    kind,
+                    from: cam(),
+                    to: pattern(w, h, 3),
+                    t: 0.4,
+                },
+                Vec::new(),
+                0.0,
+                w,
+                h,
+            ));
+        }
+        // Câmera USB numa camada por cima da outra, com FTB pela metade.
+        jobs.push(job(
+            BaseJob::Single(cam()),
+            vec![LayerJob {
+                channel: 1,
+                frame: usb(),
+                kind: TransitionKind::Fade,
+                level: 0.6,
+            }],
+            0.5,
+            w,
+            h,
+        ));
+        for (i, mut job) in jobs.into_iter().enumerate() {
+            job.index = i as u64;
+            let mut out = gpu.render(job.clone()).expect("desenhar");
+            out.extend(gpu.finish().expect("terminar"));
+            let got = out.pop().expect("quadro");
+            // A referência converte no processador (a mesma conta).
+            let want = render_cpu(&job);
+            let d = max_diff(&got.program, &want.program);
+            assert!(d <= 2, "quadro {i}: Program difere {d}");
+        }
     }
 
     #[test]

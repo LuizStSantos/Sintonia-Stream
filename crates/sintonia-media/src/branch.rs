@@ -1,14 +1,24 @@
 //! Ramos comuns a todas as entradas.
 //!
 //! ```text
-//! origem ─┬─ vídeo: queue [videoconvert deinterlace] (teto de fps, ao vivo) videoconvert videoscale
-//!         │          caps(RGBA WxH) [imagefreeze, só imagem] tee
-//!         │          ├─ queue appsink(video)      → ajustes (cor/key/posição) → SourceHandle.video
-//!         │          └─ queue videorate(10fps) videoscale caps(RGBA 320xN) appsink(thumb)
-//!         │                                       → ajustes → miniatura
+//! origem ─┬─ vídeo: queue [videoconvert deinterlace] (teto de fps, ao vivo) tee
+//!         │          ├─ queue videoconvert videoscale caps(RGBA WxH) appsink(video)
+//!         │          │        → ajustes (cor/key/posição) → SourceHandle.video
+//!         │          ├─ queue videoconvert appsink(YUV de origem: NV12/I420/UYVY/YUY2)
+//!         │          │        → SourceHandle.video (a placa converte e encaixa)
+//!         │          └─ queue videorate(10fps) videoscale videoconvert caps(RGBA 320xN)
+//!         │                   appsink(thumb) → ajustes → miniatura
 //!         └─ áudio: queue audioconvert audioresample caps(F32 48k 2ch) appsink(audio)
 //!                                                 → SourceHandle.audio (mixer)
 //! ```
+//!
+//! Cada quadro de vídeo segue por um só dos dois ramos principais (sondas no
+//! `tee`): no YUV de origem quando o mixer desenha na placa, a entrada não tem
+//! ajuste de imagem, o formato é um dos quatro e ninguém pediu o RGBA dela
+//! nos últimos 2 s (janela da entrada, MultiCorder, camada Entrada do
+//! Composer); senão em RGBA, como sempre. Imagem estática converte uma vez só
+//! antes do `tee` (`videoconvert videoscale caps(RGBA WxH) [videobox]
+//! imagefreeze`) e não tem o ramo YUV.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,12 +30,17 @@ use sintonia_core::{FrameSlot, VideoFormat};
 use sintonia_mixer::SourceHandle;
 
 use crate::error::{MediaError, MediaResult};
-use crate::util::{audio_caps, make, pad_media_type, rgba_caps, sample_to_f32, sample_to_frame};
+use crate::util::{
+    audio_caps, make, pad_media_type, rgba_caps, sample_to_f32, sample_to_frame, sample_to_yuv,
+    source_yuv_caps,
+};
 
 /// Largura das miniaturas exibidas na lista de entradas.
 const THUMB_WIDTH: u32 = 320;
 /// Taxa máxima de atualização das miniaturas.
 const THUMB_MAX_FPS: i32 = 10;
+/// Alguém leu o RGBA da entrada há menos que isto: ela segue em RGBA.
+const RGBA_HOLD: Duration = Duration::from_secs(2);
 
 /// Monta os ramos de vídeo e áudio de uma entrada a partir de um pad de origem
 /// (dinâmico, de um decodificador/demuxer, ou estático, de uma fonte ao vivo).
@@ -159,15 +174,21 @@ impl Branches {
             None => None,
         };
         let tee = make("tee")?;
+        // Vídeo divide antes de converter: cada quadro vira RGBA aqui ou segue
+        // no YUV de origem para a placa. Imagem converte uma vez antes.
+        let split = !self.is_image;
 
         // Ramo principal → mixer.
         // Dois quadros, não um: com um só, pausar logo depois de tocar às vezes
         // não completava o preroll (teste `video_on_overlay_channel_plays_and_pauses_by_itself`).
         let main_queue = make("queue")?;
         main_queue.set_property("max-size-buffers", 2u32);
+        // Dividido, um dos dois ramos fica sem quadro: nenhum deles segura o
+        // preroll (quem segura é a miniatura, que recebe todos).
         let main_sink = gst_app::AppSink::builder()
             .caps(&rgba_caps(w, h))
             .sync(!self.live)
+            .async_(!split)
             .max_buffers(1)
             .drop(true)
             .build();
@@ -196,6 +217,12 @@ impl Branches {
                 .build(),
         );
 
+        let yuv = if split {
+            Some(self.yuv_branch((w, h))?)
+        } else {
+            None
+        };
+
         // Ramo de miniatura → lista de entradas da UI.
         let thumb_queue = make("queue")?;
         thumb_queue.set_property("max-size-buffers", 1u32);
@@ -204,6 +231,12 @@ impl Branches {
         rate.set_property("drop-only", true);
         rate.set_property("max-rate", THUMB_MAX_FPS);
         let thumb_scale = make("videoscale")?;
+        // Dividido, a miniatura chega no formato de origem: reduz e converte.
+        let thumb_convert = if split {
+            Some(make("videoconvert")?)
+        } else {
+            None
+        };
         let thumb_sink = gst_app::AppSink::builder()
             .caps(&rgba_caps(THUMB_WIDTH, thumb_h))
             .sync(!self.live)
@@ -240,7 +273,14 @@ impl Branches {
         if let Some((pre, d)) = &deinterlace {
             head.extend([pre, d]);
         }
-        head.extend([&convert, &scale, &caps]);
+        let mut main: Vec<&gst::Element> = vec![&tee, &main_queue];
+        let rgba = [&convert, &scale, &caps];
+        if split {
+            main.extend(rgba);
+        } else {
+            head.extend(rgba);
+        }
+        main.push(&main_sink);
         if let Some((videobox, full)) = &boxed {
             head.extend([videobox, full]);
         }
@@ -250,19 +290,31 @@ impl Branches {
             head.push(f);
         }
         head.push(&tee);
-        let main = [&main_queue, &main_sink];
-        let thumbs = [&thumb_queue, &rate, &thumb_scale, &thumb_sink];
+        let mut thumbs: Vec<&gst::Element> = vec![&tee, &thumb_queue, &rate, &thumb_scale];
+        thumbs.extend(&thumb_convert);
+        thumbs.push(&thumb_sink);
+        let mut yuv_chain: Vec<&gst::Element> = Vec::new();
+        if let Some((q, c, s)) = &yuv {
+            yuv_chain.extend([&tee, q, c, s]);
+        }
 
         let all: Vec<&gst::Element> = head
             .iter()
-            .chain(main.iter())
-            .chain(thumbs.iter())
+            .chain(main.iter().skip(1))
+            .chain(thumbs.iter().skip(1))
+            .chain(yuv_chain.iter().skip(1))
             .copied()
             .collect();
         pipeline.add_many(all.iter().copied())?;
         gst::Element::link_many(head.iter().copied())?;
-        gst::Element::link_many([&tee, &main_queue, &main_sink])?;
-        gst::Element::link_many([&tee, &thumb_queue, &rate, &thumb_scale, &thumb_sink])?;
+        gst::Element::link_many(main.iter().copied())?;
+        gst::Element::link_many(thumbs.iter().copied())?;
+        if !yuv_chain.is_empty() {
+            gst::Element::link_many(yuv_chain.iter().copied())?;
+        }
+        if let Some((yuv_queue, _, _)) = &yuv {
+            self.route(&tee, &main_queue, yuv_queue);
+        }
         // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p (ou 1080i
         // desentrelaçado, um quadro por campo) num projeto 30p converteria para
         // RGBA o dobro de quadros, e o mixer só usa metade. Corta antes da
@@ -286,6 +338,105 @@ impl Branches {
         }
         link_pad(pad, &queue)?;
         Ok(queue)
+    }
+
+    /// Ramo do YUV de origem: `queue videoconvert appsink`. O `videoconvert`
+    /// só passa adiante (os quatro formatos); está ali para as caps sempre
+    /// fecharem, mesmo quando a origem é outra coisa e o ramo nunca recebe
+    /// quadro.
+    fn yuv_branch(
+        &self,
+        canvas: (u32, u32),
+    ) -> MediaResult<(gst::Element, gst::Element, gst::Element)> {
+        let queue = make("queue")?;
+        queue.set_property("max-size-buffers", 2u32);
+        let convert = make("videoconvert")?;
+        let sink = gst_app::AppSink::builder()
+            .caps(&source_yuv_caps())
+            .sync(!self.live)
+            .async_(false)
+            .max_buffers(1)
+            .drop(true)
+            .build();
+        let slot = Arc::clone(&self.handle.video);
+        let slot_preroll = Arc::clone(&slot);
+        let look = Arc::clone(&self.handle.look);
+        let look_preroll = Arc::clone(&look);
+        sink.set_callbacks(
+            gst_app::AppSinkCallbacks::builder()
+                .new_sample(move |sink| {
+                    let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                    if let Some(frame) = sample_to_yuv(&sample, canvas) {
+                        slot.publish(look.main_frame(frame));
+                    }
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .new_preroll(move |sink| {
+                    let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
+                    if let Some(frame) = sample_to_yuv(&sample, canvas) {
+                        slot_preroll.publish(look_preroll.main_frame(frame));
+                    }
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .build(),
+        );
+        Ok((queue, convert, sink.upcast()))
+    }
+
+    /// Decide, quadro a quadro, por qual ramo principal ele segue. A sonda do
+    /// `tee` decide e as das filas obedecem: tudo na mesma thread, antes de o
+    /// `tee` empurrar o quadro para os ramos, então nenhum quadro some e
+    /// nenhum vai pelos dois.
+    fn route(&self, tee: &gst::Element, rgba_queue: &gst::Element, yuv_queue: &gst::Element) {
+        let native = Arc::new(AtomicBool::new(false));
+        let to_yuv = Arc::new(AtomicBool::new(false));
+        if let Some(pad) = tee.static_pad("sink") {
+            let handle = self.handle.clone();
+            let native = Arc::clone(&native);
+            let to_yuv = Arc::clone(&to_yuv);
+            pad.add_probe(
+                gst::PadProbeType::BUFFER
+                    | gst::PadProbeType::BUFFER_LIST
+                    | gst::PadProbeType::EVENT_DOWNSTREAM,
+                move |_, info| {
+                    match &info.data {
+                        Some(gst::PadProbeData::Event(event)) => {
+                            if let gst::EventView::Caps(caps) = event.view() {
+                                native.store(is_source_yuv(caps.caps()), Ordering::Release);
+                            }
+                        }
+                        Some(_) => {
+                            let yuv = native.load(Ordering::Acquire)
+                                && handle.mixer_on_gpu()
+                                && handle.look.is_neutral()
+                                && !handle.video.rgba_wanted_within(RGBA_HOLD);
+                            to_yuv.store(yuv, Ordering::Release);
+                        }
+                        None => {}
+                    }
+                    gst::PadProbeReturn::Ok
+                },
+            );
+        }
+        // Na saída do `tee` (não na entrada da fila): descartar na entrada de
+        // um elemento faz o GStreamer soltar de novo o quadro que o
+        // gstreamer-rs já soltou ("gst_mini_object_unref: assertion").
+        for (queue, wanted) in [(rgba_queue, false), (yuv_queue, true)] {
+            let Some(pad) = queue.static_pad("sink").and_then(|p| p.peer()) else {
+                continue;
+            };
+            let to_yuv = Arc::clone(&to_yuv);
+            pad.add_probe(
+                gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+                move |_, _| {
+                    if to_yuv.load(Ordering::Acquire) == wanted {
+                        gst::PadProbeReturn::Ok
+                    } else {
+                        gst::PadProbeReturn::Drop
+                    }
+                },
+            );
+        }
     }
 
     fn build_audio(&self, pipeline: &gst::Pipeline, pad: &gst::Pad) -> MediaResult<gst::Element> {
@@ -322,6 +473,14 @@ impl Branches {
         link_pad(pad, &queue)?;
         Ok(queue)
     }
+}
+
+/// As caps são de um YUV que a placa converte sozinha.
+fn is_source_yuv(caps: &gst::CapsRef) -> bool {
+    caps.structure(0)
+        .and_then(|s| s.get::<&str>("format").ok())
+        .and_then(sintonia_core::source_yuv::SourceLayout::from_gst)
+        .is_some()
 }
 
 /// Encaixe de uma imagem no quadro: tamanho escalado e bordas (pixels).

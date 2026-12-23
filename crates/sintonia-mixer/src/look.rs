@@ -404,6 +404,11 @@ impl LookControl {
         *self.look.lock()
     }
 
+    /// Sem ajuste nenhum: o quadro sai como chegou (pode ir em YUV à placa).
+    pub fn is_neutral(&self) -> bool {
+        self.look.lock().is_neutral()
+    }
+
     /// Quadro cru novo do ramo principal: guarda e devolve o ajustado.
     pub fn main_frame(&self, raw: VideoFrame) -> Arc<VideoFrame> {
         self.process(&self.main, Arc::new(raw))

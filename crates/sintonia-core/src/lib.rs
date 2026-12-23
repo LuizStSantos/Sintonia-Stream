@@ -28,6 +28,7 @@ pub mod preset;
 pub mod safe_area;
 pub mod sdi;
 pub mod settings;
+pub mod source_yuv;
 pub mod state;
 pub mod time;
 pub mod transition;

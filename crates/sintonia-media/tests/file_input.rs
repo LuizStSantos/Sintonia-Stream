@@ -252,3 +252,88 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+#[test]
+fn video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba() -> anyhow::Result<()> {
+    use sintonia_core::source_yuv::{Fit, SourceLayout};
+    use std::sync::atomic::Ordering;
+
+    let dir = temp_dir("yuv");
+    let clip = dir.join("clipe.mkv");
+    // 4:3 num projeto 16:9: tarjas dos lados, sem escala (só a conversão).
+    testing::write_test_clip(&clip, Duration::from_secs(8), 240, 180)?;
+    let input = FileInput::open(&clip, FORMAT)?;
+    let handle = input.source_handle();
+    // Mixer no processador: RGBA, como sempre. `peek` não pede RGBA.
+    assert!(wait_until(Duration::from_secs(5), || handle
+        .video
+        .peek()
+        .is_some()));
+    let rgba = handle.video.peek().expect("quadro");
+    assert!(rgba.yuv().is_none(), "mixer no processador: RGBA");
+
+    // Mixer na placa: os quadros seguem no YUV de origem.
+    handle.on_gpu.store(true, Ordering::Release);
+    input.play();
+    let in_yuv = || handle.video.peek().is_some_and(|f| f.yuv().is_some());
+    assert!(wait_until(Duration::from_secs(5), in_yuv), "chega em YUV");
+    let frame = handle.video.peek().expect("quadro");
+    let source = frame.yuv().expect("YUV");
+    assert_eq!(source.layout(), SourceLayout::I420);
+    assert_eq!((source.width(), source.height()), (240, 180));
+    assert_eq!(source.canvas(), (320, 180));
+    assert_eq!(
+        source.fit(),
+        Fit {
+            x: 40,
+            y: 0,
+            width: 240,
+            height: 180
+        }
+    );
+    // A miniatura continua chegando (ramo próprio).
+    let thumb_seq = input.thumbnail().map(|(s, _)| s).unwrap_or(0);
+    assert!(wait_until(Duration::from_secs(3), || input
+        .thumbnail()
+        .is_some_and(|(s, _)| s > thumb_seq)));
+
+    // A conta do processador (a mesma da placa) bate com o videoconvert no
+    // meio de cada barra (o SMPTE é parado) e nas tarjas. O caminho rápido do
+    // videoconvert fica alguns níveis abaixo nas cores fortes (branco Y 235
+    // sai 253, amarelo 251); a conta exata dá 255.
+    assert!(!frame.converted_on_cpu());
+    for i in 0..7u32 {
+        let x = 40 + 17 + i * 34;
+        let (a, b) = (
+            frame.pixel(x, 40).expect("pixel"),
+            rgba.pixel(x, 40).expect("pixel"),
+        );
+        let d = a.iter().zip(b).map(|(p, q)| p.abs_diff(q)).max();
+        assert!(d <= Some(6), "barra {i}: {a:?} × {b:?}");
+    }
+    assert_eq!(frame.pixel(5, 90), Some([0, 0, 0, 255]), "tarja");
+    assert_eq!(
+        rgba.pixel(5, 90),
+        Some([0, 0, 0, 255]),
+        "tarja do videoscale"
+    );
+
+    // Alguém lê o RGBA (janela da entrada, MultiCorder): volta a RGBA.
+    let _ = handle.video.latest();
+    assert!(wait_until(Duration::from_secs(3), || handle
+        .video
+        .peek()
+        .is_some_and(|f| f.yuv().is_none())));
+    // Ninguém mais lê: em pouco mais de 2 s, YUV de novo.
+    assert!(wait_until(Duration::from_secs(4), in_yuv), "volta ao YUV");
+
+    // O mixer saiu da placa: RGBA.
+    handle.on_gpu.store(false, Ordering::Release);
+    assert!(wait_until(Duration::from_secs(3), || handle
+        .video
+        .peek()
+        .is_some_and(|f| f.yuv().is_none())));
+    drop(input);
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

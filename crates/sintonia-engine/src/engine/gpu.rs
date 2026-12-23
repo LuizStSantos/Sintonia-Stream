@@ -40,6 +40,10 @@ pub struct GpuStatus {
     /// Por que o mixer não está na placa escolhida (não abriu, ou caiu e
     /// voltou para o processador).
     pub mixer_error: Option<String>,
+    /// Câmeras e vídeos (não imagem nem título) abertos agora.
+    pub video_inputs: usize,
+    /// Destes, os que chegam no YUV de origem (a placa converte e encaixa).
+    pub inputs_on_gpu: usize,
     /// Pedido de placa para o mixer mais recente (um pedido velho que termina
     /// depois de um novo é ignorado).
     mixer_request: u64,
@@ -57,6 +61,15 @@ impl Engine {
         // A placa caiu durante o ar: o mixer conta por quê.
         if mixer.failure.is_some() && !status.mixer_opening {
             status.mixer_error = mixer.failure;
+        }
+        // Olhar o quadro com `peek` não pede RGBA à entrada.
+        for entry in self.inner.inputs.read().iter() {
+            if entry.input.moving_video() {
+                status.video_inputs += 1;
+                if entry.input.source_handle().delivers_yuv() {
+                    status.inputs_on_gpu += 1;
+                }
+            }
         }
         status
     }

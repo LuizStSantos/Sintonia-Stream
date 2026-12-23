@@ -49,7 +49,11 @@ bits, cada um na matriz de cor da saída. Com o mixer na placa, o tique chega co
 já convertido (`sintonia_core::yuv`, a referência) e o `OutputFeeder` troca os caps do
 `appsrc` (o `videoconvert` só passa adiante); no processador vai RGBA, como sempre.
 `self_test_mixer` compara tudo com o processador ponto a ponto, inclusive os três YUV.
-A interface e a conversão das entradas vêm nas próximas fases.
+**Entradas no YUV de origem** (fase 4): com o mixer na placa, câmeras e vídeos sobem como
+chegam (NV12, I420, UYVY, YUY2) num `VideoFrame::from_yuv` (`sintonia_core::source_yuv`)
+e a placa converte e encaixa (`source.wgsl`); quem lê os bytes recebe o RGBA calculado
+uma vez no processador e avisa (`FrameSlot::latest`), e a entrada volta ao RGBA enquanto
+alguém precisar. A interface vem na fase 2.
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto
@@ -64,7 +68,9 @@ cair. A janela "Interagir…" manda mouse e teclado por `Engine::browser_command
    ao vivo (`CaptureInput`: câmera/placa → `decodebin`, `ndisrc` → `ndisrcdemux`,
    microfone, gerador). Os ramos comuns (`branch.rs`) convertem para RGBA na
    resolução do projeto → `appsink` publica no `FrameSlot` (arquivos sincronizados
-   ao relógio; ao vivo sem sincronizar, com filas que descartam o excesso). O áudio
+   ao relógio; ao vivo sem sincronizar, com filas que descartam o excesso). Com o
+   mixer na placa, cada quadro de vídeo pode seguir pelo ramo YUV em vez do RGBA (a
+   placa converte; uma sonda no `tee` decide por quadro). O áudio
    vira F32 48 kHz estéreo e entra num `AudioRing` (colchão anti-jitter de 60 ms).
    Os dispositivos são descobertos por um `DeviceMonitor` sempre ligado
    (`DeviceWatcher`), que acompanha o que é plugado e as fontes NDI da rede.
@@ -136,6 +142,6 @@ Veja `docs/adr/`:
 ## Próximos passos sugeridos
 
 - Entradas: câmeras/placas de captura (`mfvideosrc`/`avfvideosrc`/`v4l2src`), NDI, SRT/RTMP de entrada, captura de tela.
-- Interface e conversão das entradas na placa (fases 2 e 4 do ADR 0006); multiview na placa.
+- Interface na placa (fase 2 do ADR 0006); desentrelaçar e 10 bits de entrada na placa (fase 4, parte 2); multiview na placa.
 - Saídas: Externa (placa de saída / câmera virtual), MultiCorder, reconexão automática do stream.
 - Windows/macOS: instaladores assinados; GStreamer embutido no `.app`.

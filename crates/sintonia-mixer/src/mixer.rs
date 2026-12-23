@@ -363,6 +363,8 @@ impl Mixer {
     // ----------------------------------------------------------------- fontes
 
     pub fn add_source(&self, id: InputId, handle: SourceHandle) {
+        let on_gpu = self.shared.compositor_info.lock().on_gpu;
+        handle.on_gpu.store(on_gpu, Ordering::Release);
         self.shared.state.lock().sources.insert(id, handle);
     }
 
@@ -962,10 +964,27 @@ fn plan_frame(shared: &Shared, now: Instant, frame_duration: Duration) -> FrameP
     }
 }
 
+/// O quadro de `src` para desenhar (a placa converte o YUV de origem sozinha:
+/// não anota que alguém quer RGBA).
 fn latest_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<VideoFrame> {
+    src.and_then(|s| s.video.peek())
+        .filter(|f| f.same_size(black))
+        .unwrap_or_else(|| Arc::clone(black))
+}
+
+/// O quadro de `src` em RGBA (MultiCorder, saída de uma entrada crua): a
+/// entrada volta a converter no processador enquanto alguém pede assim.
+fn rgba_or_black(src: Option<&SourceHandle>, black: &Arc<VideoFrame>) -> Arc<VideoFrame> {
     src.and_then(|s| s.video.latest())
         .filter(|f| f.same_size(black))
         .unwrap_or_else(|| Arc::clone(black))
+}
+
+/// Avisa todas as entradas onde o mixer está desenhando.
+fn tell_sources(shared: &Shared, on_gpu: bool) {
+    for source in shared.state.lock().sources.values() {
+        source.on_gpu.store(on_gpu, Ordering::Release);
+    }
 }
 
 /// Estado de áudio mantido entre quadros (rampas anti-estalo).
@@ -1124,7 +1143,7 @@ fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob 
         preview_layers: plan
             .preview_overlays
             .iter()
-            .filter_map(|slot| slot.latest())
+            .filter_map(|slot| slot.peek())
             .collect(),
         base,
         layers: plan
@@ -1133,7 +1152,7 @@ fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob 
             .filter_map(|(ch, slot, kind, level)| {
                 Some(LayerJob {
                     channel: *ch,
-                    frame: slot.latest()?,
+                    frame: slot.peek()?,
                     kind: *kind,
                     level: *level,
                 })
@@ -1276,6 +1295,7 @@ fn render_loop(shared: &Shared) {
                 failure: None,
             };
             tracing::info!("mixer desenhando em: {}", compositor.label());
+            tell_sources(shared, compositor.on_gpu());
         }
         let outputs = if compositor.on_gpu() {
             match compositor.render(job.clone()) {
@@ -1291,6 +1311,7 @@ fn render_loop(shared: &Shared) {
                         on_gpu: false,
                         failure: Some(e),
                     };
+                    tell_sources(shared, false);
                     vec![render_cpu(&job)]
                 }
             }
@@ -1324,7 +1345,7 @@ fn render_loop(shared: &Shared) {
         }
         // MultiCorder: cada entrada crua, no mesmo relógio do Program.
         for (id, src, sink) in &plan.input_sinks {
-            let video = latest_or_black(src.as_ref(), &black);
+            let video = rgba_or_black(src.as_ref(), &black);
             let samples = frames * AUDIO_FORMAT.channels;
             let audio_raw: Arc<[f32]> = match audio.raw.get(id) {
                 Some(raw) if raw.len() == samples => Arc::from(raw.as_slice()),
@@ -2020,6 +2041,38 @@ mod tests {
         drop(ticks);
         feeding.store(false, Ordering::Relaxed);
         feeder.join().expect("áudio");
+    }
+
+    #[test]
+    fn inputs_learn_where_the_mixer_draws() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (a, b) = (InputId::from_raw(7), InputId::from_raw(8));
+        let early = source(RED);
+        m.add_source(a, early.clone());
+        assert!(!early.mixer_on_gpu());
+        m.set_compositor(Some(Box::new(LateCompositor {
+            held: None,
+            calls: 0,
+            fail_after: 60,
+        })));
+        assert!(wait_until(|| early.mixer_on_gpu()), "entrada avisada");
+        let late = source(RED);
+        m.add_source(b, late.clone());
+        assert!(late.mixer_on_gpu(), "entrada nova já sabe");
+        // A placa desenha o que está no ar sem pedir RGBA à entrada.
+        m.set_preview(Some(a));
+        m.cut();
+        thread::sleep(Duration::from_millis(200));
+        let hold = Duration::from_secs(10);
+        assert!(!early.video.rgba_wanted_within(hold));
+        // O MultiCorder (entrada crua) pede RGBA.
+        let raw = Arc::new(CollectSink(Mutex::new(Vec::new())));
+        let raw_id = m.add_input_sink(b, raw.clone());
+        assert!(wait_until(|| late.video.rgba_wanted_within(hold)));
+        m.remove_sink(raw_id);
+        // A placa caiu: o mixer volta ao processador e avisa as entradas.
+        assert!(wait_until(|| m.compositor().failure.is_some()));
+        assert!(wait_until(|| !early.mixer_on_gpu() && !late.mixer_on_gpu()));
     }
 
     #[test]

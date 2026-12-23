@@ -3400,6 +3400,7 @@ dependencies = [
  "chrono-tz",
  "directories",
  "parking_lot 0.13.0",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

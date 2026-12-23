@@ -389,10 +389,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   mostra onde ele está desenhando. Com o mixer na placa, a transmissão, a gravação e as
   saídas **NDI** e **SDI** (Blackmagic, 8 e 10 bits) já recebem a imagem no formato
   delas (NV12, UYVY, v210): o processador deixa de converter cada quadro de cada
-  saída. **Testar a placa** desenha tudo isso na placa e no
+  saída. As **câmeras e vídeos** no ar também sobem como chegam (NV12, I420, UYVY,
+  YUY2) e a placa converte e ajusta ao tamanho do projeto; entrada fora do ar só gasta
+  a miniatura. Uma entrada aberta numa janela, no MultiCorder, numa camada Entrada do
+  Composer ou com ajuste de imagem (cor, key, posição) volta a ser convertida no
+  processador enquanto precisar. A página mostra quantas a placa está convertendo.
+  **Testar a placa** desenha tudo isso na placa e no
   processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
-  leva por quadro. A interface e a conversão das entradas passam para a placa nas
-  próximas versões (ADR 0006).
+  leva por quadro. A interface passa para a placa numa próxima versão (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída

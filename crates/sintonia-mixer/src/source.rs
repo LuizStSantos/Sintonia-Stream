@@ -1,6 +1,7 @@
 //! Ponto de conexão entre uma entrada e o mixer.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sintonia_core::FrameSlot;
 use sintonia_core::audio::{AudioControls, AudioRing, SharedAudioRing};
@@ -16,6 +17,9 @@ pub struct SourceHandle {
     pub controls: Arc<AudioControls>,
     /// Ajustes de imagem (cor, key, posição) aplicados pela própria entrada.
     pub look: Arc<LookControl>,
+    /// O mixer está desenhando na placa de vídeo (o mixer avisa): a entrada
+    /// pode mandar o YUV de origem, sem converter nem escalar (ADR 0006, fase 4).
+    pub on_gpu: Arc<AtomicBool>,
 }
 
 impl SourceHandle {
@@ -25,7 +29,18 @@ impl SourceHandle {
             audio: AudioRing::shared(),
             controls: AudioControls::shared(),
             look: Arc::new(LookControl::new()),
+            on_gpu: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// O mixer está na placa de vídeo.
+    pub fn mixer_on_gpu(&self) -> bool {
+        self.on_gpu.load(Ordering::Acquire)
+    }
+
+    /// O quadro mais recente é o YUV de origem (a placa converte).
+    pub fn delivers_yuv(&self) -> bool {
+        self.video.peek().is_some_and(|f| f.yuv().is_some())
     }
 }
 

@@ -169,6 +169,44 @@ um tamanho menor.
     (`gstreamer_default`); SDI a que a placa Blackmagic pede para o formato (SD BT.601, HD
     BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
     capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
-  - Ainda no processador: conversão das entradas (fase 4), interface (fase 2), saída
-    vertical, ajustes de imagem da entrada (cor, key, posição), camadas Entrada do
-    Composer e as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder).
+  - Ainda no processador: interface (fase 2), saída vertical, ajustes de imagem da
+    entrada (cor, key, posição), camadas Entrada do Composer, as saídas que levam uma
+    entrada crua (NDI/SDI "Entrada", MultiCorder) e o desentrelaçamento (1080i).
+- **Fase 4 parte 1 — entradas sobem no YUV de origem, feita.** A placa converte e
+  encaixa; o processador não converte câmera nem vídeo no ar.
+  - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080p, por quadro e por entrada, só o
+    `videoconvert`/`videoscale`): UYVY→RGBA 2,7 ms, NV12→RGBA 3,8 ms, I420→RGBA 1,2 ms;
+    720p I420 → RGBA 1080p (converter + escalar) 5,6 ms; 1080i UYVY desentrelaçar + RGBA
+    6,2 ms (o desentrelaçar sozinho 0,8 ms). Era o que mais pesava com várias câmeras.
+  - `sintonia_core::source_yuv`: `SourceYuv` guarda os planos como chegaram (**NV12,
+    I420, UYVY, YUY2**), a matriz e a faixa das caps (sem elas, o padrão do GStreamer pela
+    altura), o tamanho da origem e o encaixe no quadro do projeto (`Fit::inside`, igual
+    ao `videoscale add-borders`, com o pixel não quadrado do SD). `to_rgba()` é a
+    referência: centro do pixel, bilinear no Y e na cor, faixa e matriz exatas, preto
+    nas tarjas. O caminho rápido do `videoconvert` fica alguns níveis abaixo nas cores
+    fortes (branco Y 235 → 253; a conta exata dá 255).
+  - `VideoFrame::from_yuv` (do tamanho do projeto): quem lê `data()` recebe o RGBA,
+    calculado uma vez só (`OnceLock`) — monitor, ajuste de imagem, MultiCorder, Composer
+    e o mixer no processador continuam funcionando sem mudar nada. A placa lê `yuv()`.
+  - Quem precisa do RGBA avisa: `FrameSlot::latest()` marca a hora; `peek()` (o mixer)
+    não. A entrada (`sintonia-media/src/branch.rs`) divide o vídeo num `tee` **antes** de
+    converter: ramo RGBA (o de sempre), ramo YUV (`videoconvert` só passando adiante) e
+    a miniatura (reduz e converte, a 10 fps). Uma sonda no `tee` decide por quadro: YUV
+    quando o mixer está na placa (`SourceHandle::on_gpu`, avisado pelo mixer ao trocar o
+    `Compositor` e quando a placa cai), a entrada não tem ajuste de imagem, o formato é
+    um dos quatro e ninguém pediu RGBA dela nos últimos 2 s; senão RGBA. As sondas que
+    descartam ficam na saída do `tee` (descartar na entrada de um elemento faz o
+    GStreamer soltar de novo o quadro que o gstreamer-rs já soltou). Os dois `appsink`
+    principais têm `async=false` (um deles fica sem quadro; o preroll é da miniatura).
+    Imagem continua convertendo uma vez antes do `tee`.
+  - Placa (`source.wgsl`): os planos sobem como texturas inteiras com o stride da origem
+    (`R8Uint`/`Rg8Uint`/`Rgba8Uint`), e um passo no começo do quadro desenha o RGBA da
+    entrada no lugar dela, com a mesma conta da referência (diferença ≤ 1). Preview e
+    Program de uma entrada em YUV sozinha são sempre lidos da placa
+    (`FrameJob::is_passthrough` não vale para elas). Origem maior que a imagem máxima da
+    placa fica no processador.
+  - Engine: `GpuStatus::video_inputs`/`inputs_on_gpu`; a página Placa de vídeo mostra
+    "Câmeras e vídeos convertidos pela placa agora: N de M". Soak: na etapa "Mixer na
+    placa", o VT (I420) vai ao ar, sobe em YUV e o Program mostra o VT.
+  - Fica para a parte 2: desentrelaçar na placa (hoje o `deinterlace` continua antes
+    do `tee`), 10 bits (P010/v210 de entrada) e o ajuste de imagem na placa.

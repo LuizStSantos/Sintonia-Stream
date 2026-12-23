@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
 ];
@@ -2295,7 +2295,7 @@ fn placa_de_video(s: &mut Soak) -> anyhow::Result<Option<String>> {
 /// volta para a escolha de antes. No CI a placa é a por software, pelo nome.
 fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
     use sintonia_core::gpu::GpuSettings;
-    let (a, b, logo) = (s.id(CAM_A)?, s.id(CAM_B)?, s.id(LOGO)?);
+    let (a, b, logo, vt) = (s.id(CAM_A)?, s.id(CAM_B)?, s.id(LOGO)?, s.id(VT)?);
     let e = &s.engine;
     e.gpu_scan();
     wait(Duration::from_secs(30), "listar as placas", || {
@@ -2364,6 +2364,30 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         wait(Duration::from_secs(8), "FTB voltar", || {
             e.mixer_status().ftb_level <= 0.01
         })?;
+        // Fase 4: o VT (arquivo I420) no ar sobe no YUV de origem e a placa
+        // converte e encaixa; o Program mostra o VT, não preto.
+        e.set_looping(vt, true)?;
+        e.set_marks(vt, None, None)?;
+        e.restart(vt)?;
+        e.play(vt)?;
+        e.set_preview(Some(vt));
+        e.cut();
+        wait_program(e, vt, "o VT no ar com o mixer na placa")?;
+        wait(
+            Duration::from_secs(8),
+            "o VT subir em YUV para a placa",
+            || e.gpu_status().inputs_on_gpu >= 1,
+        )?;
+        wait(Duration::from_secs(8), "o Program mostrar o VT", || {
+            e.program_frame().is_some_and(|(_, f)| {
+                let y = f.height() / 2;
+                (0..f.width()).any(|x| f.pixel(x, y).is_some_and(|p| p[0] > 100 || p[1] > 100))
+            })
+        })?;
+        e.pause(vt)?;
+        e.set_preview(Some(a));
+        e.cut();
+        wait_program(e, a, "a câmera de volta ao ar")?;
         e.overlay_out_all();
         let g = e.gpu_status();
         if !g.mixer_on_gpu {

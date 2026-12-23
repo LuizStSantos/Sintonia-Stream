@@ -260,7 +260,7 @@ fn interlaced_video_goes_to_the_gpu_whole_with_both_fields() -> anyhow::Result<(
 
     let dir = temp_dir("entrelacado");
     let clip = dir.join("1080i.mkv");
-    testing::write_interlaced_clip(&clip, Duration::from_secs(8), 320, 180)?;
+    testing::write_interlaced_clip(&clip, Duration::from_secs(14), 320, 180)?;
     let input = FileInput::open(&clip, FORMAT)?;
     let handle = input.source_handle();
     // Mixer no processador: RGBA, desentrelaçado pelo GStreamer.
@@ -295,11 +295,24 @@ fn interlaced_video_goes_to_the_gpu_whole_with_both_fields() -> anyhow::Result<(
     assert!(wait_until(Duration::from_secs(3), || field() == Some(Field::Top)));
     assert!(wait_until(Duration::from_secs(3), || field() == Some(Field::Bottom)));
     // Um quadro por campo, como o deinterlace dava: 30 quadros, 60 campos por
-    // segundo (só os quadros dariam uns 60 em 2 s).
-    let seq = handle.video.seq();
-    std::thread::sleep(Duration::from_secs(2));
-    let shown = handle.video.seq() - seq;
-    assert!(shown >= 80, "{shown} quadros em 2 s");
+    // segundo (só os quadros dariam uns 60 em 2 s). Até 3 janelas de 2 s: no
+    // Mac do CI, com os outros testes deste arquivo rodando juntos, os
+    // quadros chegam em rajadas e o 2º campo é trocado pelo quadro seguinte
+    // (foram 77); quando a carga cai, o ritmo volta. Um campo só por quadro
+    // não passa em nenhuma janela.
+    let mut windows = Vec::new();
+    for _ in 0..3 {
+        let seq = handle.video.seq();
+        std::thread::sleep(Duration::from_secs(2));
+        windows.push(handle.video.seq() - seq);
+        if windows.last().is_some_and(|&n| n >= 80) {
+            break;
+        }
+    }
+    assert!(
+        windows.iter().any(|&n| n >= 80),
+        "quadros a cada 2 s: {windows:?}"
+    );
     // A miniatura continua chegando (desentrelaçada no ramo dela).
     let thumb_seq = input.thumbnail().map(|(s, _)| s).unwrap_or(0);
     assert!(wait_until(Duration::from_secs(3), || input

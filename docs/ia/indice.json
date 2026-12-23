@@ -18487,10 +18487,10 @@
    ]
   },
   "crates/sintonia-media/tests/file_input.rs": {
-   "bytes": 18315,
+   "bytes": 18817,
    "linguagem": "Rust",
    "resumo": "Testes de integração da entrada de arquivo (exigem GStreamer instalado).",
-   "sha256": "adef772ce69eebd7c97fe7e4040a4fc3ddb58e2d72f056888ac911952d342a73",
+   "sha256": "d53ae7b1d24a2baf172275d3ef37f978cd0184686d10be30dd1e1e8eda491478",
    "simbolos": [
     {
      "linha": 11,
@@ -18563,14 +18563,14 @@
      "tipo": "fn"
     },
     {
-     "linha": 333,
+     "linha": 346,
      "nome": "video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 457,
+     "linha": 470,
      "nome": "pause_right_after_a_seek_really_stops",
      "publico": false,
      "teste": false,

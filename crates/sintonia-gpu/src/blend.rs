@@ -14,9 +14,13 @@ use crate::{GpuError, GpuResult};
 /// Quanto esperar a placa terminar um quadro antes de desistir.
 const WAIT: Duration = Duration::from_secs(5);
 
-/// Uma placa de vídeo aberta.
+/// Uma placa de vídeo aberta. Clonar divide a mesma placa (o mixer e a
+/// janela desenham no mesmo `Device`, e as imagens de um servem ao outro).
+#[derive(Clone)]
 pub struct GpuContext {
     adapter: GpuAdapter,
+    instance: wgpu::Instance,
+    handle: wgpu::Adapter,
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
     max_texture: u32,
@@ -38,7 +42,7 @@ impl std::fmt::Debug for GpuContext {
 impl GpuScan {
     /// Abre a placa `index` de [`GpuScan::adapters`]. Espera o driver.
     pub fn open(&self, index: usize) -> GpuResult<GpuContext> {
-        let (info, handle) = self
+        let (info, (instance, handle)) = self
             .handle(index)
             .ok_or_else(|| GpuError::Open(format!("nº {index}"), "não existe".to_owned()))?;
         let limits = wgpu::Limits::downlevel_webgl2_defaults()
@@ -72,6 +76,8 @@ impl GpuScan {
         }
         Ok(GpuContext {
             adapter: info.clone(),
+            instance: instance.clone(),
+            handle: handle.clone(),
             max_texture: device.limits().max_texture_dimension_2d,
             device,
             queue,
@@ -85,6 +91,23 @@ impl GpuContext {
     /// A placa aberta.
     pub fn adapter(&self) -> &GpuAdapter {
         &self.adapter
+    }
+
+    /// A mesma placa (o mesmo `Device`) que `other`.
+    pub fn same_device(&self, other: &GpuContext) -> bool {
+        self.device == other.device
+    }
+
+    /// As peças da `wgpu` para a janela desenhar nesta placa (o eframe com
+    /// `WgpuSetup::Existing`). Ver [`ScreenDevice`].
+    pub fn screen_device(&self) -> ScreenDevice {
+        ScreenDevice {
+            label: self.adapter.name.clone(),
+            instance: self.instance.clone(),
+            adapter: self.handle.clone(),
+            device: self.device.clone(),
+            queue: self.queue.clone(),
+        }
     }
 
     /// Maior largura/altura de imagem que a placa aceita.
@@ -106,6 +129,28 @@ impl GpuContext {
     /// Prepara o Fade em quadros `width`×`height`.
     pub fn blender(&self, width: u32, height: u32) -> GpuResult<GpuBlender> {
         GpuBlender::new(self, width, height)
+    }
+}
+
+/// A placa aberta, nas peças que o eframe pede para a janela desenhar nela
+/// (fase 2 do ADR 0006). É o único jeito de a `wgpu` sair deste crate: a
+/// interface só repassa isto ao eframe e registra as imagens de
+/// [`crate::GpuScreen`].
+#[derive(Clone)]
+pub struct ScreenDevice {
+    /// Nome da placa (para o log e a tela).
+    pub label: String,
+    pub instance: wgpu::Instance,
+    pub adapter: wgpu::Adapter,
+    pub device: wgpu::Device,
+    pub queue: wgpu::Queue,
+}
+
+impl std::fmt::Debug for ScreenDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ScreenDevice")
+            .field("label", &self.label)
+            .finish_non_exhaustive()
     }
 }
 

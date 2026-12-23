@@ -12,6 +12,7 @@ use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, L
 
 use crate::adapter::GpuAdapter;
 use crate::blend::GpuContext;
+use crate::screen::ScreenMonitor;
 use crate::{GpuError, GpuResult};
 
 /// Diferença aceita por canal (0–255) entre placa e processador.
@@ -159,6 +160,8 @@ pub fn self_test_mixer(
         .chain(variants.iter().map(|&m| (m, nv12)))
         .collect(),
         variants,
+        rgba_preview: true,
+        rgba_program: true,
     };
     let layer = |kind, level| LayerJob {
         channel: 0,
@@ -227,16 +230,27 @@ pub fn self_test_mixer(
     let mut look_diff = 0u8;
     let mut expected = Vec::new();
     let mut got = Vec::new();
+    // A tela na placa (a janela desenhando nela) também tem de dar o mesmo.
+    let screen = gpu.screen();
     for (i, mut j) in jobs.into_iter().enumerate() {
         j.index = i as u64;
         // A placa primeiro: a referência converte e ajusta no processador o
         // mesmo quadro (e a placa não pode ler o resultado dela).
         let reference = j.clone();
+        screen.watch();
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
         // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
         // fora (no ar é o certo; aqui todos têm de ser comparados).
         got.extend(gpu.finish()?);
-        expected.push((render_cpu(&reference), reference.yuv.clone()));
+        let want = render_cpu(&reference);
+        if i < ordinary {
+            let preview = gpu.screen_frame(ScreenMonitor::Preview)?;
+            let program = gpu.screen_frame(ScreenMonitor::Program)?;
+            max_diff = max_diff
+                .max(diff(&preview, &want.preview))
+                .max(diff(&program, &want.program));
+        }
+        expected.push((want, reference.yuv.clone()));
     }
     if got.len() != expected.len() {
         return Err(GpuError::Rejected(format!(

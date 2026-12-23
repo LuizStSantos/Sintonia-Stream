@@ -648,15 +648,14 @@ pub(crate) fn fit_aspect(rect: Rect, aspect: f32) -> Rect {
 pub(crate) fn paint_frame(
     ui: &Ui,
     rect: Rect,
-    texture: Option<&egui::TextureHandle>,
+    texture: Option<egui::load::SizedTexture>,
 ) -> Option<Rect> {
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::ZERO, color::video_black());
     let tex = texture?;
-    let [w, h] = tex.resolution();
-    let target = fit_aspect(rect, w as f32 / h.max(1) as f32);
+    let target = fit_aspect(rect, tex.size.x / tex.size.y.max(1.0));
     painter.image(
-        tex.id(),
+        tex.id,
         target,
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
         Color32::WHITE,

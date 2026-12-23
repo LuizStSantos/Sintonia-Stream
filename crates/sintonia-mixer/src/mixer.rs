@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -211,6 +211,12 @@ struct Shared {
     state: Mutex<State>,
     preview_out: FrameSlot,
     program_out: FrameSlot,
+    /// Alguém leu o Preview/Program há pouco (ver [`Mixer::preview_frame`]).
+    preview_wanted: Wanted,
+    program_wanted: Wanted,
+    /// Quadros do Program entregues de verdade (lidos da placa, não o último
+    /// repetido): a foto espera um desses.
+    program_fresh: AtomicU64,
     stats: Mutex<MixerStats>,
     master_meter: LevelMeter,
     loudness_status: Mutex<LoudnessStatus>,
@@ -313,6 +319,9 @@ impl Mixer {
             }),
             preview_out: FrameSlot::new(),
             program_out: FrameSlot::new(),
+            preview_wanted: Wanted::new(),
+            program_wanted: Wanted::new(),
+            program_fresh: AtomicU64::new(0),
             stats: Mutex::new(MixerStats::default()),
             master_meter: LevelMeter::default(),
             loudness_status: Mutex::new(LoudnessStatus::default()),
@@ -732,13 +741,38 @@ impl Mixer {
     // ------------------------------------------------------------- leitura UI
 
     /// Quadro atual do Preview (com número de sequência).
+    ///
+    /// Com o mixer na placa e a janela mostrando direto dela, o Preview só
+    /// volta para a memória enquanto alguém chama isto (pelo menos uma vez
+    /// por segundo): a primeira chamada depois de um tempo pode trazer um
+    /// quadro antigo. Para um quadro certo agora, veja [`Self::program_snapshot`].
     pub fn preview_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.shared.preview_wanted.touch();
         self.shared.preview_out.latest_with_seq()
     }
 
-    /// Quadro atual do Program (com número de sequência).
+    /// Quadro atual do Program (com número de sequência). Como em
+    /// [`Self::preview_frame`].
     pub fn program_frame(&self) -> Option<(u64, Arc<VideoFrame>)> {
+        self.shared.program_wanted.touch();
         self.shared.program_out.latest_with_seq()
+    }
+
+    /// O Program de agora, esperando (até `timeout`) um quadro lido de
+    /// verdade. Para a foto e quem mais precise do quadro certo: **espera**,
+    /// nunca na thread da interface.
+    pub fn program_snapshot(&self, timeout: Duration) -> Option<Arc<VideoFrame>> {
+        self.shared.program_wanted.touch();
+        let seen = self.shared.program_fresh.load(Ordering::Acquire);
+        let until = Instant::now() + timeout;
+        while self.shared.program_fresh.load(Ordering::Acquire) == seen
+            && Instant::now() < until
+            && self.shared.running.load(Ordering::Acquire)
+        {
+            self.shared.program_wanted.touch();
+            thread::sleep(Duration::from_millis(5));
+        }
+        self.shared.program_out.latest_with_seq().map(|(_, f)| f)
     }
 
     /// Snapshot do estado para a interface.
@@ -1121,6 +1155,41 @@ impl AudioMixState {
 /// disso, a placa não está dando conta: os mais velhos saem sem vídeo.
 const MAX_PENDING: usize = 8;
 
+/// Por quanto tempo um pedido de Preview/Program em RGBA vale (a tela no
+/// OpenGL pede a cada pintura; a foto e as miniaturas, de vez em quando).
+const WANTED: Duration = Duration::from_secs(1);
+
+/// Quando alguém pediu um quadro pela última vez (ms desde `start` + 1).
+struct Wanted {
+    start: Instant,
+    at: AtomicU64,
+}
+
+impl Wanted {
+    fn new() -> Self {
+        let wanted = Self {
+            start: Instant::now(),
+            at: AtomicU64::new(0),
+        };
+        // Começa pedido: quem olha logo de cara já recebe o quadro de verdade.
+        wanted.touch();
+        wanted
+    }
+
+    fn now(&self) -> u64 {
+        u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX - 1) + 1
+    }
+
+    fn touch(&self) {
+        self.at.store(self.now(), Ordering::Release);
+    }
+
+    fn recent(&self) -> bool {
+        let at = self.at.load(Ordering::Acquire);
+        at > 0 && self.now().saturating_sub(at) <= WANTED.as_millis() as u64
+    }
+}
+
 /// Um quadro já misturado (áudio) esperando o vídeo dele.
 struct Pending {
     index: u64,
@@ -1129,6 +1198,8 @@ struct Pending {
     sinks: Vec<(Arc<dyn ProgramSink>, u8, Option<YuvFormat>)>,
     /// Áudio do quadro (só se há saídas).
     audio: Option<Arc<[f32]>>,
+    /// O Program foi pedido em RGBA (o entregue é de verdade).
+    rgba_program: bool,
 }
 
 /// O pedido de desenho do quadro `index`: só junta os quadros mais recentes.
@@ -1166,6 +1237,8 @@ fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob 
         ftb: plan.ftb_level,
         variants: Vec::new(),
         yuv: Vec::new(),
+        rgba_preview: true,
+        rgba_program: true,
     }
 }
 
@@ -1267,6 +1340,15 @@ fn render_loop(shared: &Shared) {
             }
         }
 
+        // Preview e Program em RGBA só para quem usa: uma saída sem YUV (a
+        // gravação no processador, a vertical) ou alguém lendo há pouco (a tela
+        // no OpenGL, a foto). Com a janela mostrando da placa, o resto fica lá.
+        job.rgba_preview = shared.preview_wanted.recent();
+        job.rgba_program = shared.program_wanted.recent()
+            || sinks
+                .iter()
+                .any(|(s, key, yuv)| *key == ALL_OVERLAYS && yuv.is_none() && s.wants_video());
+
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
         audio.raw.retain(|id, _| {
@@ -1285,6 +1367,7 @@ fn render_loop(shared: &Shared) {
             index,
             audio: (!sinks.is_empty()).then(|| Arc::from(master)),
             sinks,
+            rgba_program: job.rgba_program,
         });
         while pending.len() > MAX_PENDING {
             pending.pop_front();
@@ -1335,6 +1418,9 @@ fn render_loop(shared: &Shared) {
                 continue;
             };
             publish(shared, &out, &mut last_preview, &mut last_program);
+            if done.rgba_program {
+                shared.program_fresh.fetch_add(1, Ordering::AcqRel);
+            }
             if let Some(audio_tick) = done.audio {
                 for (sink, key, yuv) in &done.sinks {
                     sink.push(&ProgramTick {
@@ -1972,6 +2058,80 @@ mod tests {
                 .into_iter()
                 .collect())
         }
+    }
+
+    /// Compositor de teste que anota quem pediu o RGBA em cada quadro.
+    struct FlagCompositor(Arc<Mutex<Vec<(bool, bool)>>>);
+
+    impl Compositor for FlagCompositor {
+        fn label(&self) -> String {
+            "Placa que anota".to_owned()
+        }
+
+        fn on_gpu(&self) -> bool {
+            true
+        }
+
+        fn render(&mut self, job: FrameJob) -> Result<Vec<FrameOutput>, String> {
+            self.0.lock().push((job.rgba_preview, job.rgba_program));
+            Ok(vec![render_cpu(&job)])
+        }
+    }
+
+    /// Saída só de som (como o "Ouvir no computador").
+    struct AudioOnlySink;
+
+    impl ProgramSink for AudioOnlySink {
+        fn push(&self, _tick: &ProgramTick) {}
+
+        fn wants_video(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn rgba_is_asked_only_by_who_uses_it() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let flags = Arc::new(Mutex::new(Vec::new()));
+        m.set_compositor(Some(Box::new(FlagCompositor(Arc::clone(&flags)))));
+        assert!(wait_until(|| m.compositor().on_gpu));
+        let last = || flags.lock().last().copied();
+        // Logo depois de abrir, os dois vêm (quem olha de cara recebe).
+        assert!(wait_until(|| last() == Some((true, true))));
+        // Ninguém lendo por mais de um segundo: nenhum dos dois.
+        thread::sleep(WANTED + Duration::from_millis(300));
+        assert!(wait_until(|| last() == Some((false, false))));
+
+        // Ler o Program (a tela no OpenGL, a foto) pede só ele.
+        m.program_frame();
+        assert!(wait_until(|| last() == Some((false, true))));
+        m.preview_frame();
+        assert!(wait_until(|| last() == Some((true, true))));
+        thread::sleep(WANTED + Duration::from_millis(300));
+        assert!(wait_until(|| last() == Some((false, false))));
+
+        // Só som ou só YUV: o Program fica na placa.
+        let audio = m.add_sink(Arc::new(AudioOnlySink));
+        let nv12 = YuvFormat::new(YuvLayout::Nv12, YuvMatrix::Bt709);
+        let encoder = m.add_sink(Arc::new(YuvSink(nv12, Mutex::new(Vec::new()))));
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(last(), Some((false, false)));
+        // Uma saída em RGBA (gravação no processador, vertical) pede o Program.
+        let rgba = m.add_sink(Arc::new(CollectSink(Mutex::new(Vec::new()))));
+        assert!(wait_until(|| last() == Some((false, true))));
+        m.remove_sink(rgba);
+        assert!(wait_until(|| last() == Some((false, false))));
+        m.remove_sink(audio);
+        m.remove_sink(encoder);
+
+        // A foto espera um quadro lido de verdade.
+        let asked = flags.lock().len();
+        let photo = m.program_snapshot(Duration::from_secs(2));
+        assert!(photo.is_some());
+        assert!(
+            flags.lock()[asked..].iter().any(|(_, program)| *program),
+            "a foto tem de pedir o Program"
+        );
     }
 
     /// Uma entrada no ar com som chegando em tempo real (o buffer guarda só

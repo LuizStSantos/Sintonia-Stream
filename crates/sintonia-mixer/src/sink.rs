@@ -41,4 +41,11 @@ pub trait ProgramSink: Send + Sync {
     fn wants_yuv(&self) -> Option<YuvFormat> {
         None
     }
+
+    /// A saída usa o vídeo (`false` = só o som, como o "Ouvir no
+    /// computador"): sem nenhuma que use o RGBA, o mixer na placa não precisa
+    /// trazer o Program de volta para a memória.
+    fn wants_video(&self) -> bool {
+        true
+    }
 }

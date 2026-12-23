@@ -584,7 +584,7 @@ impl SintoniaApp {
 }
 
 /// Imagem inteira no retângulo (barras pretas se a proporção não bater).
-fn paint_fit(ui: &Ui, rect: Rect, texture: Option<&egui::TextureHandle>) {
+fn paint_fit(ui: &Ui, rect: Rect, texture: Option<egui::load::SizedTexture>) {
     crate::widgets::paint_frame(ui, rect, texture);
 }
 
@@ -592,7 +592,7 @@ fn paint_fit(ui: &Ui, rect: Rect, texture: Option<&egui::TextureHandle>) {
 fn paint_cell(
     ui: &Ui,
     rect: Rect,
-    texture: Option<&egui::TextureHandle>,
+    texture: Option<egui::load::SizedTexture>,
     label: &str,
     tally: Option<Color32>,
 ) {

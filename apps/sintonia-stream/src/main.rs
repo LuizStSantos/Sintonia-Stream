@@ -371,11 +371,20 @@ fn main() -> ExitCode {
     }
     // Formato do projeto trocado: abre de novo, com os mesmos argumentos.
     if result.is_ok() && relaunch.load(Ordering::SeqCst) {
-        reopen();
+        reopen(None);
+    }
+    // A janela não abriu (ou caiu) na placa de vídeo: abre de novo no OpenGL,
+    // que é o caminho de sempre (e não tenta a placa nessa vez).
+    if let Err(e) = &result
+        && e.on_gpu
+    {
+        tracing::warn!("a janela falhou na placa de vídeo ({e}); reabrindo no OpenGL");
+        reopen(Some((sintonia_ui::VAR_INTERFACE, "opengl")));
     }
 
     let code: u8 = match result {
         Ok(()) => 0,
+        Err(e) if e.on_gpu => 0,
         Err(e) => {
             fatal(&format!("Falha na interface gráfica: {e}"));
             1
@@ -387,8 +396,9 @@ fn main() -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Abre o programa de novo (depois de fechar tudo), com os mesmos argumentos.
-fn reopen() {
+/// Abre o programa de novo (depois de fechar tudo), com os mesmos argumentos
+/// (e, se houver, mais uma variável de ambiente).
+fn reopen(env: Option<(&str, &str)>) {
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
         Err(e) => {
@@ -398,6 +408,7 @@ fn reopen() {
     };
     match std::process::Command::new(&exe)
         .args(std::env::args_os().skip(1))
+        .envs(env)
         .spawn()
     {
         Ok(_) => tracing::info!("reabrindo o Sintonia Stream"),

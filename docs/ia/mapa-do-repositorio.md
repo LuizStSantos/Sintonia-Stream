@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1436 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1438 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 168 arquivos
+- Rust: 170 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Outro: 12 arquivos
@@ -60,7 +60,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/error.rs` | Erros do domínio. | `CoreResult` · `CoreError` |
 | `src/format.rs` | Formatos de vídeo e áudio do projeto (resolução, taxa de quadros, taxa de amostragem). | `VideoFormat` · `AudioFormat` · `is_portrait` · `new` · `validate` · `fps` |
 | `src/frame.rs` | Quadros de vídeo RGBA e a "caixa de correio" do quadro mais recente. | `SharedBytes` · `VideoFrame` · `FrameSlot` · `new` · `from_shared` · `from_yuv` |
-| `src/gpu.rs` | Placa de vídeo: qual o programa usa (Configurações → Placa de vídeo). | `GpuSettings` · `GpuMode` · `chosen` · `processor` |
+| `src/gpu.rs` | Placa de vídeo: qual o programa usa (Configurações → Placa de vídeo). | `GpuSettings` · `GpuMode` · `chosen` · `processor` · `same_adapter` |
 | `src/ids.rs` | Identificadores únicos. | `InputId` · `next` · `from_raw` · `raw` |
 | `src/lib.rs` | Tipos de domínio compartilhados por todas as crates do Sintonia Stream. |  |
 | `src/look.rs` | Ajustes de imagem de cada entrada (como as *Input Settings* do vMix): cor, | `InputLook` · `ColourAdjust` · `KeyMode` · `KeySettings` · `Position` · `is_neutral` |
@@ -89,7 +89,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `examples/linha_do_tempo_audio.rs` | Diagnóstico: mostra, a cada 250 ms, o nível do master desde a abertura. | `main` |
 | `src/engine.rs` | Implementação da engine. | `CameraFormatInfo` · `Diagnostics` · `MonitorInfo` · `EngineSnapshot` · `VerticalStatus` · `Engine` |
 | `src/engine/automation.rs` | Automação: vigia horários e acontecimentos (entrada no Output, vídeo que | `AutomationLogEntry` · `ScreenRequest` · `AutomationStatus` · `AutomationState` · `FinishedRecordings` · `begin` |
-| `src/engine/gpu.rs` | Placa de vídeo (ADR 0006): listar as placas, testar a escolhida e pôr o | `GpuStatus` · `GpuState` · `gpu_status` · `gpu_scan` · `gpu_self_test` · `apply_gpu_mixer` |
+| `src/engine/gpu.rs` | Placa de vídeo (ADR 0006): listar as placas, testar a escolhida e pôr o | `GpuStatus` · `GpuState` · `ScreenLink` · `gpu_status` · `open_screen_gpu` · `gpu_screen` |
 | `src/engine/preset.rs` | Presets: salvar a produção (entradas, propriedades, Preview/Output, PlayList) | `PresetEvent` · `PresetProgress` · `PresetState` · `preset` · `current_preset` · `request_save_preset` |
 | `src/engine/vertical.rs` | Saída vertical 9:16: um "barramento" registrado no mixer como mais uma | `VerticalBus` · `attach` · `detach` · `has_outputs` · `apply_vertical` · `ensure_vertical` |
 | `src/error.rs` | Erros da engine. | `EngineResult` · `EngineError` |
@@ -114,13 +114,14 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `Cargo.toml` |  |  |
 | `examples/memoria.rs` | Memória do processo ao abrir a placa e testar várias vezes seguidas | `rss_mb` · `blend` · `main` |
-| `src/adapter.rs` | Placas de vídeo do computador e a escolha de qual usar. | `GpuKind` · `GpuAdapter` · `GpuScan` · `Choice` · `label` · `detail` |
-| `src/blend.rs` | Placa aberta ([`GpuContext`]) e o Fade feito nela ([`GpuBlender`]). | `GpuContext` · `GpuBlender` · `open` · `adapter` · `max_texture` · `check` |
+| `src/adapter.rs` | Placas de vídeo do computador e a escolha de qual usar. | `GpuKind` · `GpuAdapter` · `GpuScan` · `Choice` · `label` · `draws_window` |
+| `src/blend.rs` | Placa aberta ([`GpuContext`]) e o Fade feito nela ([`GpuBlender`]). | `GpuContext` · `ScreenDevice` · `GpuBlender` · `open` · `adapter` · `same_device` |
 | `src/blend.wgsl` |  |  |
-| `src/compositor.rs` | Mixer na placa de vídeo (ADR 0006, fase 3). | `GpuCompositor` · `into_compositor` · `finish` |
+| `src/compositor.rs` | Mixer na placa de vídeo (ADR 0006, fase 3). | `GpuCompositor` · `into_compositor` · `screen` · `screen_frame` · `finish` |
 | `src/compositor.wgsl` |  |  |
 | `src/lib.rs` | Placa de vídeo do Sintonia Stream (ADR 0006). | `GpuError` · `GpuResult` |
 | `src/look.wgsl` |  |  |
+| `src/screen.rs` | As imagens da tela (fase 2 do ADR 0006). | `ScreenMonitor` · `GpuScreen` · `index` · `new` · `size` · `view` |
 | `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `self_test_mixer` · `test_pattern` |
 | `src/source.wgsl` |  |  |
 
@@ -218,9 +219,10 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/dialogs/stream.rs` | Janela Transmissão (5 destinos, no fluxo do vMix). | `StreamDialog` · `status_line` · `new` · `show` |
 | `src/dialogs/unsaved.rs` | "Salvar as mudanças?" — o mesmo comportamento no X de toda janela com | `CloseStep` · `close_step` |
 | `src/dialogs/vertical.rs` | Página "Saída vertical" da janela Configurações: liga a vertical, escolhe o | `VerticalPanel` · `new` · `draft` · `mark_saved` · `revert` · `sync` |
+| `src/gpu_screen.rs` | A janela na placa de vídeo (fase 2 do ADR 0006). | `GpuMonitors` · `forced_opengl` · `new` · `adapter_name` · `frame` |
 | `src/icons.rs` | Ícones vetoriais desenhados com o `Painter` do egui. | `Icon` · `kind_icon` · `paint` |
 | `src/kit.rs` | Peças visuais das janelas de produção (PlayList, MultiCorder, Camadas de | `card` · `paint_chip` · `paint_chip_right` · `status_pill` · `video_thumb` · `progress` |
-| `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `StartInfo` · `native_options` · `run` |
+| `src/lib.rs` | Interface gráfica do Sintonia Stream, inspirada no layout clássico de | `StartInfo` · `RunError` · `native_options` · `run` |
 | `src/menu.rs` | Itens de menu padronizados (barra de menus, menus de contexto e popups). | `MenuItem` · `new` · `icon` · `selected` · `swatch` · `toggle` |
 | `src/monitor_names.rs` | Nomes dos aparelhos ("DELL P2419H", "LG TV") para escolher o monitor da | `device_names` · `device_names` |
 | `src/overlay/channels.rs` | Janela "Camadas de overlay" (a Overlay Settings do vMix): um cartão por | `channels_window` |

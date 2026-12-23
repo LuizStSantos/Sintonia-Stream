@@ -60,6 +60,14 @@ pub struct FrameJob {
     /// saídas querem também em YUV, e em qual formato. Só a placa converte; o
     /// processador deixa a conversão para a saída.
     pub yuv: Vec<(u8, YuvFormat)>,
+    /// Alguém precisa do Preview em RGBA neste quadro (a janela no OpenGL,
+    /// uma saída que leva o Preview). Senão, na placa, ele não volta para a
+    /// memória: a janela mostra a imagem direto da placa e o quadro entregue
+    /// é o último lido. O processador sempre entrega os dois.
+    pub rgba_preview: bool,
+    /// Alguém precisa do Program inteiro em RGBA (uma saída sem YUV, a foto,
+    /// a janela no OpenGL). Como em `rgba_preview`.
+    pub rgba_program: bool,
 }
 
 impl FrameJob {
@@ -211,6 +219,8 @@ mod tests {
                     sintonia_core::YuvMatrix::Bt709,
                 ),
             )],
+            rgba_preview: true,
+            rgba_program: true,
         };
         assert!(job.is_passthrough());
         let out = render_cpu(&job);
@@ -239,6 +249,8 @@ mod tests {
             ftb: 0.0,
             variants: vec![0b0001],
             yuv: Vec::new(),
+            rgba_preview: true,
+            rgba_program: true,
         };
         assert!(!job.is_passthrough());
         let out = render_cpu(&job);

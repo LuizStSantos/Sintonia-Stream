@@ -316,7 +316,7 @@ impl SintoniaApp {
             .or_else(|| self.textures.thumb(id));
         if let Some(tex) = texture {
             painter.image(
-                tex.id(),
+                tex.id,
                 img,
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                 Color32::WHITE,

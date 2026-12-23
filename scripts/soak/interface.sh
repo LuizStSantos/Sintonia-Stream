@@ -13,6 +13,8 @@
 #
 # Uso:   scripts/soak/interface.sh [minutos] [pasta-de-saída]
 # Exige: Xvfb, xdotool, ImageMagick (import), gst-launch-1.0, curl e python3.
+# Com uma placa por Vulkan (no CI, a lavapipe do mesa-vulkan-drivers), abre
+# também a janela na placa de vídeo antes do soak.
 # Binário: target/release/sintonia-stream (ou SINTONIA_BIN).
 # Memória: SINTONIA_SOAK_MAX_MEMORIA_MB (padrão 500) de crescimento aceito.
 #
@@ -305,6 +307,58 @@ grep -A3 '^\[video\]' "$PRIMEIRA" 2>/dev/null | grep -q '^width = 1920' \
   || { echo "primeira vez: o formato do projeto não foi gravado"; tail -20 "$SAIDA/primeira-vez.log"; exit 1; }
 echo "primeira vez: formato do projeto gravado (Full HD 30p)"
 
+# Janela na placa de vídeo (fase 2 do ADR 0006): com a placa por Vulkan (no CI,
+# a lavapipe, por software) escolhida pelo nome, a janela desenha nela e mostra
+# o Preview e o Output direto das imagens do mixer. Sem placa com Vulkan, pula.
+echo "== janela na placa de vídeo"
+PLACA="$(sed 's/\x1b\[[0-9;]*m//g' "$SAIDA/primeira-vez.log" \
+  | grep -o 'placas de vídeo ([0-9]* ms): .*' | head -1 \
+  | sed 's/^placas de vídeo ([0-9]* ms): //' | tr ';' '\n' | grep '· Vulkan ·' | head -1 \
+  | sed 's/ \[.*//; s/^ *//' || true)"
+if [ -z "$PLACA" ]; then
+  echo "janela na placa: ignorada (nenhuma placa com Vulkan; a janela fica no OpenGL)"
+else
+  cat > "$SAIDA/placa.toml" <<EOF2
+[interface]
+confirm_close = false
+confirm_close_when_live = false
+
+[audio.monitor]
+enabled = false
+
+[gpu]
+mode = "chosen"
+adapter = "$PLACA"
+EOF2
+  find "$SAIDA/dados" -name 'em-execucao.txt' -delete 2>/dev/null || true
+  "$BIN" --settings "$SAIDA/placa.toml" -i "$SAIDA/midia/camera.mp4" -i "$SAIDA/midia/logo.png" \
+    --program 1 --preview 2 > "$SAIDA/janela-na-placa.log" 2>&1 &
+  NA_PLACA=$!
+  JANELA=""
+  for _ in $(seq 1 60); do
+    JANELA="$(xdotool search --name '^Sintonia Stream' 2>/dev/null | head -1 || true)"
+    [ -n "$JANELA" ] && break
+    kill -0 "$NA_PLACA" 2>/dev/null || break
+    sleep 1
+  done
+  [ -n "$JANELA" ] && xdotool windowsize "$JANELA" 1600 900 windowmove "$JANELA" 0 0 2>/dev/null || true
+  sleep 8
+  import -window root "$SAIDA/janela-na-placa.png" 2>/dev/null || true
+  VIVO=1
+  kill -0 "$NA_PLACA" 2>/dev/null || VIVO=0
+  kill "$NA_PLACA" 2>/dev/null || true
+  wait "$NA_PLACA" 2>/dev/null || true
+  find "$SAIDA/dados" -name 'em-execucao.txt' -delete 2>/dev/null || true
+  if [ "$VIVO" = 0 ] || [ -z "$JANELA" ] \
+    || ! grep -q 'Preview e Output direto da placa de vídeo' "$SAIDA/janela-na-placa.log" \
+    || grep -q 'panicked' "$SAIDA/janela-na-placa.log"; then
+    echo "janela na placa ($PLACA): não mostrou o Preview e o Output direto da placa"
+    tail -30 "$SAIDA/janela-na-placa.log"
+    exit 1
+  fi
+  echo "janela na placa: $PLACA, Preview e Output direto da placa"
+fi
+
 echo "== abrindo o Sintonia Stream"
 "$BIN" --settings "$SAIDA/configuracoes.toml" --preset "$SAIDA/entradas.sintonia" \
   > "$SAIDA/programa.log" 2>&1 &
@@ -447,7 +501,7 @@ cp -r "$LOGS" "$SAIDA/logs" 2>/dev/null || true
 {
   if [ -z "$FALHA" ]; then echo "## Soak da interface — aprovado"; else echo "## Soak da interface — REPROVADO"; fi
   echo
-  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, janela mínima com Adicionar Entrada, Esc nas janelas, \"Salvar as mudanças?\" no X das janelas, divisória do mixer, primeira vez, controle remoto)."
+  echo "$MINUTOS min no Xvfb, $PASSO passos de teclado, mouse e API (Preview, Quick Play, Cut, FTB, play, Composer desfazendo e tocando a animação, fontes de dados, Tela cheia, Saída Externa, fader e mudo do mixer, Placa de vídeo com teste, Saídas e encoders, botões do player e Áreas seguras, divisória dos monitores, tela estreita, janela mínima com Adicionar Entrada, Esc nas janelas, \"Salvar as mudanças?\" no X das janelas, divisória do mixer, primeira vez, janela na placa de vídeo, controle remoto)."
   echo "API: $API_PASSOS passos (HTTP e TCP do vMix), $API_FALHAS sem resposta; WebSocket: $ws_estados estados, $ws_niveis níveis, $ws_ok comandos ok."
   echo "Memória: ${MEM_BASE:-?} MB após 1 min → ${MEM_FINAL:-?} MB no fim."
   [ -n "$FALHA" ] && { echo; echo "**Problema:** $FALHA"; }

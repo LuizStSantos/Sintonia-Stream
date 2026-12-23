@@ -108,14 +108,62 @@ pub(super) fn page(ui: &mut Ui, draft: &mut GpuSettings, app: &SintoniaApp) {
          escolha em Saídas e encoders.",
     );
     mixer_line(ui, &status);
-    icon_line(
+    interface_line(ui, &status, app);
+    ui.add_space(8.0);
+    // Tudo no processador: a janela também fica no OpenGL.
+    ui.add_enabled_ui(draft.mode != GpuMode::Processor, |ui| {
+        crate::widgets::checkbox(ui, &mut draft.interface, "Interface na placa de vídeo");
+    });
+    hint(
         ui,
-        Icon::Clock,
-        color::text_dim(),
-        color::text_dim(),
-        "Desenhar a interface e converter as entradas: nas próximas versões, nesta placa. \
-         Até lá isso continua no processador.",
+        "A janela desenha na mesma placa do mixer e mostra o Preview e o Output direto \
+         dela, sem trazer cada quadro para a memória. Vale ao reabrir o programa; se a \
+         placa não abrir a janela, ela reabre sozinha no OpenGL.",
     );
+}
+
+/// Onde a janela desenha (só muda ao reabrir o programa).
+fn interface_line(ui: &mut Ui, status: &GpuStatus, app: &SintoniaApp) {
+    const WHAT: &str = "Desenhar a interface";
+    match &app.gpu_monitors {
+        Some(gpu) if status.screen_shared => icon_line(
+            ui,
+            Icon::Check,
+            color::preview(),
+            color::text(),
+            &format!(
+                "{WHAT}: na placa {}, com o Preview e o Output direto dela.",
+                gpu.adapter_name()
+            ),
+        ),
+        Some(gpu) => icon_line(
+            ui,
+            Icon::Check,
+            color::text_dim(),
+            color::text(),
+            &format!(
+                "{WHAT}: na placa {}. O Preview e o Output passam pela memória enquanto o \
+                 mixer não estiver nesta placa.",
+                gpu.adapter_name()
+            ),
+        ),
+        None if crate::gpu_screen::forced_opengl() => icon_line(
+            ui,
+            Icon::Warning,
+            color::warning(),
+            color::warning(),
+            &format!(
+                "{WHAT}: no OpenGL, porque a janela não abriu na placa de vídeo (veja o log)."
+            ),
+        ),
+        None => icon_line(
+            ui,
+            Icon::Check,
+            color::text_dim(),
+            color::text(),
+            &format!("{WHAT}: no OpenGL."),
+        ),
+    }
 }
 
 /// Onde o mixer está desenhando agora (ele muda sozinho ao salvar a escolha).
@@ -223,7 +271,10 @@ fn cards(ui: &mut Ui, draft: &mut GpuSettings, adapters: &[GpuAdapter]) {
                 )
                 .clicked()
                 {
+                    // A escolha da placa não mexe na opção da interface.
+                    let interface = draft.interface;
                     *draft = value.clone();
+                    draft.interface = interface;
                 }
             }
         });

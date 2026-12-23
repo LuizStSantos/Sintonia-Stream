@@ -58,6 +58,14 @@ pub struct GpuAdapter {
 }
 
 impl GpuAdapter {
+    /// A janela pode desenhar nesta placa junto com o mixer (fase 2): pelo
+    /// Vulkan, Direct3D 12 ou Metal. Pelo OpenGL da `wgpu` não (no Linux o
+    /// contexto dela não aguenta a janela e o mixer em threads diferentes): aí
+    /// a janela fica no OpenGL de sempre.
+    pub fn draws_window(&self) -> bool {
+        self.api != "OpenGL"
+    }
+
     /// Linha de detalhe na tela: "Dedicada · Direct3D 12 · driver 566.36".
     pub fn detail(&self) -> String {
         let mut s = format!("{} · {}", self.kind.label(), self.api);
@@ -73,7 +81,9 @@ impl GpuAdapter {
 #[derive(Debug, Default)]
 pub struct GpuScan {
     adapters: Vec<GpuAdapter>,
-    handles: Vec<wgpu::Adapter>,
+    /// A placa e a instância da `wgpu` que a achou (a janela cria a
+    /// superfície dela pela mesma instância).
+    handles: Vec<(wgpu::Instance, wgpu::Adapter)>,
     /// Quanto levou para listar (aparece no log).
     pub took_ms: u32,
 }
@@ -84,7 +94,10 @@ impl GpuScan {
         &self.adapters
     }
 
-    pub(crate) fn handle(&self, index: usize) -> Option<(&GpuAdapter, &wgpu::Adapter)> {
+    pub(crate) fn handle(
+        &self,
+        index: usize,
+    ) -> Option<(&GpuAdapter, &(wgpu::Instance, wgpu::Adapter))> {
         Some((self.adapters.get(index)?, self.handles.get(index)?))
     }
 }
@@ -102,7 +115,7 @@ pub fn scan() -> GpuScan {
     if found.iter().all(|(a, _)| a.kind == GpuKind::Software) {
         found.extend(enumerate(wgpu::Backends::GL));
     }
-    found.sort_by_key(|(a, h)| (a.kind, backend_rank(h.get_info().backend)));
+    found.sort_by_key(|(a, (_, h))| (a.kind, backend_rank(h.get_info().backend)));
     let mut scan = GpuScan::default();
     for (info, handle) in found {
         if scan.adapters.iter().any(|a| a.name == info.name) {
@@ -128,7 +141,7 @@ pub fn scan() -> GpuScan {
     scan
 }
 
-fn enumerate(backends: wgpu::Backends) -> Vec<(GpuAdapter, wgpu::Adapter)> {
+fn enumerate(backends: wgpu::Backends) -> Vec<(GpuAdapter, (wgpu::Instance, wgpu::Adapter))> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = backends;
     let instance = wgpu::Instance::new(desc);
@@ -147,7 +160,7 @@ fn enumerate(backends: wgpu::Backends) -> Vec<(GpuAdapter, wgpu::Adapter)> {
                 api: backend_label(info.backend),
                 driver,
             };
-            (adapter, handle)
+            (adapter, (instance.clone(), handle))
         })
         .collect()
 }

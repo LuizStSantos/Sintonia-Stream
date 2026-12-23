@@ -95,7 +95,7 @@ impl SintoniaApp {
         }
         if let Some(tex) = self.textures.composer() {
             painter.image(
-                tex.id(),
+                tex.id,
                 canvas,
                 Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
                 Color32::WHITE,

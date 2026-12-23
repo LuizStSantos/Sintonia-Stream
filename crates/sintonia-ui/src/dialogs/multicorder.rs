@@ -26,10 +26,10 @@ use crate::widgets::CenteredWindow;
 use crate::widgets::{checkbox, icon_button, icon_label};
 
 /// Um cartão da grade de entradas.
-struct Card<'a> {
+struct Card {
     title: String,
     subtitle: String,
-    texture: Option<&'a egui::TextureHandle>,
+    texture: Option<egui::load::SizedTexture>,
     icon: Icon,
     output: bool,
 }
@@ -160,7 +160,7 @@ impl MultiCorderDialog {
                     .iter()
                     .find_map(|(_, i)| i.state.elapsed());
                 let w = card_w;
-                let mut cards: Vec<Card<'_>> = app
+                let mut cards: Vec<Card> = app
                     .snapshot
                     .inputs
                     .iter()
@@ -339,7 +339,7 @@ impl MultiCorderDialog {
         &self,
         ui: &mut Ui,
         w: f32,
-        card: &Card<'_>,
+        card: &Card,
         on: bool,
         rec: bool,
         elapsed: Option<std::time::Duration>,

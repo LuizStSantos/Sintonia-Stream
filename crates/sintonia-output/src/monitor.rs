@@ -128,6 +128,10 @@ impl ProgramSink for MonitorFeeder {
             .collect();
         let _ = self.src.push_buffer(gst::Buffer::from_mut_slice(bytes));
     }
+
+    fn wants_video(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Default)]

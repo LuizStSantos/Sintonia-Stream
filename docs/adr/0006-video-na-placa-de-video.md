@@ -1,7 +1,8 @@
 # 0006 — Vídeo processado na placa de vídeo
 
 **Situação.** Aceita: **opção A** (mixer na placa com `wgpu`), escolhida pelo usuário.
-Fases 1 e 3 (mixer na placa) entregues (ver "Andamento" no fim).
+Fases 1, 2 (interface na placa), 3 (mixer na placa) e 4 entregues (ver "Andamento" no
+fim).
 
 **Contexto.** Num projeto real (3 câmeras DeckLink 1080p29,97, 1 NDI, transmissão
 1080p, saída SDI) o Sintonia usou 70% do processador e o vMix 7%. A maior parte da
@@ -125,9 +126,54 @@ um tamanho menor.
     por quadro na placa (quase tudo é enviar os dois quadros e ler o resultado de
     volta, esperando) contra 1,65 ms no processador. Confirma que só compensa levar o
     mixer inteiro para a placa (fases 3 e 4), não efeitos soltos com ida e volta.
-- Fase 2 — a fazer: interface na placa (eframe com `wgpu` no lugar do `glow`).
-- **Fase 3 — mixer na placa, feita** (antes da 2, a pedido: a interface continua no
-  `glow` e recebe os quadros prontos, como antes).
+- **Fase 2 — interface na placa, feita** (depois da 3 e da 4). A janela desenha na
+  mesma placa do mixer e mostra o Preview e o Output direto das imagens dele, sem
+  trazer cada quadro para a memória e mandar de volta (em 1080p, ~8 MB por monitor e
+  por quadro em cada sentido).
+  - Placa (`screen.rs`): `GpuScreen` guarda uma imagem fixa (Rgba8Unorm, o formato
+    que o egui espera) para o Preview e outra para o Output. O `GpuCompositor` copia
+    o monitor desenhado para ela dentro da placa (`Cmd::Screen`, logo onde estaria a
+    leitura, antes de a próxima combinação reaproveitar as imagens de trabalho) e
+    manda para ela o quadro que não passou pela placa (só quando muda). Só copia
+    enquanto a janela olha (`watch` a cada pintura, vale 1 s): minimizada não custa.
+    Quadro de outro tamanho fica de fora (`shows` falso) e a janela usa o da memória.
+  - Quem quer o RGBA (`FrameJob::rgba_preview`/`rgba_program`): o mixer pede só se
+    alguém leu há menos de 1 s (`Mixer::preview_frame`/`program_frame`: a janela no
+    OpenGL, as miniaturas da vertical) ou se uma saída usa o Program em RGBA (sem YUV:
+    gravação no processador, vertical; `ProgramSink::wants_video` tira as só de som,
+    como o "Ouvir no computador"). Senão a placa não lê de volta e o quadro entregue é
+    o último lido (o mesmo `Arc`: o mixer nem republica). A placa só deixa de ler com
+    a janela olhando a tela dela — sem janela (testes, soak) tudo é lido como antes. A
+    foto usa `Mixer::program_snapshot`, que espera um quadro lido de verdade (numa
+    thread, até 1 s).
+  - Engine (`engine/gpu.rs`): `open_screen_gpu` abre a placa da janela antes de ela
+    aparecer (espera o driver) e chama `apply_gpu_mixer`, que passa a usar essa mesma
+    placa (`GpuContext` é `Clone`: o mesmo `Device`) quando é a escolhida. `gpu_screen`
+    só devolve as imagens se o mixer está desenhando nelas agora (caiu para o
+    processador = `None`). A placa da janela não muda até reabrir o programa.
+  - Interface: o eframe ganhou `wgpu_no_default_features` além do `glow`. `run` usa a
+    `wgpu` com `WgpuSetup::Existing` (a mesma instância, placa, `Device` e fila do
+    mixer; `AutoNoVsync`, como o OpenGL) quando `open_screen_gpu` abre; senão o OpenGL.
+    `gpu_screen.rs` (o único arquivo da interface com tipos da `wgpu`, pelo
+    `eframe::wgpu`) registra as duas imagens com `register_native_texture` e as solta
+    quando o mixer troca. O `TextureCache` devolve `SizedTexture` (da placa ou da
+    memória) para todos os desenhos.
+  - Só Vulkan, Direct3D 12 e Metal (`GpuAdapter::draws_window`). Pelo OpenGL da
+    `wgpu`, no Linux, o contexto EGL dividido entre a janela e a thread do mixer dá
+    `BadAccess` e a `wgpu` entra em pânico (visto no llvmpipe): aí a janela fica no
+    OpenGL de sempre. Se a janela não abrir na placa (`run` devolve erro com
+    `on_gpu`), o programa reabre sozinho com `SINTONIA_INTERFACE=opengl`.
+  - Configurações → Placa de vídeo: "Interface na placa de vídeo" (`GpuSettings::
+    interface`, padrão ligado, vale ao reabrir) e a linha "Desenhar a interface" (na
+    placa, com o Preview e o Output direto dela; na placa mas pela memória; no OpenGL).
+  - Testes: no `sintonia-gpu`, a tela igual ao processador e a leitura pulada (o último
+    quadro sai de novo) e o "Testar a placa" também confere a tela; no mixer, quem pede
+    o RGBA. Soak da engine: etapa "Interface na placa" (a foto igual à tela, a cópia
+    para quando a janela não olha). Soak da tela: a janela abre na lavapipe (Vulkan)
+    e mostra o Preview e o Output direto da placa. Cores iguais ao OpenGL (diferença 0
+    no Xvfb).
+- **Fase 3 — mixer na placa, feita** (antes da 2, a pedido: a interface ficou no
+  `glow`, recebendo os quadros prontos, até a fase 2).
   - `sintonia-mixer/src/compositor.rs`: o laço do mixer monta um `FrameJob` por quadro
     (Preview com as camadas só dele, fundo ou transição, camadas 1–4 com efeito e
     ponto, FTB, versões sem camadas pedidas pelas saídas) e um `Compositor` devolve os
@@ -169,7 +215,7 @@ um tamanho menor.
     (`gstreamer_default`); SDI a que a placa Blackmagic pede para o formato (SD BT.601, HD
     BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
     capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
-  - Ainda no processador: interface (fase 2), saída vertical, camadas Entrada do
+  - Ainda no processador: interface (até a fase 2), saída vertical, camadas Entrada do
     Composer e as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder). Os
     ajustes de imagem da entrada e o desentrelaçamento (1080i) passaram para a placa na
     fase 4 parte 2.

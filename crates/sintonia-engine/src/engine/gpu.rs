@@ -5,14 +5,20 @@
 //! O mixer vai para a placa de Configurações → Placa de vídeo ao abrir o
 //! programa e quando a escolha muda. Se ela não abre (ou cai no meio), o mixer
 //! fica no processador, sem parar o ar.
+//!
+//! Fase 2: a janela abre a placa dela antes de aparecer
+//! ([`Engine::open_screen_gpu`]) e o mixer passa a usar essa mesma placa;
+//! aí a janela mostra o Preview e o Output direto dela ([`Engine::gpu_screen`]).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use sintonia_mixer::Compositor;
 
 use parking_lot::Mutex;
+use sintonia_core::VideoFrame;
 use sintonia_core::gpu::{GpuMode, GpuSettings};
-use sintonia_gpu::{GpuAdapter, SelfTestReport};
+use sintonia_gpu::{GpuAdapter, GpuContext, GpuScreen, ScreenDevice, SelfTestReport};
 
 use super::{Engine, Inner};
 
@@ -47,6 +53,11 @@ pub struct GpuStatus {
     pub inputs_on_gpu: usize,
     /// Destes, os entrelaçados (1080i): a placa também desentrelaça.
     pub interlaced_on_gpu: usize,
+    /// A placa em que a janela desenha (`None` = a janela não abriu placa:
+    /// OpenGL). Só muda ao reabrir o programa.
+    pub interface_adapter: Option<String>,
+    /// A janela mostra o Preview e o Output direto da placa do mixer.
+    pub screen_shared: bool,
     /// Pedido de placa para o mixer mais recente (um pedido velho que termina
     /// depois de um novo é ignorado).
     mixer_request: u64,
@@ -54,10 +65,20 @@ pub struct GpuStatus {
 
 pub(super) type GpuState = Arc<Mutex<GpuStatus>>;
 
+/// A placa da janela e as imagens da tela do mixer, quando estão nela.
+#[derive(Default)]
+pub(super) struct ScreenLink {
+    /// Aberta para a janela antes de ela aparecer (fica até fechar o programa).
+    ctx: Option<GpuContext>,
+    /// O Preview e o Output do mixer, se ele está nessa mesma placa.
+    screen: Option<Arc<GpuScreen>>,
+}
+
 impl Engine {
     /// Estado da placa de vídeo (rápido: só copia).
     pub fn gpu_status(&self) -> GpuStatus {
         let mut status = self.inner.gpu.lock().clone();
+        status.screen_shared = self.gpu_screen().is_some();
         let mixer = self.inner.mixer.compositor();
         status.mixer_on_gpu = mixer.on_gpu;
         status.mixer_label = mixer.label;
@@ -79,6 +100,60 @@ impl Engine {
             }
         }
         status
+    }
+
+    /// Abre a placa da janela, para ela desenhar no mesmo lugar que o mixer
+    /// (Configurações → Placa de vídeo → "Interface na placa de vídeo"), e
+    /// põe o mixer nela. **Espera** o driver: chame uma vez, antes de abrir a
+    /// janela. `None` = a janela fica no OpenGL (desligado, "Só o
+    /// processador", nenhuma placa, ou ela não abriu).
+    pub fn open_screen_gpu(&self) -> Option<ScreenDevice> {
+        let settings = self.inner.settings.read().gpu.clone();
+        if settings.mode == GpuMode::Processor || !settings.interface {
+            return None;
+        }
+        let found = sintonia_gpu::scan();
+        let index = sintonia_gpu::choose(found.adapters(), &settings).index?;
+        let adapter = found.adapters().get(index)?;
+        if !adapter.draws_window() {
+            tracing::info!(
+                "janela no OpenGL: a placa {} só fala OpenGL com o programa",
+                adapter.name
+            );
+            return None;
+        }
+        let ctx = match found.open(index) {
+            Ok(ctx) => ctx,
+            Err(e) => {
+                tracing::warn!("placa de vídeo para a janela: {e}; fica no OpenGL");
+                return None;
+            }
+        };
+        let device = ctx.screen_device();
+        tracing::info!("janela na placa de vídeo: {}", device.label);
+        {
+            let mut s = self.inner.gpu.lock();
+            s.adapters = Some(found.adapters().to_vec());
+            s.interface_adapter = Some(device.label.clone());
+        }
+        self.inner.screen.lock().ctx = Some(ctx);
+        // O mixer pode já ter aberto outra cópia da placa: passa para esta.
+        self.inner.apply_gpu_mixer(settings);
+        Some(device)
+    }
+
+    /// O Preview e o Output na placa da janela, se o mixer está desenhando
+    /// nela agora (senão, a janela usa os quadros da memória). Rápido.
+    pub fn gpu_screen(&self) -> Option<Arc<GpuScreen>> {
+        let screen = self.inner.screen.lock().screen.clone()?;
+        self.inner.mixer.compositor().on_gpu.then_some(screen)
+    }
+
+    /// O Output de agora, lido de verdade (com a janela mostrando da placa,
+    /// o quadro da memória pode estar parado). **Espera** até `timeout`:
+    /// nunca na thread da interface.
+    pub fn program_snapshot(&self, timeout: Duration) -> Option<Arc<VideoFrame>> {
+        self.inner.mixer.program_snapshot(timeout)
     }
 
     /// Lista as placas em segundo plano (se já não estiver listando). O
@@ -176,6 +251,8 @@ impl Inner {
         };
         let weak = Arc::downgrade(self);
         let (width, height) = (self.format.width, self.format.height);
+        // A placa da janela: se for a escolhida, o mixer usa a mesma.
+        let window = self.screen.lock().ctx.clone();
         let spawned = std::thread::Builder::new()
             .name("sintonia-placa-mixer".into())
             .spawn(move || {
@@ -183,11 +260,15 @@ impl Inner {
                 let found = (settings.mode != GpuMode::Processor).then(sintonia_gpu::scan);
                 let opened = found.as_ref().and_then(|found| {
                     let i = sintonia_gpu::choose(found.adapters(), &settings).index?;
-                    Some(
-                        found
-                            .open(i)
-                            .and_then(|ctx| ctx.into_compositor(width, height)),
-                    )
+                    let ctx = match &window {
+                        Some(w) if found.adapters().get(i) == Some(w.adapter()) => {
+                            Ok((w.clone(), true))
+                        }
+                        _ => found.open(i).map(|ctx| (ctx, false)),
+                    };
+                    Some(ctx.and_then(|(ctx, shared)| {
+                        Ok((ctx.into_compositor(width, height)?, shared))
+                    }))
                 });
                 let Some(inner) = weak.upgrade() else {
                     return;
@@ -202,16 +283,25 @@ impl Inner {
                 }
                 s.mixer_opening = false;
                 match opened {
-                    Some(Ok(compositor)) => {
-                        tracing::info!("mixer na placa de vídeo: {}", compositor.label());
+                    Some(Ok((compositor, shared))) => {
+                        tracing::info!(
+                            "mixer na placa de vídeo: {}{}",
+                            compositor.label(),
+                            if shared { " (a mesma da janela)" } else { "" }
+                        );
+                        inner.screen.lock().screen = shared.then(|| compositor.screen());
                         inner.mixer.set_compositor(Some(Box::new(compositor)));
                     }
                     Some(Err(e)) => {
                         tracing::warn!("placa de vídeo para o mixer: {e}; fica no processador");
                         s.mixer_error = Some(e.to_string());
+                        inner.screen.lock().screen = None;
                         inner.mixer.set_compositor(None);
                     }
-                    None => inner.mixer.set_compositor(None),
+                    None => {
+                        inner.screen.lock().screen = None;
+                        inner.mixer.set_compositor(None);
+                    }
                 }
             });
         if let Err(e) = spawned {

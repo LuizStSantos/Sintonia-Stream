@@ -615,10 +615,9 @@ impl SintoniaApp {
 
     /// Salva o quadro atual do Output em PNG (fora da thread da interface).
     fn take_photo(&mut self) {
-        let Some((_, frame)) = self.engine.program_frame() else {
-            self.toasts.error("Ainda não há imagem no Output.");
+        if self.photo_rx.is_some() {
             return;
-        };
+        }
         let dir = self.engine.settings().recording.directory;
         let name = chrono::Local::now()
             .format("Sintonia Foto %Y-%m-%d %H-%M-%S.png")
@@ -626,9 +625,17 @@ impl SintoniaApp {
         let path = dir.join(name);
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = self.egui_ctx.clone();
+        let engine = std::sync::Arc::clone(&self.engine);
         let spawned = std::thread::Builder::new()
             .name("sintonia-foto".into())
             .spawn(move || {
+                // Com a janela mostrando da placa, o quadro da memória pode
+                // estar parado: espera um lido de verdade (alguns quadros).
+                let Some(frame) = engine.program_snapshot(std::time::Duration::from_secs(1)) else {
+                    let _ = tx.send(Err("ainda não há imagem no Output.".to_owned()));
+                    ctx.request_repaint();
+                    return;
+                };
                 let result = std::fs::create_dir_all(&dir)
                     .map_err(|e| e.to_string())
                     .and_then(|()| {

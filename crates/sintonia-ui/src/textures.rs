@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use egui::load::SizedTexture;
 use egui::{ColorImage, TextureHandle, TextureOptions};
 use sintonia_engine::core::{InputId, VideoFrame};
 
@@ -25,6 +26,14 @@ pub(crate) struct TextureCache {
     vertical: Option<FrameTexture>,
     /// Miniaturas dos modelos da vertical (janela da vertical).
     vertical_models: [Option<FrameTexture>; 4],
+    /// Preview e Output direto da placa (a janela desenhando na placa do
+    /// mixer): no lugar dos de cima.
+    gpu_preview: Option<SizedTexture>,
+    gpu_program: Option<SizedTexture>,
+}
+
+fn sized(t: Option<&FrameTexture>) -> Option<SizedTexture> {
+    t.map(|t| SizedTexture::from_handle(&t.handle))
 }
 
 fn upload(
@@ -139,8 +148,8 @@ impl TextureCache {
         upload(ctx, &mut self.vertical, "vertical", f);
     }
 
-    pub(crate) fn vertical(&self) -> Option<&TextureHandle> {
-        self.vertical.as_ref().map(|t| &t.handle)
+    pub(crate) fn vertical(&self) -> Option<SizedTexture> {
+        sized(self.vertical.as_ref())
     }
 
     /// Miniaturas dos 4 modelos (na ordem de `VerticalModel::ALL`).
@@ -159,8 +168,8 @@ impl TextureCache {
         }
     }
 
-    pub(crate) fn vertical_model(&self, i: usize) -> Option<&TextureHandle> {
-        self.vertical_models.get(i)?.as_ref().map(|t| &t.handle)
+    pub(crate) fn vertical_model(&self, i: usize) -> Option<SizedTexture> {
+        sized(self.vertical_models.get(i)?.as_ref())
     }
 
     /// Remove miniaturas e monitores de entradas que não existem mais.
@@ -173,23 +182,38 @@ impl TextureCache {
         self.monitors.retain(|id, _| open.contains(id));
     }
 
-    pub(crate) fn monitor(&self, id: InputId) -> Option<&TextureHandle> {
-        self.monitors.get(&id).map(|t| &t.handle)
+    pub(crate) fn monitor(&self, id: InputId) -> Option<SizedTexture> {
+        sized(self.monitors.get(&id))
     }
 
-    pub(crate) fn composer(&self) -> Option<&TextureHandle> {
-        self.composer.as_ref().map(|t| &t.handle)
+    pub(crate) fn composer(&self) -> Option<SizedTexture> {
+        sized(self.composer.as_ref())
     }
 
-    pub(crate) fn preview(&self) -> Option<&TextureHandle> {
-        self.preview.as_ref().map(|t| &t.handle)
+    /// O Preview: direto da placa (fase 2) ou o quadro enviado da memória.
+    pub(crate) fn preview(&self) -> Option<SizedTexture> {
+        self.gpu_preview.or_else(|| sized(self.preview.as_ref()))
     }
 
-    pub(crate) fn program(&self) -> Option<&TextureHandle> {
-        self.program.as_ref().map(|t| &t.handle)
+    /// O Output: direto da placa (fase 2) ou o quadro enviado da memória.
+    pub(crate) fn program(&self) -> Option<SizedTexture> {
+        self.gpu_program.or_else(|| sized(self.program.as_ref()))
     }
 
-    pub(crate) fn thumb(&self, id: InputId) -> Option<&TextureHandle> {
-        self.thumbs.get(&id).map(|t| &t.handle)
+    /// Preview e Output direto da placa neste quadro (`None` = da memória).
+    /// Com a imagem da placa, a da memória é liberada.
+    pub(crate) fn set_gpu(&mut self, preview: Option<SizedTexture>, program: Option<SizedTexture>) {
+        if preview.is_some() {
+            self.preview = None;
+        }
+        if program.is_some() {
+            self.program = None;
+        }
+        self.gpu_preview = preview;
+        self.gpu_program = program;
+    }
+
+    pub(crate) fn thumb(&self, id: InputId) -> Option<SizedTexture> {
+        sized(self.thumbs.get(&id))
     }
 }

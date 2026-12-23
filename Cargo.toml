@@ -45,6 +45,9 @@ eframe = { version = "0.38", default-features = false, features = [
     "clipboard",
     "default_fonts",
     "glow",
+    # A janela na placa de vídeo (fase 2 do ADR 0006), na mesma `wgpu` do
+    # mixer; o OpenGL (`glow`) fica de reserva.
+    "wgpu_no_default_features",
     "wayland",
     "x11",
 ] }

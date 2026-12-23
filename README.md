@@ -402,7 +402,11 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   **Testar a placa** desenha tudo isso (inclusive uma câmera em NV12, uma placa de
   captura 1080i e os ajustes) na placa e no
   processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
-  leva por quadro. A interface passa para a placa numa próxima versão (ADR 0006).
+  leva por quadro. A **interface** também desenha na mesma placa (Vulkan, Direct3D 12 ou
+  Metal) e mostra o Preview e o Output direto dela, sem trazer cada quadro para a
+  memória; desligue em **Interface na placa de vídeo** (vale ao reabrir). Se a janela
+  não abrir na placa, o programa reabre sozinho no OpenGL (`SINTONIA_INTERFACE=opengl`
+  força isso) (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num
   projeto 1080p), feito sozinho do mesmo Output 16:9: você opera um programa só e a
   vertical acompanha cada corte, transição e overlay. Em **Configurações → Saída

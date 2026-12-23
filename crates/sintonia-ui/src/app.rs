@@ -31,6 +31,8 @@ pub struct SintoniaApp {
     pub(crate) api: Arc<sintonia_api::ApiServer>,
     pub(crate) snapshot: EngineSnapshot,
     pub(crate) textures: TextureCache,
+    /// Preview e Output direto da placa (a janela na placa do mixer).
+    pub(crate) gpu_monitors: Option<crate::gpu_screen::GpuMonitors>,
     pub(crate) toasts: Toasts,
     pub(crate) dialogs: Dialogs,
     /// Valor exibido na T-bar (0..1).
@@ -161,6 +163,7 @@ impl SintoniaApp {
             api,
             snapshot,
             textures: TextureCache::default(),
+            gpu_monitors: crate::gpu_screen::GpuMonitors::new(cc),
             toasts,
             dialogs: Dialogs::default(),
             tbar: 0.0,
@@ -286,10 +289,21 @@ impl SintoniaApp {
     }
 
     fn refresh_textures(&mut self, ctx: &egui::Context) {
-        self.textures
-            .update_preview(ctx, self.engine.preview_frame());
-        self.textures
-            .update_program(ctx, self.engine.program_frame());
+        // Janela na placa do mixer: o Preview e o Output já estão lá. Só pede
+        // o quadro da memória (e o mixer só o lê de volta) quando não estão.
+        let (gpu_preview, gpu_program) = match &mut self.gpu_monitors {
+            Some(gpu) => gpu.frame(&self.engine),
+            None => (None, None),
+        };
+        if gpu_preview.is_none() {
+            self.textures
+                .update_preview(ctx, self.engine.preview_frame());
+        }
+        if gpu_program.is_none() {
+            self.textures
+                .update_program(ctx, self.engine.program_frame());
+        }
+        self.textures.set_gpu(gpu_preview, gpu_program);
         let ids: Vec<InputId> = self.snapshot.inputs.iter().map(|i| i.id).collect();
         for id in &ids {
             self.textures

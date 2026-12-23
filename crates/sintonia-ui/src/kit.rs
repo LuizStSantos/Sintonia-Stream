@@ -4,7 +4,7 @@
 
 use egui::{
     Align2, Color32, CornerRadius, FontId, Frame, Margin, Pos2, Rect, Response, Sense, Stroke,
-    StrokeKind, TextureHandle, Ui, Vec2, load::SizedTexture, pos2, vec2,
+    StrokeKind, Ui, Vec2, load::SizedTexture, pos2, vec2,
 };
 
 use crate::icons::Icon;
@@ -113,7 +113,7 @@ pub(crate) fn status_pill(ui: &mut Ui, text: &str, tone: Color32, blink: bool) -
 pub(crate) fn video_thumb(
     ui: &Ui,
     rect: Rect,
-    texture: Option<&TextureHandle>,
+    texture: Option<SizedTexture>,
     tally: Option<Color32>,
     placeholder: Icon,
 ) {
@@ -122,15 +122,14 @@ pub(crate) fn video_thumb(
     painter.rect_filled(rect, radius, color::video_black());
     match texture {
         Some(tex) => {
-            let [w, h] = tex.resolution();
-            let aspect = w as f32 / h.max(1) as f32;
+            let aspect = tex.size.x / tex.size.y.max(1.0);
             let size = if rect.width() / rect.height() > aspect {
                 vec2(rect.height() * aspect, rect.height())
             } else {
                 vec2(rect.width(), rect.width() / aspect)
             };
             let target = Rect::from_center_size(rect.center(), size);
-            egui::Image::from_texture(SizedTexture::from_handle(tex))
+            egui::Image::from_texture(tex)
                 .corner_radius(radius)
                 .paint_at(ui, target);
         }

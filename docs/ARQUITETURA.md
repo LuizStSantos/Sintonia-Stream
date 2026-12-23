@@ -31,7 +31,8 @@ o formato do vMix (funções, XML, TCP 8099) para esse núcleo. Um supervisor se
 `Settings::api` e sobe/derruba os servidores; cada conexão tem sua thread e nada
 passa pela thread da interface. Guia de uso: `docs/API.md`.
 
-**Placa de vídeo** (`sintonia-gpu`, ADR 0006): único lugar com `wgpu`. Lista as
+**Placa de vídeo** (`sintonia-gpu`, ADR 0006): único lugar com `wgpu` (fora o
+registro das imagens da tela na interface, `gpu_screen.rs`). Lista as
 placas (`scan`) e aplica a escolha de Configurações → Placa de vídeo (`choose`,
 `Settings::gpu`). **Quem desenha o mixer** é um `Compositor` (`sintonia-mixer/src/
 compositor.rs`): a cada quadro o mixer monta um `FrameJob` (Preview, fundo ou
@@ -56,7 +57,13 @@ uma vez no processador e avisa (`FrameSlot::latest`), e a entrada volta ao RGBA 
 alguém precisar. Os **ajustes de imagem** da entrada (cor, key, posição) também ficam
 para a placa (fase 4 parte 2): o quadro sai cru com eles anotados
 (`VideoFrame::adjusted`) e `look.wgsl` aplica a mesma conta de
-`sintonia_core::look::draw` (a referência no processador). A interface vem na fase 2.
+`sintonia_core::look::draw` (a referência no processador). **Interface na placa**
+(fase 2): a janela abre a placa antes de aparecer (`Engine::open_screen_gpu`) e o eframe
+usa a `wgpu` nesse mesmo `Device`; o mixer copia o Preview e o Output para imagens fixas
+(`GpuScreen`) e a janela as mostra direto (`sintonia-ui/src/gpu_screen.rs`, a única da
+interface com tipos da `wgpu`). Enquanto ninguém mais lê (`FrameJob::rgba_preview`/
+`rgba_program`), a placa não traz esses quadros de volta; a foto espera um lido de
+verdade (`program_snapshot`).
 
 **Entrada Navegador** (ADR 0005): o Chromium roda no executável auxiliar
 `apps/sintonia-navegador` (workspace à parte, único lugar com `unsafe`). Para o resto
@@ -145,6 +152,6 @@ Veja `docs/adr/`:
 ## Próximos passos sugeridos
 
 - Entradas: câmeras/placas de captura (`mfvideosrc`/`avfvideosrc`/`v4l2src`), NDI, SRT/RTMP de entrada, captura de tela.
-- Interface na placa (fase 2 do ADR 0006); 10 bits de entrada na placa; multiview na placa.
+- Miniaturas e MultiView direto da placa; 10 bits de entrada na placa; saída vertical na placa.
 - Saídas: Externa (placa de saída / câmera virtual), MultiCorder, reconexão automática do stream.
 - Windows/macOS: instaladores assinados; GStreamer embutido no `.app`.

@@ -287,6 +287,8 @@ struct Inner {
     finished: Arc<Mutex<automation::FinishedRecordings>>,
     /// Placa de vídeo: lista e último teste (feitos em segundo plano).
     gpu: gpu::GpuState,
+    /// A placa da janela e o Preview/Output nela (fase 2 do ADR 0006).
+    screen: Mutex<gpu::ScreenLink>,
     stop: AtomicBool,
 }
 
@@ -401,6 +403,7 @@ impl Engine {
             finishing: Mutex::new(Vec::new()),
             finished: Arc::default(),
             gpu: Arc::default(),
+            screen: Mutex::default(),
             diagnostics,
             devices: Mutex::new(None),
             device_handles: Mutex::new(HashMap::new()),
@@ -556,7 +559,8 @@ impl Engine {
         if before.overlays.models != after.overlays.models {
             self.inner.update_title_models(&after.overlays.models);
         }
-        if before.gpu != after.gpu {
+        // A janela na placa só muda ao reabrir o programa.
+        if !before.gpu.same_adapter(&after.gpu) {
             self.inner.apply_gpu_mixer(after.gpu.clone());
         }
         let (old_m, new_m) = (&before.audio.monitor, &after.audio.monitor);

@@ -15,17 +15,23 @@
 //! efeito, FTB e gravação limpa), entregue pela engine ao `sintonia-mixer`;
 //! [`self_test_mixer`] é o teste dele.
 //!
+//! Fase 2: a janela desenha na mesma placa ([`GpuContext::screen_device`]
+//! para o eframe) e mostra o Preview e o Output direto de [`GpuScreen`],
+//! sem os ler de volta.
+//!
 //! Tudo aqui **espera a placa**: chame de uma thread própria, nunca da
 //! interface nem do mixer.
 
 mod adapter;
 mod blend;
 mod compositor;
+mod screen;
 mod selftest;
 
 pub use adapter::{Choice, GpuAdapter, GpuKind, GpuScan, choose, scan};
-pub use blend::{GpuBlender, GpuContext};
+pub use blend::{GpuBlender, GpuContext, ScreenDevice};
 pub use compositor::GpuCompositor;
+pub use screen::{GpuScreen, ScreenMonitor};
 pub use selftest::{
     LOOK_TOLERANCE, SelfTestReport, TOLERANCE, self_test, self_test_mixer, test_pattern,
 };

@@ -173,6 +173,10 @@ const ETAPAS: &[(&str, Etapa)] = &[
         "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, um clipe entrelaçado (1080i) desentrelaçado na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
+    (
+        "Interface na placa: a janela abre a placa do mixer e mostra o Preview e o Output direto dela (só enquanto olha), e a foto pega o Output de verdade",
+        interface_na_placa,
+    ),
 ];
 
 #[test]
@@ -2491,6 +2495,109 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         bail!("a gravação falhou com o mixer na placa (NV12): {err}");
     }
     closed?;
+    Ok(None)
+}
+
+/// Interface na placa (ADR 0006, fase 2): a janela abre a placa (como faz
+/// antes de aparecer), o mixer passa para ela e o Output fica nas imagens da
+/// tela enquanto a janela olha. A foto lê o Output de verdade, igual ao que
+/// está na tela. No CI a placa é a por software, pelo nome.
+fn interface_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
+    use sintonia_core::gpu::GpuSettings;
+    use sintonia_engine::gpu::ScreenMonitor;
+    let logo = s.id(LOGO)?;
+    let e = &s.engine;
+    e.gpu_scan();
+    wait(Duration::from_secs(30), "listar as placas", || {
+        let g = e.gpu_status();
+        !g.scanning && g.adapters.is_some()
+    })?;
+    let adapters = e.gpu_status().adapters.unwrap_or_default();
+    // A janela só desenha na placa pelo Vulkan, Direct3D 12 ou Metal.
+    let Some(first) = adapters.iter().find(|a| a.draws_window()) else {
+        return Ok(Some(if adapters.is_empty() {
+            "nenhuma placa de vídeo (nem por software)".to_owned()
+        } else {
+            "nenhuma placa com Vulkan, Direct3D 12 ou Metal (a janela fica no OpenGL)".to_owned()
+        }));
+    };
+    let auto = sintonia_engine::gpu::choose(&adapters, &GpuSettings::default());
+    let chosen = match auto.index.and_then(|i| adapters.get(i)) {
+        Some(a) if a.draws_window() => GpuSettings::default(),
+        _ => GpuSettings::chosen(first.name.clone()),
+    };
+    let before = e.settings().gpu;
+    e.update_settings(|c| c.gpu = chosen)?;
+    let result = (|| -> anyhow::Result<()> {
+        let device = e.open_screen_gpu().context("a placa da janela não abriu")?;
+        wait(
+            Duration::from_secs(60),
+            "o mixer ir para a placa da janela",
+            || {
+                let g = e.gpu_status();
+                !g.mixer_opening && (g.screen_shared || g.mixer_error.is_some())
+            },
+        )?;
+        let g = e.gpu_status();
+        if let Some(why) = g.mixer_error {
+            bail!("o mixer não foi para a placa da janela: {why}");
+        }
+        if g.interface_adapter.as_deref() != Some(device.label.as_str()) {
+            bail!(
+                "a página não mostra a placa da janela: {:?}",
+                g.interface_adapter
+            );
+        }
+        let screen = e.gpu_screen().context("sem o Output na placa da janela")?;
+        if !screen.same_device(&device.device) {
+            bail!("o Output está em outra cópia da placa, não na da janela");
+        }
+        // O logo no ar com ele mesmo por cima: a placa desenha a camada.
+        e.set_preview(Some(logo));
+        e.cut();
+        wait_program(e, logo, "o logo no ar")?;
+        e.overlay_toggle_input(0, logo)?;
+        let start = screen.frames(ScreenMonitor::Program);
+        wait(
+            Duration::from_secs(8),
+            "o Output chegar na tela da placa",
+            || {
+                screen.watch();
+                screen.shows(ScreenMonitor::Program)
+                    && screen.frames(ScreenMonitor::Program) > start + 10
+            },
+        )?;
+        // A foto (o Output lido de verdade) é igual ao que está na tela.
+        wait(
+            Duration::from_secs(8),
+            "a foto igual ao Output na tela da placa",
+            || {
+                screen.watch();
+                let Some(photo) = e.program_snapshot(Duration::from_secs(1)) else {
+                    return false;
+                };
+                screen
+                    .read(&device.queue, ScreenMonitor::Program)
+                    .is_ok_and(|shown| shown.data() == photo.data())
+            },
+        )?;
+        // Sem a janela olhar, a placa para de copiar para a tela.
+        thread::sleep(Duration::from_millis(1500));
+        let idle = screen.frames(ScreenMonitor::Program);
+        thread::sleep(Duration::from_millis(500));
+        if screen.frames(ScreenMonitor::Program) != idle {
+            bail!("a placa continua copiando para a tela sem a janela olhar");
+        }
+        Ok(())
+    })();
+    e.overlay_out_all();
+    e.update_settings(|c| c.gpu = before)?;
+    wait(
+        Duration::from_secs(30),
+        "o mixer voltar à escolha de antes",
+        || !e.gpu_status().mixer_opening,
+    )?;
+    result?;
     Ok(None)
 }
 

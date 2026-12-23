@@ -45,6 +45,7 @@ use sintonia_mixer::compose::ease_in_out;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
 
 use crate::blend::GpuContext;
+use crate::screen::{GpuScreen, ScreenMonitor};
 use crate::{GpuError, GpuResult};
 
 /// Quadros na placa ao mesmo tempo. Passou disso, a placa está atrasada e o
@@ -109,6 +110,11 @@ enum Cmd {
         src: Src,
         image: usize,
     },
+    /// Copia `src` para a imagem do monitor na tela (dentro da placa).
+    Screen {
+        src: Src,
+        monitor: ScreenMonitor,
+    },
     /// Converte `src` para `format` e lê de volta na leitura YUV `image`.
     Yuv {
         src: Src,
@@ -126,6 +132,9 @@ enum Image {
     ToRead,
     /// Voltando da placa.
     Reading(Readback),
+    /// Ninguém pediu em RGBA neste quadro (a tela vê direto da placa): sai
+    /// o último lido.
+    Skipped,
 }
 
 #[derive(Debug)]
@@ -146,6 +155,10 @@ struct Plan {
     yuv: Vec<YuvFormat>,
     /// Cada combinação pedida em YUV e a leitura dela.
     yuv_out: Vec<(u8, usize)>,
+    /// Quadros que não passaram pela placa e vão para a tela (enviados).
+    screen_uploads: Vec<(ScreenMonitor, Arc<VideoFrame>)>,
+    /// Monitores cujo quadro não coube na tela (a janela usa o da memória).
+    screen_off: Vec<ScreenMonitor>,
 }
 
 /// Um quadro enviado à placa.
@@ -276,6 +289,15 @@ pub struct GpuCompositor {
     free_readbacks: Vec<wgpu::Buffer>,
     in_flight: VecDeque<InFlight>,
     frame_no: u64,
+    /// O Preview e o Output na placa, para a janela (fase 2).
+    screen: Arc<GpuScreen>,
+    /// O quadro da memória enviado por último a cada monitor da tela (não
+    /// manda de novo o mesmo).
+    screen_sent: [Weak<VideoFrame>; 2],
+    /// O último Preview e o último Program lidos: saem no lugar de um não
+    /// lido ([`Image::Skipped`]).
+    last_read: [Option<Arc<VideoFrame>>; 2],
+    black: Arc<VideoFrame>,
 }
 
 impl std::fmt::Debug for GpuCompositor {
@@ -462,6 +484,7 @@ impl GpuCompositor {
             });
         }
         ctx.check()?;
+        let screen = Arc::new(GpuScreen::new(&ctx.device, width, height));
         Ok(Self {
             padded_row: (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
             ctx,
@@ -484,7 +507,23 @@ impl GpuCompositor {
             free_readbacks: Vec::new(),
             in_flight: VecDeque::new(),
             frame_no: 0,
+            screen,
+            screen_sent: [Weak::new(), Weak::new()],
+            last_read: [None, None],
+            black: Arc::new(VideoFrame::black(width, height)),
         })
+    }
+
+    /// O Preview e o Output na placa, para a janela mostrar direto (só serve
+    /// a uma janela que desenha nesta mesma placa).
+    pub fn screen(&self) -> Arc<GpuScreen> {
+        Arc::clone(&self.screen)
+    }
+
+    /// O que está na tela da placa agora, lido de volta. Só para o teste da
+    /// placa: **espera**.
+    pub(crate) fn screen_frame(&self, monitor: ScreenMonitor) -> GpuResult<VideoFrame> {
+        self.screen.read(&self.ctx.queue, monitor)
     }
 
     /// Espera a placa entregar todos os quadros enviados e devolve-os. Só
@@ -873,6 +912,10 @@ impl GpuCompositor {
         let mut cmds = Vec::new();
         let mut images = Vec::new();
         let mut zoom_rows = Vec::new();
+        // A janela olha a tela na placa: cada monitor vai para a imagem dele.
+        let screen = self.screen.watched();
+        let mut screen_uploads = Vec::new();
+        let mut screen_off = Vec::new();
 
         // Preview com as camadas só dele (inteiras).
         let tops: Vec<Arc<VideoFrame>> = job
@@ -882,13 +925,25 @@ impl GpuCompositor {
             .cloned()
             .collect();
         let preview = if !self.fits(&job.preview) {
+            if screen {
+                screen_off.push(ScreenMonitor::Preview);
+            }
             push(&mut images, Image::Ready(Arc::clone(&job.preview)))
         } else if tops.is_empty() {
             // Sozinho: sai como está, ou convertido na placa (YUV de origem).
             if job.preview.is_raw() {
                 let src = self.upload(&job.preview);
-                read(&mut cmds, &mut images, src)
+                on_gpu(
+                    &mut cmds,
+                    &mut images,
+                    src,
+                    (ScreenMonitor::Preview, screen),
+                    job.rgba_preview,
+                )
             } else {
+                if screen {
+                    screen_uploads.push((ScreenMonitor::Preview, Arc::clone(&job.preview)));
+                }
                 push(&mut images, Image::Ready(Arc::clone(&job.preview)))
             }
         } else {
@@ -905,7 +960,13 @@ impl GpuCompositor {
                 });
                 cur = Src::Target(dst);
             }
-            read(&mut cmds, &mut images, cur)
+            on_gpu(
+                &mut cmds,
+                &mut images,
+                cur,
+                (ScreenMonitor::Preview, screen),
+                job.rgba_preview,
+            )
         };
 
         // Fundo: a entrada, ou a transição (as mesmas decisões de `compose`).
@@ -1036,10 +1097,30 @@ impl GpuCompositor {
                 (Some(cur), None)
             };
             // Leituras logo depois dos passos desta combinação (a próxima
-            // reaproveita as imagens de trabalho).
+            // reaproveita as imagens de trabalho). O Program também vai para
+            // a tela; em RGBA só se alguém pediu (ou uma gravação limpa igual
+            // a ele).
+            let program_here = group.contains(&ALL_OVERLAYS);
+            let variant_rgba = group.iter().any(|m| job.variants.contains(m));
             let image = match (rgba, frame, src) {
                 (false, ..) => None,
-                (true, Some(f), _) => Some(push(&mut images, Image::Ready(f))),
+                (true, Some(f), _) => {
+                    if program_here && screen {
+                        if !f.is_raw() && self.fits(&f) {
+                            screen_uploads.push((ScreenMonitor::Program, Arc::clone(&f)));
+                        } else {
+                            screen_off.push(ScreenMonitor::Program);
+                        }
+                    }
+                    Some(push(&mut images, Image::Ready(f)))
+                }
+                (true, None, Some(src)) if program_here => Some(on_gpu(
+                    &mut cmds,
+                    &mut images,
+                    src,
+                    (ScreenMonitor::Program, screen),
+                    job.rgba_program || variant_rgba,
+                )),
                 (true, None, Some(src)) => Some(read(&mut cmds, &mut images, src)),
                 (true, None, None) => None,
             };
@@ -1108,6 +1189,8 @@ impl GpuCompositor {
             variants,
             yuv,
             yuv_out,
+            screen_uploads,
+            screen_off,
         }
     }
 
@@ -1144,7 +1227,7 @@ impl GpuCompositor {
                             .map(|c| c.cast_unsigned()),
                     )
                     .collect(),
-                Cmd::Read { .. } => continue,
+                Cmd::Read { .. } | Cmd::Screen { .. } => continue,
             };
             let at = n * self.param_stride as usize;
             for (k, w) in words.iter().enumerate() {
@@ -1162,7 +1245,7 @@ impl GpuCompositor {
             let (a, b) = match cmd {
                 Cmd::Pass { a, b, .. } => (a, b),
                 Cmd::Yuv { src, .. } => (src, src),
-                Cmd::Read { .. } => continue,
+                Cmd::Read { .. } | Cmd::Screen { .. } => continue,
             };
             if !self.bind_groups.contains_key(&(*a, *b)) {
                 let (Some(va), Some(vb)) = (self.view(*a), self.view(*b)) else {
@@ -1311,6 +1394,16 @@ impl GpuCompositor {
                         size,
                     );
                 }
+                Cmd::Screen { src, monitor } => {
+                    let Some(texture) = self.texture(*src) else {
+                        return Err("tela sem imagem".to_owned());
+                    };
+                    encoder.copy_texture_to_texture(
+                        texture.as_image_copy(),
+                        self.screen.texture(*monitor).as_image_copy(),
+                        size,
+                    );
+                }
                 Cmd::Yuv { src, image, format } => {
                     let (Some(group), Some((_, r)), Some(target)) = (
                         self.bind_groups.get(&(*src, *src)),
@@ -1358,6 +1451,16 @@ impl GpuCompositor {
             }
         }
         self.ctx.queue.submit([encoder.finish()]);
+        for cmd in cmds {
+            if let Cmd::Screen { monitor, .. } = cmd {
+                self.screen.wrote(*monitor);
+                // A imagem da tela agora é da placa: um quadro da memória
+                // depois disso precisa ir de novo.
+                if let Some(sent) = self.screen_sent.get_mut(monitor.index()) {
+                    *sent = Weak::new();
+                }
+            }
+        }
         let reading = images.iter().filter_map(|image| match image {
             Image::Reading(r) => Some(r),
             _ => None,
@@ -1381,7 +1484,7 @@ impl GpuCompositor {
             let reading = front.images.iter().filter_map(|image| match image {
                 Image::Reading(r) => Some(Ok(r)),
                 Image::ToRead => Some(Err("quadro sem leitura".to_owned())),
-                Image::Ready(_) => None,
+                Image::Ready(_) | Image::Skipped => None,
             });
             for r in reading.chain(front.yuv.iter().map(|(_, r)| Ok(r))) {
                 match r?.state.load(Ordering::Acquire) {
@@ -1408,12 +1511,26 @@ impl GpuCompositor {
                 frames
                     .get(i)
                     .cloned()
+                    .flatten()
                     .ok_or_else(|| "imagem do quadro faltando".to_owned())
             };
+            // Preview e Program não lidos: o último lido (a tela vê da placa).
+            let mut monitor = |i: usize, which: usize| -> Result<Arc<VideoFrame>, String> {
+                let last = self.last_read.get_mut(which).ok_or("monitor faltando")?;
+                match frames.get(i).ok_or("imagem do quadro faltando")? {
+                    Some(f) => {
+                        *last = Some(Arc::clone(f));
+                        Ok(Arc::clone(f))
+                    }
+                    None => Ok(last.clone().unwrap_or_else(|| Arc::clone(&self.black))),
+                }
+            };
+            let preview = monitor(frame.preview, 0)?;
+            let program = monitor(frame.program, 1)?;
             out.push(FrameOutput {
                 index: frame.index,
-                preview: pick(frame.preview)?,
-                program: pick(frame.program)?,
+                preview,
+                program,
                 variants: frame
                     .variants
                     .iter()
@@ -1432,10 +1549,12 @@ impl GpuCompositor {
         Ok(out)
     }
 
-    /// Copia a imagem lida da placa para um quadro e devolve a área de leitura.
-    fn finish_image(&mut self, image: Image) -> Result<Arc<VideoFrame>, String> {
+    /// Copia a imagem lida da placa para um quadro e devolve a área de
+    /// leitura. `None` = não lida (ninguém pediu o RGBA).
+    fn finish_image(&mut self, image: Image) -> Result<Option<Arc<VideoFrame>>, String> {
         let r = match image {
-            Image::Ready(frame) => return Ok(frame),
+            Image::Ready(frame) => return Ok(Some(frame)),
+            Image::Skipped => return Ok(None),
             Image::ToRead => return Err("quadro sem leitura".to_owned()),
             Image::Reading(r) => r,
         };
@@ -1450,8 +1569,36 @@ impl GpuCompositor {
         r.buffer.unmap();
         self.free_readbacks.push(r.buffer);
         VideoFrame::new(self.width, self.height, data)
-            .map(Arc::new)
+            .map(|f| Some(Arc::new(f)))
             .map_err(|e| e.to_string())
+    }
+
+    /// Manda para a tela os quadros que não passaram pela placa (o mesmo
+    /// quadro uma vez só). Diz se mandou algum.
+    fn send_to_screen(&mut self, uploads: Vec<(ScreenMonitor, Arc<VideoFrame>)>) -> bool {
+        let mut sent = false;
+        for (monitor, frame) in uploads {
+            let Some(last) = self.screen_sent.get_mut(monitor.index()) else {
+                continue;
+            };
+            if last.upgrade().is_some_and(|l| Arc::ptr_eq(&l, &frame)) {
+                continue;
+            }
+            self.ctx.queue.write_texture(
+                self.screen.texture(monitor).as_image_copy(),
+                frame.data(),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(self.width * 4),
+                    rows_per_image: Some(self.height),
+                },
+                frame_size(self.width, self.height),
+            );
+            *last = Arc::downgrade(&frame);
+            self.screen.wrote(monitor);
+            sent = true;
+        }
+        sent
     }
 
     /// Monta o quadro YUV lido da placa (no arranjo do GStreamer) e devolve
@@ -1553,7 +1700,13 @@ impl Compositor for GpuCompositor {
             variants,
             yuv,
             yuv_out,
+            screen_uploads,
+            screen_off,
         } = self.plan(&job);
+        for monitor in screen_off {
+            self.screen.skip(monitor);
+        }
+        let sent = self.send_to_screen(screen_uploads);
         let mut readbacks = Vec::with_capacity(yuv.len());
         for format in yuv {
             let r = self
@@ -1569,6 +1722,11 @@ impl Compositor for GpuCompositor {
                 }
             }
             self.submit(&cmds, &mut images, &yuv)?;
+        } else if sent {
+            // Só envios para a tela: a placa faz assim que recebe algo.
+            self.ctx
+                .queue
+                .submit(std::iter::empty::<wgpu::CommandBuffer>());
         }
         self.in_flight.push_back(InFlight {
             index: job.index,
@@ -1865,6 +2023,26 @@ fn read(cmds: &mut Vec<Cmd>, images: &mut Vec<Image>, src: Src) -> usize {
     image
 }
 
+/// O fim de um monitor desenhado na placa: a cópia para a tela (se a janela
+/// olha) e a leitura de volta. Só deixa de ler com a janela mostrando da placa
+/// e ninguém mais querendo o RGBA (aí sai o último lido).
+fn on_gpu(
+    cmds: &mut Vec<Cmd>,
+    images: &mut Vec<Image>,
+    src: Src,
+    (monitor, screen): (ScreenMonitor, bool),
+    rgba: bool,
+) -> usize {
+    if screen {
+        cmds.push(Cmd::Screen { src, monitor });
+    }
+    if rgba || !screen {
+        read(cmds, images, src)
+    } else {
+        push(images, Image::Skipped)
+    }
+}
+
 /// O passo da transição `kind` no progresso `t` (0 < t < 1), com as bordas
 /// calculadas como em `compose`. `None` = corte (não desenha).
 fn transition_op(kind: TransitionKind, t: f32, width: u32, height: u32) -> Option<(u32, [u32; 7])> {
@@ -2025,6 +2203,8 @@ mod tests {
             ftb,
             variants: Vec::new(),
             yuv: Vec::new(),
+            rgba_preview: true,
+            rgba_program: true,
         }
     }
 
@@ -2244,6 +2424,124 @@ mod tests {
         assert_eq!(out.len(), 1, "sem nada para desenhar, sai no mesmo quadro");
         assert!(Arc::ptr_eq(&out[0].program, &cam));
         assert_eq!(out[0].index, 41);
+    }
+
+    /// A imagem do monitor na tela da placa, num quadro.
+    fn on_screen(gpu: &GpuCompositor, monitor: ScreenMonitor) -> VideoFrame {
+        gpu.screen_frame(monitor).expect("tela")
+    }
+
+    #[test]
+    fn screen_shows_preview_and_output_without_reading_them_back() {
+        let (w, h) = (96, 54);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let screen = gpu.screen();
+        let (a, b, logo) = (pattern(w, h, 1), pattern(w, h, 2), pattern(w, h, 3));
+        let make = |rgba: bool, variants: Vec<u8>| {
+            let mut j = job(
+                BaseJob::Transition {
+                    kind: TransitionKind::Fade,
+                    from: Arc::clone(&a),
+                    to: Arc::clone(&b),
+                    t: 0.4,
+                },
+                vec![LayerJob {
+                    channel: 0,
+                    frame: Arc::clone(&logo),
+                    kind: TransitionKind::Fade,
+                    level: 1.0,
+                }],
+                0.2,
+                w,
+                h,
+            );
+            j.preview_layers = vec![Arc::clone(&logo)];
+            j.variants = variants;
+            j.rgba_preview = rgba;
+            j.rgba_program = rgba;
+            j
+        };
+
+        // A janela não olha: nada vai para a tela (lido, outro quadro).
+        let mut other = make(true, Vec::new());
+        other.ftb = 0.7;
+        gpu.render(other).expect("placa");
+        gpu.finish().expect("placa");
+        assert_eq!(screen.frames(ScreenMonitor::Program), 0);
+        assert!(!screen.shows(ScreenMonitor::Program));
+
+        // Olhando, sem ninguém querer o RGBA: a tela tem o quadro e nada
+        // volta (sai o último lido).
+        screen.watch();
+        let quiet = make(false, Vec::new());
+        let want = render_cpu(&quiet);
+        let mut out = gpu.render(quiet).expect("placa");
+        out.extend(gpu.finish().expect("placa"));
+        let read_before = out.last().expect("quadro").program.clone();
+        assert!(screen.shows(ScreenMonitor::Preview));
+        assert!(screen.shows(ScreenMonitor::Program));
+        assert_eq!(
+            max_diff(&on_screen(&gpu, ScreenMonitor::Program), &want.program),
+            0
+        );
+        assert_eq!(
+            max_diff(&on_screen(&gpu, ScreenMonitor::Preview), &want.preview),
+            0
+        );
+        assert!(
+            max_diff(&read_before, &want.program) > 0,
+            "não pedido: o Program não deveria ter sido lido"
+        );
+
+        // Pedido: lido como sempre, e o próximo não pedido repete esse.
+        let asked = make(true, Vec::new());
+        let want = render_cpu(&asked);
+        let mut out = gpu.render(asked).expect("placa");
+        out.extend(gpu.finish().expect("placa"));
+        let read = out.last().expect("quadro").program.clone();
+        assert_eq!(max_diff(&read, &want.program), 0);
+        let mut out = gpu.render(make(false, Vec::new())).expect("placa");
+        out.extend(gpu.finish().expect("placa"));
+        assert!(Arc::ptr_eq(&out.last().expect("quadro").program, &read));
+
+        // Gravação limpa com as mesmas camadas do Program: lida mesmo sem
+        // ninguém querer o Program.
+        let clean = make(false, vec![0b0001]);
+        let want = render_cpu(&clean);
+        let mut out = gpu.render(clean).expect("placa");
+        out.extend(gpu.finish().expect("placa"));
+        let last = out.last().expect("quadro");
+        assert_eq!(max_diff(last.variant(0b0001), want.variant(0b0001)), 0);
+
+        // Nada a desenhar: o quadro da entrada vai para a tela uma vez só.
+        let cam = pattern(w, h, 6);
+        let mut single = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
+        single.preview = Arc::clone(&cam);
+        single.rgba_preview = false;
+        single.rgba_program = false;
+        let frames = screen.frames(ScreenMonitor::Program);
+        let out = gpu.render(single.clone()).expect("placa");
+        assert!(
+            Arc::ptr_eq(&out[0].program, &cam),
+            "quadro da entrada sai na hora"
+        );
+        assert_eq!(screen.frames(ScreenMonitor::Program), frames + 1);
+        gpu.render(single).expect("placa");
+        assert_eq!(screen.frames(ScreenMonitor::Program), frames + 1);
+        assert_eq!(max_diff(&on_screen(&gpu, ScreenMonitor::Program), &cam), 0);
+        assert_eq!(max_diff(&on_screen(&gpu, ScreenMonitor::Preview), &cam), 0);
+
+        // Quadro de outro tamanho: a tela avisa que não tem (a janela usa o
+        // da memória, que vem sempre nesse caso).
+        let odd = pattern(w / 2, h, 8);
+        let mut wrong = job(BaseJob::Single(Arc::clone(&odd)), Vec::new(), 0.0, w, h);
+        wrong.rgba_program = false;
+        let out = gpu.render(wrong).expect("placa");
+        assert!(Arc::ptr_eq(&out[0].program, &odd));
+        assert!(!screen.shows(ScreenMonitor::Program));
+        assert!(screen.shows(ScreenMonitor::Preview));
     }
 
     /// Entrada no YUV de origem `layout`, `size` (pixels `par`) num quadro

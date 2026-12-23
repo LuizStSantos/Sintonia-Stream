@@ -133,12 +133,18 @@ fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
             &format!("{WHAT}: na placa {}.", status.mixer_label),
         );
         if status.video_inputs > 0 {
+            // Entrelaçados (1080i) que a placa também desentrelaça.
+            let interlaced = match status.interlaced_on_gpu {
+                0 => String::new(),
+                1 => " (1 entrelaçado, desentrelaçado na placa)".to_owned(),
+                n => format!(" ({n} entrelaçados, desentrelaçados na placa)"),
+            };
             hint(
                 ui,
                 &format!(
-                    "Câmeras e vídeos que a placa converte e ajusta agora: {} de {}. Os que \
-                     estão abertos numa janela, no MultiCorder ou numa camada Entrada do \
-                     Composer ficam no processador.",
+                    "Câmeras e vídeos que a placa converte e ajusta agora: {} de {}{interlaced}. \
+                     Os que estão abertos numa janela, no MultiCorder ou numa camada Entrada \
+                     do Composer ficam no processador.",
                     status.inputs_on_gpu, status.video_inputs
                 ),
             );

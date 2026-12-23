@@ -254,6 +254,82 @@ fn audio_flows_continuously_when_played_immediately() -> anyhow::Result<()> {
 }
 
 #[test]
+fn interlaced_video_goes_to_the_gpu_whole_with_both_fields() -> anyhow::Result<()> {
+    use sintonia_core::source_yuv::{Field, SourceLayout};
+    use std::sync::atomic::Ordering;
+
+    let dir = temp_dir("entrelacado");
+    let clip = dir.join("1080i.mkv");
+    testing::write_interlaced_clip(&clip, Duration::from_secs(8), 320, 180)?;
+    let input = FileInput::open(&clip, FORMAT)?;
+    let handle = input.source_handle();
+    // Mixer no processador: RGBA, desentrelaçado pelo GStreamer.
+    assert!(wait_until(Duration::from_secs(5), || handle
+        .video
+        .peek()
+        .is_some()));
+    let rgba = handle.video.peek().expect("quadro");
+    assert!(rgba.yuv().is_none(), "mixer no processador: RGBA");
+
+    // Mixer na placa: o quadro inteiro (os dois campos), um campo de cada vez.
+    handle.on_gpu.store(true, Ordering::Release);
+    input.play();
+    let field = || {
+        handle
+            .video
+            .peek()
+            .and_then(|f| f.yuv().and_then(|s| s.field()))
+    };
+    assert!(
+        wait_until(Duration::from_secs(5), || field().is_some()),
+        "chega em YUV, com o campo"
+    );
+    let frame = handle.video.peek().expect("quadro");
+    let source = frame.yuv().expect("YUV");
+    assert_eq!(source.layout(), SourceLayout::I420);
+    assert_eq!(
+        (source.width(), source.height()),
+        (320, 180),
+        "o quadro inteiro"
+    );
+    assert!(wait_until(Duration::from_secs(3), || field() == Some(Field::Top)));
+    assert!(wait_until(Duration::from_secs(3), || field() == Some(Field::Bottom)));
+    // Um quadro por campo, como o deinterlace dava: 30 quadros, 60 campos por
+    // segundo (só os quadros dariam uns 60 em 2 s).
+    let seq = handle.video.seq();
+    std::thread::sleep(Duration::from_secs(2));
+    let shown = handle.video.seq() - seq;
+    assert!(shown >= 80, "{shown} quadros em 2 s");
+    // A miniatura continua chegando (desentrelaçada no ramo dela).
+    let thumb_seq = input.thumbnail().map(|(s, _)| s).unwrap_or(0);
+    assert!(wait_until(Duration::from_secs(3), || input
+        .thumbnail()
+        .is_some_and(|(s, _)| s > thumb_seq)));
+
+    // A conta do processador (a mesma da placa) com o campo refeito bate com
+    // o RGBA desentrelaçado pelo GStreamer no meio de cada barra.
+    let frame = handle.video.peek().expect("quadro");
+    assert!(frame.yuv().is_some_and(|s| s.field().is_some()));
+    for i in 0..7u32 {
+        let x = 23 + i * 46;
+        let (a, b) = (
+            frame.pixel(x, 40).expect("pixel"),
+            rgba.pixel(x, 40).expect("pixel"),
+        );
+        let d = a.iter().zip(b).map(|(p, q)| p.abs_diff(q)).max();
+        assert!(d <= Some(6), "barra {i}: {a:?} × {b:?}");
+    }
+
+    // Alguém lê o RGBA: volta ao processador, desentrelaçado lá.
+    let _ = handle.video.latest();
+    assert!(wait_until(Duration::from_secs(3), || handle
+        .video
+        .peek()
+        .is_some_and(|f| f.yuv().is_none())));
+    Ok(())
+}
+
+#[test]
 fn video_goes_to_the_gpu_in_yuv_until_someone_wants_rgba() -> anyhow::Result<()> {
     use sintonia_core::source_yuv::{Fit, SourceLayout};
     use std::sync::atomic::Ordering;

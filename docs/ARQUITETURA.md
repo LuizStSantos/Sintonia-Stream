@@ -145,6 +145,6 @@ Veja `docs/adr/`:
 ## Próximos passos sugeridos
 
 - Entradas: câmeras/placas de captura (`mfvideosrc`/`avfvideosrc`/`v4l2src`), NDI, SRT/RTMP de entrada, captura de tela.
-- Interface na placa (fase 2 do ADR 0006); desentrelaçar e 10 bits de entrada na placa (fase 4, parte 2); multiview na placa.
+- Interface na placa (fase 2 do ADR 0006); 10 bits de entrada na placa; multiview na placa.
 - Saídas: Externa (placa de saída / câmera virtual), MultiCorder, reconexão automática do stream.
 - Windows/macOS: instaladores assinados; GStreamer embutido no `.app`.

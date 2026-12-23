@@ -4,12 +4,16 @@
 // ordem: fora do encaixe, preto opaco; dentro, a posição na origem pelo
 // centro do pixel, Y e a cor (U, V) bilineares e a matriz/faixa da origem.
 // Os planos chegam como inteiros (os bytes de origem, sem arredondar).
+// Entrelaçado: com um campo à mostra, as linhas do outro são a média inteira
+// (arredondada para cima) das vizinhas do mesmo plano — o `deinterlace`
+// linear do GStreamer.
 
 struct Params {
     // Arranjo (0 NV12, 1 I420, 2 UYVY, 3 YUY2), largura, altura e cor em
     // metade das linhas (1 = 4:2:0).
     kind: vec4<u32>,
-    // Amostras de cor: colunas, linhas.
+    // Amostras de cor: colunas, linhas; campo à mostra (0 progressivo, 1 o
+    // de cima = linhas pares, 2 o de baixo).
     chroma: vec4<u32>,
     // Encaixe no quadro do projeto: x, y, largura, altura.
     fit: vec4<u32>,
@@ -37,36 +41,61 @@ fn texel(t: texture_2d<u32>, x: u32, y: u32) -> vec4<u32> {
     return textureLoad(t, vec2<i32>(i32(x), i32(y)), 0);
 }
 
-// Y do pixel (x, y) da origem.
-fn luma(x: u32, y: u32) -> f32 {
+// Y do pixel (x, y) da origem, como está nos bytes.
+fn stored_luma(x: u32, y: u32) -> u32 {
     let arrangement = p.kind.x;
     if arrangement <= 1u {
-        return f32(texel(plane0, x, y).x);
+        return texel(plane0, x, y).x;
     }
     // 4:2:2 empacotado: um ponto da imagem = dois pixels.
     let t = texel(plane0, x / 2u, y);
     let odd = (x & 1u) == 1u;
     if arrangement == 2u {
-        return f32(select(t.y, t.w, odd)); // U Y0 V Y1
+        return select(t.y, t.w, odd); // U Y0 V Y1
     }
-    return f32(select(t.x, t.z, odd)); // Y0 U Y1 V
+    return select(t.x, t.z, odd); // Y0 U Y1 V
 }
 
-// U e V da amostra de cor (x, y).
-fn chroma(x: u32, y: u32) -> vec2<f32> {
+// U e V da amostra de cor (x, y), como estão nos bytes.
+fn stored_chroma(x: u32, y: u32) -> vec2<u32> {
     let arrangement = p.kind.x;
     if arrangement == 0u {
-        let t = texel(plane1, x, y);
-        return vec2<f32>(f32(t.x), f32(t.y));
+        return texel(plane1, x, y).xy;
     }
     if arrangement == 1u {
-        return vec2<f32>(f32(texel(plane1, x, y).x), f32(texel(plane2, x, y).x));
+        return vec2<u32>(texel(plane1, x, y).x, texel(plane2, x, y).x);
     }
     let t = texel(plane0, x, y);
     if arrangement == 2u {
-        return vec2<f32>(f32(t.x), f32(t.z));
+        return t.xz;
     }
-    return vec2<f32>(f32(t.y), f32(t.w));
+    return t.yw;
+}
+
+// Linhas de um plano de `rows` que dão a linha `y`: a própria, se é do campo
+// à mostra; senão a de cima e a de baixo (na borda, a única vizinha duas
+// vezes). `Field::rows_for` no processador.
+fn field_rows(y: u32, rows: u32) -> vec2<u32> {
+    let field = p.chroma.z;
+    let even = (y & 1u) == 0u;
+    if field == 0u || rows < 2u || even == (field == 1u) {
+        return vec2<u32>(y, y);
+    }
+    let above = select(y + 1u, y - 1u, y >= 1u);
+    let below = select(y - 1u, y + 1u, y + 1u < rows);
+    return vec2<u32>(above, below);
+}
+
+// Y do pixel (x, y) como aparece.
+fn luma(x: u32, y: u32) -> f32 {
+    let r = field_rows(y, p.kind.z);
+    return f32((stored_luma(x, r.x) + stored_luma(x, r.y) + 1u) / 2u);
+}
+
+// U e V da amostra de cor (x, y) como aparecem.
+fn chroma(x: u32, y: u32) -> vec2<f32> {
+    let r = field_rows(y, p.chroma.y);
+    return vec2<f32>((stored_chroma(x, r.x) + stored_chroma(x, r.y) + vec2<u32>(1u)) / 2u);
 }
 
 // As duas amostras vizinhas de `pos` numa linha de `n` (bordas repetidas) e

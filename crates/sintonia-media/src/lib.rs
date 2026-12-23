@@ -18,6 +18,7 @@ mod camera;
 mod capture;
 mod devices;
 mod error;
+mod fields;
 mod file_input;
 mod util;
 

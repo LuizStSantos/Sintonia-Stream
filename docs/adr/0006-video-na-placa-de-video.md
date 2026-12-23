@@ -170,8 +170,8 @@ um tamanho menor.
     BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
     capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
   - Ainda no processador: interface (fase 2), saída vertical, camadas Entrada do
-    Composer, as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder) e o
-    desentrelaçamento (1080i). Os ajustes de imagem da entrada passaram para a placa na
+    Composer e as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder). Os
+    ajustes de imagem da entrada e o desentrelaçamento (1080i) passaram para a placa na
     fase 4 parte 2.
 - **Fase 4 parte 1 — entradas sobem no YUV de origem, feita.** A placa converte e
   encaixa; o processador não converte câmera nem vídeo no ar.
@@ -209,9 +209,8 @@ um tamanho menor.
   - Engine: `GpuStatus::video_inputs`/`inputs_on_gpu`; a página Placa de vídeo mostra
     "Câmeras e vídeos convertidos pela placa agora: N de M". Soak: na etapa "Mixer na
     placa", o VT (I420) vai ao ar, sobe em YUV e o Program mostra o VT.
-  - Ficaram para a parte 2: o ajuste de imagem na placa (feito, abaixo),
-    desentrelaçar na placa (hoje o `deinterlace` continua antes do `tee`) e 10 bits
-    (P010/v210 de entrada).
+  - Ficaram para a parte 2: o ajuste de imagem na placa e desentrelaçar na placa
+    (feitos, abaixo) e 10 bits (P010/v210 de entrada).
 - **Fase 4 parte 2 — ajustes de imagem da entrada na placa, feita.** Cor, chroma/luma
   key e posição (zoom, mover, girar, recortar, espelhar) da janela da entrada.
   - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080p, por quadro e por entrada, o
@@ -253,3 +252,46 @@ um tamanho menor.
     ("Câmeras e vídeos que a placa converte e ajusta agora: N de M"). Soak: na etapa
     "Mixer na placa", o VT no ar ganha um ajuste (só o verde), continua contado como da
     placa e o Program sai sem vermelho nem azul.
+- **Fase 4 parte 2 — desentrelaçar na placa, feita.** O quadro entrelaçado (1080i de
+  placa de captura, arquivo entrelaçado) sobe inteiro, e a placa mostra um campo de
+  cada vez.
+  - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080i, por quadro, o `deinterlace` padrão:
+    método `linear`, `fields=all`): UYVY 0,65 ms, I420 0,50 ms por campo de saída — uns
+    2 a 4% de um núcleo por entrada 1080i29,97, mais a conversão do dobro de quadros
+    (um por campo) no ramo RGBA. Pior que o custo: ao vivo (`appsink sync=false`) os
+    dois campos desentrelaçados chegavam juntos e o mixer quase só via o segundo — a
+    imagem andava a 30 e não a 60 campos por segundo.
+  - Core (`source_yuv`): `Field` (`Top` = linhas pares, também nos planos de cor do
+    4:2:0 entrelaçado) e `SourceYuv::with_field`/`field`. Com um campo à mostra, as
+    linhas do outro são a média inteira, arredondada para cima, das vizinhas do mesmo
+    plano (na borda, a única vizinha) — a conta do `linear` do GStreamer.
+    `shown_luma`/`shown_chroma` são a referência e o `to_rgba` usa as duas.
+  - Placa (`source.wgsl`): `field_rows` escolhe as linhas e `luma`/`chroma` fazem a
+    média inteira antes da conversão; o campo vai em `chroma.z` dos parâmetros. O
+    segundo campo divide os bytes do primeiro (`SourceYuv::bytes`), então os planos não
+    sobem de novo: o lugar guarda um `Weak` dos bytes e só os parâmetros mudam; o
+    `upload` prefere o lugar que já tem esses bytes. Diferença 0 no llvmpipe.
+  - Entrada (`branch.rs`): o `deinterlace` saiu da cabeça (antes do `tee`) e ficou só
+    onde vira RGBA no processador — no ramo principal (com outro teto de fps depois
+    dele, ao vivo) e na miniatura, já reduzida (o `videoscale` mantém os campos
+    separados) e com outro `videorate` de 10 fps depois. Sempre `fields=all`: com
+    `fields=top` o `deinterlace` espera o quadro seguinte para soltar o primeiro, e a
+    miniatura, que segura o preroll, recebe poucos quadros — a entrada não abria. O
+    ramo YUV leva o quadro inteiro: `sample_to_yuv` (`util.rs`) diz o primeiro campo
+    (`field-order` das caps, senão a marca TFF do buffer; `mixed` só desentrelaça o
+    buffer marcado INTERLACED) e quando vem o segundo (meio quadro depois: a duração
+    do buffer ou o fps). `interlace-mode=alternate`/`fields` (um campo por buffer) não
+    vai pelo YUV.
+  - `fields.rs` (`SecondField`): uma thread por entrada, criada no primeiro quadro
+    entrelaçado, publica o mesmo quadro com o outro campo na hora dele.
+    `FrameSlot::publish_after` só publica se nada chegou depois (a contagem sobe com o
+    quadro trancado), então um campo velho nunca passa por cima de um quadro novo.
+    Parado (preroll), só o primeiro campo.
+  - Continua no processador: o desentrelaçar quando a entrada vai em RGBA (mixer no
+    processador, janela da entrada aberta, MultiCorder, camada Entrada do Composer) e
+    o da miniatura.
+  - Engine: `GpuStatus::interlaced_on_gpu` (`SourceHandle::delivers_fields`); a página
+    Placa de vídeo acrescenta "(N entrelaçados, desentrelaçados na placa)". "Testar a
+    placa" confere uma placa de captura 1080i em UYVY nos dois campos. Soak: na etapa
+    "Mixer na placa", um clipe entrelaçado vai ao ar, é contado como desentrelaçado na
+    placa e o Program mostra a imagem.

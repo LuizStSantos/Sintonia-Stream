@@ -179,7 +179,7 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   - **Copiar de** outra entrada e **Restaurar** a aba. Vale em tudo que mostra a
     entrada (Preview, Output, overlay, miniatura, vertical, MultiCorder) e vai no
     preset. Títulos não têm (o Composer já cuida). Vídeo **entrelaçado** (1080i de
-    placa de captura) é desentrelaçado sozinho.
+    placa de captura) é desentrelaçado sozinho (com o mixer na placa, pela placa).
 - **Categorias** (como no vMix) — à esquerda das entradas: **Todas**, as **6 cores**
   (vermelho, verde, laranja, roxo, ciano, azul) e a **busca** pelo nome ou número.
   Arraste a miniatura de uma entrada até uma cor (ou botão direito → **Categoria**, ou
@@ -393,11 +393,14 @@ fontes e ícone do Sintonia e do Sintonia Teleprompter.
   YUY2) e a placa converte e ajusta ao tamanho do projeto; entrada fora do ar só gasta
   a miniatura. Os **ajustes de imagem** da entrada (cor, chroma/luma key, zoom, mover,
   girar, recortar, espelhar) também são feitos na placa — no processador, uma câmera com
-  chroma key em 1080p ocupava mais de um núcleo. Uma entrada aberta numa janela, no
-  MultiCorder ou numa camada Entrada do Composer volta a ser convertida e ajustada no
-  processador enquanto precisar. A página mostra quantas a placa está convertendo e
-  ajustando. **Testar a placa** desenha tudo isso (inclusive uma câmera em NV12 e os
-  ajustes) na placa e no
+  chroma key em 1080p ocupava mais de um núcleo. Vídeo **entrelaçado** (1080i de placa
+  de captura) também é desentrelaçado na placa, um campo de cada vez — ao vivo os dois
+  campos agora aparecem cada um no seu tempo (60 por segundo no 1080i59,94). Uma entrada
+  aberta numa janela, no MultiCorder ou numa camada Entrada do Composer volta a ser
+  convertida, ajustada e desentrelaçada no processador enquanto precisar. A página
+  mostra quantas a placa está convertendo e ajustando (e quantas são entrelaçadas).
+  **Testar a placa** desenha tudo isso (inclusive uma câmera em NV12, uma placa de
+  captura 1080i e os ajustes) na placa e no
   processador, confere que o resultado é igual ponto a ponto e mostra quanto cada um
   leva por quadro. A interface passa para a placa numa próxima versão (ADR 0006).
 - **Saída vertical 9:16 (redes sociais)** — um 2º Output **em pé** (1080×1920 num

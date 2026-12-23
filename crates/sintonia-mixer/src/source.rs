@@ -43,6 +43,14 @@ impl SourceHandle {
     pub fn delivers_raw(&self) -> bool {
         self.video.peek().is_some_and(|f| f.is_raw())
     }
+
+    /// O quadro mais recente é entrelaçado e inteiro (os dois campos): quem
+    /// desentrelaça é a placa.
+    pub fn delivers_fields(&self) -> bool {
+        self.video
+            .peek()
+            .is_some_and(|f| f.unadjusted().yuv().is_some_and(|s| s.field().is_some()))
+    }
 }
 
 impl Default for SourceHandle {

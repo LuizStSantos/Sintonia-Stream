@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use sintonia_core::look::InputLook;
 use sintonia_core::look::draw::{Keyer, LookPlan};
-use sintonia_core::source_yuv::{SourceLayout, SourceYuv, ToRgb};
+use sintonia_core::source_yuv::{Field, SourceLayout, SourceYuv, ToRgb};
 use sintonia_core::yuv::YuvPlane;
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout};
 use sintonia_mixer::compose::ease_in_out;
@@ -191,6 +191,9 @@ struct LookStage {
 struct SourcePlanes {
     /// Arranjo e tamanho: mudou, refaz.
     key: (SourceLayout, u32, u32),
+    /// Os bytes que estão nos planos: o segundo campo de um quadro
+    /// entrelaçado divide os do primeiro e não sobe de novo.
+    bytes: Weak<dyn AsRef<[u8]> + Send + Sync>,
     textures: Vec<wgpu::Texture>,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
@@ -535,13 +538,24 @@ impl GpuCompositor {
             }
             return Src::Input(i);
         }
-        // Lugar: o de um quadro que já não existe; senão um novo; senão o que
-        // está há mais tempo sem uso. Nunca um já usado neste quadro.
+        // Lugar: o que já tem os planos deste quadro (o outro campo do mesmo
+        // quadro entrelaçado); senão o de um quadro que já não existe; senão
+        // um novo; senão o que está há mais tempo sem uso. Nunca um já usado
+        // neste quadro.
         let free = |s: &InputSlot| s.used < now;
-        let dead = self
-            .inputs
-            .iter()
-            .position(|s| free(s) && s.frame.strong_count() == 0);
+        let same_bytes = frame.unadjusted().yuv().and_then(|source| {
+            self.inputs.iter().position(|s| {
+                free(s)
+                    && s.planes
+                        .as_ref()
+                        .is_some_and(|p| holds_bytes(&p.bytes, source))
+            })
+        });
+        let dead = same_bytes.or_else(|| {
+            self.inputs
+                .iter()
+                .position(|s| free(s) && s.frame.strong_count() == 0)
+        });
         let oldest = || {
             self.inputs
                 .iter()
@@ -724,10 +738,21 @@ impl GpuCompositor {
                 slot.planes = Some(planes);
             }
         }
-        let Some(planes) = self.inputs.get(index).and_then(|s| s.planes.as_ref()) else {
+        let Some(planes) = self.inputs.get_mut(index).and_then(|s| s.planes.as_mut()) else {
             return;
         };
-        for (i, (texture, plane)) in planes.textures.iter().zip(source.planes()).enumerate() {
+        // O outro campo do mesmo quadro: os planos já estão lá, só a conta
+        // (o campo à mostra) muda.
+        let uploaded = holds_bytes(&planes.bytes, source);
+        planes.bytes = Arc::downgrade(source.bytes());
+        let planes = &*planes;
+        for (i, (texture, plane)) in planes
+            .textures
+            .iter()
+            .zip(source.planes())
+            .enumerate()
+            .filter(|_| !uploaded)
+        {
             let Some((_, rows)) = source
                 .layout()
                 .plane_size(i, source.width(), source.height())
@@ -822,6 +847,7 @@ impl GpuCompositor {
         });
         SourcePlanes {
             key,
+            bytes: Weak::<Vec<u8>>::new(),
             textures,
             params,
             group,
@@ -1641,6 +1667,14 @@ fn source_convert(device: &wgpu::Device) -> SourceConvert {
     }
 }
 
+/// `bytes` ainda vivos e os mesmos de `source` (então os planos na placa são
+/// estes). Vivo garante que o endereço não foi reaproveitado por outro quadro.
+fn holds_bytes(bytes: &Weak<dyn AsRef<[u8]> + Send + Sync>, source: &SourceYuv) -> bool {
+    bytes
+        .upgrade()
+        .is_some_and(|b| std::ptr::addr_eq(Arc::as_ptr(&b), Arc::as_ptr(source.bytes())))
+}
+
 /// Os parâmetros da conversão de `source` (`Params` em `source.wgsl`).
 fn source_params(source: &SourceYuv) -> Vec<u8> {
     let layout = source.layout();
@@ -1655,6 +1689,11 @@ fn source_params(source: &SourceYuv) -> Vec<u8> {
     let fit = source.fit();
     let (sx, sy) = source.scale();
     let c = ToRgb::new(source.matrix(), source.range());
+    let field = match source.field() {
+        None => 0u32,
+        Some(Field::Top) => 1,
+        Some(Field::Bottom) => 2,
+    };
     let words: [u32; 24] = [
         code,
         w,
@@ -1662,7 +1701,7 @@ fn source_params(source: &SourceYuv) -> Vec<u8> {
         u32::from(layout.half_rows()),
         cw,
         ch,
-        0,
+        field,
         0,
         fit.x,
         fit.y,
@@ -2307,6 +2346,49 @@ mod tests {
                 assert!(d <= 1, "{layout:?} {size:?} {colour:?}: Program difere {d}");
                 let d = max_diff(&got.preview, &want);
                 assert!(d <= 1, "{layout:?} {size:?}: Preview difere {d}");
+            }
+        }
+    }
+
+    #[test]
+    fn interlaced_inputs_show_each_field_like_the_cpu() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let mut index = 0;
+        for layout in ORIGINS {
+            // 1080i encolhido e do tamanho do projeto (com a cor do 4:2:0
+            // também em campos).
+            for (k, size) in [(64, 36), (96, 54), (40, 30)].into_iter().enumerate() {
+                let woven = source_frame(layout, size, (w, h), (1, 1), COLOURS[k], 7 + k as u32);
+                let source = woven.yuv().expect("YUV").clone();
+                let mut shown = Vec::new();
+                for field in [Field::Top, Field::Bottom] {
+                    // O segundo campo divide os bytes do primeiro, que segue vivo.
+                    let cam =
+                        Arc::new(VideoFrame::from_yuv(source.clone().with_field(Some(field))));
+                    let mut job = job(BaseJob::Single(Arc::clone(&cam)), Vec::new(), 0.0, w, h);
+                    job.preview = Arc::clone(&cam);
+                    job.index = index;
+                    index += 1;
+                    let mut out = gpu.render(job).expect("desenhar");
+                    out.extend(gpu.finish().expect("terminar"));
+                    let got = out.pop().expect("quadro");
+                    assert!(!cam.converted_on_cpu(), "{layout:?} {size:?} {field:?}");
+                    let want = cpu_rgba(&cam);
+                    let d = max_diff(&got.program, &want);
+                    assert!(d <= 1, "{layout:?} {size:?} {field:?}: Program difere {d}");
+                    let d = max_diff(&got.preview, &want);
+                    assert!(d <= 1, "{layout:?} {size:?} {field:?}: Preview difere {d}");
+                    shown.push((cam, want));
+                }
+                // Os dois campos mostram imagens diferentes (o padrão muda de
+                // linha para linha).
+                assert!(
+                    max_diff(&shown[0].1, &shown[1].1) > 1,
+                    "{layout:?} {size:?}: os campos saíram iguais"
+                );
             }
         }
     }

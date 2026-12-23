@@ -14,11 +14,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1434 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1436 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 167 arquivos
+- Rust: 168 arquivos
 - Markdown: 25 arquivos
 - TOML: 18 arquivos
 - Outro: 12 arquivos
@@ -73,7 +73,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/safe_area.rs` | Áreas seguras (como no vMix): guias sobre o Preview/Output para não pôr | `SafeAreaMode` · `SafeAreaSettings` · `FrameRect` · `VerticalMapping` · `SocialZone` · `label` |
 | `src/sdi.rs` | Saídas SDI/HDMI das placas Blackmagic DeckLink: os formatos que as placas | `SdiResolution` · `SdiMode` · `ExternalSource` · `SdiOutput` · `SdiDevice` · `label` |
 | `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `FullscreenSettings` · `AudioSettings` · `MonitorSettings` |
-| `src/source_yuv.rs` | Quadro de uma entrada no formato de origem (ADR 0006, fase 4). | `SourceLayout` · `YuvRange` · `Fit` · `SourcePlane` · `ToRgb` · `SourceYuv` |
+| `src/source_yuv.rs` | Quadro de uma entrada no formato de origem (ADR 0006, fase 4). | `SourceLayout` · `Field` · `YuvRange` · `Fit` · `SourcePlane` · `ToRgb` |
 | `src/state.rs` | Snapshots de estado consumidos pela interface. | `InputKind` · `PlaybackState` · `InputInfo` · `OutputState` · `OutputInfo` · `TransitionStatus` |
 | `src/time.rs` | Utilitários de tempo para exibição. | `format_hms` · `format_hms_cs` |
 | `src/transition.rs` | Tipos de transição entre Preview e Program. | `TransitionKind` · `TransitionConfig` · `ClickAction` · `label` · `new` · `duration` |
@@ -139,10 +139,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/capture.rs` | Entrada ao vivo: câmera (USB, virtual), Blackmagic, NDI, microfone ou gerador. | `LiveVideo` · `LiveAudio` · `LiveSpec` · `CaptureInput` · `open` · `signal` |
 | `src/devices.rs` | Descoberta de dispositivos de captura (câmeras, placas, NDI, áudio). | `DeviceHandle` · `DeviceWatcher` · `name` · `start` · `devices` |
 | `src/error.rs` | Erros das entradas de mídia. | `MediaResult` · `MediaError` |
+| `src/fields.rs` | O segundo campo dos quadros entrelaçados que vão para a placa. | `SecondField` · `new` · `schedule` · `cancel` |
 | `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
 | `src/lib.rs` | Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes | `init` · `gstreamer_version` · `capture_support` · `missing_elements` |
-| `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_test_image` |
-| `src/util.rs` | Utilitários GStreamer internos. | `make` · `limit_decoder_threads` · `rgba_caps` · `audio_caps` · `sample_to_frame` · `source_yuv_caps` |
+| `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_interlaced_clip` · `write_test_image` |
+| `src/util.rs` | Utilitários GStreamer internos. | `YuvSample` · `make` · `limit_decoder_threads` · `rgba_caps` · `audio_caps` · `sample_to_frame` |
 | `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
 | `tests/devices.rs` | Monitores de dispositivos ligando e desligando ao mesmo tempo em várias | `device_watchers_start_and_stop_in_parallel` |
 | `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `marks_play_only_the_chosen_part` · `image_input_shows_frame` |
@@ -159,7 +160,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/loudness.rs` | Loudness do master: medição ITU-R BS.1770-4 (via `ebur128`), normalização | `LoudnessProcessor` · `new` · `set_config` · `reset` · `normalize` · `limit_and_measure` |
 | `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `set_compositor` · `compositor` |
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
-| `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` · `mixer_on_gpu` · `delivers_raw` |
+| `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` · `mixer_on_gpu` · `delivers_raw` · `delivers_fields` |
 | `src/vertical.rs` | Saída vertical 9:16: transforma o quadro deitado do Output num quadro em | `render` · `scale` |
 
 ## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT),

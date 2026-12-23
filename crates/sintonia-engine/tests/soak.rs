@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, um clipe entrelaçado (1080i) desentrelaçado na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
 ];
@@ -2313,6 +2313,11 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         GpuSettings::chosen(first.name.clone())
     };
     let before = e.settings().gpu;
+    // Um clipe entrelaçado (como o 1080i de uma placa de captura).
+    let interlaced = s.dir.join("entrelacado.mkv");
+    if !interlaced.exists() {
+        testing::write_interlaced_clip(&interlaced, Duration::from_secs(4), 320, 180)?;
+    }
     // Gravando desde antes: a gravação começa em RGBA (processador), passa a
     // receber NV12 da placa e volta para RGBA no fim, sem parar.
     let dir = s.dir.join("gravacoes");
@@ -2408,9 +2413,39 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         )?;
         e.set_input_look(vt, InputLook::default())?;
         e.pause(vt)?;
+        // Entrelaçado: o quadro inteiro (os dois campos) sobe para a placa,
+        // que mostra um campo de cada vez; o Program mostra a imagem.
+        let fields_input = e.add_file_input(&interlaced)?;
+        let fields = (|| -> anyhow::Result<()> {
+            e.set_looping(fields_input, true)?;
+            e.play(fields_input)?;
+            e.set_preview(Some(fields_input));
+            e.cut();
+            wait_program(e, fields_input, "o entrelaçado no ar com o mixer na placa")?;
+            wait(
+                Duration::from_secs(8),
+                "o entrelaçado subir inteiro para a placa desentrelaçar",
+                || e.gpu_status().interlaced_on_gpu >= 1,
+            )?;
+            wait(
+                Duration::from_secs(8),
+                "o Program mostrar o entrelaçado",
+                || {
+                    e.program_frame().is_some_and(|(_, f)| {
+                        let y = f.height() / 2;
+                        (0..f.width())
+                            .any(|x| f.pixel(x, y).is_some_and(|p| p[0] > 100 || p[1] > 100))
+                    })
+                },
+            )?;
+            Ok(())
+        })();
         e.set_preview(Some(a));
         e.cut();
-        wait_program(e, a, "a câmera de volta ao ar")?;
+        let back = wait_program(e, a, "a câmera de volta ao ar");
+        e.remove_input(fields_input)?;
+        fields?;
+        back?;
         e.overlay_out_all();
         let g = e.gpu_status();
         if !g.mixer_on_gpu {

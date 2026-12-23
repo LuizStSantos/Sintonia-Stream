@@ -12,6 +12,12 @@
 //! - dentro: a posição na origem (pelo centro do pixel), Y e a cor (U, V)
 //!   bilineares — a amostra de cor no centro do bloco dela — e a matriz e a
 //!   faixa da origem ([`ToRgb`]).
+//!
+//! Quadro entrelaçado (1080i): vem inteiro, com os dois campos, e diz qual
+//! deles mostrar ([`Field`]). As linhas do outro campo são refeitas pela média
+//! das vizinhas do campo mostrado, plano a plano, antes de tudo — a conta do
+//! método linear do `deinterlace` do GStreamer. A entrada publica o mesmo
+//! quadro duas vezes, um campo de cada vez, como o `deinterlace` faria.
 
 use std::fmt;
 
@@ -92,6 +98,48 @@ impl SourceLayout {
             _ => None,
         }
     }
+}
+
+/// Campo de um quadro entrelaçado que aparece agora: as linhas pares são o
+/// de cima (`Top`), as ímpares o de baixo (`Bottom`) — também nos planos de
+/// cor, que no 4:2:0 entrelaçado alternam do mesmo jeito.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Field {
+    Top,
+    Bottom,
+}
+
+impl Field {
+    pub fn other(self) -> Self {
+        match self {
+            Self::Top => Self::Bottom,
+            Self::Bottom => Self::Top,
+        }
+    }
+
+    /// A linha `y` é deste campo.
+    pub fn has_row(self, y: usize) -> bool {
+        y.is_multiple_of(2) == (self == Self::Top)
+    }
+
+    /// Linhas de um plano de `rows` que dão a linha `y` com este campo à
+    /// mostra: a própria, se é dele; senão a de cima e a de baixo (na borda,
+    /// a única vizinha duas vezes).
+    pub fn rows_for(field: Option<Self>, y: usize, rows: usize) -> (usize, usize) {
+        match field {
+            Some(f) if rows >= 2 && !f.has_row(y) => {
+                let above = if y >= 1 { y - 1 } else { y + 1 };
+                let below = if y + 1 < rows { y + 1 } else { y - 1 };
+                (above, below)
+            }
+            _ => (y, y),
+        }
+    }
+}
+
+/// Média de dois níveis, arredondada para cima (o `avgub` do GStreamer).
+fn mean(a: u8, b: u8) -> u8 {
+    (u16::from(a) + u16::from(b)).div_ceil(2) as u8
 }
 
 /// Faixa dos valores: limitada (16–235, vídeo) ou cheia (0–255, JPEG).
@@ -228,6 +276,8 @@ pub struct SourceYuv {
     data: SharedBytes,
     canvas: (u32, u32),
     fit: Fit,
+    /// Entrelaçado: o campo à mostra (o outro é refeito).
+    field: Option<Field>,
 }
 
 impl fmt::Debug for SourceYuv {
@@ -239,6 +289,7 @@ impl fmt::Debug for SourceYuv {
             .field("range", &self.range)
             .field("canvas", &self.canvas)
             .field("fit", &self.fit)
+            .field("field", &self.field)
             .finish_non_exhaustive()
     }
 }
@@ -313,7 +364,26 @@ impl SourceYuv {
             data,
             canvas,
             fit,
+            field: None,
         })
+    }
+
+    /// O mesmo quadro mostrando o campo `field` (`None`: progressivo). Divide
+    /// os bytes, sem cópia.
+    pub fn with_field(mut self, field: Option<Field>) -> Self {
+        self.field = field;
+        self
+    }
+
+    /// Entrelaçado: o campo à mostra.
+    pub fn field(&self) -> Option<Field> {
+        self.field
+    }
+
+    /// Os bytes, para saber se dois quadros dividem a mesma memória (os dois
+    /// campos de um quadro entrelaçado).
+    pub fn bytes(&self) -> &SharedBytes {
+        &self.data
     }
 
     pub fn layout(&self) -> SourceLayout {
@@ -381,6 +451,29 @@ impl SourceYuv {
         }
     }
 
+    /// Y do pixel (`x`, `y`) como aparece: com o campo à mostra, as linhas do
+    /// outro são a média das vizinhas.
+    pub fn shown_luma(&self, x: usize, y: usize) -> u8 {
+        let (a, b) = Field::rows_for(self.field, y, self.height as usize);
+        if a == b {
+            self.luma(x, a)
+        } else {
+            mean(self.luma(x, a), self.luma(x, b))
+        }
+    }
+
+    /// U e V da amostra de cor (`x`, `y`) como aparece (ver
+    /// [`SourceYuv::shown_luma`]).
+    pub fn shown_chroma(&self, x: usize, y: usize) -> [u8; 2] {
+        let rows = self.layout.chroma_size(self.width, self.height).1 as usize;
+        let (a, b) = Field::rows_for(self.field, y, rows);
+        if a == b {
+            return self.chroma(x, a);
+        }
+        let (p, q) = (self.chroma(x, a), self.chroma(x, b));
+        [mean(p[0], q[0]), mean(p[1], q[1])]
+    }
+
     /// Escala da origem por pixel do encaixe (largura e altura): a mesma
     /// que vai para a placa.
     pub fn scale(&self) -> (f32, f32) {
@@ -445,7 +538,7 @@ impl SourceYuv {
                     return;
                 };
                 for (px, &(lx, cx)) in inside.chunks_exact_mut(4).zip(&columns) {
-                    let l = |x, y| f32::from(self.luma(x, y));
+                    let l = |x, y| f32::from(self.shown_luma(x, y));
                     let y = lerp2(
                         l(lx.0, ly.0),
                         l(lx.1, ly.0),
@@ -454,10 +547,10 @@ impl SourceYuv {
                         lx.2,
                         ly.2,
                     );
-                    let c00 = self.chroma(cx.0, cy.0);
-                    let c10 = self.chroma(cx.1, cy.0);
-                    let c01 = self.chroma(cx.0, cy.1);
-                    let c11 = self.chroma(cx.1, cy.1);
+                    let c00 = self.shown_chroma(cx.0, cy.0);
+                    let c10 = self.shown_chroma(cx.1, cy.0);
+                    let c01 = self.shown_chroma(cx.0, cy.1);
+                    let c11 = self.shown_chroma(cx.1, cy.1);
                     let c = |k: usize| {
                         lerp2(
                             f32::from(c00[k]),
@@ -706,6 +799,95 @@ mod tests {
         // Vertical 9:16 num quadro deitado.
         let tall = Fit::inside(1080, 1920, (1, 1), (1920, 1080));
         assert_eq!((tall.width, tall.height), (606, 1080));
+    }
+
+    #[test]
+    fn interlaced_frame_shows_one_field_and_rebuilds_the_other() {
+        // Linhas pares (campo de cima) claras, ímpares escuras; a cor também
+        // alterna por linha do plano de cor.
+        for layout in ALL {
+            let f = frame(
+                layout,
+                (4, 6),
+                (4, 6),
+                Fit::full((4, 6)),
+                YuvRange::Full,
+                move |plane, x, y| {
+                    let even = y % 2 == 0;
+                    match (layout, plane) {
+                        (SourceLayout::Nv12 | SourceLayout::I420, 0) => {
+                            if even {
+                                200
+                            } else {
+                                40
+                            }
+                        }
+                        (SourceLayout::Uyvy, _) if x % 2 == 1 => {
+                            if even {
+                                200
+                            } else {
+                                40
+                            }
+                        }
+                        (SourceLayout::Yuy2, _) if x % 2 == 0 => {
+                            if even {
+                                200
+                            } else {
+                                40
+                            }
+                        }
+                        _ => {
+                            if even {
+                                150
+                            } else {
+                                100
+                            }
+                        }
+                    }
+                },
+            );
+            assert_eq!(f.field(), None);
+            assert_eq!(
+                (f.shown_luma(0, 0), f.shown_luma(0, 1)),
+                (200, 40),
+                "{layout:?}"
+            );
+            let top = f.clone().with_field(Some(Field::Top));
+            let bottom = f.clone().with_field(Some(Field::Bottom));
+            assert!(Arc::ptr_eq(top.bytes(), f.bytes()), "divide os bytes");
+            let rows = layout.chroma_size(4, 6).1 as usize;
+            for y in 0..6 {
+                assert_eq!(top.shown_luma(1, y), 200, "{layout:?} cima, linha {y}");
+                assert_eq!(bottom.shown_luma(1, y), 40, "{layout:?} baixo, linha {y}");
+            }
+            for y in 0..rows {
+                assert_eq!(
+                    top.shown_chroma(0, y),
+                    [150, 150],
+                    "{layout:?} cor de cima {y}"
+                );
+                assert_eq!(
+                    bottom.shown_chroma(0, y),
+                    [100, 100],
+                    "{layout:?} cor de baixo {y}"
+                );
+            }
+            // Na imagem inteira, um campo só: nenhuma linha escura com o de cima.
+            let rgba = top.to_rgba();
+            let first = rgba.get(..4).map(<[u8]>::to_vec);
+            assert!(
+                rgba.chunks_exact(4).all(|p| Some(p.to_vec()) == first),
+                "{layout:?}"
+            );
+        }
+        // Média arredondada para cima, e as bordas repetem a vizinha.
+        assert_eq!(Field::rows_for(Some(Field::Top), 3, 6), (2, 4));
+        assert_eq!(Field::rows_for(Some(Field::Top), 5, 6), (4, 4));
+        assert_eq!(Field::rows_for(Some(Field::Bottom), 0, 6), (1, 1));
+        assert_eq!(Field::rows_for(Some(Field::Bottom), 3, 6), (3, 3));
+        assert_eq!(Field::rows_for(None, 3, 6), (3, 3));
+        assert_eq!(mean(10, 13), 12);
+        assert_eq!(Field::Top.other(), Field::Bottom);
     }
 
     #[test]

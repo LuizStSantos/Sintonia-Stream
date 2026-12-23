@@ -45,6 +45,8 @@ pub struct GpuStatus {
     /// Destes, os que chegam crus — no YUV de origem e/ou com os ajustes de
     /// imagem por aplicar: a placa converte, encaixa e ajusta.
     pub inputs_on_gpu: usize,
+    /// Destes, os entrelaçados (1080i): a placa também desentrelaça.
+    pub interlaced_on_gpu: usize,
     /// Pedido de placa para o mixer mais recente (um pedido velho que termina
     /// depois de um novo é ignorado).
     mixer_request: u64,
@@ -67,8 +69,12 @@ impl Engine {
         for entry in self.inner.inputs.read().iter() {
             if entry.input.moving_video() {
                 status.video_inputs += 1;
-                if entry.input.source_handle().delivers_raw() {
+                let source = entry.input.source_handle();
+                if source.delivers_raw() {
                     status.inputs_on_gpu += 1;
+                    if source.delivers_fields() {
+                        status.interlaced_on_gpu += 1;
+                    }
                 }
             }
         }

@@ -342,8 +342,24 @@ impl FrameSlot {
 
     /// Publica um novo quadro.
     pub fn publish(&self, frame: Arc<VideoFrame>) {
-        *self.frame.lock() = Some(frame);
+        // A contagem sobe com o quadro trancado: `publish_after` compara as
+        // duas coisas juntas.
+        let mut slot = self.frame.lock();
+        *slot = Some(frame);
         self.seq.fetch_add(1, Ordering::Release);
+    }
+
+    /// Publica `frame` só se nada foi publicado desde a contagem `seen`
+    /// ([`FrameSlot::seq`]): o segundo campo de um quadro entrelaçado, que
+    /// não pode passar por cima de um quadro mais novo. Diz se publicou.
+    pub fn publish_after(&self, seen: u64, frame: Arc<VideoFrame>) -> bool {
+        let mut slot = self.frame.lock();
+        if self.seq.load(Ordering::Acquire) != seen {
+            return false;
+        }
+        *slot = Some(frame);
+        self.seq.fetch_add(1, Ordering::Release);
+        true
     }
 
     /// Quadro mais recente, se houver (quem lê quer RGBA).

@@ -1,13 +1,16 @@
 //! Ramos comuns a todas as entradas.
 //!
 //! ```text
-//! origem ─┬─ vídeo: queue [videoconvert deinterlace] (teto de fps, ao vivo) tee
-//!         │          ├─ queue videoconvert videoscale caps(RGBA WxH) appsink(video)
+//! origem ─┬─ vídeo: queue (teto de fps, ao vivo) tee
+//!         │          ├─ queue [videoconvert deinterlace] (teto de fps) videoconvert
+//!         │          │        videoscale caps(RGBA WxH) appsink(video)
 //!         │          │        → ajustes (cor/key/posição) → SourceHandle.video
 //!         │          ├─ queue videoconvert appsink(YUV de origem: NV12/I420/UYVY/YUY2)
 //!         │          │        → ajustes anotados → SourceHandle.video
-//!         │          │          (a placa converte, encaixa e ajusta)
-//!         │          └─ queue videorate(10fps) videoscale videoconvert caps(RGBA 320xN)
+//!         │          │          (a placa converte, encaixa, ajusta e desentrelaça:
+//!         │          │          um campo agora, o outro meio quadro depois)
+//!         │          └─ queue videorate(10fps) videoscale [videoconvert deinterlace
+//!         │                   videorate(10fps)] videoconvert caps(RGBA 320xN)
 //!         │                   appsink(thumb) → ajustes → miniatura
 //!         └─ áudio: queue audioconvert audioresample caps(F32 48k 2ch) appsink(audio)
 //!                                                 → SourceHandle.audio (mixer)
@@ -32,9 +35,10 @@ use sintonia_core::{FrameSlot, VideoFormat, VideoFrame};
 use sintonia_mixer::SourceHandle;
 
 use crate::error::{MediaError, MediaResult};
+use crate::fields::SecondField;
 use crate::util::{
-    audio_caps, make, pad_media_type, rgba_caps, sample_to_f32, sample_to_frame, sample_to_yuv,
-    source_yuv_caps,
+    audio_caps, interlace_supported, make, pad_media_type, rgba_caps, sample_to_f32,
+    sample_to_frame, sample_to_yuv, source_yuv_caps,
 };
 
 /// Largura das miniaturas exibidas na lista de entradas.
@@ -136,21 +140,13 @@ impl Branches {
         } else {
             None
         };
-        // Desentrelaçar (1080i de placa de captura, arquivo entrelaçado). Em
-        // "auto" o vídeo progressivo passa direto, sem custo. O videoconvert
-        // antes só entrega um formato que o deinterlace aceita (em geral passa
-        // direto também). Sem o plugin, segue sem desentrelaçar.
-        let deinterlace = if self.is_image {
-            None
-        } else {
-            match (make("videoconvert"), make("deinterlace")) {
-                (Ok(pre), Ok(d)) => {
-                    d.set_property_from_str("mode", "auto");
-                    Some((pre, d))
-                }
-                _ => None,
-            }
-        };
+        // Desentrelaçar (1080i de placa de captura, arquivo entrelaçado) só
+        // onde vira RGBA no processador: no ramo principal (um quadro por
+        // campo, como sempre) e na miniatura, já reduzida (o `videoscale`
+        // mantém os campos separados). O ramo YUV leva o quadro inteiro e a
+        // placa desentrelaça.
+        let deinterlace = self.deinterlacer();
+        let thumb_deinterlace = self.deinterlacer();
         let convert = make("videoconvert")?;
         let scale = make("videoscale")?;
         let caps = make("capsfilter")?;
@@ -230,6 +226,16 @@ impl Branches {
         rate.set_property("drop-only", true);
         rate.set_property("max-rate", THUMB_MAX_FPS);
         let thumb_scale = make("videoscale")?;
+        // Desentrelaçada, a miniatura sai um quadro por campo: de novo no teto.
+        let thumb_rate = match &thumb_deinterlace {
+            Some(_) => {
+                let again = make("videorate")?;
+                again.set_property("drop-only", true);
+                again.set_property("max-rate", THUMB_MAX_FPS);
+                Some(again)
+            }
+            None => None,
+        };
         // Dividido, a miniatura chega no formato de origem: reduz e converte.
         let thumb_convert = if split {
             Some(make("videoconvert")?)
@@ -269,10 +275,10 @@ impl Branches {
         let thumb_sink = thumb_sink.upcast::<gst::Element>();
 
         let mut head: Vec<&gst::Element> = vec![&queue];
-        if let Some((pre, d)) = &deinterlace {
-            head.extend([pre, d]);
-        }
         let mut main: Vec<&gst::Element> = vec![&tee, &main_queue];
+        if let Some((pre, d)) = &deinterlace {
+            main.extend([pre, d]);
+        }
         let rgba = [&convert, &scale, &caps];
         if split {
             main.extend(rgba);
@@ -290,6 +296,9 @@ impl Branches {
         }
         head.push(&tee);
         let mut thumbs: Vec<&gst::Element> = vec![&tee, &thumb_queue, &rate, &thumb_scale];
+        if let (Some((pre, d)), Some(again)) = (&thumb_deinterlace, &thumb_rate) {
+            thumbs.extend([pre, d, again]);
+        }
         thumbs.extend(&thumb_convert);
         thumbs.push(&thumb_sink);
         let mut yuv_chain: Vec<&gst::Element> = Vec::new();
@@ -314,22 +323,15 @@ impl Branches {
         if let Some((yuv_queue, _, _)) = &yuv {
             self.route(&tee, &main_queue, yuv_queue);
         }
-        // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p (ou 1080i
-        // desentrelaçado, um quadro por campo) num projeto 30p converteria para
-        // RGBA o dobro de quadros, e o mixer só usa metade. Corta antes da
-        // conversão, que é a parte cara. Arquivos tocam no próprio ritmo.
+        // Ao vivo, nunca mais quadros que o projeto: câmera/NDI a 60p num
+        // projeto 30p converteria para RGBA o dobro de quadros, e o mixer só
+        // usa metade. Corta antes do `tee` (antes da conversão, que é a parte
+        // cara) e, no ramo principal, depois de desentrelaçar (1080i vira um
+        // quadro por campo). Arquivos tocam no próprio ritmo.
         if self.live && !self.is_image {
-            let before_convert = deinterlace.as_ref().map_or(&queue, |(_, d)| d);
-            if let Some(src) = before_convert.static_pad("src") {
-                let cap = Mutex::new(RateCap::new(self.format.frame_duration()));
-                src.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
-                    let pts = info.buffer().and_then(|b| b.pts()).map(Duration::from);
-                    if cap.lock().admit(pts, Instant::now()) {
-                        gst::PadProbeReturn::Ok
-                    } else {
-                        gst::PadProbeReturn::Drop
-                    }
-                });
+            self.cap_rate(&queue);
+            if let Some((_, d)) = &deinterlace {
+                self.cap_rate(d);
             }
         }
         for e in &all {
@@ -337,6 +339,38 @@ impl Branches {
         }
         link_pad(pad, &queue)?;
         Ok(queue)
+    }
+
+    /// `videoconvert deinterlace`, ou nada para imagem ou sem o plugin. Em
+    /// "auto" o vídeo progressivo passa direto, sem custo; o `videoconvert` só
+    /// entrega um formato que o `deinterlace` aceita (em geral passa direto
+    /// também). Sempre os dois campos (`fields=all`, o padrão): com um campo
+    /// só, o `deinterlace` espera o quadro seguinte para soltar o primeiro, e
+    /// a miniatura, que segura o preroll, recebe poucos quadros até lá — a
+    /// entrada não abria.
+    fn deinterlacer(&self) -> Option<(gst::Element, gst::Element)> {
+        if self.is_image {
+            return None;
+        }
+        let (pre, d) = (make("videoconvert").ok()?, make("deinterlace").ok()?);
+        d.set_property_from_str("mode", "auto");
+        Some((pre, d))
+    }
+
+    /// Teto de fps do projeto na saída de `element` (ver [`RateCap`]).
+    fn cap_rate(&self, element: &gst::Element) {
+        let Some(src) = element.static_pad("src") else {
+            return;
+        };
+        let cap = Mutex::new(RateCap::new(self.format.frame_duration()));
+        src.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            let pts = info.buffer().and_then(|b| b.pts()).map(Duration::from);
+            if cap.lock().admit(pts, Instant::now()) {
+                gst::PadProbeReturn::Ok
+            } else {
+                gst::PadProbeReturn::Drop
+            }
+        });
     }
 
     /// Ramo do YUV de origem: `queue videoconvert appsink`. O `videoconvert`
@@ -359,19 +393,31 @@ impl Branches {
             .build();
         let handle = self.handle.clone();
         let handle_preroll = self.handle.clone();
+        // Entrelaçado: o primeiro campo agora, o segundo meio quadro depois.
+        // Parado (preroll), só o primeiro.
+        let mut second = SecondField::new(self.handle.clone());
         sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
                 .new_sample(move |sink| {
                     let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-                    if let Some(frame) = sample_to_yuv(&sample, canvas) {
-                        publish_main(&handle, frame);
+                    if let Some(yuv) = sample_to_yuv(&sample, canvas) {
+                        let next = yuv.second.map(|(field, after)| {
+                            (yuv.source.clone().with_field(Some(field)), after)
+                        });
+                        publish_main(&handle, VideoFrame::from_yuv(yuv.source));
+                        match next {
+                            Some((source, after)) => {
+                                second.schedule(handle.video.seq(), source, after);
+                            }
+                            None => second.cancel(),
+                        }
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .new_preroll(move |sink| {
                     let sample = sink.pull_preroll().map_err(|_| gst::FlowError::Eos)?;
-                    if let Some(frame) = sample_to_yuv(&sample, canvas) {
-                        publish_main(&handle_preroll, frame);
+                    if let Some(yuv) = sample_to_yuv(&sample, canvas) {
+                        publish_main(&handle_preroll, VideoFrame::from_yuv(yuv.source));
                     }
                     Ok(gst::FlowSuccess::Ok)
                 })
@@ -471,7 +517,7 @@ impl Branches {
 
 /// O mixer está na placa e ninguém pediu o RGBA desta entrada há pouco: o
 /// quadro vai cru (YUV de origem, ajustes por aplicar) e a placa faz a conta.
-fn for_gpu(handle: &SourceHandle) -> bool {
+pub(crate) fn for_gpu(handle: &SourceHandle) -> bool {
     handle.mixer_on_gpu()
         && !handle
             .video
@@ -485,12 +531,13 @@ fn publish_main(handle: &SourceHandle, frame: VideoFrame) {
     handle.video.publish(handle.look.main_frame(frame, gpu));
 }
 
-/// As caps são de um YUV que a placa converte sozinha.
+/// As caps são de um YUV que a placa converte (e desentrelaça) sozinha.
 fn is_source_yuv(caps: &gst::CapsRef) -> bool {
     caps.structure(0)
         .and_then(|s| s.get::<&str>("format").ok())
         .and_then(sintonia_core::source_yuv::SourceLayout::from_gst)
         .is_some()
+        && interlace_supported(caps)
 }
 
 /// Encaixe de uma imagem no quadro: tamanho escalado e bordas (pixels).

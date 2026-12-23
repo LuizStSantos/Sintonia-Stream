@@ -3,9 +3,10 @@
 use gst::prelude::*;
 use gst_video::prelude::*;
 use std::sync::Arc;
+use std::time::Duration;
 
 use sintonia_core::frame::SharedBytes;
-use sintonia_core::source_yuv::{Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
+use sintonia_core::source_yuv::{Field, Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
 use sintonia_core::{VideoFrame, YuvMatrix};
 
 use crate::error::{MediaError, MediaResult};
@@ -188,13 +189,26 @@ fn source_colour(info: &gst_video::VideoInfo) -> (YuvMatrix, YuvRange) {
     (matrix, range)
 }
 
-/// `gst::Sample` YUV de origem → [`VideoFrame`] do tamanho `canvas` que guarda
-/// os planos como chegaram (a placa converte e encaixa; o RGBA, se alguém
-/// pedir, sai da mesma conta no processador). Sem cópia quando dá.
-pub(crate) fn sample_to_yuv(sample: &gst::Sample, canvas: (u32, u32)) -> Option<VideoFrame> {
+/// `gst::Sample` YUV de origem → quadro do tamanho `canvas` que guarda os
+/// planos como chegaram (a placa converte, encaixa e desentrelaça; o RGBA, se
+/// alguém pedir, sai da mesma conta no processador). Sem cópia quando dá.
+/// Entrelaçado: o quadro mostra o primeiro campo, e [`YuvSample::second`] diz
+/// qual vem depois e quando.
+pub(crate) fn sample_to_yuv(sample: &gst::Sample, canvas: (u32, u32)) -> Option<YuvSample> {
     let buffer = sample.buffer()?;
     let info = gst_video::VideoInfo::from_caps(sample.caps()?).ok()?;
     let layout = SourceLayout::from_gst(info.format().to_str())?;
+    let first = first_field(&info, buffer)?;
+    // O segundo campo meio quadro depois (a duração do quadro, ou o fps).
+    let frame_time = buffer.duration().map(Duration::from).or_else(|| {
+        let fps = info.fps();
+        let (n, d) = (
+            u64::try_from(fps.numer()).ok()?,
+            u64::try_from(fps.denom()).ok()?,
+        );
+        (n > 0).then(|| Duration::from_nanos(d.saturating_mul(1_000_000_000) / n))
+    });
+    let second = first.and_then(|f| Some((f.other(), frame_time? / 2)));
     let frame = gst_video::VideoFrameRef::from_buffer_ref_readable(buffer, &info).ok()?;
     let (w, h) = (info.width(), info.height());
     let (matrix, range) = source_colour(&info);
@@ -208,7 +222,10 @@ pub(crate) fn sample_to_yuv(sample: &gst::Sample, canvas: (u32, u32)) -> Option<
     let make = |planes, data| {
         SourceYuv::new(layout, (w, h), matrix, range, planes, data, canvas, fit)
             .ok()
-            .map(VideoFrame::from_yuv)
+            .map(|source| YuvSample {
+                source: source.with_field(first),
+                second,
+            })
     };
     if can_borrow(buffer)
         && let Some(owned) = sample.buffer_owned()
@@ -249,6 +266,46 @@ pub(crate) fn sample_to_yuv(sample: &gst::Sample, canvas: (u32, u32)) -> Option<
         }
     }
     make(planes, Arc::new(data))
+}
+
+/// Quadro no YUV de origem e, se é entrelaçado, o campo que aparece depois e
+/// quanto depois (o primeiro já está em `source`).
+pub(crate) struct YuvSample {
+    pub(crate) source: SourceYuv,
+    pub(crate) second: Option<(Field, Duration)>,
+}
+
+/// O campo que aparece primeiro, se o quadro é entrelaçado (`None` dentro:
+/// progressivo). `None` fora: um arranjo que a placa não desentrelaça (um
+/// campo por buffer).
+fn first_field(info: &gst_video::VideoInfo, buffer: &gst::BufferRef) -> Option<Option<Field>> {
+    use gst_video::{VideoBufferFlags, VideoFieldOrder, VideoInterlaceMode as Mode};
+    let flags = VideoBufferFlags::from_bits_truncate(buffer.flags().bits());
+    let interlaced = match info.interlace_mode() {
+        Mode::Progressive => false,
+        Mode::Interleaved => true,
+        Mode::Mixed => flags.contains(VideoBufferFlags::INTERLACED),
+        _ => return None,
+    };
+    if !interlaced {
+        return Some(None);
+    }
+    let top_first = match info.field_order() {
+        VideoFieldOrder::TopFieldFirst => true,
+        VideoFieldOrder::BottomFieldFirst => false,
+        _ => flags.contains(VideoBufferFlags::TFF),
+    };
+    Some(Some(if top_first { Field::Top } else { Field::Bottom }))
+}
+
+/// Caps que a placa desentrelaça (ou progressivas): não um campo por buffer.
+pub(crate) fn interlace_supported(caps: &gst::CapsRef) -> bool {
+    caps.structure(0)
+        .and_then(|s| s.get::<&str>("interlace-mode").ok())
+        .is_none_or(|mode| matches!(mode, "progressive" | "interleaved" | "mixed"))
+        && caps
+            .features(0)
+            .is_none_or(|f| !f.contains("format:Interlaced"))
 }
 
 /// Lê amostras F32LE intercaladas de um `gst::Sample`.

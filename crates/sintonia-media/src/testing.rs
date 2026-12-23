@@ -66,6 +66,43 @@ pub fn write_test_clip(
     run_to_eos(&pipeline)
 }
 
+/// Gera um clipe MKV entrelaçado (vídeo I420 sem compressão, 30 quadros por
+/// segundo com dois campos cada, o de cima primeiro), só com vídeo: barras
+/// SMPTE paradas, como `write_test_clip`. O `interlace` tece dois quadros de
+/// 60p num só.
+pub fn write_interlaced_clip(
+    path: &Path,
+    duration: Duration,
+    width: u32,
+    height: u32,
+) -> MediaResult<()> {
+    crate::init()?;
+    let fields = (duration.as_secs_f64() * 60.0).round() as i32;
+    let pipeline = gst::Pipeline::new();
+    let src = make("videotestsrc")?;
+    src.set_property("num-buffers", fields);
+    src.set_property_from_str("pattern", "smpte");
+    let caps = make("capsfilter")?;
+    caps.set_property(
+        "caps",
+        gst::Caps::builder("video/x-raw")
+            .field("format", "I420")
+            .field("width", i32::try_from(width).unwrap_or(320))
+            .field("height", i32::try_from(height).unwrap_or(240))
+            .field("framerate", gst::Fraction::new(60, 1))
+            .build(),
+    );
+    let interlace = make("interlace")?;
+    interlace.set_property_from_str("field-pattern", "1:1");
+    interlace.set_property("top-field-first", true);
+    let mux = make("matroskamux")?;
+    let sink = make("filesink")?;
+    sink.set_property("location", path.to_string_lossy().as_ref());
+    pipeline.add_many([&src, &caps, &interlace, &mux, &sink])?;
+    gst::Element::link_many([&src, &caps, &interlace, &mux, &sink])?;
+    run_to_eos(&pipeline)
+}
+
 /// Gera uma imagem com o padrão `pattern` do `videotestsrc` (ex.: "ball", "smpte"):
 /// JPEG se a extensão for `.jpg`/`.jpeg` (qualquer caixa), senão PNG.
 pub fn write_test_image(path: &Path, width: u32, height: u32, pattern: &str) -> MediaResult<()> {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use sintonia_core::look::{InputLook, KeyMode};
-use sintonia_core::source_yuv::{Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
+use sintonia_core::source_yuv::{Field, Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix};
 use sintonia_mixer::compositor::render_cpu;
 use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
@@ -192,11 +192,13 @@ pub fn self_test_mixer(
         Vec::new(),
     ));
     // As entradas que a placa converte e ajusta (conta em ponto flutuante):
-    // uma câmera em NV12 com metade do tamanho (converte e encaixa) e os
+    // uma câmera em NV12 com metade do tamanho (converte e encaixa), uma
+    // placa de captura em 1080i (UYVY, os dois campos, desentrelaçados) e os
     // ajustes de imagem, na própria entrada e na câmera.
     let ordinary = jobs.len();
     let camera = nv12_camera(width, height);
-    if let Some(cam) = &camera {
+    let fields = interlaced_capture(width, height);
+    for cam in camera.iter().chain(fields.iter().flatten()) {
         let mut j = job(
             BaseJob::Single(Arc::clone(cam)),
             Vec::new(),
@@ -374,6 +376,49 @@ fn nv12_camera(width: u32, height: u32) -> Option<Arc<VideoFrame>> {
     )
     .ok()?;
     Some(Arc::new(VideoFrame::from_yuv(source)))
+}
+
+/// Placa de captura em 1080i: UYVY do tamanho do projeto, com as linhas de
+/// cada campo diferentes, nos dois campos (dividem os mesmos bytes, como a
+/// entrada publica).
+fn interlaced_capture(width: u32, height: u32) -> Option<[Arc<VideoFrame>; 2]> {
+    let matrix = YuvMatrix::for_height(height);
+    // Linhas pares de um padrão, ímpares de outro: dois instantes num quadro.
+    let (a, b) = (
+        test_pattern(width, height, 5),
+        test_pattern(width, height, 6),
+    );
+    let row = width as usize * 4;
+    let mut woven = a.data().to_vec();
+    for (y, line) in woven.chunks_exact_mut(row).enumerate() {
+        if y % 2 == 1 {
+            line.copy_from_slice(b.data().get(y * row..(y + 1) * row)?);
+        }
+    }
+    let woven = VideoFrame::new(width, height, woven).ok()?;
+    let yuv = YuvFrame::from_rgba(&woven, YuvFormat::new(YuvLayout::Uyvy, matrix));
+    let planes = YuvLayout::Uyvy
+        .planes(width, height)
+        .iter()
+        .map(|p| SourcePlane {
+            offset: p.offset,
+            stride: p.stride,
+        })
+        .collect();
+    let bytes: sintonia_core::frame::SharedBytes = Arc::new(yuv.data().to_vec());
+    let source = SourceYuv::new(
+        SourceLayout::Uyvy,
+        (width, height),
+        matrix,
+        YuvRange::Limited,
+        planes,
+        bytes,
+        (width, height),
+        Fit::full((width, height)),
+    )
+    .ok()?;
+    let field = |f| Arc::new(VideoFrame::from_yuv(source.clone().with_field(Some(f))));
+    Some([field(Field::Top), field(Field::Bottom)])
 }
 
 /// Ajustes de imagem para o teste: cor, chroma key com reflexo, luma key e

@@ -17753,10 +17753,10 @@
    ]
   },
   "crates/sintonia-media/src/file_input.rs": {
-   "bytes": 23076,
+   "bytes": 25713,
    "linguagem": "Rust",
    "resumo": "Entrada de arquivo (vídeo, imagem ou áudio).",
-   "sha256": "4d8ca2589e4bc569da5f3331a4bc754a6300accf5f92193568f3cde98c646f1e",
+   "sha256": "2cee086b26bb44d765935a598f740b18ae45680154b947484663ab8c8e653a6b",
    "simbolos": [
     {
      "linha": 31,
@@ -18060,28 +18060,42 @@
      "tipo": "fn"
     },
     {
-     "linha": 509,
+     "linha": 511,
+     "nome": "sinks_at_end",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 520,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 586,
+     "linha": 607,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 590,
+     "linha": 611,
      "nome": "kind_by_extension",
      "publico": false,
      "teste": true,
      "tipo": "fn"
     },
     {
-     "linha": 600,
+     "linha": 621,
+     "nome": "stale_eos_does_not_end_the_input",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 659,
      "nome": "jpeg_photo_uses_software_decoder",
      "publico": false,
      "teste": true,

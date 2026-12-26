@@ -506,6 +506,17 @@ impl Drop for FileInput {
 // Thread do bus: EOS (loop), erros, estado e duração.
 // ---------------------------------------------------------------------------
 
+/// Todos os appsinks receberam o EOS e não houve flush (seek) depois: o fim
+/// vale. O appsink marca o fim ao receber o EOS e desmarca no flush.
+fn sinks_at_end(pipeline: &gst::Pipeline) -> bool {
+    pipeline
+        .iterate_sinks()
+        .into_iter()
+        .flatten()
+        .filter_map(|sink| sink.downcast::<gst_app::AppSink>().ok())
+        .all(|sink| sink.is_eos())
+}
+
 fn bus_loop(
     bus: &gst::Bus,
     pipeline: &gst::glib::WeakRef<gst::Pipeline>,
@@ -524,6 +535,16 @@ fn bus_loop(
         };
         match msg.view() {
             MessageView::Eos(_) => {
+                // EOS que entrou na fila do bus antes de um seek com flush (o
+                // fim do trecho em loop, logo antes de desligar o loop e ir
+                // para outro ponto) já não vale: o flush tirou o fim dos
+                // appsinks e o vídeo segue tocando. Tratado como fim, a
+                // entrada ficava "Terminou" tocando (a PlayList pularia o
+                // item) — no Mac do CI, com o bus mais lento, acontecia.
+                if !sinks_at_end(&pipeline) {
+                    tracing::debug!(input = name, "EOS de antes de um seek: ignorado");
+                    continue;
+                }
                 if shared.looping.load(Ordering::Relaxed) {
                     audio.lock().clear();
                     // Volta ao Mark In (preciso) ou ao começo (o mais rápido).
@@ -592,6 +613,44 @@ mod tests {
         assert_eq!(detect_kind(Path::new("musica.mp3")), InputKind::Audio);
         assert_eq!(detect_kind(Path::new("clipe.mp4")), InputKind::Video);
         assert_eq!(detect_kind(Path::new("sem_extensao")), InputKind::Video);
+    }
+
+    /// Um EOS que chega ao bus sem os appsinks no fim (o de antes de um
+    /// seek com flush) não encerra a entrada; o fim de verdade, sim.
+    #[test]
+    fn stale_eos_does_not_end_the_input() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(format!("sintonia-eos-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("clipe.mkv");
+        crate::testing::write_test_clip(&path, Duration::from_millis(1500), 320, 180)?;
+        let input = FileInput::open(&path, VideoFormat::new(320, 180, 30, 1))?;
+        let wait = |what: &str, cond: &dyn Fn() -> bool| {
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while !cond() {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "{what}: {:?}",
+                    input.state()
+                );
+                thread::sleep(Duration::from_millis(20));
+            }
+        };
+        input.play();
+        wait("tocar", &|| input.state() == PlaybackState::Playing);
+        // O EOS velho: na fila do bus, mas o vídeo segue tocando.
+        input
+            .pipeline
+            .post_message(gst::message::Eos::builder().src(&input.pipeline).build())?;
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(
+            input.state(),
+            PlaybackState::Playing,
+            "EOS velho encerrou a entrada"
+        );
+        wait("terminar", &|| input.state() == PlaybackState::Ended);
+        drop(input);
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
     }
 
     /// Foto JPEG decodifica no processador: no Mac, sem isso, o `vtdec_hw`

@@ -158,11 +158,21 @@ jobs:
           lipo -create -output sintonia-stream \
             target/aarch64-apple-darwin/release/sintonia-stream \
             target/x86_64-apple-darwin/release/sintonia-stream
+          # As duas compilações (com wgpu/naga) quase enchem o disco da máquina
+          # do Mac e o hdiutil ficava sem espaço (v0.4.0): o que sobrou delas
+          # não vai no pacote.
+          rm -rf target/aarch64-apple-darwin target/x86_64-apple-darwin
+          df -h .
           ./packaging/macos/criar-app.sh sintonia-stream
           mkdir -p dmg
           cp -R "Sintonia Stream.app" packaging/macos/LEIA-ME.txt dmg/
           ln -s /Applications dmg/Aplicativos
-          hdiutil create -volname "Sintonia Stream" -srcfolder dmg -ov -format UDZO sintonia-stream-macos-universal.dmg
+          for tentativa in 1 2 3; do
+            hdiutil create -volname "Sintonia Stream" -srcfolder dmg -ov -format UDZO sintonia-stream-macos-universal.dmg && break
+            [ "$tentativa" = 3 ] && exit 1
+            echo "hdiutil falhou (tentativa $tentativa); de novo em 10 s"
+            sleep 10
+          done
 
       # --------------------------------------------------------------- Linux
       - name: GStreamer (Linux)

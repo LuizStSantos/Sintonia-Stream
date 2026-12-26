@@ -165,6 +165,9 @@ impl FileInput {
         let decoder = make("uridecodebin")?;
         decoder.set_property("uri", uri.as_str());
         crate::util::limit_decoder_threads(&decoder);
+        if kind == InputKind::Image {
+            crate::util::photo_uses_software_decoder(&decoder);
+        }
         pipeline.add(&decoder)?;
 
         let handle = SourceHandle::new();
@@ -589,5 +592,40 @@ mod tests {
         assert_eq!(detect_kind(Path::new("musica.mp3")), InputKind::Audio);
         assert_eq!(detect_kind(Path::new("clipe.mp4")), InputKind::Video);
         assert_eq!(detect_kind(Path::new("sem_extensao")), InputKind::Video);
+    }
+
+    /// Foto JPEG decodifica no processador: no Mac, sem isso, o `vtdec_hw`
+    /// (VideoToolbox) entrava e às vezes não soltava o quadro.
+    #[test]
+    fn jpeg_photo_uses_software_decoder() -> anyhow::Result<()> {
+        let dir = std::env::temp_dir().join(format!("sintonia-foto-sw-{}", std::process::id()));
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join("retrato.jpg");
+        crate::testing::write_test_image(&path, 1080, 1920, "ball")?;
+        let input = FileInput::open(&path, VideoFormat::new(640, 360, 30, 1))?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while input.source_handle().video.latest_with_seq().is_none() {
+            assert!(std::time::Instant::now() < deadline, "a foto não abriu");
+            thread::sleep(Duration::from_millis(20));
+        }
+        let decoders: Vec<gst::ElementFactory> = input
+            .pipeline
+            .iterate_recurse()
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|e| !e.is::<gst::Bin>())
+            .filter_map(|e| e.factory())
+            .filter(|f| f.has_type(gst::ElementFactoryType::DECODER))
+            .collect();
+        let names: Vec<String> = decoders.iter().map(|f| f.name().to_string()).collect();
+        eprintln!("decodificadores da foto: {names:?}");
+        assert!(!decoders.is_empty(), "sem decodificador no pipeline");
+        assert!(
+            !decoders.iter().any(crate::util::is_hardware_decoder),
+            "foto num decodificador de hardware: {names:?}"
+        );
+        drop(input);
+        let _ = std::fs::remove_dir_all(dir);
+        Ok(())
     }
 }

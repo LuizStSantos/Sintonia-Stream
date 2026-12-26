@@ -68,6 +68,56 @@ pub(crate) fn limit_decoder_threads(bin: &gst::Element) {
     });
 }
 
+/// Foto decodifica no processador, nunca num decodificador de hardware. No
+/// Mac o `uridecodebin` escolhe o `vtdec_hw` (VideoToolbox, rank acima do
+/// `jpegdec`) para todo JPEG: ele decodifica em outra thread, com fila
+/// própria, e na máquina virtual do macOS do CI às vezes não soltava o único
+/// quadro da foto — a entrada nunca abria. Para um quadro só, o de software é
+/// instantâneo e aceita JPEG de qualquer tipo. Só pula o de hardware quando há
+/// um de software para as mesmas caps.
+pub(crate) fn photo_uses_software_decoder(decoder: &gst::Element) {
+    let Some(results) = gst::glib::Type::from_name("GstAutoplugSelectResult")
+        .and_then(gst::glib::EnumClass::with_type)
+    else {
+        tracing::warn!("autoplug-select indisponível: a foto usa o decodificador padrão");
+        return;
+    };
+    // GST_AUTOPLUG_SELECT_TRY = 0 e GST_AUTOPLUG_SELECT_SKIP = 2: o handler
+    // sempre devolve um valor (o GLib não aceita "nenhum" neste sinal).
+    const TRY: i32 = 0;
+    const SKIP: i32 = 2;
+    if results.to_value(TRY).is_none() || results.to_value(SKIP).is_none() {
+        return;
+    }
+    decoder.connect("autoplug-select", false, move |args| {
+        let caps = args.get(2).and_then(|v| v.get::<gst::Caps>().ok());
+        let factory = args
+            .get(3)
+            .and_then(|v| v.get::<gst::ElementFactory>().ok());
+        let skip = caps.zip(factory).is_some_and(|(caps, factory)| {
+            let skip = is_hardware_decoder(&factory) && has_software_decoder(&caps);
+            if skip {
+                tracing::debug!(decodificador = %factory.name(), "foto: pulando o de hardware");
+            }
+            skip
+        });
+        results.to_value(if skip { SKIP } else { TRY })
+    });
+}
+
+/// Decodificador de hardware (classe "Codec/Decoder/…/Hardware").
+pub(crate) fn is_hardware_decoder(factory: &gst::ElementFactory) -> bool {
+    factory.has_type(gst::ElementFactoryType::DECODER)
+        && factory.has_type(gst::ElementFactoryType::HARDWARE)
+}
+
+/// Existe um decodificador de software que aceita `caps`.
+fn has_software_decoder(caps: &gst::Caps) -> bool {
+    gst::ElementFactory::factories_with_type(gst::ElementFactoryType::DECODER, gst::Rank::MARGINAL)
+        .iter()
+        .any(|f| !f.has_type(gst::ElementFactoryType::HARDWARE) && f.can_sink_any_caps(caps))
+}
+
 /// Caps RGBA na resolução pedida (pixels quadrados).
 pub(crate) fn rgba_caps(width: u32, height: u32) -> gst::Caps {
     gst::Caps::builder("video/x-raw")
@@ -329,4 +379,69 @@ pub(crate) fn sample_to_f32(sample: &gst::Sample, out: &mut Vec<f32>) -> bool {
 pub(crate) fn pad_media_type(pad: &gst::Pad) -> Option<String> {
     let caps = pad.current_caps().unwrap_or_else(|| pad.query_caps(None));
     caps.structure(0).map(|s| s.name().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Resposta do `autoplug-select` (0 = tentar, 2 = pular) para `factory`.
+    fn select(decoder: &gst::Element, caps: &gst::Caps, factory: &gst::ElementFactory) -> i32 {
+        let pad = gst::Pad::builder(gst::PadDirection::Src).build();
+        let value = decoder
+            .emit_by_name_with_values(
+                "autoplug-select",
+                &[pad.to_value(), caps.to_value(), factory.to_value()],
+            )
+            .expect("autoplug-select devolve um valor");
+        gst::glib::EnumValue::from_value(&value)
+            .map(|(_, v)| v.value())
+            .expect("valor do GstAutoplugSelectResult")
+    }
+
+    /// Cada decodificador de hardware da máquina (VideoToolbox no Mac, Vulkan,
+    /// VA, D3D…) é pulado quando há um de software para o mesmo formato; o de
+    /// software (jpegdec) sempre é tentado.
+    #[test]
+    fn photo_skips_hardware_decoders_when_software_exists() {
+        crate::init().expect("GStreamer");
+        let decoder = make("uridecodebin").expect("uridecodebin");
+        photo_uses_software_decoder(&decoder);
+
+        let jpeg = gst::Caps::new_empty_simple("image/jpeg");
+        let jpegdec = gst::ElementFactory::find("jpegdec").expect("jpegdec");
+        assert!(!is_hardware_decoder(&jpegdec));
+        assert_eq!(
+            select(&decoder, &jpeg, &jpegdec),
+            0,
+            "jpegdec deve ser tentado"
+        );
+
+        let hardware: Vec<gst::ElementFactory> = gst::ElementFactory::factories_with_type(
+            gst::ElementFactoryType::DECODER,
+            gst::Rank::NONE,
+        )
+        .into_iter()
+        .filter(is_hardware_decoder)
+        .collect();
+        for factory in &hardware {
+            let Some(name) = factory
+                .static_pad_templates()
+                .iter()
+                .find(|t| t.direction() == gst::PadDirection::Sink)
+                .and_then(|t| t.caps().structure(0).map(|s| s.name().to_string()))
+            else {
+                continue;
+            };
+            let caps = gst::Caps::new_empty_simple(name.as_str());
+            let expected = if has_software_decoder(&caps) { 2 } else { 0 };
+            eprintln!("{} ({name}): {expected}", factory.name());
+            assert_eq!(
+                select(&decoder, &caps, factory),
+                expected,
+                "{}",
+                factory.name()
+            );
+        }
+    }
 }

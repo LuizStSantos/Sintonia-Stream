@@ -13767,10 +13767,10 @@
    ]
   },
   "crates/sintonia-engine/tests/images.rs": {
-   "bytes": 3032,
+   "bytes": 3119,
    "linguagem": "Rust",
    "resumo": "Fotos de qualquer tamanho e proporção viram entrada e overlay (exige GStreamer).",
-   "sha256": "b47fab43ea320f702f5ff9e3a9367b1e186bff2ddac65b6d412aaef0ae8657c5",
+   "sha256": "6dc857a41b3b014fc95d261fdc8415ff32002e26f1d4dfc3c45cf6401932279c",
    "simbolos": [
     {
      "linha": 11,
@@ -17753,10 +17753,10 @@
    ]
   },
   "crates/sintonia-media/src/file_input.rs": {
-   "bytes": 21308,
+   "bytes": 23076,
    "linguagem": "Rust",
    "resumo": "Entrada de arquivo (vídeo, imagem ou áudio).",
-   "sha256": "ea8552eb171474d3d9d6f9f0dc9cd6a2e156c8b50440e1bc47ef25218896a722",
+   "sha256": "4d8ca2589e4bc569da5f3331a4bc754a6300accf5f92193568f3cde98c646f1e",
    "simbolos": [
     {
      "linha": 31,
@@ -17864,218 +17864,225 @@
      "tipo": "fn"
     },
     {
-     "linha": 246,
+     "linha": 249,
      "nome": "id",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 250,
+     "linha": 253,
      "nome": "path",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 254,
+     "linha": 257,
      "nome": "title",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 258,
+     "linha": 261,
      "nome": "set_title",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 262,
+     "linha": 265,
      "nome": "kind",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 267,
+     "linha": 270,
      "nome": "source_handle",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 272,
+     "linha": 275,
      "nome": "thumbnail",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 277,
+     "linha": 280,
      "nome": "look",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 283,
+     "linha": 286,
      "nome": "set_look",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 290,
+     "linha": 293,
      "nome": "raw_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 294,
+     "linha": 297,
      "nome": "state",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 298,
+     "linha": 301,
      "nome": "has_audio",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 302,
+     "linha": 305,
      "nome": "has_video",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 306,
+     "linha": 309,
      "nome": "looping",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 310,
+     "linha": 313,
      "nome": "set_looping",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 315,
+     "linha": 318,
      "nome": "position",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 322,
+     "linha": 325,
      "nome": "duration",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 330,
+     "linha": 333,
      "nome": "marks",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 340,
+     "linha": 343,
      "nome": "set_marks",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 374,
+     "linha": 377,
      "nome": "start_point",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 380,
+     "linha": 383,
      "nome": "play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 401,
+     "linha": 404,
      "nome": "pause",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 424,
+     "linha": 427,
      "nome": "toggle_play",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 433,
+     "linha": 436,
      "nome": "restart",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 438,
+     "linha": 441,
      "nome": "seek",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 458,
+     "linha": 461,
      "nome": "info",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 491,
+     "linha": 494,
      "nome": "Drop for FileInput",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 492,
+     "linha": 495,
      "nome": "drop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 506,
+     "linha": 509,
      "nome": "bus_loop",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 583,
+     "linha": 586,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 587,
+     "linha": 590,
      "nome": "kind_by_extension",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 600,
+     "nome": "jpeg_photo_uses_software_decoder",
      "publico": false,
      "teste": true,
      "tipo": "fn"
@@ -18246,10 +18253,10 @@
    ]
   },
   "crates/sintonia-media/src/util.rs": {
-   "bytes": 13055,
+   "bytes": 17847,
    "linguagem": "Rust",
    "resumo": "Utilitários GStreamer internos.",
-   "sha256": "c013d6708b027fee0dfe2f3539428f2d0c87847f75d301a1a968b5de75ea74f3",
+   "sha256": "cd76ca83a4390e02062e24b2c5cd842954c5d10f016a31837cf727feeabdcebf",
    "simbolos": [
     {
      "linha": 15,
@@ -18280,108 +18287,164 @@
      "tipo": "fn"
     },
     {
-     "linha": 72,
+     "linha": 78,
+     "nome": "photo_uses_software_decoder",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 87,
+     "nome": "TRY",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 88,
+     "nome": "SKIP",
+     "publico": false,
+     "teste": false,
+     "tipo": "const"
+    },
+    {
+     "linha": 109,
+     "nome": "is_hardware_decoder",
+     "publico": true,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 115,
+     "nome": "has_software_decoder",
+     "publico": false,
+     "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 122,
      "nome": "rgba_caps",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 82,
+     "linha": 132,
      "nome": "audio_caps",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 94,
+     "linha": 144,
      "nome": "GstBytes",
      "publico": false,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 100,
+     "linha": 150,
      "nome": "AsRef for GstBytes",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 101,
+     "linha": 151,
      "nome": "as_ref",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 112,
+     "linha": 162,
      "nome": "can_borrow",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 118,
+     "linha": 168,
      "nome": "sample_to_frame",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 158,
+     "linha": 208,
      "nome": "source_yuv_caps",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 177,
+     "linha": 227,
      "nome": "source_colour",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 197,
+     "linha": 247,
      "nome": "sample_to_yuv",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 273,
+     "linha": 323,
      "nome": "YuvSample",
      "publico": true,
      "teste": false,
      "tipo": "struct"
     },
     {
-     "linha": 281,
+     "linha": 331,
      "nome": "first_field",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 302,
+     "linha": 352,
      "nome": "interlace_supported",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 312,
+     "linha": 362,
      "nome": "sample_to_f32",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 329,
+     "linha": 379,
      "nome": "pad_media_type",
      "publico": true,
      "teste": false,
+     "tipo": "fn"
+    },
+    {
+     "linha": 385,
+     "nome": "tests",
+     "publico": false,
+     "teste": true,
+     "tipo": "mod"
+    },
+    {
+     "linha": 389,
+     "nome": "select",
+     "publico": false,
+     "teste": true,
+     "tipo": "fn"
+    },
+    {
+     "linha": 406,
+     "nome": "photo_skips_hardware_decoders_when_software_exists",
+     "publico": false,
+     "teste": true,
      "tipo": "fn"
     }
    ]

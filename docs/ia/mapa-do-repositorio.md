@@ -144,7 +144,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/file_input.rs` | Entrada de arquivo (vídeo, imagem ou áudio). | `FileInput` · `detect_kind` · `open` · `id` · `path` · `title` |
 | `src/lib.rs` | Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes | `init` · `gstreamer_version` · `capture_support` · `missing_elements` |
 | `src/testing.rs` | Geração de mídia sintética para testes (feature `test-utils`). | `write_test_clip` · `write_interlaced_clip` · `write_test_image` |
-| `src/util.rs` | Utilitários GStreamer internos. | `YuvSample` · `make` · `limit_decoder_threads` · `rgba_caps` · `audio_caps` · `sample_to_frame` |
+| `src/util.rs` | Utilitários GStreamer internos. | `YuvSample` · `make` · `limit_decoder_threads` · `photo_uses_software_decoder` · `is_hardware_decoder` · `rgba_caps` |
 | `tests/capture.rs` | Testes de integração das entradas ao vivo (exigem GStreamer instalado). | `wait_until` · `drain_peak` · `generator_delivers_live_video_and_tone` · `audio_only_and_video_only_inputs` · `rejects_embedded_audio_without_video` · `device_watcher_lists_and_opens_audio_device` |
 | `tests/devices.rs` | Monitores de dispositivos ligando e desligando ao mesmo tempo em várias | `device_watchers_start_and_stop_in_parallel` |
 | `tests/file_input.rs` | Testes de integração da entrada de arquivo (exigem GStreamer instalado). | `temp_dir` · `wait_until` · `video_clip_prerolls_plays_and_ends` · `looping_clip_keeps_playing` · `marks_play_only_the_chosen_part` · `image_input_shows_frame` |

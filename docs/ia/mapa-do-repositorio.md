@@ -19,12 +19,12 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 ## Linguagens
 
 - Rust: 170 arquivos
-- Markdown: 25 arquivos
+- Markdown: 28 arquivos
 - TOML: 18 arquivos
 - Outro: 12 arquivos
-- Shell: 11 arquivos
+- Shell: 12 arquivos
 - YAML: 7 arquivos
-- Python: 6 arquivos
+- Python: 7 arquivos
 - Desktop: 1 arquivos
 - PowerShell: 1 arquivos
 
@@ -302,9 +302,11 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `agents/arquiteto-sintonia-stream.md` |  |  |
 | `agents/desempenho-sintonia.md` | Como o vídeo anda (onde o processador vai) |  |
 | `agents/design-sintonia.md` |  |  |
+| `agents/documentacao-sintonia.md` | O que é de cada arquivo |  |
 | `agents/entradas-gstreamer.md` |  |  |
 | `agents/mixer-producao.md` |  |  |
 | `agents/qa-sintonia-stream.md` |  |  |
+| `agents/readme-sintonia.md` | Estrutura (mantenha nesta ordem) |  |
 | `agents/release-multiplataforma.md` |  |  |
 | `agents/revisor-interface.md` | Roteiro de toda revisão |  |
 | `agents/saidas-streaming.md` |  |  |
@@ -330,6 +332,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 |---|---|---|
 | `API.md` | API de controle remoto |  |
 | `ARQUITETURA.md` | Arquitetura do Sintonia Stream |  |
+| `GUIA.md` | Guia de uso do Sintonia Stream |  |
 | `adr/0001-rust-gstreamer.md` | 0001 — Rust + GStreamer |  |
 | `adr/0002-mixer-proprio.md` | 0002 — Mixer próprio em vez do `compositor` do GStreamer |  |
 | `adr/0003-interface-egui.md` | 0003 — Interface em egui com a identidade do Sintonia |  |
@@ -362,6 +365,8 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `mapa/test_mapa.py` | Testes do mapa do repositório (python3 -m unittest scripts/mapa/test_mapa.py). | `test_resumo_rust_ignora_titulo` · `test_simbolos_rust` · `test_textos_da_tela` · `test_elegivel` |
 | `package/gstreamer_portatil.py` | Monta a pasta PORTÁTIL do Sintonia Stream para Windows. | `importacoes` · `deslocamento` · `texto` · `eh_do_sistema` · `main` |
 | `package/navegador.py` | Monta a pasta `navegador/` do pacote: o auxiliar da entrada Navegador | `runtime` · `pasta_do_cef` · `main` |
+| `prints/midia.py` | Mídias de exemplo para os prints do README (scripts/prints/readme.sh). | `degrade` · `luzes` · `estudio` · `palco` · `campo` · `fonte` |
+| `prints/readme.sh` | Prints do README (docs/imagens/*.png), sempre do mesmo jeito: mídias | `encerrar` · `configuracoes` · `api` · `janela` · `abrir` · `cena` |
 | `release/atualizar-changelog.sh` | Gera a seção da versão no CHANGELOG.md a partir dos commits desde a última |  |
 | `release/nova-versao.sh` | Calcula a próxima versão (SemVer) e grava em [workspace.package] do Cargo.toml. |  |
 | `soak/interface.sh` | Soak da interface: abre o Sintonia Stream numa tela virtual (Xvfb) com | `limpar` · `memoria_mb` · `passo_api` |

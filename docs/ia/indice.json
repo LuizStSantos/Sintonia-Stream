@@ -28,6 +28,13 @@
    "sha256": "f694b35eec55ba18385edab21d6610588465461b068918c14816f20f289cffba",
    "simbolos": []
   },
+  ".claude/agents/documentacao-sintonia.md": {
+   "bytes": 3366,
+   "linguagem": "Markdown",
+   "resumo": "O que é de cada arquivo",
+   "sha256": "5557a282d2c0d47761d160db5cab98d1bd7b45f5997ec334e2735f79c0e3eb1f",
+   "simbolos": []
+  },
   ".claude/agents/entradas-gstreamer.md": {
    "bytes": 2335,
    "linguagem": "Markdown",
@@ -47,6 +54,13 @@
    "linguagem": "Markdown",
    "resumo": "",
    "sha256": "95c0734110b75615e081ef6f72f7ef938f2136782a45d42ee8107bf8d2a38a54",
+   "simbolos": []
+  },
+  ".claude/agents/readme-sintonia.md": {
+   "bytes": 2975,
+   "linguagem": "Markdown",
+   "resumo": "Estrutura (mantenha nesta ordem)",
+   "sha256": "7a27260587c86555ef8fa8633b404a7717583289b0b3b6555f8a613cc98ac417",
    "simbolos": []
   },
   ".claude/agents/release-multiplataforma.md": {
@@ -162,17 +176,17 @@
    "simbolos": []
   },
   "CLAUDE.md": {
-   "bytes": 5441,
+   "bytes": 5735,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream — guia para a IA",
-   "sha256": "0273d9dc61cb379fb8507a312288721465afe5a3d7377f2f9e6f9c2520bf1a24",
+   "sha256": "79de4b9baccd3c5fbe338e52efb684dbaf3218c342a09b682861b2e38906a5e8",
    "simbolos": []
   },
   "CONTRIBUTING.md": {
-   "bytes": 3212,
+   "bytes": 3520,
    "linguagem": "Markdown",
    "resumo": "Como contribuir",
-   "sha256": "35a3252c776b77537277500453fffa11d5cd93a970d3ec16c5ce709c389ffa57",
+   "sha256": "e971caaed4ef1af6d51eabd40008c7e0f1b47109ed254ae6d1677b5cd422e389",
    "simbolos": []
   },
   "Cargo.toml": {
@@ -183,10 +197,10 @@
    "simbolos": []
   },
   "README.md": {
-   "bytes": 43724,
+   "bytes": 11728,
    "linguagem": "Markdown",
    "resumo": "Sintonia Stream",
-   "sha256": "bb6b5d486a03fd9426c5021a16b50cb9cc581f096dd562e92744a4d8a3f4a804",
+   "sha256": "a079992c9eba57fce505961a657fec3645a88af25a72055e831a03f43617fe97",
    "simbolos": []
   },
   "SECURITY.md": {
@@ -36937,6 +36951,13 @@
    "sha256": "4c655bed4496075d5e635c64fcc8412564633906320e72342b96259c5f282c96",
    "simbolos": []
   },
+  "docs/GUIA.md": {
+   "bytes": 40339,
+   "linguagem": "Markdown",
+   "resumo": "Guia de uso do Sintonia Stream",
+   "sha256": "09d2f4b325361ecd26cc06fab060ae4d732c40369e954286a833b3e4d835c6cc",
+   "simbolos": []
+  },
   "docs/adr/0001-rust-gstreamer.md": {
    "bytes": 737,
    "linguagem": "Markdown",
@@ -37302,6 +37323,155 @@
      "publico": true,
      "teste": false,
      "tipo": "def"
+    }
+   ]
+  },
+  "scripts/prints/midia.py": {
+   "bytes": 6960,
+   "linguagem": "Python",
+   "resumo": "Mídias de exemplo para os prints do README (scripts/prints/readme.sh).",
+   "sha256": "f863795acca4e6f90268ee2de654c08d81ccb9d213083f0d8ce66e24c97c66bb",
+   "simbolos": [
+    {
+     "linha": 29,
+     "nome": "degrade",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 38,
+     "nome": "luzes",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 58,
+     "nome": "estudio",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 85,
+     "nome": "palco",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 102,
+     "nome": "campo",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 124,
+     "nome": "fonte",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 133,
+     "nome": "abertura",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 155,
+     "nome": "logo_no_canto",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    },
+    {
+     "linha": 163,
+     "nome": "main",
+     "publico": true,
+     "teste": false,
+     "tipo": "def"
+    }
+   ]
+  },
+  "scripts/prints/readme.sh": {
+   "bytes": 7656,
+   "linguagem": "Shell",
+   "resumo": "Prints do README (docs/imagens/*.png), sempre do mesmo jeito: mídias",
+   "sha256": "f17608589d7e7c53bb04eb6e29796f8caa01bb03df99afb439922caa837c9c9b",
+   "simbolos": [
+    {
+     "linha": 34,
+     "nome": "encerrar",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 140,
+     "nome": "configuracoes",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 187,
+     "nome": "api",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 191,
+     "nome": "janela",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 196,
+     "nome": "abrir",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 219,
+     "nome": "cena",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 230,
+     "nome": "fechar",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 239,
+     "nome": "print",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 250,
+     "nome": "mouse_parado",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
+    },
+    {
+     "linha": 255,
+     "nome": "clicar",
+     "publico": true,
+     "teste": false,
+     "tipo": "função"
     }
    ]
   },

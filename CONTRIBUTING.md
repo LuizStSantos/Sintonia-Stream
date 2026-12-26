@@ -16,6 +16,10 @@
 3. Rode `./scripts/verificar.sh` (formatação, clippy `-D warnings`, testes).
 4. Abra o PR usando o modelo; o título também segue Conventional Commits.
 5. Mudança visual? Anexe prints (tema escuro e claro).
+6. Mudou o uso? Atualize o manual [`docs/GUIA.md`](docs/GUIA.md). Recurso grande ganha
+   também uma linha na tabela **Recursos** do `README.md`; se a tela mudou bastante,
+   refaça os prints do README com `./scripts/prints/readme.sh` (tela virtual, sem nada
+   pessoal na imagem).
 
 ## Soak (teste longo)
 
@@ -55,4 +59,4 @@ publica a Release com os pacotes de Windows, macOS e Linux.
 
 O repositório tem agentes do Claude Code em `.claude/agents/`, um por área
 (arquitetura, entradas, mixer, saídas, interface, QA, revisão de bugs de interface,
-desempenho e release). Veja `CLAUDE.md`.
+desempenho, release, documentação e README). Veja `CLAUDE.md`.

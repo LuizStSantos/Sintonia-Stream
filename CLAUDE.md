@@ -26,6 +26,8 @@ Testes de verdade (Xvfb, gravação, RTMP): agente `qa-sintonia-stream`.
 Bugs de interface (rode depois de **toda** mudança de tela, antes de entregar): agente `revisor-interface`.
 Desempenho e uso de recursos (processador, placa de vídeo, memória, rede): agente `desempenho-sintonia`.
 CI, pacotes e versões: agente `release-multiplataforma`.
+Manual (`docs/GUIA.md`), API, ADRs e notas da IA: agente `documentacao-sintonia`.
+README (vitrine) e os prints dele (`scripts/prints/readme.sh`): agente `readme-sintonia`.
 Detalhes: `docs/ARQUITETURA.md` e `docs/adr/`. Como contribuir: `CONTRIBUTING.md`.
 
 ## Navegação rápida (leia antes de procurar no escuro)
@@ -65,6 +67,7 @@ ou criou área da tela/recurso? Atualize `onde-fica.md`. O mapa gerado é atuali
    `unsafe`: o auxiliar `apps/sintonia-navegador` (fronteira com o CEF, ADR 0005).
 8. Commits e títulos de PR em **Conventional Commits** (`feat:`, `fix:`…) — o CHANGELOG sai deles.
 9. Versão única em `[workspace.package]` do `Cargo.toml` da raiz (use o workflow **Versionar**).
-10. Mudou o uso? Atualize `README.md` (e `docs/` se for estrutural).
+10. Mudou o uso? Atualize o manual `docs/GUIA.md` (e `docs/` se for estrutural); recurso grande
+    ganha uma linha na tabela **Recursos** do `README.md` (a vitrine; o detalhe fica no guia).
 11. **Recurso novo entra no soak**: uma etapa em `ETAPAS` de `crates/sintonia-engine/tests/soak.rs`
     (ou, se for só de tela, um passo em `scripts/soak/interface.sh`), no mesmo PR do recurso.

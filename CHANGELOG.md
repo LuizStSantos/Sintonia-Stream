@@ -6,6 +6,55 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.4.0 — 2026-12-26
+
+### Novidades
+
+- Automação liga/desliga o Ouvir no computador; Sobre com autor e GitHub; selos do Output no título
+- Mixer de áudio com caixas de tamanho fixo (como no vMix)
+- Placa de vídeo para codificar num clique e entradas ao vivo convertidas só no fps do projeto
+- Escolher a placa de vídeo e testar o Fade na placa (ADR 0006, fase 1)
+- Botões do player do mesmo tamanho e Áreas seguras com setinha
+- X das janelas pergunta antes de perder mudanças, divisória do mixer e ajustes da revisão
+- Mixer na placa de vídeo (fase 3 do ADR 0006)
+- Placa de vídeo entrega o Program em NV12 para transmissão e gravação
+- Placa de vídeo entrega UYVY e v210 para as saídas NDI e SDI
+- Entradas sobem em YUV e a placa converte e escala (fase 4)
+- Ajustes de imagem das entradas na placa (fase 4)
+- Desentrelaçar as entradas na placa (fase 4)
+- Interface na placa de vídeo (fase 2)
+
+### Correções
+
+- Janelas não descem mais ao trocar de aba (Adicionar Entrada: Arquivo ↔ NDI)
+- Revisão da interface — tema claro, Esc, menus longos e textos para qualquer emissora
+- Blackmagic pela aba Câmera (KS) no Windows abre a imagem
+- NDI não congela mais e Composer com entradas pesa 13× menos
+- Pausar no meio de um seek para mesmo o vídeo
+
+### Documentação
+
+- ADR 0006 (proposta) — vídeo processado na placa de vídeo
+- Resultado do teste da placa na GTX 1660 (Fade igual, tempo da ida e volta)
+- Atualiza o mapa do repositório
+- README novo com prints, guia de uso e agentes de documentação
+
+### Testes
+
+- Testes do mixer na placa estáveis no CI lento (Windows/macOS)
+- Caminho da gravação como propriedade no teste do NV12 (Windows)
+- Câmera no ar nos testes que gravam o Output (macOS)
+- Ritmo dos campos do entrelaçado medido em até 3 janelas
+- Testes de tempo do CI sem depender de temporizador e carga
+
+### Build e CI
+
+- **deps:** Egui/eframe 0.38.1, serde, serde_json, chrono, tracing e ab_glyph
+
+### Manutenção
+
+- Tira a saída do soak da tela do repositório
+
 ## 0.3.0 — 2026-12-14
 
 ### Novidades

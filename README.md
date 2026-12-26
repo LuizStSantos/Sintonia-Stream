@@ -50,7 +50,7 @@ para o telão, tudo em português.
 | **Saídas** | Transmissão para até 5 destinos ao mesmo tempo (RTMP, RTMPS e SRT) com reconexão · gravação em MP4, MKV ou MOV · saída vertical 9:16 para as redes · NDI e SDI · MultiCorder (cada câmera num arquivo) · tela cheia e MultiView |
 | **Automação** | Regras "quando X, faça Y" (horário, entrada no ar, fim da gravação…) · controle remoto por HTTP e WebSocket, compatível com a API do vMix (web, XML e TCP) |
 | **Projeto do dia** | Presets guardam tudo num arquivo `.sintonia`: entradas, títulos, PlayLists, automação, destinos e formato do vídeo — a chave de transmissão nunca vai junto |
-| **Desempenho** | Mixer, conversão de cor, ajustes de imagem e desentrelaçamento na placa de vídeo, com reserva automática no processador · encoders de hardware |
+| **Desempenho** | Mixer, conversão de cor, ajustes de imagem, desentrelaçamento e saída vertical 9:16 na placa de vídeo, com reserva automática no processador · encoders de hardware |
 
 O passo a passo de cada recurso está no **[Guia de uso](docs/GUIA.md)**.
 

@@ -14,14 +14,14 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 - **Onde fica cada coisa da tela e de cada recurso:** `docs/ia/onde-fica.md` (escrito à mão).
 - **Fatos já conferidos no código:** `docs/ia/notas-verificadas.md`.
 - **Arquitetura e regras:** `docs/ARQUITETURA.md` e `CLAUDE.md`.
-- **Índice completo** (símbolos e 1438 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
+- **Índice completo** (símbolos e 1439 textos da tela): `docs/ia/indice.json` — não cole o JSON inteiro numa conversa.
 
 ## Linguagens
 
-- Rust: 170 arquivos
+- Rust: 171 arquivos
 - Markdown: 28 arquivos
 - TOML: 18 arquivos
-- Outro: 12 arquivos
+- Outro: 13 arquivos
 - Shell: 12 arquivos
 - YAML: 7 arquivos
 - Python: 7 arquivos
@@ -119,11 +119,13 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/blend.wgsl` |  |  |
 | `src/compositor.rs` | Mixer na placa de vídeo (ADR 0006, fase 3). | `GpuCompositor` · `into_compositor` · `screen` · `screen_frame` · `finish` |
 | `src/compositor.wgsl` |  |  |
+| `src/compositor/vertical.rs` | A saída vertical 9:16 na placa ([`VerticalJob`] do mixer). | `VerticalReads` · `VerticalGpu` · `Stage` · `new` · `bind` · `encode` |
 | `src/lib.rs` | Placa de vídeo do Sintonia Stream (ADR 0006). | `GpuError` · `GpuResult` |
 | `src/look.wgsl` |  |  |
 | `src/screen.rs` | As imagens da tela (fase 2 do ADR 0006). | `ScreenMonitor` · `GpuScreen` · `index` · `new` · `size` · `view` |
 | `src/selftest.rs` | Teste da placa: o mesmo Fade na placa e no processador, comparado ponto a | `SelfTestReport` · `passed` · `self_test` · `self_test_mixer` · `test_pattern` |
 | `src/source.wgsl` |  |  |
+| `src/vertical.wgsl` |  |  |
 
 ## `crates/sintonia-media/` — Entradas de mídia baseadas em GStreamer: arquivos ([`FileInput`]) e fontes
 
@@ -162,7 +164,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/mixer.rs` | Thread do mixer e sua API de controle. | `MixerError` · `MixerEvent` · `Mixer` · `start` · `set_compositor` · `compositor` |
 | `src/sink.rs` | Contrato das saídas que recebem o Program. | `SinkId` · `ProgramTick` · `ProgramSink` |
 | `src/source.rs` | Ponto de conexão entre uma entrada e o mixer. | `SourceHandle` · `new` · `mixer_on_gpu` · `delivers_raw` · `delivers_fields` |
-| `src/vertical.rs` | Saída vertical 9:16: transforma o quadro deitado do Output num quadro em | `render` · `scale` |
+| `src/vertical.rs` | Saída vertical 9:16: transforma o quadro deitado do Output num quadro em | `Scale` · `Blur` · `Backdrop` · `Plan` · `VerticalJob` · `VerticalFrame` |
 
 ## `crates/sintonia-output/` — Saídas do Program baseadas em GStreamer: **Stream** (RTMP/RTMPS e SRT),
 

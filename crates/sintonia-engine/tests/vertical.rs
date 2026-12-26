@@ -257,3 +257,113 @@ fn vertical_project_records_standing_up() -> anyhow::Result<()> {
     let _ = std::fs::remove_dir_all(dir);
     Ok(())
 }
+
+/// Com o mixer na placa de vídeo, a placa desenha a vertical: a prévia e a
+/// gravação "… vertical" (em NV12, direto da placa) saem em pé com o fundo da
+/// marca. Sem placa nenhuma (nem por software), o teste só avisa — com
+/// `SINTONIA_GPU_OBRIGATORIA=1`, falha.
+#[test]
+fn vertical_drawn_on_the_gpu_records_standing_up() -> anyhow::Result<()> {
+    use sintonia_core::gpu::GpuSettings;
+    let required = std::env::var_os("SINTONIA_GPU_OBRIGATORIA").is_some_and(|v| v != "0");
+    let found = sintonia_engine::gpu::scan();
+    let Some(first) = found.adapters().first() else {
+        assert!(!required, "nenhuma placa de vídeo (nem por software)");
+        eprintln!("sem placa de vídeo: teste pulado");
+        return Ok(());
+    };
+    let dir = temp_dir("placa");
+    let mut s = settings();
+    s.gpu = GpuSettings::chosen(first.name.clone());
+    s.recording.directory = dir.clone();
+    s.recording.container = RecordingContainer::Mkv;
+    s.recording.encoder.video_bitrate_kbps = 800;
+    s.vertical.enabled = true;
+    s.vertical.model = VerticalModel::FundoDaMarca;
+    s.vertical.darken = 0;
+    s.vertical.background_color = [0, 255, 0];
+    s.vertical.record = true;
+    let engine = Engine::new(s, None)?;
+    let opened = wait_until(Duration::from_secs(60), || {
+        let g = engine.gpu_status();
+        !g.mixer_opening && (g.mixer_on_gpu || g.mixer_error.is_some())
+    });
+    let g = engine.gpu_status();
+    if !opened || !g.mixer_on_gpu {
+        assert!(
+            !required,
+            "o mixer não foi para a placa: {:?}",
+            g.mixer_error
+        );
+        eprintln!(
+            "o mixer não foi para a placa ({:?}): teste pulado",
+            g.mixer_error
+        );
+        engine.shutdown();
+        return Ok(());
+    }
+    let cam = bars(&engine)?;
+    assert!(wait_until(Duration::from_secs(15), || engine
+        .inputs()
+        .iter()
+        .all(|i| i.has_video)));
+    engine.cut_input(cam);
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .mixer_status()
+        .program
+        == Some(cam)));
+
+    // A prévia pequena vem da placa: verde em cima e embaixo, barras no meio.
+    assert!(wait_until(Duration::from_secs(15), || engine
+        .vertical_preview()
+        .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN))));
+    assert_eq!(engine.gpu_status().vertical_on_gpu, Some(true));
+    let (_, preview) = engine.vertical_preview().expect("prévia");
+    assert_eq!((preview.width(), preview.height()), (360, 640));
+    assert_eq!(preview.pixel(180, 5), Some(GREEN));
+    assert_eq!(preview.pixel(180, 635), Some(GREEN));
+
+    // A tela cheia da vertical pede a imagem inteira, também da placa.
+    engine.set_vertical_full_preview(true);
+    let vformat = vertical_format(&FORMAT);
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .vertical_preview()
+        .is_some_and(
+            |(_, f)| (f.width(), f.height()) == (vformat.width, vformat.height)
+        )));
+    engine.set_vertical_full_preview(false);
+    assert!(wait_until(Duration::from_secs(5), || engine
+        .vertical_preview()
+        .is_some_and(|(_, f)| (f.width(), f.height()) == (360, 640))));
+
+    let path = engine.start_recording()?;
+    thread::sleep(Duration::from_millis(1500));
+    engine.stop_recording();
+    assert!(wait_until(Duration::from_secs(20), || engine
+        .last_recording_files()
+        .len()
+        == 2));
+    assert_eq!(engine.gpu_status().vertical_on_gpu, Some(true));
+    let vpath = path.with_file_name(format!(
+        "{} vertical.mkv",
+        path.file_stem().unwrap_or_default().to_string_lossy()
+    ));
+    let input = FileInput::open(&vpath, vformat)?;
+    let handle = input.source_handle();
+    input.play();
+    // Verde no alto do arquivo (fundo da marca), cor no meio (as barras).
+    let mut last = None;
+    let standing = wait_until(Duration::from_secs(5), || {
+        let f = handle.video.latest();
+        let top = f.as_ref().and_then(|f| f.pixel(90, 8));
+        let mid = f.as_ref().and_then(|f| f.pixel(20, 160));
+        last = top.zip(mid);
+        top.is_some_and(|p| p[1] > 180 && p[0] < 90 && p[2] < 90)
+            && mid.is_some_and(|p| p[1] < 180 || p[0] > 90 || p[2] > 90)
+    });
+    assert!(standing, "{last:?}");
+    drop(input);
+    engine.shutdown();
+    let _ = std::fs::remove_dir_all(dir);
+    Ok(())
+}

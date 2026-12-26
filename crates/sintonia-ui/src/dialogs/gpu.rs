@@ -197,6 +197,15 @@ fn mixer_line(ui: &mut Ui, status: &GpuStatus) {
                 ),
             );
         }
+        match status.vertical_on_gpu {
+            Some(true) => hint(
+                ui,
+                "Saída vertical 9:16: desenhada na placa (já sai pronta para a transmissão \
+                 e a gravação em pé).",
+            ),
+            Some(false) => hint(ui, "Saída vertical 9:16: desenhada no processador agora."),
+            None => {}
+        }
     } else if let Some(why) = &status.mixer_error {
         icon_line(
             ui,

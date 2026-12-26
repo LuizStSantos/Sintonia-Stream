@@ -53,6 +53,9 @@ pub struct GpuStatus {
     pub inputs_on_gpu: usize,
     /// Destes, os entrelaçados (1080i): a placa também desentrelaça.
     pub interlaced_on_gpu: usize,
+    /// A saída vertical 9:16 sai desenhada da placa (`None` = vertical
+    /// desligada; `false` = desenhada no processador).
+    pub vertical_on_gpu: Option<bool>,
     /// A placa em que a janela desenha (`None` = a janela não abriu placa:
     /// OpenGL). Só muda ao reabrir o programa.
     pub interface_adapter: Option<String>,
@@ -82,6 +85,7 @@ impl Engine {
         let mixer = self.inner.mixer.compositor();
         status.mixer_on_gpu = mixer.on_gpu;
         status.mixer_label = mixer.label;
+        status.vertical_on_gpu = self.vertical_on_gpu();
         // A placa caiu durante o ar: o mixer conta por quê.
         if mixer.failure.is_some() && !status.mixer_opening {
             status.mixer_error = mixer.failure;

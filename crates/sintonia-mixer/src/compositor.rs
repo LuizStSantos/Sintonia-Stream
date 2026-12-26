@@ -14,6 +14,7 @@ use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame};
 
 use crate::compose;
 use crate::mixer::ALL_OVERLAYS;
+use crate::vertical::{VerticalFrame, VerticalJob};
 
 /// Uma camada de overlay por cima do Program.
 #[derive(Debug, Clone)]
@@ -60,6 +61,10 @@ pub struct FrameJob {
     /// saídas querem também em YUV, e em qual formato. Só a placa converte; o
     /// processador deixa a conversão para a saída.
     pub yuv: Vec<(u8, YuvFormat)>,
+    /// Verticais 9:16 que a placa desenha, cada uma a partir da combinação de
+    /// camadas dela (máscara, como em `yuv`). Só a placa desenha; no
+    /// processador, quem pediu desenha a partir do RGBA da combinação.
+    pub verticals: Vec<(u8, Arc<VerticalJob>)>,
     /// Alguém precisa do Preview em RGBA neste quadro (a janela no OpenGL,
     /// uma saída que leva o Preview). Senão, na placa, ele não volta para a
     /// memória: a janela mostra a imagem direto da placa e o quadro entregue
@@ -82,6 +87,18 @@ impl FrameJob {
             && self.layers.is_empty()
             && self.ftb <= 0.0
     }
+
+    /// O mesmo quadro para o processador desenhar (a placa falhou no meio):
+    /// as verticais que iam para a placa precisam do RGBA da combinação delas.
+    pub fn for_cpu(&self) -> Self {
+        let mut job = self.clone();
+        for (key, _) in std::mem::take(&mut job.verticals) {
+            if key != ALL_OVERLAYS && !job.variants.contains(&key) {
+                job.variants.push(key);
+            }
+        }
+        job
+    }
 }
 
 /// Os quadros prontos de um [`FrameJob`].
@@ -96,6 +113,9 @@ pub struct FrameOutput {
     /// As combinações de `FrameJob::yuv` que a placa converteu (o formato
     /// está no quadro).
     pub yuv: Vec<(u8, Arc<YuvFrame>)>,
+    /// As verticais de `FrameJob::verticals`, na mesma ordem (`None` = a
+    /// placa não desenhou essa). Vazio no processador.
+    pub verticals: Vec<Option<Arc<VerticalFrame>>>,
 }
 
 impl FrameOutput {
@@ -190,6 +210,7 @@ pub fn render_cpu(job: &FrameJob) -> FrameOutput {
         program: with(ALL_OVERLAYS),
         variants: job.variants.iter().map(|&m| (m, with(m))).collect(),
         yuv: Vec::new(),
+        verticals: Vec::new(),
     }
 }
 
@@ -219,6 +240,7 @@ mod tests {
                     sintonia_core::YuvMatrix::Bt709,
                 ),
             )],
+            verticals: Vec::new(),
             rgba_preview: true,
             rgba_program: true,
         };
@@ -249,6 +271,7 @@ mod tests {
             ftb: 0.0,
             variants: vec![0b0001],
             yuv: Vec::new(),
+            verticals: Vec::new(),
             rgba_preview: true,
             rgba_program: true,
         };

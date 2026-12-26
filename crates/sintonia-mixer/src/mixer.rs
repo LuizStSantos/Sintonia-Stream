@@ -1190,12 +1190,20 @@ impl Wanted {
     }
 }
 
+/// Uma saída num quadro: a combinação de camadas dela, o formato YUV que
+/// prefere e, se é a vertical desenhada pela placa, qual do pedido.
+struct Delivery {
+    sink: Arc<dyn ProgramSink>,
+    key: u8,
+    yuv: Option<YuvFormat>,
+    vertical: Option<usize>,
+}
+
 /// Um quadro já misturado (áudio) esperando o vídeo dele.
 struct Pending {
     index: u64,
-    /// Saídas, a combinação de camadas de cada uma e o formato YUV que ela
-    /// prefere.
-    sinks: Vec<(Arc<dyn ProgramSink>, u8, Option<YuvFormat>)>,
+    /// As saídas do quadro.
+    sinks: Vec<Delivery>,
     /// Áudio do quadro (só se há saídas).
     audio: Option<Arc<[f32]>>,
     /// O Program foi pedido em RGBA (o entregue é de verdade).
@@ -1237,6 +1245,7 @@ fn frame_job(plan: &FramePlan, index: u64, black: &Arc<VideoFrame>) -> FrameJob 
         ftb: plan.ftb_level,
         variants: Vec::new(),
         yuv: Vec::new(),
+        verticals: Vec::new(),
         rgba_preview: true,
         rgba_program: true,
     }
@@ -1309,45 +1318,71 @@ fn render_loop(shared: &Shared) {
         let t0 = Instant::now();
         let plan = plan_frame(shared, t0, frame_duration);
 
+        // ---- quem desenha este quadro (troca antes de montar o pedido: a
+        // vertical só vai para a placa se é ela quem desenha)
+        if let Some(next) = shared.compositor_next.lock().take() {
+            compositor = next;
+            *shared.compositor_info.lock() = CompositorInfo {
+                label: compositor.label(),
+                on_gpu: compositor.on_gpu(),
+                failure: None,
+            };
+            tracing::info!("mixer desenhando em: {}", compositor.label());
+            tell_sources(shared, compositor.on_gpu());
+        }
+        let on_gpu = compositor.on_gpu();
+
         // ---- vídeo: o pedido do quadro (quem desenha é o compositor)
         let mut job = frame_job(&plan, index, &black);
         // Camadas com algo no ar neste quadro.
         let active: u8 = job.layers.iter().fold(0, |m, l| m | (1 << l.channel));
         // Cada saída recebe o Program com as camadas dela (gravação limpa): só
         // monta outra versão se alguém pede e há uma camada que ele não quer.
-        let sinks: Vec<(Arc<dyn ProgramSink>, u8, Option<YuvFormat>)> = plan
-            .sinks
-            .iter()
-            .map(|(sink, mask)| {
-                let key = if mask & active == active {
-                    ALL_OVERLAYS
-                } else {
-                    *mask & active
-                };
-                (Arc::clone(sink), key, sink.wants_yuv())
-            })
-            .collect();
-        for (_, key, yuv) in &sinks {
-            if *key != ALL_OVERLAYS && !job.variants.contains(key) {
-                job.variants.push(*key);
+        let mut sinks: Vec<Delivery> = Vec::with_capacity(plan.sinks.len());
+        for (sink, mask) in &plan.sinks {
+            let key = if mask & active == active {
+                ALL_OVERLAYS
+            } else {
+                *mask & active
+            };
+            // A vertical 9:16 da engine: com o mixer na placa, a placa desenha
+            // e a saída não precisa do Program em RGBA nem em YUV.
+            let vertical = on_gpu.then(|| sink.vertical()).flatten().map(|v| {
+                job.verticals.push((key, v));
+                job.verticals.len() - 1
+            });
+            sinks.push(Delivery {
+                sink: Arc::clone(sink),
+                key,
+                yuv: sink.wants_yuv(),
+                vertical,
+            });
+        }
+        for d in sinks.iter().filter(|d| d.vertical.is_none()) {
+            if d.key != ALL_OVERLAYS && !job.variants.contains(&d.key) {
+                job.variants.push(d.key);
             }
             // Com o mixer na placa, a placa já entrega no formato da saída
             // (NV12 nos encoders, UYVY/v210 no NDI e no SDI).
-            if let Some(format) = yuv
-                && !job.yuv.contains(&(*key, *format))
+            if let Some(format) = d.yuv
+                && !job.yuv.contains(&(d.key, format))
             {
-                job.yuv.push((*key, *format));
+                job.yuv.push((d.key, format));
             }
         }
 
         // Preview e Program em RGBA só para quem usa: uma saída sem YUV (a
-        // gravação no processador, a vertical) ou alguém lendo há pouco (a tela
-        // no OpenGL, a foto). Com a janela mostrando da placa, o resto fica lá.
+        // gravação no processador, a vertical no processador) ou alguém lendo
+        // há pouco (a tela no OpenGL, a foto). Com a janela mostrando da placa,
+        // o resto fica lá.
         job.rgba_preview = shared.preview_wanted.recent();
         job.rgba_program = shared.program_wanted.recent()
-            || sinks
-                .iter()
-                .any(|(s, key, yuv)| *key == ALL_OVERLAYS && yuv.is_none() && s.wants_video());
+            || sinks.iter().any(|d| {
+                d.vertical.is_none()
+                    && d.key == ALL_OVERLAYS
+                    && d.yuv.is_none()
+                    && d.sink.wants_video()
+            });
 
         // ---- áudio
         let frames = AUDIO_FORMAT.samples_for_frame(&format, index);
@@ -1375,16 +1410,6 @@ fn render_loop(shared: &Shared) {
         }
 
         // ---- desenho
-        if let Some(next) = shared.compositor_next.lock().take() {
-            compositor = next;
-            *shared.compositor_info.lock() = CompositorInfo {
-                label: compositor.label(),
-                on_gpu: compositor.on_gpu(),
-                failure: None,
-            };
-            tracing::info!("mixer desenhando em: {}", compositor.label());
-            tell_sources(shared, compositor.on_gpu());
-        }
         let outputs = if compositor.on_gpu() {
             match compositor.render(job.clone()) {
                 Ok(outputs) => outputs,
@@ -1400,7 +1425,7 @@ fn render_loop(shared: &Shared) {
                         failure: Some(e),
                     };
                     tell_sources(shared, false);
-                    vec![render_cpu(&job)]
+                    vec![render_cpu(&job.for_cpu())]
                 }
             }
         } else {
@@ -1422,13 +1447,16 @@ fn render_loop(shared: &Shared) {
                 shared.program_fresh.fetch_add(1, Ordering::AcqRel);
             }
             if let Some(audio_tick) = done.audio {
-                for (sink, key, yuv) in &done.sinks {
-                    sink.push(&ProgramTick {
+                for d in &done.sinks {
+                    d.sink.push(&ProgramTick {
                         index: done.index,
                         pts: format.pts_of(done.index),
                         duration: format.pts_of(done.index + 1) - format.pts_of(done.index),
-                        video: Arc::clone(out.variant(*key)),
-                        yuv: yuv.and_then(|f| out.yuv(*key, f).cloned()),
+                        video: Arc::clone(out.variant(d.key)),
+                        yuv: d.yuv.and_then(|f| out.yuv(d.key, f).cloned()),
+                        vertical: d
+                            .vertical
+                            .and_then(|i| out.verticals.get(i).cloned().flatten()),
                         audio: Arc::clone(&audio_tick),
                     });
                 }
@@ -1448,6 +1476,7 @@ fn render_loop(shared: &Shared) {
                 duration: format.pts_of(index + 1) - format.pts_of(index),
                 video,
                 yuv: None,
+                vertical: None,
                 audio: audio_raw,
             });
         }
@@ -1473,6 +1502,7 @@ fn render_loop(shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vertical::VerticalFrame;
     use sintonia_core::{YuvFrame, YuvLayout, YuvMatrix};
 
     const FMT: VideoFormat = VideoFormat::new(32, 18, 100, 1);
@@ -2132,6 +2162,111 @@ mod tests {
             flags.lock()[asked..].iter().any(|(_, program)| *program),
             "a foto tem de pedir o Program"
         );
+    }
+
+    /// O que um quadro pediu: o Program em RGBA, as variantes e as verticais.
+    type Asked = (bool, Vec<u8>, Vec<u8>);
+
+    /// Placa de teste que desenha as verticais pedidas (uma prévia cinza) e
+    /// anota o que cada quadro pediu.
+    struct VerticalCompositor(Arc<Mutex<Vec<Asked>>>);
+
+    impl Compositor for VerticalCompositor {
+        fn label(&self) -> String {
+            "Placa da vertical".to_owned()
+        }
+
+        fn on_gpu(&self) -> bool {
+            true
+        }
+
+        fn render(&mut self, job: FrameJob) -> Result<Vec<FrameOutput>, String> {
+            let keys = job.verticals.iter().map(|(k, _)| *k).collect();
+            self.0
+                .lock()
+                .push((job.rgba_program, job.variants.clone(), keys));
+            let mut out = render_cpu(&job);
+            out.verticals = job
+                .verticals
+                .iter()
+                .map(|(_, v)| {
+                    let (w, h) = v.preview.unwrap_or((2, 2));
+                    Some(Arc::new(VerticalFrame {
+                        preview: Some(Arc::new(VideoFrame::solid(w, h, [9, 9, 9, 255]))),
+                        ..VerticalFrame::default()
+                    }))
+                })
+                .collect();
+            Ok(vec![out])
+        }
+    }
+
+    /// A saída vertical da engine: pede a vertical à placa.
+    struct VerticalSink(Arc<crate::VerticalJob>, Mutex<Vec<ProgramTick>>);
+
+    impl ProgramSink for VerticalSink {
+        fn push(&self, tick: &ProgramTick) {
+            self.1.lock().push(tick.clone());
+        }
+
+        fn vertical(&self) -> Option<Arc<crate::VerticalJob>> {
+            Some(Arc::clone(&self.0))
+        }
+    }
+
+    #[test]
+    fn vertical_sink_gets_the_vertical_drawn_on_the_gpu() {
+        let m = Mixer::start(FMT).expect("mixer");
+        let (a, logo) = (InputId::from_raw(1), InputId::from_raw(2));
+        m.add_source(a, source(RED));
+        m.add_source(logo, source(BLUE));
+        m.set_preview(Some(a));
+        m.cut();
+        m.overlay_in(0, logo);
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        m.set_compositor(Some(Box::new(VerticalCompositor(Arc::clone(&asked)))));
+        assert!(wait_until(|| m.compositor().on_gpu));
+
+        // A vertical sem a camada 1 (máscara 0): a placa desenha dela.
+        let job = Arc::new(crate::VerticalJob {
+            width: 18,
+            height: 32,
+            look: sintonia_core::vertical::VerticalSettings::default(),
+            art: None,
+            yuv: Vec::new(),
+            rgba: false,
+            preview: Some((9, 16)),
+        });
+        let sink = Arc::new(VerticalSink(job, Mutex::new(Vec::new())));
+        let id = m.add_sink_with_overlays(sink.clone(), 0);
+        thread::sleep(WANTED + Duration::from_millis(300));
+        assert!(wait_until(|| sink.1.lock().len() >= 3));
+        let tick = sink.1.lock().last().cloned().expect("quadro");
+        let preview = tick
+            .vertical
+            .as_ref()
+            .and_then(|v| v.preview.clone())
+            .expect("vertical da placa");
+        assert_eq!((preview.width(), preview.height()), (9, 16));
+        // Nem o Program em RGBA nem a versão sem a camada 1 voltam da placa.
+        let (rgba, variants, keys) = asked.lock().last().cloned().expect("pedido");
+        assert!(!rgba, "a vertical na placa não pede o Program em RGBA");
+        assert!(
+            variants.is_empty(),
+            "nem a versão sem camadas: {variants:?}"
+        );
+        assert_eq!(keys, vec![0]);
+
+        // No processador: a vertical não vai para a placa e a saída recebe o
+        // RGBA da combinação dela (sem a camada 1).
+        m.set_compositor(None);
+        assert!(wait_until(|| !m.compositor().on_gpu));
+        let seen = sink.1.lock().len();
+        assert!(wait_until(|| sink.1.lock().len() >= seen + 3));
+        let tick = sink.1.lock().last().cloned().expect("quadro");
+        assert!(tick.vertical.is_none());
+        assert_eq!(tick.video.pixel(0, 0), Some(RED));
+        m.remove_sink(id);
     }
 
     /// Uma entrada no ar com som chegando em tempo real (o buffer guarda só

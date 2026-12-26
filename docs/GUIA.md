@@ -583,7 +583,9 @@ a miniatura. Os **ajustes de imagem** da entrada (cor, chroma/luma key, zoom, mo
 girar, recortar, espelhar) também são feitos na placa — no processador, uma câmera com
 chroma key em 1080p ocupava mais de um núcleo. Vídeo **entrelaçado** (1080i de placa
 de captura) também é desentrelaçado na placa, um campo de cada vez — ao vivo os dois
-campos agora aparecem cada um no seu tempo (60 por segundo no 1080i59,94). Uma entrada
+campos agora aparecem cada um no seu tempo (60 por segundo no 1080i59,94). A **saída
+vertical 9:16** (os três modelos) também é desenhada na placa e vai pronta para a
+transmissão e a gravação em pé; a página mostra se ela está na placa. Uma entrada
 aberta numa janela, no MultiCorder ou numa camada Entrada do Composer volta a ser
 convertida, ajustada e desentrelaçada no processador enquanto precisar. A página
 mostra quantas a placa está convertendo e ajustando (e quantas são entrelaçadas).

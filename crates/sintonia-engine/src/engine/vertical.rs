@@ -1,7 +1,13 @@
 //! Saída vertical 9:16: um "barramento" registrado no mixer como mais uma
 //! saída. A thread do mixer só enfileira o quadro (nunca bloqueia); a thread
-//! `sintonia-vertical` desenha o quadro em pé (`sintonia_mixer::vertical`) e o
-//! entrega às saídas verticais (destinos 9:16 e gravação) e à prévia da tela.
+//! `sintonia-vertical` entrega o quadro em pé às saídas verticais (destinos
+//! 9:16 e gravação) e à prévia da tela.
+//!
+//! Com o mixer na placa de vídeo, a placa desenha a vertical (o pedido é o
+//! [`VerticalJob`] deste barramento) e ela já chega pronta: em NV12 para os
+//! encoders, a prévia pequena e, com a tela cheia da vertical aberta, inteira
+//! em RGBA. Sem a placa (ou num quadro que a placa não desenhou), esta thread
+//! desenha no processador (`sintonia_mixer::vertical`).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,8 +18,8 @@ use std::time::Duration;
 use crossbeam_channel::{Receiver, Sender, TrySendError, bounded};
 use parking_lot::Mutex;
 use sintonia_core::vertical::{VerticalModel, VerticalSettings, vertical_format};
-use sintonia_core::{FrameSlot, VideoFormat, VideoFrame};
-use sintonia_mixer::{ProgramSink, ProgramTick, SinkId};
+use sintonia_core::{FrameSlot, VideoFormat, VideoFrame, YuvFormat};
+use sintonia_mixer::{ProgramSink, ProgramTick, SinkId, VerticalFrame, VerticalJob};
 
 use super::{Engine, EngineError, EngineResult, Inner};
 
@@ -43,6 +49,54 @@ struct Shared {
     stop: AtomicBool,
     /// Quadros que não couberam na fila.
     dropped: AtomicU64,
+    /// O pedido para a placa (refeito quando os ajustes, as saídas ou a tela
+    /// cheia mudam): a thread do mixer só copia o `Arc`.
+    job: Mutex<Option<Arc<VerticalJob>>>,
+    /// O último quadro veio desenhado da placa (não do processador).
+    on_gpu: AtomicBool,
+}
+
+impl Shared {
+    /// O pedido da vertical para a placa, com os ajustes e as saídas de agora.
+    fn job(&self) -> Arc<VerticalJob> {
+        let mut job = self.job.lock();
+        if let Some(job) = job.as_ref() {
+            return Arc::clone(job);
+        }
+        let (look, art) = {
+            let look = self.look.lock();
+            (look.settings.clone(), look.background.clone())
+        };
+        // Cada formato que as saídas verticais pedem (NV12 nos encoders); a
+        // que não pede YUV recebe o RGBA.
+        let (mut yuv, mut rgba): (Vec<YuvFormat>, bool) = (Vec::new(), false);
+        for (_, out) in self.outputs.lock().iter() {
+            match out.wants_yuv() {
+                Some(f) if !yuv.contains(&f) => yuv.push(f),
+                Some(_) => {}
+                None => rgba |= out.wants_video(),
+            }
+        }
+        // Com a tela cheia da vertical aberta, a prévia é a inteira.
+        let full = self.full_preview.load(Ordering::Relaxed);
+        let built = Arc::new(VerticalJob {
+            width: self.format.width,
+            height: self.format.height,
+            look,
+            art,
+            yuv,
+            rgba: rgba || full,
+            preview: (!full).then_some(PREVIEW),
+        });
+        *job = Some(Arc::clone(&built));
+        built
+    }
+
+    /// Os ajustes, as saídas ou a tela cheia mudaram: o próximo quadro pede
+    /// de novo.
+    fn changed(&self) {
+        *self.job.lock() = None;
+    }
 }
 
 /// Registrado no mixer: só enfileira.
@@ -56,6 +110,10 @@ impl ProgramSink for BusSink {
         if let Err(TrySendError::Full(_)) = self.tx.try_send(tick.clone()) {
             self.shared.dropped.fetch_add(1, Ordering::Relaxed);
         }
+    }
+
+    fn vertical(&self) -> Option<Arc<VerticalJob>> {
+        Some(self.shared.job())
     }
 }
 
@@ -80,6 +138,8 @@ impl VerticalBus {
             full_preview: AtomicBool::new(false),
             stop: AtomicBool::new(false),
             dropped: AtomicU64::new(0),
+            job: Mutex::new(None),
+            on_gpu: AtomicBool::new(false),
         });
         let (tx, rx) = bounded(QUEUE);
         let thread = {
@@ -115,11 +175,13 @@ impl VerticalBus {
     pub(super) fn attach(&self, sink: Arc<dyn ProgramSink>) -> u64 {
         let id = self.shared.next_output.fetch_add(1, Ordering::Relaxed);
         self.shared.outputs.lock().push((id, sink));
+        self.shared.changed();
         id
     }
 
     pub(super) fn detach(&self, id: u64) {
         self.shared.outputs.lock().retain(|(i, _)| *i != id);
+        self.shared.changed();
     }
 
     pub(super) fn has_outputs(&self) -> bool {
@@ -137,6 +199,7 @@ impl VerticalBus {
             }
             changed
         };
+        self.shared.changed();
         if background_changed {
             self.load_background(settings.background.as_deref());
         }
@@ -159,10 +222,13 @@ impl VerticalBus {
                     }
                 };
                 if let Some(shared) = shared.upgrade() {
-                    let mut look = shared.look.lock();
-                    if look.settings.background.as_deref() == Some(path.as_path()) {
-                        look.background = frame;
+                    {
+                        let mut look = shared.look.lock();
+                        if look.settings.background.as_deref() == Some(path.as_path()) {
+                            look.background = frame;
+                        }
                     }
+                    shared.changed();
                 }
             });
         if let Err(e) = spawned {
@@ -185,13 +251,23 @@ fn load_image(path: &Path) -> Result<VideoFrame, String> {
     VideoFrame::new(w, h, img.into_raw()).map_err(|e| e.to_string())
 }
 
-/// Thread da vertical: desenha e entrega cada quadro.
+/// Thread da vertical: desenha (se a placa não desenhou) e entrega cada quadro.
 fn run(shared: &Shared, rx: &Receiver<ProgramTick>) {
     let mut last: Option<Arc<VideoFrame>> = None;
+    // No lugar do RGBA que nenhuma saída usa (a placa entregou em YUV).
+    let mut blank: Option<Arc<VideoFrame>> = None;
     while !shared.stop.load(Ordering::Acquire) {
         let Ok(tick) = rx.recv_timeout(Duration::from_millis(100)) else {
             continue;
         };
+        shared
+            .on_gpu
+            .store(tick.vertical.is_some(), Ordering::Relaxed);
+        if let Some(drawn) = &tick.vertical {
+            deliver(shared, &tick, drawn, &mut blank);
+            last = drawn.rgba.clone();
+            continue;
+        }
         let (settings, background) = {
             let look = shared.look.lock();
             (look.settings.clone(), look.background.clone())
@@ -221,6 +297,7 @@ fn run(shared: &Shared, rx: &Receiver<ProgramTick>) {
                 let vtick = ProgramTick {
                     video: Arc::clone(&frame),
                     yuv: None,
+                    vertical: None,
                     ..tick.clone()
                 };
                 for out in &outputs {
@@ -251,6 +328,44 @@ fn run(shared: &Shared, rx: &Receiver<ProgramTick>) {
                     )));
             }
         }
+    }
+}
+
+/// Entrega a vertical que a placa desenhou: às saídas (no formato de cada
+/// uma) e à prévia da tela.
+fn deliver(
+    shared: &Shared,
+    tick: &ProgramTick,
+    drawn: &VerticalFrame,
+    blank: &mut Option<Arc<VideoFrame>>,
+) {
+    let outputs: Vec<Arc<dyn ProgramSink>> = shared
+        .outputs
+        .lock()
+        .iter()
+        .map(|(_, s)| Arc::clone(s))
+        .collect();
+    for out in &outputs {
+        let yuv = out.wants_yuv().and_then(|f| drawn.yuv(f).cloned());
+        let video = match &drawn.rgba {
+            Some(rgba) => Arc::clone(rgba),
+            None => Arc::clone(blank.get_or_insert_with(|| {
+                Arc::new(VideoFrame::black(shared.format.width, shared.format.height))
+            })),
+        };
+        out.push(&ProgramTick {
+            video,
+            yuv,
+            vertical: None,
+            ..tick.clone()
+        });
+    }
+    let full = shared.full_preview.load(Ordering::Relaxed);
+    match (&drawn.rgba, &drawn.preview) {
+        (Some(whole), _) if full => shared.preview.publish(Arc::clone(whole)),
+        (_, Some(small)) => shared.preview.publish(Arc::clone(small)),
+        (Some(whole), None) => shared.preview.publish(Arc::clone(whole)),
+        (None, None) => {}
     }
 }
 
@@ -400,8 +515,10 @@ impl Engine {
 
     /// Prévia no tamanho inteiro (tela cheia da vertical aberta).
     pub fn set_vertical_full_preview(&self, full: bool) {
-        if let Some(b) = self.inner.vertical.lock().as_ref() {
-            b.shared.full_preview.store(full, Ordering::Relaxed);
+        if let Some(b) = self.inner.vertical.lock().as_ref()
+            && b.shared.full_preview.swap(full, Ordering::Relaxed) != full
+        {
+            b.shared.changed();
         }
     }
 
@@ -483,6 +600,15 @@ impl Engine {
             streaming,
             recording,
         })
+    }
+
+    /// A vertical está saindo da placa de vídeo (`None` = desligada).
+    pub fn vertical_on_gpu(&self) -> Option<bool> {
+        self.inner
+            .vertical
+            .lock()
+            .as_ref()
+            .map(|b| b.shared.on_gpu.load(Ordering::Relaxed))
     }
 
     /// Quadros que a vertical deixou de desenhar por estar atrasada.

@@ -30,6 +30,11 @@
 //!   YUV de origem, ou em RGBA) numa imagem à parte, e um passo (`look.wgsl`)
 //!   desenha o ajustado no lugar da entrada, com os números de
 //!   `sintonia_core::look::draw::LookPlan`.
+//! - **Saída vertical 9:16** ([`sintonia_mixer::VerticalJob`]): desenhada aqui
+//!   a partir da combinação de camadas dela, com o plano de
+//!   `sintonia_mixer::vertical` (mesmo resultado do processador), e entregue
+//!   em YUV para os encoders, em RGBA e na prévia pequena da tela. O Program
+//!   não volta para a memória por causa dela. Ver [`vertical`].
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -42,11 +47,17 @@ use sintonia_core::source_yuv::{Field, SourceLayout, SourceYuv, ToRgb};
 use sintonia_core::yuv::YuvPlane;
 use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout};
 use sintonia_mixer::compose::ease_in_out;
-use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
+use sintonia_mixer::{
+    ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob, VerticalFrame,
+};
 
 use crate::blend::GpuContext;
 use crate::screen::{GpuScreen, ScreenMonitor};
 use crate::{GpuError, GpuResult};
+
+mod vertical;
+
+use vertical::{VerticalGpu, VerticalReads};
 
 /// Quadros na placa ao mesmo tempo. Passou disso, a placa está atrasada e o
 /// quadro novo fica de fora (o mixer conta como perdido).
@@ -94,6 +105,8 @@ enum Src {
     Input(usize),
     /// Imagem de trabalho.
     Target(usize),
+    /// A vertical desenhada, num dos tamanhos ([`vertical`]).
+    Vertical(usize),
 }
 
 /// Um passo de desenho ou uma leitura de volta.
@@ -121,6 +134,11 @@ enum Cmd {
         image: usize,
         format: YuvFormat,
     },
+    /// Desenha a vertical de `src` na área `stage` ([`vertical`]).
+    Vertical {
+        src: Src,
+        stage: usize,
+    },
 }
 
 /// Uma imagem pronta de um quadro.
@@ -141,6 +159,8 @@ enum Image {
 struct Readback {
     buffer: wgpu::Buffer,
     state: Arc<AtomicU8>,
+    /// Tamanho do quadro lido (o do projeto, ou o da vertical).
+    size: (u32, u32),
 }
 
 /// O plano de um quadro: passos, imagens e quais delas são o Preview, o
@@ -151,10 +171,12 @@ struct Plan {
     preview: usize,
     program: usize,
     variants: Vec<(u8, usize)>,
-    /// Formato de cada leitura YUV do quadro.
-    yuv: Vec<YuvFormat>,
+    /// Formato e tamanho de cada leitura YUV do quadro.
+    yuv: Vec<(YuvFormat, (u32, u32))>,
     /// Cada combinação pedida em YUV e a leitura dela.
     yuv_out: Vec<(u8, usize)>,
+    /// As leituras de cada vertical pedida (`None` = não desenhada aqui).
+    verticals: Vec<Option<VerticalReads>>,
     /// Quadros que não passaram pela placa e vão para a tela (enviados).
     screen_uploads: Vec<(ScreenMonitor, Arc<VideoFrame>)>,
     /// Monitores cujo quadro não coube na tela (a janela usa o da memória).
@@ -172,6 +194,7 @@ struct InFlight {
     variants: Vec<(u8, usize)>,
     yuv: Vec<(YuvFormat, Readback)>,
     yuv_out: Vec<(u8, usize)>,
+    verticals: Vec<Option<VerticalReads>>,
 }
 
 /// Quadro de entrada guardado na placa. Lembra qual é sem segurá-lo: o
@@ -230,6 +253,8 @@ struct LookPass {
 /// planos um depois do outro.
 struct YuvTarget {
     layout: YuvLayout,
+    /// Tamanho do quadro (o do projeto, ou o da vertical).
+    dims: (u32, u32),
     planes: Vec<YuvPlaneTarget>,
     /// Tamanho da leitura.
     size: u64,
@@ -264,14 +289,18 @@ pub struct GpuCompositor {
     ctx: GpuContext,
     width: u32,
     height: u32,
-    padded_row: u32,
     param_stride: u64,
     params: wgpu::Buffer,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
-    /// Conversões para as saídas (NV12, UYVY e v210), feitas ao abrir: o
-    /// shader não compila na thread do mixer.
+    /// Conversões para as saídas (NV12, UYVY e v210) no tamanho do projeto
+    /// e no da vertical.
     yuv: Vec<YuvTarget>,
+    /// Os passos de cada conversão, compilados ao abrir (o shader não
+    /// compila na thread do mixer): cada tamanho novo só cria as imagens.
+    yuv_steps: Vec<(YuvLayout, Vec<YuvStep>)>,
+    /// A saída vertical 9:16 na placa.
+    vertical: VerticalGpu,
     /// Conversão das entradas no YUV de origem.
     source: SourceConvert,
     /// Entradas que subiram em YUV neste quadro: convertem antes dos passos
@@ -286,7 +315,8 @@ pub struct GpuCompositor {
     targets: Vec<(wgpu::Texture, wgpu::TextureView)>,
     inputs: Vec<InputSlot>,
     bind_groups: HashMap<(Src, Src), wgpu::BindGroup>,
-    free_readbacks: Vec<wgpu::Buffer>,
+    /// Áreas de leitura livres, com o tamanho do quadro de cada uma.
+    free_readbacks: Vec<((u32, u32), wgpu::Buffer)>,
     in_flight: VecDeque<InFlight>,
     frame_no: u64,
     /// O Preview e o Output na placa, para a janela (fase 2).
@@ -447,46 +477,28 @@ impl GpuCompositor {
             (YuvLayout::Uyvy, &[("fs_uyvy", F::Rgba8Unorm, 4)]),
             (YuvLayout::V210, &[("fs_v210", F::Rgba32Uint, 16)]),
         ];
-        let mut yuv = Vec::new();
-        for (layout, steps) in specs {
-            let mut planes = Vec::new();
-            let mut offset = 0u64;
-            for (&(entry, format, texel), plane) in steps.iter().zip(layout.planes(width, height)) {
-                let extent = frame_size(
-                    u32::try_from(plane.row_bytes / texel).unwrap_or(u32::MAX),
-                    u32::try_from(plane.rows).unwrap_or(u32::MAX),
-                );
-                let (texture, view) = texture(
-                    "mixer-yuv",
-                    extent,
-                    format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-                );
-                let row = u32::try_from(plane.row_bytes)
-                    .unwrap_or(u32::MAX)
-                    .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-                planes.push(YuvPlaneTarget {
-                    pipeline: make_pipeline(entry, format),
-                    texture,
-                    view,
-                    extent,
-                    row,
-                    offset,
-                    plane,
-                });
-                offset += u64::from(row) * u64::from(extent.height);
-            }
-            yuv.push(YuvTarget {
-                layout,
-                planes,
-                size: offset,
-                free: Vec::new(),
-            });
-        }
+        let yuv_steps: Vec<(YuvLayout, Vec<YuvStep>)> = specs
+            .into_iter()
+            .map(|(layout, steps)| {
+                let steps = steps
+                    .iter()
+                    .map(|&(entry, format, texel)| YuvStep {
+                        pipeline: make_pipeline(entry, format),
+                        format,
+                        texel,
+                    })
+                    .collect();
+                (layout, steps)
+            })
+            .collect();
+        let yuv = yuv_steps
+            .iter()
+            .map(|(layout, steps)| yuv_target(device, *layout, steps, width, height))
+            .collect();
+        let vertical = VerticalGpu::new(device);
         ctx.check()?;
         let screen = Arc::new(GpuScreen::new(&ctx.device, width, height));
         Ok(Self {
-            padded_row: (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT),
             ctx,
             width,
             height,
@@ -495,6 +507,8 @@ impl GpuCompositor {
             layout,
             pipeline,
             yuv,
+            yuv_steps,
+            vertical,
             source,
             converts: Vec::new(),
             look,
@@ -897,6 +911,7 @@ impl GpuCompositor {
         match src {
             Src::Input(i) => self.inputs.get(i).map(|s| &s.view),
             Src::Target(i) => self.targets.get(i).map(|(_, v)| v),
+            Src::Vertical(i) => self.vertical.stages.get(i).map(|s| &s.view),
         }
     }
 
@@ -904,7 +919,37 @@ impl GpuCompositor {
         match src {
             Src::Input(i) => self.inputs.get(i).map(|s| &s.texture),
             Src::Target(i) => self.targets.get(i).map(|(t, _)| t),
+            Src::Vertical(i) => self.vertical.stages.get(i).map(|s| &s.texture),
         }
+    }
+
+    /// Tamanho do quadro em `src` (o do projeto, ou o da vertical).
+    fn size_of(&self, src: Src) -> (u32, u32) {
+        match src {
+            Src::Vertical(i) => self
+                .vertical
+                .stages
+                .get(i)
+                .map_or((self.width, self.height), |s| (s.width, s.height)),
+            Src::Input(_) | Src::Target(_) => (self.width, self.height),
+        }
+    }
+
+    /// A conversão para `layout` no tamanho `dims` (criada na primeira vez:
+    /// só as imagens, os passos já estão compilados).
+    fn yuv_for(&mut self, layout: YuvLayout, dims: (u32, u32)) -> Option<&mut YuvTarget> {
+        if !self
+            .yuv
+            .iter()
+            .any(|t| t.layout == layout && t.dims == dims)
+        {
+            let (_, steps) = self.yuv_steps.iter().find(|(l, _)| *l == layout)?;
+            let target = yuv_target(&self.ctx.device, layout, steps, dims.0, dims.1);
+            self.yuv.push(target);
+        }
+        self.yuv
+            .iter_mut()
+            .find(|t| t.layout == layout && t.dims == dims)
     }
 
     /// Planeja o quadro: os passos na placa e de onde sai cada imagem.
@@ -1007,7 +1052,12 @@ impl GpuCompositor {
         // combinação diferente de camadas é desenhada uma vez.
         let keep = (job.ftb > 0.0).then(|| ((1.0 - job.ftb.clamp(0.0, 1.0)) * 256.0) as u32);
         let mut masks = vec![ALL_OVERLAYS];
-        for &m in job.variants.iter().chain(job.yuv.iter().map(|(m, _)| m)) {
+        for &m in job
+            .variants
+            .iter()
+            .chain(job.yuv.iter().map(|(m, _)| m))
+            .chain(job.verticals.iter().map(|(m, _)| m))
+        {
             if !masks.contains(&m) {
                 masks.push(m);
             }
@@ -1033,12 +1083,18 @@ impl GpuCompositor {
         }
         let mut program = 0;
         let mut variants = Vec::new();
-        let mut yuv: Vec<YuvFormat> = Vec::new();
+        let mut yuv: Vec<(YuvFormat, (u32, u32))> = Vec::new();
         let mut yuv_out = Vec::new();
+        let mut verticals: Vec<Option<VerticalReads>> = vec![None; job.verticals.len()];
         for (layers, group) in groups {
-            let rgba = group
+            // As verticais desta combinação.
+            let here: Vec<usize> = job
+                .verticals
                 .iter()
-                .any(|m| *m == ALL_OVERLAYS || job.variants.contains(m));
+                .enumerate()
+                .filter(|(_, (m, _))| group.contains(m))
+                .map(|(i, _)| i)
+                .collect();
             // Os formatos pedidos para esta combinação (cada um uma vez).
             let mut formats: Vec<YuvFormat> = Vec::new();
             for (m, f) in &job.yuv {
@@ -1056,7 +1112,8 @@ impl GpuCompositor {
                         // vira o RGBA pronto na placa (lido de volta); a pronta
                         // sai como está.
                         let source = f.is_raw() && self.fits(f);
-                        let src = ((wants_yuv || source) && self.fits(f)).then(|| self.upload(f));
+                        let src = ((wants_yuv || source || !here.is_empty()) && self.fits(f))
+                            .then(|| self.upload(f));
                         (src, (!source).then(|| Arc::clone(f)))
                     }
                     Base::Drawn => (Some(Src::Target(BASE)), None),
@@ -1096,12 +1153,32 @@ impl GpuCompositor {
                 }
                 (Some(cur), None)
             };
-            // Leituras logo depois dos passos desta combinação (a próxima
-            // reaproveita as imagens de trabalho). O Program também vai para
-            // a tela; em RGBA só se alguém pediu (ou uma gravação limpa igual
-            // a ele).
+            // As verticais saem daqui, logo depois dos passos desta combinação
+            // (a próxima reaproveita as imagens de trabalho). A que não dá
+            // para desenhar na placa pede o RGBA da combinação: quem pediu
+            // desenha no processador.
+            let mut fallback = Vec::new();
+            for i in here {
+                let Some((mask, vjob)) = job.verticals.get(i) else {
+                    continue;
+                };
+                let reads = src.and_then(|src| {
+                    self.plan_vertical(&mut cmds, &mut images, &mut yuv, src, vjob)
+                });
+                if reads.is_none() {
+                    fallback.push(*mask);
+                }
+                if let Some(slot) = verticals.get_mut(i) {
+                    *slot = reads;
+                }
+            }
+            let wanted = |m: &u8| job.variants.contains(m) || fallback.contains(m);
+            let rgba = group.iter().any(|m| *m == ALL_OVERLAYS || wanted(m));
+            // Leituras logo depois dos passos desta combinação. O Program
+            // também vai para a tela; em RGBA só se alguém pediu (ou uma
+            // gravação limpa igual a ele).
             let program_here = group.contains(&ALL_OVERLAYS);
-            let variant_rgba = group.iter().any(|m| job.variants.contains(m));
+            let variant_rgba = group.iter().any(wanted);
             let image = match (rgba, frame, src) {
                 (false, ..) => None,
                 (true, Some(f), _) => {
@@ -1133,14 +1210,14 @@ impl GpuCompositor {
                         format,
                     });
                     converted.push((format, yuv.len()));
-                    yuv.push(format);
+                    yuv.push((format, (self.width, self.height)));
                 }
             }
             for m in group {
                 if let Some(image) = image {
                     if m == ALL_OVERLAYS {
                         program = image;
-                    } else if job.variants.contains(&m) {
+                    } else if wanted(&m) {
                         variants.push((m, image));
                     }
                 }
@@ -1189,6 +1266,7 @@ impl GpuCompositor {
             variants,
             yuv,
             yuv_out,
+            verticals,
             screen_uploads,
             screen_off,
         }
@@ -1227,7 +1305,7 @@ impl GpuCompositor {
                             .map(|c| c.cast_unsigned()),
                     )
                     .collect(),
-                Cmd::Read { .. } | Cmd::Screen { .. } => continue,
+                Cmd::Read { .. } | Cmd::Screen { .. } | Cmd::Vertical { .. } => continue,
             };
             let at = n * self.param_stride as usize;
             for (k, w) in words.iter().enumerate() {
@@ -1245,6 +1323,18 @@ impl GpuCompositor {
             let (a, b) = match cmd {
                 Cmd::Pass { a, b, .. } => (a, b),
                 Cmd::Yuv { src, .. } => (src, src),
+                Cmd::Vertical { src, stage } => {
+                    // A vertical lê o Program (uma entrada ou uma imagem de
+                    // trabalho), nunca outra vertical.
+                    let view = match *src {
+                        Src::Input(i) => self.inputs.get(i).map(|s| &s.view),
+                        Src::Target(i) => self.targets.get(i).map(|(_, v)| v),
+                        Src::Vertical(_) => None,
+                    }
+                    .ok_or_else(|| "vertical sem imagem".to_owned())?;
+                    self.vertical.bind(&self.ctx.device, *stage, *src, view)?;
+                    continue;
+                }
                 Cmd::Read { .. } | Cmd::Screen { .. } => continue,
             };
             if !self.bind_groups.contains_key(&(*a, *b)) {
@@ -1376,6 +1466,7 @@ impl GpuCompositor {
                     n += 1;
                 }
                 Cmd::Read { src, image } => {
+                    let (w, h) = self.size_of(*src);
                     let (Some(texture), Some(Image::Reading(r))) =
                         (self.texture(*src), images.get(*image))
                     else {
@@ -1387,12 +1478,15 @@ impl GpuCompositor {
                             buffer: &r.buffer,
                             layout: wgpu::TexelCopyBufferLayout {
                                 offset: 0,
-                                bytes_per_row: Some(self.padded_row),
-                                rows_per_image: Some(self.height),
+                                bytes_per_row: Some(padded_row(w)),
+                                rows_per_image: Some(h),
                             },
                         },
-                        size,
+                        frame_size(w, h),
                     );
+                }
+                Cmd::Vertical { src, stage } => {
+                    self.vertical.encode(&mut encoder, *stage, *src)?;
                 }
                 Cmd::Screen { src, monitor } => {
                     let Some(texture) = self.texture(*src) else {
@@ -1405,10 +1499,13 @@ impl GpuCompositor {
                     );
                 }
                 Cmd::Yuv { src, image, format } => {
+                    let dims = self.size_of(*src);
                     let (Some(group), Some((_, r)), Some(target)) = (
                         self.bind_groups.get(&(*src, *src)),
                         yuv.get(*image),
-                        self.yuv.iter().find(|t| t.layout == format.layout),
+                        self.yuv
+                            .iter()
+                            .find(|t| t.layout == format.layout && t.dims == dims),
                     ) else {
                         return Err("conversão sem imagem".to_owned());
                     };
@@ -1544,6 +1641,25 @@ impl GpuCompositor {
                         Ok((*m, Arc::clone(f)))
                     })
                     .collect::<Result<_, String>>()?,
+                verticals: frame
+                    .verticals
+                    .iter()
+                    .map(|reads| {
+                        let Some(reads) = reads else {
+                            return Ok(None);
+                        };
+                        let image = |i: Option<usize>| i.map(pick).transpose();
+                        Ok(Some(Arc::new(VerticalFrame {
+                            rgba: image(reads.rgba)?,
+                            yuv: reads
+                                .yuv
+                                .iter()
+                                .map(|i| yuv.get(*i).cloned().ok_or("YUV da vertical faltando"))
+                                .collect::<Result<_, _>>()?,
+                            preview: image(reads.preview)?,
+                        })))
+                    })
+                    .collect::<Result<_, String>>()?,
             });
         }
         Ok(out)
@@ -1558,17 +1674,18 @@ impl GpuCompositor {
             Image::ToRead => return Err("quadro sem leitura".to_owned()),
             Image::Reading(r) => r,
         };
-        let row = self.width as usize * 4;
-        let mut data = Vec::with_capacity(row * self.height as usize);
+        let (w, h) = r.size;
+        let row = w as usize * 4;
+        let mut data = Vec::with_capacity(row * h as usize);
         {
             let view = r.buffer.get_mapped_range(..).map_err(|e| e.to_string())?;
-            for line in view.chunks(self.padded_row as usize) {
+            for line in view.chunks(padded_row(w) as usize).take(h as usize) {
                 data.extend_from_slice(line.get(..row).unwrap_or(line));
             }
         }
         r.buffer.unmap();
-        self.free_readbacks.push(r.buffer);
-        VideoFrame::new(self.width, self.height, data)
+        self.free_readbacks.push((r.size, r.buffer));
+        VideoFrame::new(w, h, data)
             .map(|f| Some(Arc::new(f)))
             .map_err(|e| e.to_string())
     }
@@ -1604,11 +1721,11 @@ impl GpuCompositor {
     /// Monta o quadro YUV lido da placa (no arranjo do GStreamer) e devolve
     /// a área de leitura.
     fn finish_yuv(&mut self, format: YuvFormat, r: Readback) -> Result<Arc<YuvFrame>, String> {
-        let (w, h) = (self.width, self.height);
+        let (w, h) = r.size;
         let target = self
             .yuv
             .iter_mut()
-            .find(|t| t.layout == format.layout)
+            .find(|t| t.layout == format.layout && t.dims == r.size)
             .ok_or("arranjo YUV desconhecido")?;
         let mut data = vec![0u8; format.layout.byte_len(w, h)];
         {
@@ -1633,11 +1750,12 @@ impl GpuCompositor {
             .map_err(|e| e.to_string())
     }
 
-    /// Uma área de leitura YUV livre (ou nova) para `layout`.
-    fn yuv_readback(&mut self, layout: YuvLayout) -> Option<Readback> {
-        let target = self.yuv.iter_mut().find(|t| t.layout == layout)?;
+    /// Uma área de leitura YUV livre (ou nova) para `layout` num quadro `dims`.
+    fn yuv_readback(&mut self, layout: YuvLayout, dims: (u32, u32)) -> Option<Readback> {
+        let device = self.ctx.device.clone();
+        let target = self.yuv_for(layout, dims)?;
         let buffer = target.free.pop().unwrap_or_else(|| {
-            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+            device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("mixer-leitura-yuv"),
                 size: target.size,
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
@@ -1647,22 +1765,26 @@ impl GpuCompositor {
         Some(Readback {
             buffer,
             state: Arc::new(AtomicU8::new(READING)),
+            size: dims,
         })
     }
 
-    /// Uma área de leitura livre (ou nova).
-    fn readback(&mut self) -> Readback {
-        let buffer = self.free_readbacks.pop().unwrap_or_else(|| {
-            self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
+    /// Uma área de leitura livre (ou nova) para um quadro `size`.
+    fn readback(&mut self, size: (u32, u32)) -> Readback {
+        let free = self.free_readbacks.iter().position(|(s, _)| *s == size);
+        let buffer = match free {
+            Some(i) => self.free_readbacks.swap_remove(i).1,
+            None => self.ctx.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("mixer-leitura"),
-                size: u64::from(self.padded_row) * u64::from(self.height),
+                size: u64::from(padded_row(size.0)) * u64::from(size.1),
                 usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
-            })
-        });
+            }),
+        };
         Readback {
             buffer,
             state: Arc::new(AtomicU8::new(READING)),
+            size,
         }
     }
 }
@@ -1700,6 +1822,7 @@ impl Compositor for GpuCompositor {
             variants,
             yuv,
             yuv_out,
+            verticals,
             screen_uploads,
             screen_off,
         } = self.plan(&job);
@@ -1708,17 +1831,22 @@ impl Compositor for GpuCompositor {
         }
         let sent = self.send_to_screen(screen_uploads);
         let mut readbacks = Vec::with_capacity(yuv.len());
-        for format in yuv {
+        for (format, dims) in yuv {
             let r = self
-                .yuv_readback(format.layout)
+                .yuv_readback(format.layout, dims)
                 .ok_or("arranjo YUV desconhecido")?;
             readbacks.push((format, r));
         }
         let yuv = readbacks;
         if !cmds.is_empty() {
-            for image in images.iter_mut() {
-                if matches!(image, Image::ToRead) {
-                    *image = Image::Reading(self.readback());
+            for cmd in &cmds {
+                if let Cmd::Read { src, image } = cmd
+                    && matches!(images.get(*image), Some(Image::ToRead))
+                {
+                    let r = self.readback(self.size_of(*src));
+                    if let Some(slot) = images.get_mut(*image) {
+                        *slot = Image::Reading(r);
+                    }
                 }
             }
             self.submit(&cmds, &mut images, &yuv)?;
@@ -1737,6 +1865,7 @@ impl Compositor for GpuCompositor {
             variants,
             yuv,
             yuv_out,
+            verticals,
         });
         // Quadro que não passou pela placa sai já (se não há outro antes dele).
         out.extend(self.collect()?);
@@ -2011,6 +2140,69 @@ fn frame_size(width: u32, height: u32) -> wgpu::Extent3d {
     }
 }
 
+/// Um plano de uma conversão YUV: o passo, o formato da imagem e os bytes
+/// de cada ponto dela.
+struct YuvStep {
+    pipeline: wgpu::RenderPipeline,
+    format: wgpu::TextureFormat,
+    texel: usize,
+}
+
+/// As imagens da conversão para `layout` de um quadro `width`×`height` (os
+/// passos já compilados).
+fn yuv_target(
+    device: &wgpu::Device,
+    layout: YuvLayout,
+    steps: &[YuvStep],
+    width: u32,
+    height: u32,
+) -> YuvTarget {
+    let mut planes = Vec::new();
+    let mut offset = 0u64;
+    for (step, plane) in steps.iter().zip(layout.planes(width, height)) {
+        let extent = frame_size(
+            u32::try_from(plane.row_bytes / step.texel).unwrap_or(u32::MAX),
+            u32::try_from(plane.rows).unwrap_or(u32::MAX),
+        );
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("mixer-yuv"),
+            size: extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: step.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let row = u32::try_from(plane.row_bytes)
+            .unwrap_or(u32::MAX)
+            .next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        planes.push(YuvPlaneTarget {
+            pipeline: step.pipeline.clone(),
+            texture,
+            view,
+            extent,
+            row,
+            offset,
+            plane,
+        });
+        offset += u64::from(row) * u64::from(extent.height);
+    }
+    YuvTarget {
+        layout,
+        dims: (width, height),
+        planes,
+        size: offset,
+        free: Vec::new(),
+    }
+}
+
+/// Bytes por linha de uma leitura `width` pontos de largura (alinhados para a cópia).
+fn padded_row(width: u32) -> u32 {
+    (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+}
+
 fn push(images: &mut Vec<Image>, image: Image) -> usize {
     images.push(image);
     images.len() - 1
@@ -2203,6 +2395,7 @@ mod tests {
             ftb,
             variants: Vec::new(),
             yuv: Vec::new(),
+            verticals: Vec::new(),
             rgba_preview: true,
             rgba_program: true,
         }
@@ -2293,6 +2486,144 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Desenha cada vertical na placa e confere ponto a ponto com o
+    /// processador: inteira em RGBA, em NV12 e a prévia pequena.
+    fn vertical_same_as_cpu(gpu: &mut GpuCompositor, jobs: Vec<FrameJob>) {
+        for (i, mut job) in jobs.into_iter().enumerate() {
+            job.index = i as u64;
+            let reference = render_cpu(&job.for_cpu());
+            let out = {
+                let mut got = gpu.render(job.clone()).expect("placa");
+                got.extend(gpu.finish().expect("placa"));
+                got.into_iter()
+                    .find(|o| o.index == job.index)
+                    .expect("quadro")
+            };
+            assert_eq!(out.verticals.len(), job.verticals.len(), "quadro {i}");
+            for ((mask, v), drawn) in job.verticals.iter().zip(&out.verticals) {
+                let what = format!("quadro {i}: {:?} {mask:#06b}", v.look);
+                let drawn = drawn.as_ref().expect("a placa desenha a vertical");
+                let src = reference.variant(*mask);
+                let art = v.art.as_deref();
+                let want = sintonia_mixer::vertical::render(src, v.width, v.height, &v.look, art);
+                if v.rgba {
+                    let got = drawn.rgba.as_ref().expect("vertical em RGBA");
+                    assert_eq!(max_diff(got, &want), 0, "{what}: inteira");
+                }
+                for format in &v.yuv {
+                    let got = drawn.yuv(*format).expect("vertical em YUV");
+                    let want = YuvFrame::from_rgba(&want, *format);
+                    assert_eq!(yuv_diff(got, &want), 0, "{what}: {:?}", format.layout);
+                }
+                if let Some((w, h)) = v.preview {
+                    let want = sintonia_mixer::vertical::render(src, w, h, &v.look, art);
+                    let got = drawn.preview.as_ref().expect("prévia da vertical");
+                    assert_eq!(max_diff(got, &want), 0, "{what}: prévia");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn vertical_matches_the_cpu() {
+        use sintonia_core::vertical::{VerticalModel, VerticalPosition, VerticalSettings};
+        // Tamanhos ímpares no projeto; a vertical sempre par (NV12).
+        let (w, h) = (333, 187);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        let program = pattern(w, h, 4);
+        let logo = pattern(w, h, 6);
+        let art = pattern(97, 173, 8);
+        let mut looks = Vec::new();
+        for model in VerticalModel::ALL {
+            for (blur, darken, crop, position) in [
+                (70, 30, 50, VerticalPosition::NoMeio),
+                (0, 0, 0, VerticalPosition::EmCima),
+                (100, 100, 100, VerticalPosition::Embaixo),
+                (37, 61, 23, VerticalPosition::NoMeio),
+            ] {
+                looks.push(VerticalSettings {
+                    enabled: true,
+                    model,
+                    blur,
+                    darken,
+                    crop_center: crop,
+                    position,
+                    background_color: [200, 40, 90],
+                    ..VerticalSettings::default()
+                });
+            }
+        }
+        let mut jobs = Vec::new();
+        for (n, look) in looks.into_iter().enumerate() {
+            // Com arte e sem; sem camadas (o quadro da entrada sobe só para a
+            // vertical) e com uma camada que a vertical não leva.
+            let art = (n % 2 == 0).then(|| Arc::clone(&art));
+            let layered = n % 3 == 1;
+            let layers = if layered {
+                vec![LayerJob {
+                    channel: 0,
+                    frame: Arc::clone(&logo),
+                    kind: TransitionKind::Cut,
+                    level: 1.0,
+                }]
+            } else {
+                Vec::new()
+            };
+            let mut j = job(BaseJob::Single(Arc::clone(&program)), layers, 0.0, w, h);
+            let vjob = sintonia_mixer::VerticalJob {
+                width: 90,
+                height: 160,
+                look,
+                art,
+                yuv: vec![NV12],
+                rgba: true,
+                preview: Some((36, 64)),
+            };
+            // Com a camada: ora a vertical sem ela (o quadro da entrada), ora
+            // com ela (a imagem de trabalho do Program).
+            let mask = if layered && n % 2 == 0 {
+                0
+            } else {
+                ALL_OVERLAYS
+            };
+            j.verticals = vec![(mask, Arc::new(vjob))];
+            // Ninguém mais pede o Program: só a vertical sai da placa.
+            j.rgba_program = n % 4 == 0;
+            jobs.push(j);
+        }
+        vertical_same_as_cpu(&mut gpu, jobs);
+    }
+
+    #[test]
+    fn vertical_that_does_not_fit_goes_back_to_the_processor() {
+        let (w, h) = (64, 36);
+        let Some(mut gpu) = open(w, h) else {
+            return;
+        };
+        // Quadro de outro tamanho: não sobe; a vertical fica para quem pediu,
+        // com o RGBA da combinação dela.
+        let odd = pattern(w + 2, h, 3);
+        let mut j = job(BaseJob::Single(Arc::clone(&odd)), Vec::new(), 0.0, w, h);
+        let vjob = sintonia_mixer::VerticalJob {
+            width: 18,
+            height: 32,
+            look: sintonia_core::vertical::VerticalSettings::default(),
+            art: None,
+            yuv: vec![NV12],
+            rgba: false,
+            preview: Some((18, 32)),
+        };
+        j.verticals = vec![(ALL_OVERLAYS, Arc::new(vjob))];
+        j.rgba_program = false;
+        let mut got = gpu.render(j).expect("placa");
+        got.extend(gpu.finish().expect("placa"));
+        let out = got.first().expect("quadro");
+        assert!(out.verticals.first().is_some_and(Option::is_none));
+        assert_eq!(max_diff(&out.program, &odd), 0);
     }
 
     const KINDS: [TransitionKind; 5] = [

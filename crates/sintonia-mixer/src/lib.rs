@@ -29,3 +29,4 @@ pub use compositor::{
 pub use mixer::{ALL_OVERLAYS, Mixer, MixerError, MixerEvent};
 pub use sink::{ProgramSink, ProgramTick, SinkId};
 pub use source::SourceHandle;
+pub use vertical::{VerticalFrame, VerticalJob};

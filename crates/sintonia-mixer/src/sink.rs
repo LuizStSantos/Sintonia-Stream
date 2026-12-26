@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use sintonia_core::{VideoFrame, YuvFormat, YuvFrame};
 
+use crate::vertical::{VerticalFrame, VerticalJob};
+
 /// Identificador de uma saída registrada no mixer.
 pub type SinkId = u64;
 
@@ -24,6 +26,10 @@ pub struct ProgramTick {
     /// = use `video` (mixer no processador, ou quadro que a placa não
     /// converteu).
     pub yuv: Option<Arc<YuvFrame>>,
+    /// A vertical 9:16 já desenhada pela placa de vídeo, para a saída que a
+    /// pediu ([`ProgramSink::vertical`]). `None` = desenhe a partir de `video`
+    /// (mixer no processador, ou quadro que a placa não desenhou).
+    pub vertical: Option<Arc<VerticalFrame>>,
     /// Áudio f32 estéreo intercalado correspondente a este quadro.
     pub audio: Arc<[f32]>,
 }
@@ -47,5 +53,13 @@ pub trait ProgramSink: Send + Sync {
     /// trazer o Program de volta para a memória.
     fn wants_video(&self) -> bool {
         true
+    }
+
+    /// A saída é a vertical 9:16 (a da engine): com o mixer na placa de
+    /// vídeo, a placa desenha a vertical deste pedido e ela chega pronta em
+    /// [`ProgramTick::vertical`], sem o Program voltar para a memória. Chamado
+    /// na thread do mixer a cada quadro: só devolve o pedido já montado.
+    fn vertical(&self) -> Option<Arc<VerticalJob>> {
+        None
     }
 }

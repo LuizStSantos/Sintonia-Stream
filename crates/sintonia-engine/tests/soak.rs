@@ -170,7 +170,7 @@ const ETAPAS: &[(&str, Etapa)] = &[
         placa_de_video,
     ),
     (
-        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, um clipe entrelaçado (1080i) desentrelaçado na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
+        "Mixer na placa: transições, camadas e FTB na placa, VT subindo em YUV e convertido na placa, com ajuste de imagem aplicado na placa, um clipe entrelaçado (1080i) desentrelaçado na placa, a vertical 9:16 (3 modelos) desenhada na placa, gravando em NV12 e com o NDI em UYVY, e de volta ao processador",
         mixer_na_placa,
     ),
     (
@@ -2373,6 +2373,42 @@ fn mixer_na_placa(s: &mut Soak) -> anyhow::Result<Option<String>> {
         wait(Duration::from_secs(8), "FTB voltar", || {
             e.mixer_status().ftb_level <= 0.01
         })?;
+        // A vertical 9:16 desenhada na placa: cada modelo sai da placa (não do
+        // processador) e a prévia anda; com a tela cheia da vertical, a
+        // imagem inteira também vem da placa.
+        let vertical = e.vertical().enabled;
+        e.set_vertical_enabled(true)?;
+        let drawn = (|| -> anyhow::Result<()> {
+            for model in VerticalModel::ALL {
+                e.set_vertical_model(model)?;
+                let before = e.vertical_preview().map_or(0, |(seq, _)| seq);
+                wait(
+                    Duration::from_secs(8),
+                    &format!("a vertical desenhada na placa ({})", model.label()),
+                    || {
+                        e.gpu_status().vertical_on_gpu == Some(true)
+                            && e.vertical_preview()
+                                .is_some_and(|(seq, _)| seq > before + 2)
+                    },
+                )?;
+            }
+            e.set_vertical_full_preview(true);
+            let whole = e.vertical_format();
+            let full = wait(
+                Duration::from_secs(8),
+                "a vertical inteira (tela cheia) da placa",
+                || {
+                    e.gpu_status().vertical_on_gpu == Some(true)
+                        && e.vertical_preview().is_some_and(|(_, f)| {
+                            (f.width(), f.height()) == (whole.width, whole.height)
+                        })
+                },
+            );
+            e.set_vertical_full_preview(false);
+            full
+        })();
+        e.set_vertical_enabled(vertical)?;
+        drawn?;
         // Fase 4: o VT (arquivo I420) no ar sobe no YUV de origem e a placa
         // converte e encaixa; o Program mostra o VT, não preto.
         e.set_looping(vt, true)?;

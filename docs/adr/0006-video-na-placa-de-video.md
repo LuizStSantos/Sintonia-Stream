@@ -215,7 +215,8 @@ um tamanho menor.
     (`gstreamer_default`); SDI a que a placa Blackmagic pede para o formato (SD BT.601, HD
     BT.709, 4K/8K BT.2020 — UYVY BT.709 → BT.2020 no processador custaria 3,7 ms). Os
     capsfilters fixam essa colorimetria: processador e placa dão a mesma cor.
-  - Ainda no processador: interface (até a fase 2), saída vertical, camadas Entrada do
+  - Ainda no processador: interface (até a fase 2), saída vertical (passou para a placa
+    depois, ver "Saída vertical na placa"), camadas Entrada do
     Composer e as saídas que levam uma entrada crua (NDI/SDI "Entrada", MultiCorder). Os
     ajustes de imagem da entrada e o desentrelaçamento (1080i) passaram para a placa na
     fase 4 parte 2.
@@ -341,3 +342,40 @@ um tamanho menor.
     placa" confere uma placa de captura 1080i em UYVY nos dois campos. Soak: na etapa
     "Mixer na placa", um clipe entrelaçado vai ao ar, é contado como desentrelaçado na
     placa e o Program mostra a imagem.
+- **Saída vertical 9:16 na placa, feita.** Os três modelos (Recorte, Fundo desfocado,
+  Fundo da marca) são desenhados na placa e saem prontos para os encoders.
+  - Medido antes (Xeon 2,1 GHz, 1 núcleo, 1080p → 1080×1920, por quadro, só o desenho
+    em `sintonia_mixer::vertical::render`): Recorte 4,9 ms, Fundo desfocado 7,2 ms,
+    Fundo da marca 2,5 ms — de 24% a 78% de um núcleo a 30 fps. Depois disso cada saída
+    vertical ainda convertia o RGBA para NV12 no `videoconvert` (~6,5 ms por quadro no
+    mesmo tamanho de 1080p).
+  - Mixer (`vertical.rs`): o desenho virou plano + execução. `plan` faz as tabelas
+    (`Plan`: `Backdrop` com `Scale`/`Blur` e a faixa do meio) e `draw` as executa; o
+    `render` de antes é `plan` + `draw`, byte a byte igual ao antigo (540 casos
+    conferidos contra a versão anterior). As tabelas são as mesmas na placa, então a
+    placa dá o mesmo resultado ponto a ponto.
+  - Pedido: o `ProgramSink` diz `vertical() -> Option<Arc<VerticalJob>>` (tamanho,
+    ajustes, arte, formatos YUV das saídas, se quer RGBA inteiro e a prévia). Com o
+    mixer na placa, o mixer põe `(máscara, pedido)` em `FrameJob.verticals` e não pede
+    o RGBA dessa saída; a resposta volta em `FrameOutput.verticals` e chega ao sink em
+    `ProgramTick.vertical` (`VerticalFrame`: RGBA, YUV, prévia). Se a placa não pôde
+    (vertical maior que a textura, sem a imagem de trabalho, limite de 4 tamanhos), a
+    máscara entra nas variantes RGBA e o barramento desenha no processador como antes;
+    na queda da placa, `FrameJob::for_cpu` faz o mesmo.
+  - Placa (`compositor/vertical.rs`, `vertical.wgsl`): por tamanho, uma imagem
+    `Rgba8Unorm`, as tabelas numa textura `Rgba32Uint` (6 linhas: colunas/linhas do
+    fundo, da faixa e os blocos do desfoque) e os parâmetros. O desfoque faz a média
+    dos blocos (`fs_blocks`), duas caixas 3×3 (`fs_box`) e amplia (`fs_draw`), com a
+    mesma conta inteira do processador. Depois o NV12 sai da imagem da vertical pelo
+    mesmo caminho do Program (`Src::Vertical`), e a prévia 360×640 é outra imagem
+    desenhada direto do quadro (não é reduzida da grande). A arte do Fundo da marca só
+    sobe quando muda (`Weak` do quadro).
+  - Engine (`engine/vertical.rs`): o `BusSink` monta o pedido com os ajustes, a arte e
+    o formato de cada saída vertical (refeito quando algo muda; a thread do mixer só
+    copia o `Arc`). Chegando `tick.vertical`, a thread `sintonia-vertical` só entrega:
+    o NV12 a cada encoder, a prévia à tela; RGBA inteiro só com a tela cheia da
+    vertical aberta ou com saída que não pede YUV. `GpuStatus::vertical_on_gpu` e a
+    página Placa de vídeo dizem onde a vertical está sendo desenhada.
+  - Testes: `vertical_matches_the_cpu` (12 ajustes, arte, camada; diferença 0 no
+    llvmpipe), o "Testar a placa" com os três modelos, `vertical_drawn_on_the_gpu_records_standing_up`
+    na engine e o soak `mixer_na_placa` passando pelos três modelos.

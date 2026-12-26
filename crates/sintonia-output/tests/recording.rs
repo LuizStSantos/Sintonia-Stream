@@ -263,6 +263,7 @@ fn records_nv12_from_the_gpu_and_switches_back() -> anyhow::Result<()> {
             duration: FORMAT.frame_duration(),
             video,
             yuv,
+            vertical: None,
             audio: Arc::clone(&audio),
         });
         // No ritmo do mixer (a fila descarta o excesso).

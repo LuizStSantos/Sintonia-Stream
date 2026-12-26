@@ -6,9 +6,14 @@ use std::time::Instant;
 
 use sintonia_core::look::{InputLook, KeyMode};
 use sintonia_core::source_yuv::{Field, Fit, SourceLayout, SourcePlane, SourceYuv, YuvRange};
-use sintonia_core::{TransitionKind, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix};
+use sintonia_core::vertical::{VerticalModel, VerticalSettings, vertical_format};
+use sintonia_core::{
+    TransitionKind, VideoFormat, VideoFrame, YuvFormat, YuvFrame, YuvLayout, YuvMatrix,
+};
 use sintonia_mixer::compositor::render_cpu;
-use sintonia_mixer::{ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob};
+use sintonia_mixer::{
+    ALL_OVERLAYS, BaseJob, Compositor, FrameJob, FrameOutput, LayerJob, VerticalFrame, VerticalJob,
+};
 
 use crate::adapter::GpuAdapter;
 use crate::blend::GpuContext;
@@ -117,6 +122,8 @@ pub fn self_test(
 /// - uma câmera em NV12 menor que o projeto (a placa converte e encaixa) e
 ///   os ajustes de imagem das entradas (cor, chroma e luma key, zoom), que a
 ///   placa aplica;
+/// - a saída vertical 9:16 nos três modelos (inteira em RGBA e NV12, e a
+///   prévia da tela), com o mesmo plano do processador;
 /// - o tempo de um quadro típico (Fade com uma camada por cima), com quadros
 ///   novos a cada vez como os de uma câmera, esperando a placa.
 ///
@@ -160,6 +167,7 @@ pub fn self_test_mixer(
         .chain(variants.iter().map(|&m| (m, nv12)))
         .collect(),
         variants,
+        verticals: Vec::new(),
         rgba_preview: true,
         rgba_program: true,
     };
@@ -194,6 +202,38 @@ pub fn self_test_mixer(
         0.0,
         Vec::new(),
     ));
+    // A saída vertical 9:16 nos três modelos (o Fundo da marca com arte),
+    // inteira em RGBA e em NV12 e a prévia da tela; uma sem a camada 1.
+    let vertical = vertical_format(&VideoFormat::new(width, height, 30, 1));
+    let art = Arc::new(test_pattern(vertical.width / 2, vertical.height / 2, 5));
+    for (n, model) in VerticalModel::ALL.into_iter().enumerate() {
+        let look = VerticalSettings {
+            enabled: true,
+            model,
+            ..VerticalSettings::default()
+        };
+        let vjob = VerticalJob {
+            width: vertical.width,
+            height: vertical.height,
+            look,
+            art: Some(Arc::clone(&art)),
+            yuv: vec![YuvFormat::new(
+                YuvLayout::Nv12,
+                YuvMatrix::for_height(vertical.height),
+            )],
+            rgba: true,
+            preview: Some(((vertical.width / 3) & !1, (vertical.height / 3) & !1)),
+        };
+        let mut j = job(
+            BaseJob::Single(Arc::clone(&a)),
+            vec![layer(TransitionKind::Cut, 1.0)],
+            0.0,
+            Vec::new(),
+        );
+        j.yuv.clear();
+        j.verticals = vec![(if n == 1 { 0 } else { ALL_OVERLAYS }, Arc::new(vjob))];
+        jobs.push(j);
+    }
     // As entradas que a placa converte e ajusta (conta em ponto flutuante):
     // uma câmera em NV12 com metade do tamanho (converte e encaixa), uma
     // placa de captura em 1080i (UYVY, os dois campos, desentrelaçados) e os
@@ -237,6 +277,17 @@ pub fn self_test_mixer(
         // A placa primeiro: a referência converte e ajusta no processador o
         // mesmo quadro (e a placa não pode ler o resultado dela).
         let reference = j.clone();
+        // A vertical sai da combinação de camadas dela, desenhada no
+        // processador.
+        let verticals: Vec<_> = if j.verticals.is_empty() {
+            Vec::new()
+        } else {
+            let all = render_cpu(&j.for_cpu());
+            j.verticals
+                .iter()
+                .map(|(mask, v)| (Arc::clone(all.variant(*mask)), Arc::clone(v)))
+                .collect()
+        };
         screen.watch();
         got.extend(gpu.render(j).map_err(GpuError::Rejected)?);
         // Um de cada vez: com 3 na placa o compositor deixa o quadro novo de
@@ -250,7 +301,7 @@ pub fn self_test_mixer(
                 .max(diff(&preview, &want.preview))
                 .max(diff(&program, &want.program));
         }
-        expected.push((want, reference.yuv.clone()));
+        expected.push((want, reference.yuv.clone(), verticals));
     }
     if got.len() != expected.len() {
         return Err(GpuError::Rejected(format!(
@@ -268,6 +319,12 @@ pub fn self_test_mixer(
         };
         if i < ordinary {
             max_diff = max_diff.max(output_diff(out, &want.0, &want.1));
+            if out.verticals.len() != want.2.len() {
+                return Err(GpuError::Rejected("vertical faltando".to_owned()));
+            }
+            for ((src, v), drawn) in want.2.iter().zip(&out.verticals) {
+                max_diff = max_diff.max(vertical_diff(drawn.as_deref(), src, v));
+            }
         } else {
             look_diff = look_diff
                 .max(shown_diff(&out.program, &want.0.program))
@@ -357,6 +414,41 @@ fn output_diff(a: &FrameOutput, b: &FrameOutput, yuv: &[(u8, YuvFormat)]) -> u8 
                 .max()
                 .unwrap_or(0)
         }));
+    }
+    d
+}
+
+/// A vertical desenhada pela placa contra a do processador a partir de `src`
+/// (a combinação de camadas dela). Não desenhada = diferença máxima.
+fn vertical_diff(drawn: Option<&VerticalFrame>, src: &VideoFrame, job: &VerticalJob) -> u8 {
+    let Some(drawn) = drawn else {
+        return u8::MAX;
+    };
+    let art = job.art.as_deref();
+    let want = sintonia_mixer::vertical::render(src, job.width, job.height, &job.look, art);
+    let mut d = drawn.rgba.as_ref().map_or(u8::MAX, |got| diff(got, &want));
+    for format in &job.yuv {
+        let reference = YuvFrame::from_rgba(&want, *format);
+        d = d.max(drawn.yuv(*format).map_or(u8::MAX, |got| {
+            if got.data().len() != reference.data().len() {
+                return u8::MAX;
+            }
+            got.data()
+                .iter()
+                .zip(reference.data())
+                .map(|(&x, &y)| x.abs_diff(y))
+                .max()
+                .unwrap_or(0)
+        }));
+    }
+    if let Some((w, h)) = job.preview {
+        let want = sintonia_mixer::vertical::render(src, w, h, &job.look, art);
+        d = d.max(
+            drawn
+                .preview
+                .as_ref()
+                .map_or(u8::MAX, |got| diff(got, &want)),
+        );
     }
     d
 }

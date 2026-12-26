@@ -6,6 +6,21 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.4.1 — 2026-12-26
+
+### Correções
+
+- **release:** Cargo.lock do auxiliar do navegador com as dependências do sintonia-core
+- **release:** Disco do Mac não enche mais antes do .dmg
+- **release:** .dmg com tamanho explícito no hdiutil
+- **media:** Foto decodifica no processador, nunca no decodificador de hardware
+- **media:** Fim antigo na fila do bus não encerra mais a entrada
+- **engine:** Vertical da placa não grava preto no começo
+
+### Desempenho
+
+- **gpu:** Saída vertical 9:16 desenhada na placa de vídeo
+
 ## 0.4.0 — 2026-12-26
 
 ### Novidades

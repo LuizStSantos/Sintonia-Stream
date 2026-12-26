@@ -141,10 +141,10 @@
    "simbolos": []
   },
   ".github/workflows/release.yml": {
-   "bytes": 10219,
+   "bytes": 10399,
    "linguagem": "YAML",
    "resumo": "Compila e publica o Sintonia Stream para Windows, macOS e Linux.",
-   "sha256": "7c27f253c379e9ccab579f99f6e96f661cca9795a12e5686ae14a32d3dc2499b",
+   "sha256": "6c74ad5ac6e8cd91579e9b1e0e4595978db0f7eb43b3de748a08a8cacbd8dc48",
    "simbolos": []
   },
   ".github/workflows/soak.yml": {

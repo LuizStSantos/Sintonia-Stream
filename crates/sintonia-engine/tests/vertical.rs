@@ -313,11 +313,19 @@ fn vertical_drawn_on_the_gpu_records_standing_up() -> anyhow::Result<()> {
         .program
         == Some(cam)));
 
-    // A prévia pequena vem da placa: verde em cima e embaixo, barras no meio.
-    assert!(wait_until(Duration::from_secs(15), || engine
-        .vertical_preview()
-        .is_some_and(|(_, f)| f.pixel(180, 320) != Some(GREEN))));
-    assert_eq!(engine.gpu_status().vertical_on_gpu, Some(true));
+    // A prévia pequena vem da placa: verde em cima e embaixo, barras no meio
+    // (a de antes, ainda do processador e com o Program preto, não conta).
+    assert!(
+        wait_until(Duration::from_secs(15), || {
+            engine.gpu_status().vertical_on_gpu == Some(true)
+                && engine.vertical_preview().is_some_and(|(_, f)| {
+                    f.pixel(180, 320)
+                        .is_some_and(|p| p != GREEN && p[..3].iter().any(|&c| c > 100))
+                })
+        }),
+        "{:?}",
+        engine.gpu_status().vertical_on_gpu
+    );
     let (_, preview) = engine.vertical_preview().expect("prévia");
     assert_eq!((preview.width(), preview.height()), (360, 640));
     assert_eq!(preview.pixel(180, 5), Some(GREEN));

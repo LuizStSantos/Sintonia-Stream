@@ -345,13 +345,24 @@ fn deliver(
         .iter()
         .map(|(_, s)| Arc::clone(s))
         .collect();
+    let mut blank = || {
+        Arc::clone(blank.get_or_insert_with(|| {
+            Arc::new(VideoFrame::black(shared.format.width, shared.format.height))
+        }))
+    };
     for out in &outputs {
-        let yuv = out.wants_yuv().and_then(|f| drawn.yuv(f).cloned());
-        let video = match &drawn.rgba {
-            Some(rgba) => Arc::clone(rgba),
-            None => Arc::clone(blank.get_or_insert_with(|| {
-                Arc::new(VideoFrame::black(shared.format.width, shared.format.height))
-            })),
+        // O quadro que a placa já desenhava quando a saída entrou não traz o
+        // formato dela: ela pula esse quadro (em vez de gravar preto).
+        let (video, yuv) = match (out.wants_yuv(), &drawn.rgba) {
+            (Some(f), rgba) => match (drawn.yuv(f), rgba) {
+                (Some(yuv), Some(rgba)) => (Arc::clone(rgba), Some(Arc::clone(yuv))),
+                (Some(yuv), None) => (blank(), Some(Arc::clone(yuv))),
+                (None, Some(rgba)) => (Arc::clone(rgba), None),
+                (None, None) => continue,
+            },
+            (None, Some(rgba)) => (Arc::clone(rgba), None),
+            (None, None) if !out.wants_video() => (blank(), None),
+            (None, None) => continue,
         };
         out.push(&ProgramTick {
             video,

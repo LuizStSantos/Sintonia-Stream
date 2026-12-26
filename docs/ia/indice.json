@@ -12546,10 +12546,10 @@
    ]
   },
   "crates/sintonia-engine/src/engine/vertical.rs": {
-   "bytes": 21810,
+   "bytes": 22388,
    "linguagem": "Rust",
    "resumo": "Saída vertical 9:16: um \"barramento\" registrado no mixer como mais uma",
-   "sha256": "7c3269b7007fa036dbb4568273ad49c5523a897c4fee2389a2024fdff1f68475",
+   "sha256": "e89e2dee359358e50deadb73ecfc2ff78a498a9b942d47f4d154180d68f44313",
    "simbolos": [
     {
      "linha": 27,
@@ -12720,161 +12720,161 @@
      "tipo": "fn"
     },
     {
-     "linha": 372,
+     "linha": 383,
      "nome": "Inner",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 374,
+     "linha": 385,
      "nome": "apply_vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 393,
+     "linha": 404,
      "nome": "ensure_vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 411,
+     "linha": 422,
      "nome": "stop_vertical",
      "publico": false,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 448,
+     "linha": 459,
      "nome": "attach_vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 461,
+     "linha": 472,
      "nome": "vertical_format",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 466,
+     "linha": 477,
      "nome": "vertical_path",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 479,
+     "linha": 490,
      "nome": "Engine",
      "publico": false,
      "teste": false,
      "tipo": "impl"
     },
     {
-     "linha": 481,
+     "linha": 492,
      "nome": "vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 486,
+     "linha": 497,
      "nome": "set_vertical_enabled",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 491,
+     "linha": 502,
      "nome": "set_vertical_model",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 496,
+     "linha": 507,
      "nome": "is_vertical_on",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 501,
+     "linha": 512,
      "nome": "is_vertical_busy",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 510,
+     "linha": 521,
      "nome": "vertical_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 517,
+     "linha": 528,
      "nome": "set_vertical_full_preview",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 526,
+     "linha": 537,
      "nome": "vertical_format",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 532,
+     "linha": 543,
      "nome": "vertical_samples",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 568,
+     "linha": 579,
      "nome": "try_vertical",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 575,
+     "linha": 586,
      "nome": "vertical_status",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 606,
+     "linha": 617,
      "nome": "vertical_on_gpu",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 615,
+     "linha": 626,
      "nome": "vertical_dropped",
      "publico": true,
      "teste": false,
      "tipo": "fn"
     },
     {
-     "linha": 625,
+     "linha": 636,
      "nome": "tests",
      "publico": false,
      "teste": true,
      "tipo": "mod"
     },
     {
-     "linha": 629,
+     "linha": 640,
      "nome": "vertical_file_sits_next_to_the_recording",
      "publico": false,
      "teste": true,
@@ -14717,10 +14717,10 @@
    ]
   },
   "crates/sintonia-engine/tests/vertical.rs": {
-   "bytes": 13514,
+   "bytes": 13788,
    "linguagem": "Rust",
    "resumo": "Saída vertical 9:16 de verdade: prévia, gravação \"… vertical\", destino 9:16",
-   "sha256": "a0760eece5717dcf010150143430acdb84ae3d7e04161608477a31cd8f4f2dd3",
+   "sha256": "6b03a82c22b6758f560b3e767fd11dcde28b64524153b914b07f9a882d6a571c",
    "simbolos": [
     {
      "linha": 16,

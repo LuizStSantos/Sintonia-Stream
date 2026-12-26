@@ -39,6 +39,11 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo fmt --manifest-path apps/sintonia-navegador/Cargo.toml --check
+      - name: Cargo.lock do auxiliar do navegador em dia
+        # O auxiliar é um workspace à parte que usa o sintonia-core: uma
+        # dependência nova no core tem que entrar no lock dele também, senão a
+        # Release quebra no --locked (só resolve as versões, sem baixar o CEF).
+        run: cargo metadata --locked --format-version 1 --manifest-path apps/sintonia-navegador/Cargo.toml > /dev/null
       - name: Mapa do repositório em dia (docs/ia)
         run: |
           python3 -m unittest scripts/mapa/test_mapa.py

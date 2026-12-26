@@ -11,6 +11,9 @@ cargo test --workspace --locked
 # sempre; lint só com o CEF já baixado (CEF_PATH), que são ~500 MB. Ele é
 # compilado de verdade pelo workflow Navegador.
 cargo fmt --manifest-path apps/sintonia-navegador/Cargo.toml --check
+# O lock dele tem que acompanhar as dependências do sintonia-core (a Release
+# compila com --locked). Desatualizado: rode `cargo metadata` na pasta dele.
+cargo metadata --locked --format-version 1 --manifest-path apps/sintonia-navegador/Cargo.toml > /dev/null
 if [ -n "${CEF_PATH:-}" ]; then
   cargo clippy --manifest-path apps/sintonia-navegador/Cargo.toml --locked -- -D warnings
 fi

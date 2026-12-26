@@ -120,10 +120,10 @@
    "simbolos": []
   },
   ".github/workflows/ci.yml": {
-   "bytes": 3507,
+   "bytes": 3922,
    "linguagem": "YAML",
    "resumo": "Integração contínua do Sintonia Stream.",
-   "sha256": "4ceeae5febd2cbb0bdb9f95fd653721895c7949c545f51aa64ff5f8d129a3ec4",
+   "sha256": "9749ce38aa50514549b3a668c91f5809bde9a8da9c0f23f8c40d5e01d293bae1",
    "simbolos": []
   },
   ".github/workflows/navegador.yml": {
@@ -169,10 +169,10 @@
    "simbolos": []
   },
   "CHANGELOG.md": {
-   "bytes": 5343,
+   "bytes": 7369,
    "linguagem": "Markdown",
    "resumo": "Changelog",
-   "sha256": "c11faad1caba8e8cbf7a28d25a5297c3b4e7729359d5ee09a5bed4eeac549e43",
+   "sha256": "4cc8969afa1980ef2f4c38cebc31328765d4daafe3260197f401b3d06aed2825",
    "simbolos": []
   },
   "CLAUDE.md": {
@@ -193,7 +193,7 @@
    "bytes": 4531,
    "linguagem": "TOML",
    "resumo": "O auxiliar do navegador (Chromium/CEF) é um workspace à parte: compila com",
-   "sha256": "42b5fca1f676c9ccc069c21fc994de3c9ec53143f8bee390c74801f215228dab",
+   "sha256": "67357788b8663d850896b8ff947b05937d3cbfb8b6ed106bbddf9d5f9771ec5f",
    "simbolos": []
   },
   "README.md": {
@@ -37555,10 +37555,10 @@
    ]
   },
   "scripts/verificar.sh": {
-   "bytes": 755,
+   "bytes": 1016,
    "linguagem": "Shell",
    "resumo": "Mesmas verificações do CI: formatação, lint, testes e mapa do repositório.",
-   "sha256": "f215ee1e892e4ee850788ce552cfdfa488da6c0cfc485589ef8ea33735170f36",
+   "sha256": "16631f8601ba4085c0d5ca237ff0aa7bc1ab1e978a612cd5a918309bd3f2f525",
    "simbolos": []
   }
  },

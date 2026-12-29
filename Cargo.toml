@@ -77,7 +77,7 @@ fast_image_resize = { version = "6", default-features = false, features = ["std"
 fontdb = "0.24"
 csv = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
-quick-xml = "0.42"
+quick-xml = "0.43"
 ureq = "3"
 
 # API de controle remoto (HTTP/WebSocket e TCP no formato do vMix)

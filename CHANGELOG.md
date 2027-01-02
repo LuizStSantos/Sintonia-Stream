@@ -6,6 +6,12 @@ novas são geradas pelo workflow **Versionar** a partir dos commits.
 
 <!-- novas versões entram abaixo desta linha -->
 
+## 0.4.2 — 2027-01-02
+
+### Correções
+
+- **media:** NDI não cai com a fonte parada; senha da transmissão fora do log
+
 ## 0.4.1 — 2026-12-26
 
 ### Correções

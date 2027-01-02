@@ -25,6 +25,7 @@ pub mod navegador;
 pub mod ndi;
 pub mod overlay;
 pub mod preset;
+pub mod redact;
 pub mod safe_area;
 pub mod sdi;
 pub mod settings;

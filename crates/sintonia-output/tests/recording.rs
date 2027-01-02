@@ -379,7 +379,64 @@ fn rtmp_to_unreachable_server_reports_error() -> anyhow::Result<()> {
     );
     mixer.remove_sink(sink_id);
     output.stop(Duration::from_secs(2));
-    assert!(matches!(output.state(), OutputState::Error(_)));
+    let OutputState::Error(text) = output.state() else {
+        panic!("esperava erro, estado: {:?}", output.state());
+    };
+    // A mensagem vai para a tela e o log: nunca com a chave.
+    assert!(!text.contains("chave-secreta"), "chave na mensagem: {text}");
+    Ok(())
+}
+
+/// Transmissão RTMP de verdade (MediaMTX: `scripts/soak/mediamtx.sh` e
+/// `SINTONIA_SOAK_MEDIAMTX=127.0.0.1`): o `flvmux` intercala áudio e vídeo
+/// pela ordem do tempo, sem "Got backwards dts!" (o vídeo saía antes do AAC
+/// do mesmo instante e cada pacote de áudio chegava "atrasado").
+#[test]
+fn rtmp_interleaves_audio_and_video_in_order() -> anyhow::Result<()> {
+    let _vez = one_at_a_time();
+    let Ok(host) = std::env::var("SINTONIA_SOAK_MEDIAMTX") else {
+        return Ok(()); // sem servidor de teste
+    };
+    if !encoders_available() || gst::ElementFactory::find("flvmux").is_none() {
+        return Ok(());
+    }
+    let backwards = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    {
+        let backwards = Arc::clone(&backwards);
+        gst::log::add_log_function(move |category, _level, _file, _f, _line, _obj, msg| {
+            let Some(text) = msg.get() else { return };
+            if category.name() == "flvmux" && text.contains("backwards dts") {
+                eprintln!("flvmux: {text}");
+                backwards.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        });
+    }
+    let (mixer, _src) = mixer_on_air();
+    let mut output = OutputPipeline::start(&OutputConfig {
+        target: OutputTarget::Rtmp {
+            url: format!("rtmp://{host}:1935/live/ordem-flv"),
+        },
+        encoder: EncoderSettings::default(),
+        format: FORMAT,
+        detail: String::new(),
+    })?;
+    let sink_id = mixer.add_sink(output.feeder());
+    assert!(
+        wait_until(Duration::from_secs(10), || matches!(
+            output.state(),
+            OutputState::Running { .. }
+        )),
+        "a transmissão não entrou no ar: {:?}",
+        output.state()
+    );
+    thread::sleep(Duration::from_secs(6));
+    let running = matches!(output.state(), OutputState::Running { .. });
+    // No ar (o fim, quando o muxer esvazia tudo de uma vez, não conta).
+    let n = backwards.load(std::sync::atomic::Ordering::Relaxed);
+    mixer.remove_sink(sink_id);
+    output.stop(Duration::from_secs(3));
+    assert!(running, "caiu: {:?}", output.state());
+    assert_eq!(n, 0, "flvmux recebeu {n} pacotes fora de ordem");
     Ok(())
 }
 

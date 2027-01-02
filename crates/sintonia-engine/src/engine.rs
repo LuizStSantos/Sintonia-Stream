@@ -3291,7 +3291,9 @@ fn stream_label(url: &str) -> String {
     let Some((scheme, rest)) = url.split_once("://") else {
         return url.to_owned();
     };
-    let host = rest.split(['/', '?']).next().unwrap_or(rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    // Sem usuário e senha (`srt://usuario:senha@servidor`).
+    let host = host.rsplit('@').next().unwrap_or(host);
     let host = if host.is_empty() || host.starts_with(':') {
         format!("porta {}", host.trim_start_matches(':'))
     } else {
@@ -4042,5 +4044,25 @@ impl Inner {
                 self.overlay_out(ch);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stream_label;
+
+    /// O nome da entrada de stream mostra só protocolo e servidor: nem
+    /// usuário/senha nem a chave do caminho.
+    #[test]
+    fn stream_label_has_no_user_password_or_key() {
+        assert_eq!(
+            stream_label("srt://operador:segredo1@10.0.0.5:9000?streamid=x"),
+            "SRT · 10.0.0.5:9000"
+        );
+        assert_eq!(
+            stream_label("rtmp://servidor.exemplo/live/chave"),
+            "RTMP · servidor.exemplo"
+        );
+        assert_eq!(stream_label("srt://:9000"), "SRT · porta 9000");
     }
 }

@@ -190,7 +190,12 @@ Botão **Adicionar Entrada**, como no vMix:
   fonte não aparecer, **Atualizar** procura de novo, ou digite o nome/IP da fonte.
   **Qualidade**: *Alta* (imagem completa) ou *Baixa* (a versão de prévia do
   transmissor, bem mais leve — boa para retornos e redes fracas); dá para trocar
-  depois na engrenagem da entrada (ela reconecta sozinha);
+  depois na engrenagem da entrada (ela reconecta sozinha). A entrada **não cai**
+  quando a fonte para de mandar imagem (a captura de tela do NDI Tools só manda
+  quando a tela muda): ela segura a última imagem e volta sozinha quando a fonte
+  voltar, pelo nome — mesmo se o transmissor reabrir em outra porta. Se nada chegar
+  em 10 s depois de abrir, a caixa mostra *aguardando a fonte NDI* (confira se o
+  transmissor está aberto e na mesma rede);
 - **Stream / URL**: é só colar o endereço — o tipo é **reconhecido sozinho** e
   aparece embaixo do campo: **SRT** (inclusive recebendo do OBS, `srt://:9000`),
   **RTMP** buscado de um servidor, **RTSP** (câmeras IP; `rtspt://` em vez de
@@ -424,6 +429,9 @@ que aparece na lista e na automação. Um botão só, dividido por uma linha:
 **Transmitir | ⌃ 2/5** — a esquerda liga/desliga tudo; a direita mostra quantos
 destinos estão no ar e abre a lista de destinos. Encoder x264 (software) ou de hardware (NVENC,
 Quick Sync, AMD AMF, VideoToolbox, Media Foundation, VA-API).
+Servidor com usuário e senha no próprio endereço (`rtmp://usuario:senha@servidor/…`,
+`srt://servidor:8890?streamid=publish:…:usuario:senha`) também funciona: na tela e no
+log aparece só o servidor — a senha, a chave e o `streamid` viram `•••`.
 
 ### Gravar
 

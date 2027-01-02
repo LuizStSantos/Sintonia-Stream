@@ -483,12 +483,13 @@ impl StreamDestination {
         }
     }
 
-    /// URL segura para exibir/registrar (sem a chave).
+    /// URL segura para exibir/registrar: sem a chave e sem os segredos que
+    /// vierem no próprio endereço (usuário/senha, chave no caminho, `streamid`).
     pub fn display_url(&self) -> String {
         if self.url.trim().is_empty() {
             "(sem URL)".to_owned()
         } else {
-            self.url.trim().to_owned()
+            crate::redact::safe_url(&self.url)
         }
     }
 
@@ -1111,6 +1112,23 @@ mod tests {
         assert_eq!(d.full_url(), "srt://host:9000?latency=200&streamid=abcd");
         d.stream_key.clear();
         assert_eq!(d.full_url(), "srt://host:9000?latency=200");
+    }
+
+    /// Usuário, senha e `streamid` no próprio endereço não aparecem no que vai
+    /// para a tela e o log.
+    #[test]
+    fn display_url_hides_secrets_inside_the_address() {
+        let d = StreamDestination {
+            protocol: StreamProtocol::Srt,
+            url: "srt://host:8890?streamid=publish:live/k:usuario:senha1".into(),
+            ..Default::default()
+        };
+        assert_eq!(d.display_url(), "srt://host:8890?streamid=•••");
+        let d = StreamDestination {
+            url: "rtmp://usuario:senha1@host/live".into(),
+            ..Default::default()
+        };
+        assert_eq!(d.display_url(), "rtmp://host/live");
     }
 
     #[test]

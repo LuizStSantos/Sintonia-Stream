@@ -270,12 +270,53 @@ impl ProgramSink for OutputFeeder {
     }
 }
 
-#[derive(Debug)]
 struct Shared {
     state: Mutex<OutputState>,
     eos: Mutex<bool>,
     eos_cv: Condvar,
     stop: AtomicBool,
+    /// Endereço de transmissão (com a chave): sai das mensagens de erro antes
+    /// de ir para o log e a tela.
+    secret_url: Option<String>,
+    /// Enquanto a saída existir, o endereço sai também dos avisos do GStreamer.
+    _url_in_use: Option<sintonia_core::redact::UrlInUse>,
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Nunca o endereço (tem a chave).
+        f.debug_struct("Shared")
+            .field("state", &*self.state.lock())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Shared {
+    fn new(target: &OutputTarget) -> Self {
+        let secret_url = match target {
+            OutputTarget::Rtmp { url } => Some(url.clone()),
+            OutputTarget::Srt { uri } => Some(uri.clone()),
+            _ => None,
+        };
+        Self {
+            state: Mutex::new(OutputState::Starting),
+            eos: Mutex::new(false),
+            eos_cv: Condvar::new(),
+            stop: AtomicBool::new(false),
+            _url_in_use: secret_url
+                .as_deref()
+                .and_then(sintonia_core::redact::url_in_use),
+            secret_url,
+        }
+    }
+
+    /// Texto sem o endereço da transmissão nem as partes secretas dele.
+    fn clean(&self, text: &str) -> String {
+        match &self.secret_url {
+            Some(url) => sintonia_core::redact::hide_url_secrets(text, url),
+            None => text.to_owned(),
+        }
+    }
 }
 
 /// Uma saída em execução.
@@ -377,6 +418,24 @@ fn build_tail(target: &OutputTarget) -> OutputResult<Tail> {
     Ok(Tail::Mux(mux, sink))
 }
 
+/// Quanto o `flvmux` espera o áudio antes de soltar o vídeo do mesmo instante.
+const FLV_AUDIO_WAIT: Duration = Duration::from_millis(300);
+
+/// O FLV não aceita tempo voltando **entre** áudio e vídeo (`flvmux`:
+/// `mux->last_dts`, "Got backwards dts!"). O AAC sai ~1 pacote (21 ms) depois
+/// do vídeo do mesmo instante; sem espera, o muxer (ao vivo, latência 0) solta
+/// o vídeo antes, e cada pacote de áudio chega "atrasado": o flvmux avisa
+/// (~15 linhas/s no log com NVENC) e empurra o tempo do áudio. Com a espera
+/// (`latency` do agregador), ele intercala pela ordem certa.
+fn wait_for_late_audio(mux: &gst::Element) {
+    if mux.find_property("latency").is_some() {
+        mux.set_property(
+            "latency",
+            u64::try_from(FLV_AUDIO_WAIT.as_nanos()).unwrap_or(300_000_000),
+        );
+    }
+}
+
 /// Monta muxer + destino conforme o alvo.
 fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst::Element)> {
     match target {
@@ -386,6 +445,7 @@ fn build_mux_and_sink(target: &OutputTarget) -> OutputResult<(gst::Element, gst:
             }
             let mux = make("flvmux")?;
             mux.set_property("streamable", true);
+            wait_for_late_audio(&mux);
             let sink = first_available(&["rtmp2sink", "rtmpsink"])?;
             sink.set_property("location", url.as_str());
             Ok((mux, sink))
@@ -740,12 +800,7 @@ impl OutputPipeline {
             }
         }
 
-        let shared = Arc::new(Shared {
-            state: Mutex::new(OutputState::Starting),
-            eos: Mutex::new(false),
-            eos_cv: Condvar::new(),
-            stop: AtomicBool::new(false),
-        });
+        let shared = Arc::new(Shared::new(&config.target));
         let bus = pipeline
             .bus()
             .ok_or_else(|| OutputError::Gst("pipeline sem bus".into()))?;
@@ -925,12 +980,7 @@ impl OutputPipeline {
             }
         };
 
-        let shared = Arc::new(Shared {
-            state: Mutex::new(OutputState::Starting),
-            eos: Mutex::new(false),
-            eos_cv: Condvar::new(),
-            stop: AtomicBool::new(false),
-        });
+        let shared = Arc::new(Shared::new(&config.target));
         let bus = pipeline
             .bus()
             .ok_or_else(|| OutputError::Gst("pipeline sem bus".into()))?;
@@ -1229,8 +1279,9 @@ fn bus_loop(bus: &gst::Bus, pipeline: &gst::glib::WeakRef<gst::Pipeline>, shared
                 shared.eos_cv.notify_all();
             }
             MessageView::Error(err) => {
-                let text = err.error().to_string();
-                tracing::error!(debug = ?err.debug(), "erro na saída: {text}");
+                let text = shared.clean(&err.error().to_string());
+                let detalhe = err.debug().map(|d| shared.clean(d.as_str()));
+                tracing::error!(?detalhe, "erro na saída: {text}");
                 // Guarda o PRIMEIRO erro (o mais útil, ex.: "Connection refused");
                 // os seguintes costumam ser consequência dele.
                 let mut st = shared.state.lock();

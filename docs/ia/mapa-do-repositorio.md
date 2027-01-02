@@ -18,7 +18,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 
 ## Linguagens
 
-- Rust: 171 arquivos
+- Rust: 172 arquivos
 - Markdown: 28 arquivos
 - TOML: 18 arquivos
 - Outro: 13 arquivos
@@ -70,6 +70,7 @@ python3 scripts/mapa/mapa.py --buscar add_capture    # nome no código
 | `src/ndi.rs` | NDI: as saídas da Externa (várias ao mesmo tempo, cada uma com nome na | `NdiOutput` · `NdiQuality` · `fps_label` · `main` · `title` · `size` |
 | `src/overlay.rs` | Overlays (grafismos): modelos do Composer, camadas, animações, campos e | `Rgba` · `LayerKind` · `VideoFit` · `Shape` · `TextAlign` · `FontFamily` |
 | `src/preset.rs` | Preset: a "base" de uma produção num arquivo (como o *Save Preset* do vMix). | `Preset` · `PresetProject` · `PresetInput` · `PresetSource` · `PresetVideo` · `PresetAudio` |
+| `src/redact.rs` | Endereços de transmissão sem segredos, para a tela e o log. | `UrlInUse` · `safe_url` · `hide_url_secrets` · `url_in_use` · `hide_urls_in_use` |
 | `src/safe_area.rs` | Áreas seguras (como no vMix): guias sobre o Preview/Output para não pôr | `SafeAreaMode` · `SafeAreaSettings` · `FrameRect` · `VerticalMapping` · `SocialZone` · `label` |
 | `src/sdi.rs` | Saídas SDI/HDMI das placas Blackmagic DeckLink: os formatos que as placas | `SdiResolution` · `SdiMode` · `ExternalSource` · `SdiOutput` · `SdiDevice` · `label` |
 | `src/settings.rs` | Configurações persistentes do aplicativo (arquivo `settings.toml`). | `Settings` · `PresetSettings` · `InterfaceSettings` · `FullscreenSettings` · `AudioSettings` · `MonitorSettings` |

@@ -56,8 +56,11 @@ pub fn init() -> MediaResult<()> {
 
 /// Avisos e erros do GStreamer vão para o log do Sintonia (e para o arquivo de
 /// log), para entender travamentos de placas, drivers e codecs. Quem definiu
-/// `GST_DEBUG` continua com o nível que escolheu. No máximo 20 linhas por
-/// segundo, para um aviso repetido não encher o disco.
+/// `GST_DEBUG` continua com o nível que escolheu. Para um aviso repetido não
+/// encher o disco: cada ponto do código do GStreamer (arquivo:linha) aparece
+/// uma vez a cada [`LOG_REPEAT_EVERY`], com a conta dos que ficaram de fora, e
+/// no máximo 20 linhas por segundo no total. Endereços de transmissão em uso
+/// saem do texto ([`sintonia_core::redact::hide_urls_in_use`]).
 fn forward_gstreamer_log() {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
@@ -66,11 +69,23 @@ fn forward_gstreamer_log() {
         gst::log::set_default_threshold(gst::DebugLevel::Warning);
     }
     let window: Mutex<(Instant, u32)> = Mutex::new((Instant::now(), 0));
+    let repeats: Mutex<LogRepeats> = Mutex::new(LogRepeats::default());
     gst::log::add_log_function(
         move |category, level, file, _function, line, _object, message| {
             if level > gst::DebugLevel::Warning {
                 return;
             }
+            let place = format!(
+                "{}:{line}",
+                file.as_str().rsplit(['/', '\\']).next().unwrap_or("")
+            );
+            let skipped = {
+                let Ok(mut r) = repeats.lock() else { return };
+                match r.admit(category.name(), &place, Instant::now()) {
+                    Some(skipped) => skipped,
+                    None => return,
+                }
+            };
             {
                 let Ok(mut w) = window.lock() else { return };
                 if w.0.elapsed() >= Duration::from_secs(1) {
@@ -82,10 +97,13 @@ fn forward_gstreamer_log() {
                 }
             }
             let text = message.get().map(|m| m.to_string()).unwrap_or_default();
-            let place = format!(
-                "{}:{line}",
-                file.as_str().rsplit(['/', '\\']).next().unwrap_or("")
-            );
+            let mut text = sintonia_core::redact::hide_urls_in_use(&text);
+            if skipped > 0 {
+                text.push_str(&format!(
+                    " (e mais {skipped} iguais nos últimos {} s)",
+                    LOG_REPEAT_EVERY.as_secs()
+                ));
+            }
             if level == gst::DebugLevel::Error {
                 tracing::error!(target: "gstreamer", categoria = category.name(), local = %place, "{text}");
             } else {
@@ -94,6 +112,45 @@ fn forward_gstreamer_log() {
         },
     );
     gst::log::remove_default_log_function();
+}
+
+/// De quanto em quanto tempo o mesmo aviso do GStreamer volta ao log.
+const LOG_REPEAT_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Avisos repetidos do GStreamer por ponto do código (categoria + arquivo:linha):
+/// quando saiu o último e quantos ficaram de fora desde então. O flvmux, por
+/// exemplo, avisa "Got backwards dts!" a cada pacote de áudio fora de ordem.
+#[derive(Debug, Default)]
+struct LogRepeats {
+    seen: std::collections::HashMap<(String, String), (std::time::Instant, u64)>,
+}
+
+impl LogRepeats {
+    /// `Some(n)` = mostrar agora (com `n` iguais que ficaram de fora antes);
+    /// `None` = repetido, não mostrar.
+    fn admit(&mut self, category: &str, place: &str, now: std::time::Instant) -> Option<u64> {
+        // Não cresce sem fim: muitos pontos diferentes = recomeça a conta.
+        if self.seen.len() > 512 {
+            self.seen.clear();
+        }
+        match self.seen.get_mut(&(category.to_owned(), place.to_owned())) {
+            Some((last, skipped)) if now.duration_since(*last) < LOG_REPEAT_EVERY => {
+                *skipped += 1;
+                None
+            }
+            Some((last, skipped)) => {
+                let n = *skipped;
+                *last = now;
+                *skipped = 0;
+                Some(n)
+            }
+            None => {
+                self.seen
+                    .insert((category.to_owned(), place.to_owned()), (now, 0));
+                Some(0)
+            }
+        }
+    }
 }
 
 /// Pacotes portáteis (ex.: `.zip` do Windows) trazem os plugins do GStreamer
@@ -169,3 +226,34 @@ pub fn missing_elements(names: &[&str]) -> Vec<String> {
 
 #[cfg(feature = "test-utils")]
 pub mod testing;
+
+#[cfg(test)]
+mod tests {
+    use super::{LOG_REPEAT_EVERY, LogRepeats};
+    use std::time::{Duration, Instant};
+
+    /// O mesmo aviso sai uma vez a cada `LOG_REPEAT_EVERY`, com a conta dos
+    /// que ficaram de fora; outro ponto do código sai na hora.
+    #[test]
+    fn repeated_gstreamer_warnings_are_summarized() {
+        let t0 = Instant::now();
+        let mut r = LogRepeats::default();
+        assert_eq!(r.admit("flvmux", "gstflvmux.c:1892", t0), Some(0));
+        for i in 1..=30 {
+            let t = t0 + Duration::from_millis(66 * i);
+            assert_eq!(r.admit("flvmux", "gstflvmux.c:1892", t), None);
+        }
+        assert_eq!(
+            r.admit("ndisrc", "imp.rs:1129", t0 + Duration::from_secs(1)),
+            Some(0)
+        );
+        assert_eq!(
+            r.admit("flvmux", "gstflvmux.c:1892", t0 + LOG_REPEAT_EVERY),
+            Some(30)
+        );
+        assert_eq!(
+            r.admit("flvmux", "gstflvmux.c:1892", t0 + LOG_REPEAT_EVERY * 3),
+            Some(0)
+        );
+    }
+}

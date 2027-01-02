@@ -122,6 +122,10 @@ jobs:
             echo "::warning::o MediaMTX não subiu: a etapa de transmissão para ele fica de fora"
           fi
           cargo test -p sintonia-engine --release --locked --test soak -- --ignored --nocapture
+          # RTMP de verdade: áudio e vídeo entram no flvmux pela ordem do tempo.
+          if [ -n "${SINTONIA_SOAK_MEDIAMTX:-}" ]; then
+            cargo test -p sintonia-output --release --locked --test recording rtmp_ -- --nocapture
+          fi
       - name: Relatório
         if: always()
         shell: bash

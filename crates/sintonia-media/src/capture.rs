@@ -15,7 +15,7 @@
 //! reabrir sozinha a cada poucos segundos.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -123,6 +123,13 @@ struct Shared {
     camera: Mutex<Option<CameraLink>>,
     /// NDI: o receptor e a qualidade pedida.
     ndi: Mutex<Option<(gst::Element, NdiQuality)>>,
+    /// Stream pelo endereço: enquanto a entrada existir, o endereço (que pode
+    /// ter senha ou chave) sai dos avisos do GStreamer no log.
+    _url_in_use: Option<sintonia_core::redact::UrlInUse>,
+    /// NDI: itens (quadros, áudio, metadados) que saíram do receptor; `None`
+    /// se a entrada não for NDI. Fora do `Shared` (o pad guarda só o contador:
+    /// sem ciclo entre o elemento e o `Shared`).
+    ndi_items: Mutex<Option<Arc<AtomicU64>>>,
 }
 
 #[derive(Debug, Clone)]
@@ -184,6 +191,11 @@ impl CaptureInput {
             reopen: AtomicBool::new(false),
             camera: Mutex::new(None),
             ndi: Mutex::new(None),
+            ndi_items: Mutex::new(None),
+            _url_in_use: match &spec.video {
+                Some(LiveVideo::Url(url)) => sintonia_core::redact::url_in_use(url),
+                _ => None,
+            },
         });
         let branches = Arc::new(Branches {
             pipeline: pipeline.downgrade(),
@@ -490,8 +502,89 @@ fn set_ndi_bandwidth(src: &gst::Element, quality: NdiQuality) {
     }
 }
 
-/// Receptor NDI: fila curta, qualidade escolhida e o demuxer que separa vídeo
-/// e áudio (ramos dinâmicos). O `src` já tem de estar configurado (nome/IP).
+/// O receptor NDI nunca desiste sozinho. O `ndisrc` dá EOS depois de
+/// `connect-timeout` (10 s) sem conectar ou `timeout` (5 s) sem item novo, e
+/// transmissores que só mandam quadro quando a imagem muda (a captura de tela
+/// do NDI Tools com a tela parada) caíam e reconectavam a cada ~9 s. Com 0
+/// (= sem limite, `ndisrc/receiver.rs`) a entrada segura a última imagem e o
+/// SDK reconecta sozinho quando a fonte volta — como no vMix.
+fn never_time_out(src: &gst::Element) {
+    for name in ["timeout", "connect-timeout"] {
+        if src.find_property(name).is_some() {
+            src.set_property(name, 0u32);
+        }
+    }
+}
+
+/// Fonte da lista: conecta pelo **nome**. A lista traz também o IP:porta da
+/// hora em que achou a fonte; se o transmissor reabrir em outra porta (o NDI
+/// escolhe a porta ao abrir), o endereço velho nunca mais conecta, e pelo nome
+/// o SDK acha a fonte de novo.
+fn connect_by_name(src: &gst::Element) {
+    if src.find_property("ndi-name").is_none() || src.find_property("url-address").is_none() {
+        return;
+    }
+    let name = src.property::<Option<String>>("ndi-name");
+    if name.is_some_and(|n| !n.trim().is_empty()) {
+        src.set_property("url-address", None::<&str>);
+    }
+}
+
+/// Sem nenhum item do receptor NDI por este tempo depois de abrir, a entrada
+/// avisa "aguardando a fonte NDI" (sem reabrir: o receptor continua tentando).
+const NDI_WAIT: Duration = Duration::from_secs(10);
+
+/// Aviso de entrada NDI que ainda não recebeu nada.
+const NDI_WAITING: &str = "aguardando a fonte NDI";
+
+/// O que a espera do primeiro item NDI tem a dizer.
+#[derive(Debug, PartialEq, Eq)]
+enum NdiEvent {
+    /// Passou [`NDI_WAIT`] sem nada: avisar.
+    Waiting,
+    /// Chegou o primeiro item depois do aviso: tirar o aviso.
+    Arrived,
+}
+
+/// Espera do primeiro item depois que o pipeline NDI fica PLAYING (o contador
+/// de itens volta a 0 a cada reabertura). Depois que algo chega, para de
+/// vigiar: fonte que não muda (tela parada) não manda quadro e não é falha.
+#[derive(Debug, Default)]
+struct NdiWait {
+    since: Option<Instant>,
+    warned: bool,
+}
+
+impl NdiWait {
+    fn start(&mut self, now: Instant) {
+        self.since = Some(now);
+        self.warned = false;
+    }
+
+    fn stop(&mut self) {
+        self.since = None;
+        self.warned = false;
+    }
+
+    /// `items`: itens recebidos desde que o pipeline abriu.
+    fn tick(&mut self, now: Instant, items: u64) -> Option<NdiEvent> {
+        let since = self.since?;
+        if items > 0 {
+            let warned = self.warned;
+            self.stop();
+            return warned.then_some(NdiEvent::Arrived);
+        }
+        if !self.warned && now.duration_since(since) >= NDI_WAIT {
+            self.warned = true;
+            return Some(NdiEvent::Waiting);
+        }
+        None
+    }
+}
+
+/// Receptor NDI: fila curta, qualidade escolhida, sem desistir da fonte e o
+/// demuxer que separa vídeo e áudio (ramos dinâmicos). O `src` já tem de estar
+/// configurado (nome/IP).
 fn attach_ndi(
     pipeline: &gst::Pipeline,
     src: &gst::Element,
@@ -501,7 +594,17 @@ fn attach_ndi(
 ) -> MediaResult<()> {
     limit_ndi_queue(src);
     set_ndi_bandwidth(src, quality);
+    never_time_out(src);
     *shared.ndi.lock() = Some((src.clone(), quality));
+    let items = Arc::new(AtomicU64::new(0));
+    if let Some(pad) = src.static_pad("src") {
+        let count = Arc::clone(&items);
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
+            count.fetch_add(1, Ordering::Relaxed);
+            gst::PadProbeReturn::Ok
+        });
+    }
+    *shared.ndi_items.lock() = Some(items);
     let demux = make("ndisrcdemux")?;
     pipeline.add_many([src, &demux])?;
     src.link(&demux)?;
@@ -563,6 +666,7 @@ fn build(
                 .0
                 .create_element(None)
                 .map_err(|e| MediaError::Gst(format!("fonte NDI indisponível: {e}")))?;
+            connect_by_name(&src);
             attach_ndi(pipeline, &src, *quality, branches, shared)?;
         }
         Some(LiveVideo::Screen { monitor, cursor }) => {
@@ -638,6 +742,7 @@ fn build(
                 .unwrap_or_default();
             if factory == "ndisrc" {
                 // NDI chega multiplexado: o demuxer separa vídeo e áudio.
+                connect_by_name(&src);
                 attach_ndi(pipeline, &src, NdiQuality::Alta, branches, shared)?;
             } else {
                 pipeline.add(&src)?;
@@ -830,6 +935,9 @@ fn bus_loop(
         Some((url, label)) if !url.is_empty() => text.replace(url.as_str(), label),
         _ => text,
     };
+    let ndi_items = shared.ndi_items.lock().clone();
+    let ndi_count = || ndi_items.as_ref().map_or(0, |c| c.load(Ordering::Relaxed));
+    let mut ndi_wait = NdiWait::default();
     let mut retry_at: Option<Instant> = None;
     while !shared.stop.load(Ordering::Acquire) {
         // Novo modo da câmera: reabre já (a mesma volta da reconexão).
@@ -840,15 +948,40 @@ fn bus_loop(
             && Instant::now() >= at
         {
             retry_at = None;
+            ndi_wait.stop();
             if let Some(p) = pipeline.upgrade() {
                 tracing::info!(input = name, "tentando reabrir o dispositivo");
                 audio.lock().clear();
                 let _ = p.set_state(gst::State::Null);
+                if let Some(c) = &ndi_items {
+                    c.store(0, Ordering::Relaxed);
+                }
                 if let Err(e) = p.set_state(gst::State::Playing) {
                     tracing::warn!(input = name, "reabertura falhou: {e}");
                     retry_at = Some(Instant::now() + RETRY_EVERY);
                 }
             }
+        }
+        match ndi_wait.tick(Instant::now(), ndi_count()) {
+            Some(NdiEvent::Waiting) => {
+                tracing::warn!(
+                    input = name,
+                    "nada chegou da fonte NDI em {} s; o receptor continua tentando",
+                    NDI_WAIT.as_secs()
+                );
+                let mut st = shared.state.lock();
+                if matches!(*st, PlaybackState::Playing | PlaybackState::Loading) {
+                    *st = PlaybackState::Error(NDI_WAITING.into());
+                }
+            }
+            Some(NdiEvent::Arrived) => {
+                tracing::info!(input = name, "a fonte NDI chegou");
+                let mut st = shared.state.lock();
+                if matches!(&*st, PlaybackState::Error(e) if e == NDI_WAITING) {
+                    *st = PlaybackState::Playing;
+                }
+            }
+            None => {}
         }
         let Some(msg) = bus.timed_pop(gst::ClockTime::from_mseconds(100)) else {
             continue;
@@ -866,6 +999,7 @@ fn bus_loop(
             }
             MessageView::Eos(_) => {
                 // Fonte ao vivo não termina: EOS = dispositivo/fonte saiu.
+                tracing::warn!(input = name, "a fonte terminou (sinal perdido); reabrindo");
                 *shared.state.lock() = PlaybackState::Error("sinal perdido".into());
                 retry_at.get_or_insert(Instant::now() + RETRY_EVERY);
             }
@@ -874,6 +1008,9 @@ fn bus_loop(
                     && sc.current() == gst::State::Playing =>
             {
                 *shared.state.lock() = PlaybackState::Playing;
+                if ndi_items.is_some() {
+                    ndi_wait.start(Instant::now());
+                }
             }
             _ => {}
         }
@@ -883,6 +1020,57 @@ fn bus_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fonte NDI que não manda nada: avisa uma vez depois de `NDI_WAIT` e tira
+    /// o aviso quando chega o primeiro item. Depois disso não vigia mais (tela
+    /// parada não manda quadro e não é falha).
+    #[test]
+    fn ndi_wait_warns_once_and_clears_when_something_arrives() {
+        let t0 = Instant::now();
+        let mut w = NdiWait::default();
+        assert_eq!(w.tick(t0 + NDI_WAIT * 2, 0), None, "sem PLAYING, não vigia");
+        w.start(t0);
+        assert_eq!(w.tick(t0 + NDI_WAIT / 2, 0), None);
+        assert_eq!(w.tick(t0 + NDI_WAIT, 0), Some(NdiEvent::Waiting));
+        assert_eq!(w.tick(t0 + NDI_WAIT * 3, 0), None, "avisa uma vez só");
+        assert_eq!(w.tick(t0 + NDI_WAIT * 4, 1), Some(NdiEvent::Arrived));
+        assert_eq!(
+            w.tick(t0 + NDI_WAIT * 9, 1),
+            None,
+            "depois de chegar, não vigia"
+        );
+
+        // Chegou antes do prazo: nenhum aviso.
+        w.start(t0);
+        assert_eq!(w.tick(t0 + Duration::from_millis(300), 2), None);
+        assert_eq!(w.tick(t0 + NDI_WAIT * 2, 2), None);
+    }
+
+    /// O receptor NDI nunca dá EOS por falta de quadro e a fonte da lista
+    /// conecta pelo nome (sem o IP:porta da hora em que foi achada).
+    #[test]
+    fn ndi_receiver_never_gives_up_and_connects_by_name() {
+        if crate::init().is_err() || gst::ElementFactory::find("ndisrc").is_none() {
+            return; // sem o plugin NDI nesta máquina
+        }
+        let src = make("ndisrc").expect("ndisrc");
+        src.set_property("ndi-name", "MAQUINA (Fonte)");
+        src.set_property("url-address", "192.168.0.10:5961");
+        never_time_out(&src);
+        connect_by_name(&src);
+        assert_eq!(src.property::<u32>("timeout"), 0);
+        assert_eq!(src.property::<u32>("connect-timeout"), 0);
+        assert_eq!(src.property::<Option<String>>("url-address"), None);
+
+        // Só o endereço (digitado): fica o endereço.
+        let src = make("ndisrc").expect("ndisrc");
+        src.set_property("url-address", "192.168.0.10:5961");
+        connect_by_name(&src);
+        assert_eq!(
+            src.property::<Option<String>>("url-address").as_deref(),
+            Some("192.168.0.10:5961")
+        );
+    }
 
     /// O áudio embutido abre a mesma porta da placa que o vídeo (a 2ª, 3ª e 4ª
     /// portas da DeckLink Duo não abriam: o áudio ia para a 1ª).

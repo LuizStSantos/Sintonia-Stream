@@ -74,7 +74,7 @@ jobs:
           workspaces: apps/sintonia-navegador
           key: navegador-${{ matrix.nome }}
       # Python para o script do pacote (e o Ninja no Windows), igual nos dois.
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Versão do CEF
